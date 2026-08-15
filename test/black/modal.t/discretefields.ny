@@ -1,5 +1,5 @@
 option parametric p (rel, Br) ≔ 2
-option modal ≔ discrete spatial
+option modal ≔ spatial (discrete ≔ p)
 
 ` In the discrete spatial mode theory, the left adjoint ♭ is *nonparametric*: it
 ` filters away the (single) parametric/reflexivity direction.  So a ♭-modal field

@@ -634,7 +634,7 @@ Projecting a modal higher field without the locking annotation is an error.
 In the discrete spatial mode theory, ♭ is nonparametric, so it filters the
 field's intrinsic dimensions; modal higher fields there are not yet supported.
 
-  $ narya -e "option parametric d ≔ 1 option modal ≔ discrete spatial axiom A : Type" -e "def R : Type ≔ codata [ (x :♭| _) .root.d : A ]"
+  $ narya -e "option parametric d ≔ 1 option modal ≔ spatial (discrete ≔ d) axiom A : Type" -e "def R : Type ≔ codata [ (x :♭| _) .root.d : A ]"
    ￫ error[E0100]
    ￭ command-line exec string
    1 | def R : Type ≔ codata [ (x :♭| _) .root.d : A ]

@@ -153,8 +153,8 @@ let prescan_options (source : Asai.Range.source) : Options.partial * bool =
       | Option { options; _ } ->
           (match Options.merge !opts options with
           | Ok o -> opts := o
-          (* A conflict between two "option" commands in the same source is reported by the real pass. *)
-          | Error _ -> ());
+          (* A conflict between two "option" commands in the same source is reported by the real pass, which knows where they are.  We keep the earlier value of each field they disagree about, so that the real pass blames the later command, but still take the fields the later command adds: dropping it entirely could leave a set of options that fails validation, and that error, reported from here, would preempt the report of the conflict that caused it. *)
+          | Error _ -> opts := Options.union options !opts);
           let p, src = Parser.Command.Parse.restart_parse p src in
           go p src
       | Eof -> src

@@ -239,19 +239,14 @@ let interpret_option (what : string) (args : option_args) : Options.partial =
         pinternal = Some internal;
       }
   | "modal", Modal { theory; fields; _ } ->
-      (* The name of the mode theory comes first; the labeled clauses that may follow it rename that theory's modes, modalities, and cells.  The absence of an "option modal" command asserts the trivial mode theory, so there is no point in an "option modal" with no theory named. *)
-      let name = List.map fst theory in
-      let opts =
-        ref
-          (match Options.Theories.find name with
-          | Some e -> { Options.empty with ptheory = Some e.name }
-          | None ->
-              invalid (Printf.sprintf "unknown mode theory '%s'" (Options.Theories.to_string name)))
-      in
+      (* The name of the mode theory comes first; the labeled clauses that may follow it say which directions of parametricity it is discrete for, and rename its modes, modalities, and cells.  The absence of an "option modal" command asserts the trivial mode theory, so there is no point in an "option modal" with no theory named. *)
+      let opts = ref Options.empty in
+      let discrete = ref None in
       List.iter
         (fun (c : option_clause) ->
           let xs = List.map fst c.words in
           match c.label with
+          | Some ([ ("discrete", _) ], _) -> discrete := Some xs
           | Some ([ ("modes", _) ], _) -> opts := { !opts with pmodes = Some xs }
           | Some ([ ("modalities", _) ], _) -> opts := { !opts with pmodalities = Some xs }
           | Some ([ ("modalcells", _) ], _) -> opts := { !opts with pmodalcells = Some xs }
@@ -261,6 +256,31 @@ let interpret_option (what : string) (args : option_args) : Options.partial =
         (match fields with
         | Some f -> f.clauses
         | None -> []);
+      let name = List.map fst theory in
+      let base =
+        match Options.Theories.find name with
+        | Some e when Options.Theories.is_discrete e ->
+            invalid
+              (Printf.sprintf
+                 "the discrete variant of a mode theory is selected by a 'discrete' clause, as in '%s (discrete ≔ p)'"
+                 (Options.Theories.to_string (Option.get e.discrete_of)))
+        | Some e -> e
+        | None ->
+            invalid (Printf.sprintf "unknown mode theory '%s'" (Options.Theories.to_string name))
+      in
+      (* Being discrete is a property a mode theory has *relative to a direction of parametricity*, so a "discrete" clause names the direction, as in "tconn (discrete ≔ p)".  Since there is only one direction so far, naming it here amounts to asserting what its letter is, which is what we record; the "option parametric" command that declares the direction asserts the same thing, so a file whose two commands name different letters conflicts with itself.  When parametricity becomes multidirectional, this will instead have to record *which* of the declared directions the theory is discrete for. *)
+      (match !discrete with
+      | None -> opts := { !opts with ptheory = Some base.name }
+      | Some [ letter ] -> (
+          if String.length letter <> 1 || letter.[0] < 'a' || letter.[0] > 'z' then
+            invalid "the letter of a direction must be a single lowercase letter";
+          match Options.Theories.find_discrete base with
+          | Some e -> opts := { !opts with ptheory = Some e.name; prefl_char = Some letter.[0] }
+          | None ->
+              invalid
+                (Printf.sprintf "the %s mode theory has no discrete variant"
+                   (Options.Theories.to_string base.name)))
+      | Some _ -> invalid "a 'discrete' clause must name exactly one direction of parametricity");
       !opts
   (* Abbreviations, which expand to a combination of the above. *)
   | "dtt", Noargs ->

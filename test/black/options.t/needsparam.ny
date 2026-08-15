@@ -1,3 +1,3 @@
-option modal ≔ discrete tconn
+option modal ≔ tconn (discrete ≔ p)
 
 axiom A : Type

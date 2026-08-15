@@ -154,6 +154,32 @@ Abbreviations expand to exactly the options they stand for.
     : Type⁽ᵈ⁾ A
   
 
+A mode theory is discrete relative to a *direction* of parametricity, so its discrete variant
+is selected by a clause naming that direction rather than by a name of its own.
+
+  $ narya -e 'option modal ≔ discrete tconn'
+   ￫ error[E2320]
+   ￮ invalid 'option modal':
+     the discrete variant of a mode theory is selected by a 'discrete' clause, as in 'tconn (discrete ≔ p)'
+  
+  [1]
+
+  $ narya -e 'option modal ≔ trivial (discrete ≔ p)'
+   ￫ error[E2320]
+   ￮ invalid 'option modal': the trivial mode theory has no discrete variant
+  
+  [1]
+
+The direction named must be the one that the source declares, since that is the only one
+there is.
+
+  $ narya baddiscrete.ny
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'baddiscrete.ny' and
+     the options already in force: direction letter (q vs. p)
+  
+  [1]
+
 The letter and the arity of a direction of parametricity are both required by the syntax,
 with no defaults: they are properties of the direction rather than of the theory as a whole.
 

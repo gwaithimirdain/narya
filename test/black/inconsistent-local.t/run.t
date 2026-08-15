@@ -83,7 +83,7 @@
 The discrete local mode theory blocks the inconsistency.  Since a file declares its own type
 theory, we check the same development under it by deriving a copy that declares that one.
 
-  $ sed 's/inconsistent local/discrete local/' inconsistency.ny > discrete.ny
+  $ sed 's/inconsistent local/local (discrete ≔ p)/' inconsistency.ny > discrete.ny
 
   $ narya -v discrete.ny
    ￫ error[E1706]

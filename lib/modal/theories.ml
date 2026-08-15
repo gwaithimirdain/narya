@@ -10,7 +10,7 @@ type extern = [ `None | `One | `Any ]
 type arity_restriction = [ `One | `Any ]
 
 type entry = {
-  (* The canonical name, as written in an "option modal" command. *)
+  (* The canonical name.  The ordinary theories are written this way in an "option modal" command; the discrete variants are not, being selected by a "discrete" clause instead, but they still need a name to be identified by in error messages and in compiled files. *)
   name : name;
   (* Alternate names accepted for the same theory. *)
   aliases : name list;
@@ -18,6 +18,8 @@ type entry = {
   flag : string;
   (* Install this theory's modes, modalities, and cells, with the given user-supplied renamings. *)
   install : string list -> string list -> string list -> unit;
+  (* If this theory is the discrete variant of another one, the name of that other one.  A discrete variant is not selected by name, but by a "discrete" clause on its base theory, as in "option modal ≔ tconn (discrete ≔ p)". *)
+  discrete_of : name option;
   (* Whether this theory requires parametricity, i.e. forbids higher observational type theory. *)
   requires_parametric : bool;
   (* Whether this theory permits external parametricity. *)
@@ -35,6 +37,7 @@ let default =
     aliases = [];
     flag = "trivial";
     install = Trivial.install;
+    discrete_of = None;
     requires_parametric = false;
     external_ok = `None;
     arity_ok = `Any;
@@ -57,6 +60,7 @@ let all : entry list =
       name = [ "discrete"; "coreflector" ];
       flag = "discrete-coreflector";
       install = Coreflector.install (module Coreflector.Discrete : Coreflector.Variant);
+      discrete_of = Some [ "coreflector" ];
       requires_parametric = true;
       external_ok = `One;
       doc = "The discrete coreflector mode theory";
@@ -73,6 +77,7 @@ let all : entry list =
       name = [ "discrete"; "comonad" ];
       flag = "discrete-comonad";
       install = Comonad.install (module Comonad.Discrete : Comonad.Variant);
+      discrete_of = Some [ "comonad" ];
       requires_parametric = true;
       external_ok = `Any;
       doc = "The discrete comonad mode theory";
@@ -103,6 +108,7 @@ let all : entry list =
       name = [ "discrete"; "spatial" ];
       flag = "discrete-spatial";
       install = Spatial.install (module Spatial.Discrete : Spatial.Variant);
+      discrete_of = Some [ "spatial" ];
       requires_parametric = true;
       doc = "The spatial mode theory with discrete coreflector";
     };
@@ -125,6 +131,7 @@ let all : entry list =
       name = [ "discrete"; "functor" ];
       flag = "discrete-functor";
       install = Functor.install (module Functor.Discrete : Functor.Variant);
+      discrete_of = Some [ "functor" ];
       requires_parametric = true;
       doc = "The functor mode theory with discrete domain mode";
     };
@@ -168,6 +175,7 @@ let all : entry list =
       name = [ "discrete"; "adjunction" ];
       flag = "discrete-adjunction";
       install = Adjunction.install (module Adjunction.Discrete : Adjunction.Variant);
+      discrete_of = Some [ "adjunction" ];
       requires_parametric = true;
       external_ok = `Any;
       doc = "The adjunction mode theory with discrete left adjoint";
@@ -184,6 +192,7 @@ let all : entry list =
       name = [ "discrete"; "coreflection" ];
       flag = "discrete-coreflection";
       install = Coreflection.install (module Coreflection.Discrete : Coreflection.Variant);
+      discrete_of = Some [ "coreflection" ];
       requires_parametric = true;
       external_ok = `One;
       doc = "The discrete coreflection mode theory";
@@ -207,6 +216,7 @@ let all : entry list =
       name = [ "discrete"; "local" ];
       flag = "discrete-local";
       install = Local.install (module Local.Discrete : Local.Variant);
+      discrete_of = Some [ "local" ];
       requires_parametric = true;
       doc = "The discrete local mode theory";
     };
@@ -231,6 +241,7 @@ let all : entry list =
       name = [ "discrete"; "tconn" ];
       flag = "discrete-tconn";
       install = Tconn.install (module Tconn.Discrete : Tconn.Variant);
+      discrete_of = Some [ "tconn" ];
       requires_parametric = true;
       external_ok = `One;
       arity_ok = `One;
@@ -248,6 +259,7 @@ let all : entry list =
       name = [ "discrete"; "cospatial" ];
       flag = "discrete-cospatial";
       install = Cospatial.install (module Cospatial.Discrete : Cospatial.Variant);
+      discrete_of = Some [ "cospatial" ];
       requires_parametric = true;
       external_ok = `One;
       arity_ok = `One;
@@ -265,6 +277,7 @@ let all : entry list =
       name = [ "discrete"; "ambiflector" ];
       flag = "discrete-ambiflector";
       install = Ambiflector.install (module Ambiflector.Discrete : Ambiflector.Variant);
+      discrete_of = Some [ "ambiflector" ];
       requires_parametric = true;
       arity_ok = `One;
       doc = "The ambiflector mode theory with nonparametric ♮";
@@ -281,6 +294,7 @@ let all : entry list =
       name = [ "discrete"; "ambiflection" ];
       flag = "discrete-ambiflection";
       install = Ambiflection.install (module Ambiflection.Discrete : Ambiflection.Variant);
+      discrete_of = Some [ "ambiflection" ];
       requires_parametric = true;
       arity_ok = `One;
       doc = "The ambiflection mode theory with nonparametric Disc";
@@ -297,6 +311,7 @@ let all : entry list =
       name = [ "discrete"; "gwpt" ];
       flag = "discrete-gwpt";
       install = Gwpt.install (module Gwpt.Discrete : Gwpt.Variant);
+      discrete_of = Some [ "gwpt" ];
       requires_parametric = true;
       external_ok = `Any;
       doc = "The discrete gwpt mode theory";
@@ -311,8 +326,12 @@ let to_string (name : name) = String.concat " " name
 let find (name : name) : entry option =
   List.find_opt (fun e -> e.name = name || List.mem name e.aliases) all
 
+(* Whether a theory is the discrete variant of another one, and so is selected by a "discrete" clause rather than by name. *)
+let is_discrete (e : entry) = e.discrete_of <> None
+
+(* Look up the discrete variant of a theory, which is what a "discrete" clause selects. *)
+let find_discrete (e : entry) : entry option =
+  List.find_opt (fun d -> d.discrete_of = Some e.name) all
+
 (* Look up a theory by its command-line flag name (without the leading dash). *)
 let find_flag (flag : string) : entry option = List.find_opt (fun e -> e.flag = flag) all
-
-(* All the names, canonical and aliases alike, for error messages. *)
-let all_names () = List.concat_map (fun e -> e.name :: e.aliases) all
