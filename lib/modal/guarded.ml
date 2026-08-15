@@ -393,30 +393,20 @@ struct
   (* The theory of modality properties is nested inside the cells module, so that installing both
      theories instantiates this functor -- and in particular Modalcell.generate, which allocates
      fresh generating 2-cells -- only once. *)
+
+  (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
     let tangible _ = true
 
-    (* Every modality that normalizes to △ (with no laters) is transparent. *)
-    let rec transparent_normal : type a m b. (a, m, b) Modality.t -> bool = function
-      | Path (Zero, _) -> true
-      | Path (Suc (m, g), mode) -> (
-          match Modality.Gen.compare g Triangle.modality with
-          | Eq -> true
-          | Neq -> (
-              match Modality.Gen.compare g Later.modality with
-              | Eq -> transparent_normal (Path (m, mode))
-              | Neq -> false))
-
-    let transparent m =
-      let (Normalize (m, _, _)) = normalize m in
-      transparent_normal m
-
-    let translucent _ = true
-    let pellucid _ = false
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
+     fun m ->
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 
-let install modes modalities modalcells =
+let install modes modalities modalcells transparencies =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for guarded mode theory");
@@ -443,5 +433,9 @@ let install modes modalities modalcells =
   let module Box = Modality.Generate (Box) in
   let module Later = Modality.Generate (Later) in
   let module Cells = GuardedCells (Type) (Timed) (Triangle) (Box) (Later) in
+  (* △ and ▶ are left adjoints; □ is not. *)
+  Modality.set_transparency transparencies Triangle.modality `Nonrecursive;
+  Modality.set_transparency transparencies Box.modality `Singleton;
+  Modality.set_transparency transparencies Later.modality `Nonrecursive;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

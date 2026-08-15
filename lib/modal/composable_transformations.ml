@@ -115,7 +115,7 @@ module ComposableTransformationsCell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells =
+let install modes modalities modalcells transparencies =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for composable transformations mode theory");
@@ -141,6 +141,10 @@ let install modes modalities modalcells =
   let module Circle = Modality.Generate (Circ) in
   let module Box' = Modality.Generate (Box) in
   let module Tri' = Modality.Generate (Tri) in
+  (* None of the generators is a left adjoint. *)
+  Modality.set_transparency transparencies Circle.modality `Singleton;
+  Modality.set_transparency transparencies Box'.modality `Singleton;
+  Modality.set_transparency transparencies Tri'.modality `Singleton;
   Modalcell.choose_theory
     (module ComposableTransformationsCell (DomMode) (CodMode) (Circle) (Box') (Tri')
     : Modalcell.Theory)

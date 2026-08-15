@@ -253,23 +253,20 @@ struct
   (* The theory of modality properties is nested inside the cells module, so that installing both
      theories instantiates this functor -- and in particular Modalcell.generate, which allocates
      fresh generating 2-cells -- only once. *)
+
+  (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
     let tangible _ = true
-    let pellucid _ = false
 
-    (* The left adjoints (the identity and ʃ) are transparent; ♭ is not. *)
-    let transparent : type a m b. (a, m, b) Modality.t -> bool =
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
      fun m ->
       let (Normalize (nf, _, _)) = normalize m in
-      match Modality.compare nf flat with
-      | Eq -> false
-      | Neq -> true
-
-    let translucent _ = true
+      Modality.Wrap nf
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
+let install (module V : Variant) modes modalities modalcells transparencies =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for cospatial mode theory");
@@ -290,5 +287,8 @@ let install (module V : Variant) modes modalities modalcells =
   let module Shape = Modality.Generate (Sh) in
   let module Flat = Modality.Generate (Fl) in
   let module Cells = CospatialCells (V) (Type) (Shape) (Flat) in
+  (* ʃ is a left adjoint; ♭ is not. *)
+  Modality.set_transparency transparencies Shape.modality `Nonrecursive;
+  Modality.set_transparency transparencies Flat.modality `Singleton;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

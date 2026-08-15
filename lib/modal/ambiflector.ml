@@ -186,21 +186,19 @@ struct
         ^ "_"
         ^ string_of_int (Modality.length (Modalcell.vtgt c))
 
-  (* The theory of modality properties is nested inside the cells module, so that installing
-     both theories instantiates this functor -- and in particular Modalcell.generate, which
-     allocates fresh generating 2-cells -- only once. *)
+  (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
     let tangible _ = true
-    let pellucid _ = false
 
-    (* Every modality here (id or ♮, its only two normal forms) is a left adjoint, since ♮ is
-       adjoint to itself. *)
-    let transparent _ = true
-    let translucent _ = true
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
+     fun m ->
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
+let install (module V : Variant) modes modalities modalcells transparencies =
   (match modes with
   | [ ty ] -> TestmodeGen.name := ty
   | [] -> ()
@@ -219,5 +217,7 @@ let install (module V : Variant) modes modalities modalcells =
   | [] -> ()
   | [ zero ] -> Modalcell.rename Cells.zero zero
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
+  (* ♮ is adjoint to itself, hence a left adjoint. *)
+  Modality.set_transparency transparencies Amb.modality `Nonrecursive;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

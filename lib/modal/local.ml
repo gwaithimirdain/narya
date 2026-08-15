@@ -372,39 +372,22 @@ struct
 
   (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
-    (* Every modality whose normalization doesn't contain a ∇ is transparent (that is, identities, □, △, and △□). *)
-    let rec transparent_normal : type a m b. (a, m, b) Modality.t -> bool = function
-      | Path (Zero, _) -> true
-      | Path (Suc (m, g), mode) -> (
-          match Modality.Gen.compare g Nabla.modality with
-          | Eq -> false
-          | Neq -> transparent_normal (Path (m, mode)))
-
-    let transparent m =
-      let (Normalize (m, _, _)) = normalize m in
-      transparent_normal m
-
-    (* In the discrete case, ∇ is not tangible or translucent, so that it doesn't become discrete (it should be codiscrete). *)
+    (* In the discrete case, ∇ is not tangible, so that it doesn't become discrete (it should be codiscrete). *)
     let tangible : type a m b. (a, m, b) Modality.t -> bool =
      fun m ->
       match Modality.compare m nab with
       | Eq -> V.nabla_tangible
       | Neq -> true
 
-    let translucent m = tangible m
-
-    (* In the discrete case, where we have a specific semantics in mind, △ is pellucid since it has a left adjoint, so is the inverse image of a locally connected geometric morphism. *)
-    let pellucid : type a m b. (a, m, b) Modality.t -> bool =
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
      fun m ->
-      if V.tri_pellucid then
-        match Modality.compare m tri with
-        | Eq -> true
-        | Neq -> false
-      else false
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
+let install (module V : Variant) modes modalities modalcells transparencies =
   (match modalcells with
   | [] -> ()
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
@@ -432,5 +415,11 @@ let install (module V : Variant) modes modalities modalcells =
   let module Box = Modality.Generate (Box) in
   let module Nabla = Modality.Generate (Nabla) in
   let module Cells = LocalCells (V) (Disc) (Type) (Triangle) (Box) (Nabla) in
+  (* △ and □ are left adjoints, and in the discrete case, where we have a specific semantics in mind, △ is also the inverse image of a locally connected geometric morphism, hence preserves everything.  ∇ is a right adjoint, and in the discrete case it isn't even tangible. *)
+  Modality.set_transparency transparencies Triangle.modality
+    (if V.tri_pellucid then `Any else `Nonrecursive);
+  Modality.set_transparency transparencies Box.modality `Nonrecursive;
+  Modality.set_transparency transparencies Nabla.modality
+    (if V.nabla_tangible then `Singleton else `None);
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

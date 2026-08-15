@@ -86,7 +86,7 @@ struct
     ^ string_of_int (Modality.length (Modalcell.vtgt m))
 end
 
-let install modes modalities modalcells =
+let install modes modalities modalcells transparencies =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for reflector mode theory");
@@ -102,4 +102,6 @@ let install modes modalities modalcells =
   | _ -> failwith "wrong number of modality names for reflector mode theory");
   Modality.set_one_char true modalities;
   let module Reflector = Modality.Generate (Sharp) in
+  (* ♯ is a right adjoint. *)
+  Modality.set_transparency transparencies Reflector.modality `Singleton;
   Modalcell.choose_theory (module ReflectorCells (Testmode) (Reflector) : Modalcell.Theory)

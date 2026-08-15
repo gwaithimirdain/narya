@@ -115,7 +115,7 @@ struct
     ^ string_of_int (Modality.length (Modalcell.vtgt m))
 end
 
-let install (module V : Variant) modes modalities modalcells =
+let install (module V : Variant) modes modalities modalcells transparencies =
   (match modalcells with
   | [] -> ()
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
@@ -131,4 +131,6 @@ let install (module V : Variant) modes modalities modalcells =
   | _ -> failwith ("wrong number of modality names for " ^ V.name ^ " mode theory"));
   Modality.set_one_char true modalities;
   let module Coreflector = Modality.Generate (Flat) in
+  (* ♭ is a coreflector, hence a right adjoint, so it preserves no more than the structure of a single-constructor datatype. *)
+  Modality.set_transparency transparencies Coreflector.modality `Singleton;
   Modalcell.choose_theory (module CoreflectorCells (V) (Testmode) (Coreflector) : Modalcell.Theory)

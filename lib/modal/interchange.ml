@@ -128,8 +128,12 @@ module InterchangeCell
   let tld_lf = Modality.Path (Suc (Suc (Zero, Lf.modality), Tld.modality), cmode)
 
   (* The four whiskered 2-cells forming the sides of the interchange square. *)
-  let alpha_rt = Modalcell.postwhisker (Suc (Zero, Tri.modality)) (Suc (Zero, Tld.modality)) rt alpha
-  let alpha_lf = Modalcell.postwhisker (Suc (Zero, Tri.modality)) (Suc (Zero, Tld.modality)) lf alpha
+  let alpha_rt =
+    Modalcell.postwhisker (Suc (Zero, Tri.modality)) (Suc (Zero, Tld.modality)) rt alpha
+
+  let alpha_lf =
+    Modalcell.postwhisker (Suc (Zero, Tri.modality)) (Suc (Zero, Tld.modality)) lf alpha
+
   let beta_tri = Modalcell.prewhisker (Suc (Zero, Tri.modality)) (Suc (Zero, Tri.modality)) beta tri
   let beta_tld = Modalcell.prewhisker (Suc (Zero, Tld.modality)) (Suc (Zero, Tld.modality)) beta tld
 
@@ -179,7 +183,7 @@ module InterchangeCell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells =
+let install modes modalities modalcells transparencies =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for interchange mode theory");
@@ -210,5 +214,10 @@ let install modes modalities modalcells =
   let module Tld' = Modality.Generate (Tld) in
   let module Rt' = Modality.Generate (Rt) in
   let module Lf' = Modality.Generate (Lf) in
+  (* None of the generators is a left adjoint. *)
+  Modality.set_transparency transparencies Tri'.modality `Singleton;
+  Modality.set_transparency transparencies Tld'.modality `Singleton;
+  Modality.set_transparency transparencies Rt'.modality `Singleton;
+  Modality.set_transparency transparencies Lf'.modality `Singleton;
   Modalcell.choose_theory
     (module InterchangeCell (AMode) (BMode) (CMode) (Tri') (Tld') (Rt') (Lf') : Modalcell.Theory)

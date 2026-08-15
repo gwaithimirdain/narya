@@ -136,7 +136,7 @@ mention their mutual companions:
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def nbad (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ u | suc. n ↦ u ] ]
-     ^ window modality ○ must be pellucid since the datatype has recursive constructors
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
   
   [1]
 
@@ -144,7 +144,7 @@ mention their mutual companions:
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def rbad (u : ○ R) : ⊥' ≔ match u [ circle. w ↦ match (w :○| _) [ r. y ↦ rbad (circle. y) ] ]
-     ^ window modality ○ must be pellucid since the datatype has recursive constructors
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
   
   [1]
 
@@ -152,7 +152,7 @@ mention their mutual companions:
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def xbad (u : ○ X) : ○ Y ≔ match u [ circle. w ↦ match (w :○| _) [ x. v ↦ circle. v ] ]
-     ^ window modality ○ must be pellucid since the datatype has recursive constructors
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
   
   [1]
 
@@ -163,7 +163,7 @@ let rec datatype is still non-recursive:
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def lbad (u : ○ LT) : ○ LT ≔ match u [ circle. w ↦ match (w :○| _) [ t. y ↦ circle. y ] ]
-     ^ window modality ○ must be pellucid since the datatype has recursive constructors
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
   
   [1]
 
@@ -180,7 +180,7 @@ a clean let-bound variable is fine:
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def dbad (u : ○ DD) : ○ DD ≔ match u [ circle. w ↦ match (w :○| _) [ d. y ↦ u ] ]
-     ^ window modality ○ must be pellucid since the datatype has recursive constructors
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
   
   [1]
 
@@ -208,7 +208,7 @@ recursively makes it permanent:
    ￫ error[E1707]
    ￭ command line fake-interact
    1 | def H : DomType ≔ data [ h. (_ : ?) ] def hbad (u : ○ H) : ○ H ≔ match u [ circle. w ↦ match (w :○| _) [ h. y ↦ circle. (h. y) ] ]
-     ^ window modality ○ must be pellucid since it is not yet known whether the datatype has recursive constructors, due to unsolved holes in its constructor types
+     ^ window modality ○ has transparency 'nonrecursive', but at least 'any' is required since it is not yet known whether the datatype has recursive constructors, due to unsolved holes in its constructor types
   
 
   $ narya preserve.ny -fake-interact "def H : DomType ≔ data [ h. (_ : ?) ] solve 0 ≔ ⊥ def hgood (u : ○ H) : ○ H ≔ match u [ circle. w ↦ match (w :○| _) [ h. y ↦ circle. (h. y) ] ]"
@@ -244,7 +244,7 @@ recursively makes it permanent:
    ￫ error[E1707]
    ￭ command line fake-interact
    1 | def H : DomType ≔ data [ h. (_ : ?) ] solve 0 ≔ H def hbad (u : ○ H) : ○ H ≔ match u [ circle. w ↦ match (w :○| _) [ h. y ↦ circle. (h. y) ] ]
-     ^ window modality ○ must be pellucid since the datatype has recursive constructors
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
   
 
 A datatype defined inside a hole solution that mentions its enclosing constant
@@ -266,7 +266,7 @@ is recursive:
    ￫ error[E1707]
    ￭ command line fake-interact
    1 | def K : DomType ≔ ? solve 0 ≔ data [ k. (_ : K) ] def kbad (u : ○ K) : ○ K ≔ match u [ circle. w ↦ match (w :○| _) [ k. y ↦ circle. (k. y) ] ]
-     ^ window modality ○ must be pellucid since the datatype has recursive constructors
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
   
 
   $ narya preserve.ny -fake-interact "def L : DomType ≔ ? solve 0 ≔ data [ l. ] def lgood (u : ○ L) : ○ L ≔ match u [ circle. w ↦ match (w :○| _) [ l. ↦ circle. (l.) ] ]"

@@ -148,10 +148,15 @@ let check_names modes modalities modalcells =
 
 (* Actually install a complete set of type theory options, fixing the theory for the rest of the run.  This is called by Execute.fix_options, just before the first command that isn't an "option" command.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it. *)
 let install_options ~install_hott (opts : Options.t) =
+  (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
+  Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
+    ~internal:opts.internal ~hott:opts.hott;
   (match Options.Theories.find opts.theory with
   (* The installation functions signal a wrong number of user-supplied names by raising Failure.  That's a user error in the options, not a bug, so we report it as one; otherwise the enclosing handler would turn it into an anomaly. *)
   | Some e -> (
-      try e.install opts.modes opts.modalities opts.modalcells
+      try
+        (* TODO: The user has no way to override the transparencies yet; that awaits a syntax for it in the "option modal" command. *)
+        e.install opts.modes opts.modalities opts.modalcells Modal.Modality.StringMap.empty
       with Failure msg -> Reporter.fatal (Invalid_options [ msg ]))
   | None ->
       Reporter.fatal
@@ -160,8 +165,6 @@ let install_options ~install_hott (opts : Options.t) =
   (* The universe notations are named after the modes, so they can only be installed once the mode theory is. *)
   Parser.Builtins.install_universes ();
   Core.Discrete.set !discreteness;
-  Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
-    ~internal:opts.internal ~hott:opts.hott;
   Options.set_installed opts;
   if opts.hott then install_hott () else Check.gel_ok := true
 

@@ -38,16 +38,24 @@ module Map : MAP3_MAKER with module Key := Path.Make(Gen)
 
 module type Theory = sig
   val tangible : ('a, 'm, 'b) t -> bool
-  val pellucid : ('a, 'm, 'b) t -> bool
-  val transparent : ('a, 'm, 'b) t -> bool
-  val translucent : ('a, 'm, 'b) t -> bool
+
+  (* Reduce a modality to an isomorphic normal form; the default is to leave it alone.  Transparency is computed from this, so that a generating factor which the theory's isomorphisms cancel doesn't restrict what can be matched under the composite. *)
+  val normalize : ('a, 'm, 'b) t -> ('a, 'b) wrapped
 end
 
 val choose_theory : (module Theory) -> unit
 val tangible : ('a, 'm, 'b) t -> bool
-val pellucid : ('a, 'm, 'b) t -> bool
-val transparent : ('a, 'm, 'b) t -> bool
-val translucent : ('a, 'm, 'b) t -> bool
+
+(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it.  See modality.ml for the meanings of the values, which are linearly ordered.  A mode theory fixes the transparency of each of its generating modalities when it is installed, with [set_transparency]; that of a composite is computed from those. *)
+type transparency = [ `None | `Singleton | `Nonrecursive | `Any ]
+
+module StringMap : Stdlib.Map.S with type key = string
+
+type transparencies = transparency StringMap.t
+
+val string_of_transparency : transparency -> string
+val set_transparency : transparencies -> ('a, 'm, 'b) gen -> transparency -> unit
+val transparency : ('a, 'm, 'b) t -> transparency
 
 module Cube : (F : Signatures.Fam3) -> sig
   module Parent : sig

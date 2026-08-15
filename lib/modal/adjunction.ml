@@ -248,35 +248,7 @@ struct
    fun c -> Pairing.to_string (Pairing.of_cell ~allow_loops:false { gen_pairs } c)
 end
 
-module AdjunctionModalities
-    (V : Variant)
-    (Disc : Mode.Generated with module G := DiscGen(V))
-    (Type : Mode.Generated with module G := TypeGen)
-    (Triangle : Modality.Generated with module G := TriangleGen(V)(Disc)(Type))
-    (Box : Modality.Generated with module G := BoxGen(V)(Disc)(Type)) : Modality.Theory = struct
-  let tangible _ = true
-
-  (* The left adjoints (the identities and △) are transparent. *)
-  let rec transparent : type a m b. (a, m, b) Modality.t -> bool = function
-    | Path (Zero, _) -> true
-    | Path (Suc (m, g), mode) -> (
-        match Modality.Gen.compare g Box.modality with
-        | Eq -> false
-        | Neq -> transparent (Path (m, mode)))
-
-  let translucent _ = true
-
-  (* In the discrete case, where we have a specific semantics in mind, △ is pellucid since it has a left adjoint, so is the inverse image of a locally connected geometric morphism. *)
-  let pellucid : type a m b. (a, m, b) Modality.t -> bool =
-   fun m ->
-    if V.tri_pellucid then
-      match Modality.compare m (Path (Suc (Zero, Triangle.modality), Type.mode)) with
-      | Eq -> true
-      | Neq -> false
-    else false
-end
-
-let install (module V : Variant) modes modalities modalcells =
+let install (module V : Variant) modes modalities modalcells transparencies =
   let module Disc = DiscGen (V) in
   (match modes with
   | [ disc; ty ] ->
@@ -304,6 +276,8 @@ let install (module V : Variant) modes modalities modalcells =
       Modalcell.rename Cells.unit eta;
       Modalcell.rename Cells.counit eps
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
-  Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory
-    (module AdjunctionModalities (V) (Disc) (Type) (Triangle) (Box) : Modality.Theory)
+  (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything.  □ is a right adjoint. *)
+  Modality.set_transparency transparencies Triangle.modality
+    (if V.tri_pellucid then `Any else `Nonrecursive);
+  Modality.set_transparency transparencies Box.modality `Singleton;
+  Modalcell.choose_theory (module Cells : Modalcell.Theory)

@@ -54,8 +54,7 @@ module Transformationcell
     (DomMode : Mode.Generated with module G := DomGen)
     (CodMode : Mode.Generated with module G := CodGen)
     (Circle : Modality.Generated with module G := CircGen(DomMode)(CodMode))
-    (Box : Modality.Generated with module G := BoxGen(DomMode)(CodMode)) : Modalcell.Theory =
-struct
+    (Box : Modality.Generated with module G := BoxGen(DomMode)(CodMode)) : Modalcell.Theory = struct
   let circ = Modality.of_gen Circle.modality
   let box = Modality.of_gen Box.modality
 
@@ -86,7 +85,7 @@ struct
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells =
+let install modes modalities modalcells transparencies =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for transformation mode theory");
@@ -109,5 +108,8 @@ let install modes modalities modalcells =
   Modality.set_one_char true modalities;
   let module Circle = Modality.Generate (Circ) in
   let module Box' = Modality.Generate (Box) in
+  (* Neither generator is a left adjoint. *)
+  Modality.set_transparency transparencies Circle.modality `Singleton;
+  Modality.set_transparency transparencies Box'.modality `Singleton;
   Modalcell.choose_theory
     (module Transformationcell (DomMode) (CodMode) (Circle) (Box') : Modalcell.Theory)

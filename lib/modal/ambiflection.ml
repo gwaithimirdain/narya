@@ -328,22 +328,19 @@ struct
         ^ "_"
         ^ string_of_int (Modality.length (Modalcell.vtgt c))
 
-  (* The theory of modality properties is nested inside the cells module, so that installing both
-     theories instantiates this functor -- and in particular Modalcell.generate, which allocates
-     fresh generating 2-cells -- only once. *)
+  (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
     let tangible _ = true
-    let pellucid _ = false
 
-    (* Every modality here (id_Disc, id_Type, △, □, or △□, its only five normal forms) is a left
-       adjoint: △ and □ are each sinister via one of the two adjunctions, and every normal form is
-       a composite of these (or an identity). *)
-    let transparent _ = true
-    let translucent _ = true
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
+     fun m ->
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
+let install (module V : Variant) modes modalities modalcells transparencies =
   let module Disc = DiscGen (V) in
   (match modes with
   | [ disc; ty ] ->
@@ -373,5 +370,8 @@ let install (module V : Variant) modes modalities modalcells =
       Modalcell.rename Cells.counit eps;
       Modalcell.rename Cells.zero zero
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
+  (* △ and □ are each a left adjoint, by one of the two adjunctions. *)
+  Modality.set_transparency transparencies Triangle.modality `Nonrecursive;
+  Modality.set_transparency transparencies Box.modality `Nonrecursive;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

@@ -202,7 +202,10 @@ module Code = struct
     | Modalcell_mismatch : string * ('a, 'm, 'n, 'b) Modalcell.t * ('c, 'r, 's, 'd) Modalcell.t -> t
     | Intangible_modality : ('a, 'm, 'b) Modality.t -> t
     | Nontransparent_window_modality :
-        ('a, 'm, 'b) Modality.t * bool * [ `Nonrecursive | `Recursive | `Unknown ]
+        ('a, 'm, 'b) Modality.t
+        * Modality.transparency
+        * bool
+        * [ `Nonrecursive | `Recursive | `Unknown ]
         -> t
     | Non_mode_synthesizing : string -> t
     | Invalid_mode_theory : string -> t
@@ -985,19 +988,26 @@ module Code = struct
             (Modality.to_string (Modalcell.vtgt key))
             (Modalcell.to_string key) (Modality.to_string ctx_lock)
       | Intangible_modality m -> textf "modality %s is not tangible" (Modality.to_string m)
-      | Nontransparent_window_modality (m, _, `Recursive) ->
-          textf "window modality %s must be pellucid since the datatype has recursive constructors"
-            (Modality.to_string m)
-      | Nontransparent_window_modality (m, _, `Unknown) ->
+      | Nontransparent_window_modality (m, t, _, `Recursive) ->
           textf
-            "window modality %s must be pellucid since it is not yet known whether the datatype has recursive constructors, due to unsolved holes in its constructor types"
+            "window modality %s has transparency '%s', but a datatype with recursive constructors requires at least 'any'"
             (Modality.to_string m)
-      | Nontransparent_window_modality (m, false, `Nonrecursive) ->
-          textf "window modality %s must be pellucid or transparent" (Modality.to_string m)
-      | Nontransparent_window_modality (m, true, `Nonrecursive) ->
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, _, `Unknown) ->
           textf
-            "window modality %s must be pellucid or transparent, or translucent since the datatype has only one constructor"
+            "window modality %s has transparency '%s', but at least 'any' is required since it is not yet known whether the datatype has recursive constructors, due to unsolved holes in its constructor types"
             (Modality.to_string m)
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, false, `Nonrecursive) ->
+          textf
+            "window modality %s has transparency '%s', but a datatype with more than one constructor requires at least 'nonrecursive'"
+            (Modality.to_string m)
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, true, `Nonrecursive) ->
+          textf
+            "window modality %s has transparency '%s', but matching against a datatype requires at least 'singleton'"
+            (Modality.to_string m)
+            (Modality.string_of_transparency t)
       | Missing_key (vdom, vcod) ->
           textf "use of %a variable behind %a lock requires a key" pp_printed
             (print (PString (Modality.to_string vdom)))

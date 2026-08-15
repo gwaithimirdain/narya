@@ -5,7 +5,7 @@ module type Variant = sig
 
   val nonparametric : nonparametric D.t
   val name : string
-  val transparent : bool
+  val transparency : Modality.transparency
 end
 
 module Ordinary = struct
@@ -13,7 +13,7 @@ module Ordinary = struct
 
   let nonparametric = D.zero
   let name = "functor"
-  let transparent = false
+  let transparency = `Singleton
 end
 
 module Transparent = struct
@@ -21,7 +21,7 @@ module Transparent = struct
 
   let nonparametric = D.zero
   let name = "functor"
-  let transparent = true
+  let transparency = `Nonrecursive
 end
 
 module Discrete = struct
@@ -29,7 +29,7 @@ module Discrete = struct
 
   let nonparametric = D.one
   let name = "discrete functor"
-  let transparent = false
+  let transparency = `Singleton
 end
 
 module DomGen (V : Variant) = struct
@@ -91,14 +91,7 @@ module Functorcell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-module FunctorModalities (V : Variant) : Modality.Theory = struct
-  let tangible _ = true
-  let pellucid _ = false
-  let transparent _ = V.transparent
-  let translucent _ = true
-end
-
-let install (module V : Variant) modes modalities modalcells =
+let install (module V : Variant) modes modalities modalcells transparencies =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for functor mode theory");
@@ -118,5 +111,6 @@ let install (module V : Variant) modes modalities modalcells =
   | _ -> failwith "wrong number of modality names for functor mode theory");
   Modality.set_one_char true modalities;
   let module Functor = Modality.Generate (CircGen) in
-  Modalcell.choose_theory (module Functorcell (V) (DomMode) (CodMode) (Functor) : Modalcell.Theory);
-  Modality.choose_theory (module FunctorModalities (V) : Modality.Theory)
+  (* Whether ○ is transparent is what distinguishes the transparent variant of this theory. *)
+  Modality.set_transparency transparencies Functor.modality V.transparency;
+  Modalcell.choose_theory (module Functorcell (V) (DomMode) (CodMode) (Functor) : Modalcell.Theory)
