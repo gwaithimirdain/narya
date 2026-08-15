@@ -172,17 +172,27 @@ module Command = struct
         wsarity : Whitespace.t list;
         flags : option_parens option;
       }
-    (* A comma-separated list of clauses after a ≔, as in "modal ≔ discrete tconn, modes △ □".  The list is empty if there was no ≔ at all, as for an abbreviation like "dtt" that takes no arguments. *)
-    | Clauses of { wscoloneq : Whitespace.t list; clauses : option_clause list }
+    (* A mode theory: "modal ≔ adjunction (modes ≔ Type Disc, modalities ≔ tri box)".  The name of the theory, which can be several words, comes first, followed by any renaming of its modes, modalities, and cells. *)
+    | Modal of {
+        wscoloneq : Whitespace.t list;
+        theory : (string * Whitespace.t list) list;
+        fields : option_parens option;
+      }
+    (* An option that takes no arguments, such as the abbreviation "dtt", and anything whose name we don't recognize. *)
+    | Noargs
 
-  (* One comma-separated clause of an "option" command, such as "modalities △ □".  Each word is stored with the whitespace that followed it, and the clause with the whitespace that followed the comma introducing it (empty for the first clause). *)
-  and option_clause = { wscomma : Whitespace.t list; words : (string * Whitespace.t list) list }
-
-  (* A parenthesized comma-separated list of words, such as "(rel, Br)".  Each word is stored with the whitespace of the comma preceding it (empty for the first one) and the whitespace following it. *)
+  (* A parenthesized comma-separated list of clauses, such as "(rel, Br)" or "(modes ≔ Type Disc, modalities ≔ tri box)". *)
   and option_parens = {
     wslparen : Whitespace.t list;
-    entries : (Whitespace.t list * string * Whitespace.t list) list;
+    clauses : option_clause list;
     wsrparen : Whitespace.t list;
+  }
+
+  (* One clause of such a list: either a bare list of words, or, like a field of a labeled tuple, a label followed by a ≔ and then words.  Each word is stored with the whitespace that followed it, the label with the whitespace that followed its ≔, and the clause with the whitespace that followed the comma introducing it (empty for the first clause). *)
+  and option_clause = {
+    wscomma : Whitespace.t list;
+    label : ((string * Whitespace.t list) list * Whitespace.t list) option;
+    words : (string * Whitespace.t list) list;
   }
 end
 
@@ -191,14 +201,16 @@ include Command
 (* Interpret the name and arguments of an "option" command as a partial specification of the type theory (see Core.Options).  The settings are bundled into packages rather than being individually selectable: a single "option parametric" specifies the arity, the direction names, and internality all at once, and a single "option modal" specifies the mode theory together with any renaming of its modes, modalities, and cells.  This is because those settings are not independent -- some mode theories are compatible only with certain arities, or only with external parametricity -- so allowing a file to specify one without the others would suggest a polymorphism that doesn't exist. *)
 let interpret_option (what : string) (args : option_args) : Options.partial =
   let invalid msg = fatal (Invalid_option (what, msg)) in
-  (* For interpretation we only need the words, not their whitespace. *)
+  (* An unlabeled parenthesized list, such as the reflexivity names "(rel, Br)": for interpretation we need only one word from each clause. *)
   let parens_words = function
-    | Some (p : option_parens) -> List.map (fun (_, w, _) -> w) p.entries
+    | Some (p : option_parens) ->
+        List.map
+          (fun (c : option_clause) ->
+            match (c.label, c.words) with
+            | None, [ (w, _) ] -> w
+            | _ -> invalid "expected a comma-separated list of words")
+          p.clauses
     | None -> [] in
-  let clauses =
-    match args with
-    | Clauses { clauses; _ } -> List.map (fun (c : option_clause) -> List.map fst c.words) clauses
-    | Direction _ -> [] in
   match (what, args) with
   | "parametric", Direction { letter; names; arity; flags; _ } ->
       (* The absence of an "option parametric" command asserts higher observational type theory, so its presence is what turns parametricity on.
@@ -226,31 +238,32 @@ let interpret_option (what : string) (args : option_args) : Options.partial =
         prefl_names = Some (parens_words names);
         pinternal = Some internal;
       }
-  | "parametric", Clauses _ ->
-      (* The parser only produces [Clauses] for an option it doesn't know the syntax of. *)
-      invalid "expected a direction, as in 'option parametric p (rel, Br) ≔ 2'"
-  | "modal", _ ->
-      (* The first clause is the name of the mode theory; the rest rename its modes, modalities, and cells.  The absence of an "option modal" command asserts the trivial mode theory, so there is no point in a bare "option modal" with no theory named. *)
-      let opts = ref Options.empty in
-      List.iteri
-        (fun i clause ->
-          match (i, clause) with
-          | 0, name -> (
-              match Options.Theories.find name with
-              | Some e -> opts := { !opts with ptheory = Some e.name }
-              | None ->
-                  invalid
-                    (Printf.sprintf "unknown mode theory '%s'" (Options.Theories.to_string name)))
-          | _, "modes" :: xs -> opts := { !opts with pmodes = Some xs }
-          | _, "modalities" :: xs -> opts := { !opts with pmodalities = Some xs }
-          | _, "modalcells" :: xs -> opts := { !opts with pmodalcells = Some xs }
-          | _, ws -> invalid (Printf.sprintf "unknown clause '%s'" (String.concat " " ws)))
-        clauses;
-      if clauses = [] then invalid "expected the name of a mode theory";
+  | "modal", Modal { theory; fields; _ } ->
+      (* The name of the mode theory comes first; the labeled clauses that may follow it rename that theory's modes, modalities, and cells.  The absence of an "option modal" command asserts the trivial mode theory, so there is no point in an "option modal" with no theory named. *)
+      let name = List.map fst theory in
+      let opts =
+        ref
+          (match Options.Theories.find name with
+          | Some e -> { Options.empty with ptheory = Some e.name }
+          | None ->
+              invalid (Printf.sprintf "unknown mode theory '%s'" (Options.Theories.to_string name)))
+      in
+      List.iter
+        (fun (c : option_clause) ->
+          let xs = List.map fst c.words in
+          match c.label with
+          | Some ([ ("modes", _) ], _) -> opts := { !opts with pmodes = Some xs }
+          | Some ([ ("modalities", _) ], _) -> opts := { !opts with pmodalities = Some xs }
+          | Some ([ ("modalcells", _) ], _) -> opts := { !opts with pmodalcells = Some xs }
+          | Some (l, _) ->
+              invalid (Printf.sprintf "unknown clause '%s'" (String.concat " " (List.map fst l)))
+          | None -> invalid "expected a labeled clause, as in '(modes ≔ Type Disc)'")
+        (match fields with
+        | Some f -> f.clauses
+        | None -> []);
       !opts
   (* Abbreviations, which expand to a combination of the above. *)
-  | "dtt", _ ->
-      if clauses <> [] then invalid "expected no clauses";
+  | "dtt", Noargs ->
       {
         Options.empty with
         phott = Some false;
@@ -822,17 +835,29 @@ module Parse = struct
     let* ws = zero_or_more option_word in
     return (w :: ws)
 
-  (* A parenthesized comma-separated list of words, such as "(rel, Br)" or "(external)". *)
+  (* One clause of a parenthesized list: either a bare list of words, as in "(rel, Br)", or a label and a ≔ followed by words, as in "(modes ≔ Type Disc)".  We parse the words first and only then look for a ≔, so that the two cases don't have to be told apart in advance. *)
+  let option_clause wscomma =
+    let* words = option_words in
+    let* labeled =
+      optional
+        (let* wscoloneq = token Coloneq in
+         let* rest = option_words in
+         return (wscoloneq, rest)) in
+    match labeled with
+    | None -> return { Command.wscomma; label = None; words }
+    | Some (wscoloneq, rest) ->
+        return { Command.wscomma; label = Some (words, wscoloneq); words = rest }
+
+  (* A parenthesized comma-separated list of clauses, such as "(rel, Br)" or "(modes ≔ Type Disc, modalities ≔ tri box)". *)
   let option_parens =
     let* wslparen = token LParen in
-    let* w, ws = option_word in
+    let* first = option_clause [] in
     let* rest =
       zero_or_more
         (let* wscomma = token (Op ",") in
-         let* w, ws = option_word in
-         return (wscomma, w, ws)) in
+         option_clause wscomma) in
     let* wsrparen = token RParen in
-    return { Command.wslparen; entries = ([], w, ws) :: rest; wsrparen }
+    return { Command.wslparen; clauses = first :: rest; wsrparen }
 
   (* "option parametric" declares a direction of parametricity, so it has its own syntax naming that direction rather than a list of clauses. *)
   let option_direction =
@@ -843,21 +868,21 @@ module Parse = struct
     let* flags = optional option_parens in
     return (Command.Direction { letter; wsletter; names; wscoloneq; arity; wsarity; flags })
 
-  let option_clauses =
-    (let* wscoloneq = token Coloneq in
-     let* words = option_words in
-     let* rest =
-       zero_or_more
-         (let* wscomma = token (Op ",") in
-          let* words = option_words in
-          return { Command.wscomma; words }) in
-     return (Command.Clauses { wscoloneq; clauses = { Command.wscomma = []; words } :: rest }))
-    </> return (Command.Clauses { wscoloneq = []; clauses = [] })
+  (* "option modal" names a mode theory, which can be several words, and may then rename its modes, modalities, and cells. *)
+  let option_modal =
+    let* wscoloneq = token Coloneq in
+    let* theory = option_words in
+    let* fields = optional option_parens in
+    return (Command.Modal { wscoloneq; theory; fields })
 
   let option =
     let* wsoption = token Option in
     let* what, wswhat = option_word in
-    let* args = if what = "parametric" then option_direction else option_clauses in
+    let* args =
+      match what with
+      | "parametric" -> option_direction
+      | "modal" -> option_modal
+      | _ -> return Command.Noargs in
     let options = interpret_option what args in
     return (Command.Option { wsoption; what; wswhat; args; options })
 
@@ -1789,16 +1814,32 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
     | Option { wsoption; what; wswhat; args; _ } ->
         (* The parentheses bind tightly to the words just inside them, and each comma to the word just before it; the whitespace that follows an opening parenthesis or a comma is stored with the word after it, so we pair each word's document with the whitespace introducing the *next* one. *)
         let pp_parens (p : option_parens) =
-          let n = List.length p.entries in
-          List.mapi
-            (fun i (_, w, ws) ->
-              let opening = if i = 0 then Token.pp LParen ^^ pp_ws `None p.wslparen else empty in
-              if i = n - 1 then
-                (opening ^^ utf8string w ^^ pp_ws `None ws ^^ Token.pp RParen, p.wsrparen)
-              else
-                let wscomma, _, _ = List.nth p.entries (i + 1) in
-                (opening ^^ utf8string w ^^ pp_ws `None ws ^^ Token.pp (Op ","), wscomma))
-            p.entries in
+          let n = List.length p.clauses in
+          List.concat
+            (List.mapi
+               (fun i (c : option_clause) ->
+                 let closing, wsclosing =
+                   if i = n - 1 then (Token.pp RParen, p.wsrparen)
+                   else (Token.pp (Op ","), (List.nth p.clauses (i + 1)).wscomma) in
+                 let label =
+                   match c.label with
+                   | None -> []
+                   | Some (words, wscoloneq) ->
+                       List.map (fun (w, ws) -> (utf8string w, ws)) words
+                       @ [ (Token.pp Coloneq, wscoloneq) ] in
+                 let m = List.length c.words in
+                 let words =
+                   List.mapi
+                     (fun j (w, ws) ->
+                       if j = m - 1 then (utf8string w ^^ pp_ws `None ws ^^ closing, wsclosing)
+                       else (utf8string w, ws))
+                     c.words in
+                 (* The opening parenthesis prefixes the very first word inside it. *)
+                 match label @ words with
+                 | (d, ws) :: rest when i = 0 ->
+                     (Token.pp LParen ^^ pp_ws `None p.wslparen ^^ d, ws) :: rest
+                 | items -> items)
+               p.clauses) in
         let items =
           [ (Token.pp Option, wsoption); (utf8string what, wswhat) ]
           @
@@ -1808,23 +1849,10 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
               let pflags = Option.fold ~none:[] ~some:pp_parens flags in
               ((utf8string letter, wsletter) :: pnames)
               @ ((Token.pp Coloneq, wscoloneq) :: (utf8string arity, wsarity) :: pflags)
-          | Clauses { clauses = []; _ } -> []
-          | Clauses { wscoloneq; clauses } ->
-              let n = List.length clauses in
-              (Token.pp Coloneq, wscoloneq)
-              :: List.concat
-                   (List.mapi
-                      (fun i (c : option_clause) ->
-                        let m = List.length c.words in
-                        List.mapi
-                          (fun j (w, ws) ->
-                            (* A comma separates the clauses, and binds tightly to the last word of the one before it; the whitespace that follows the comma is stored with the clause after it. *)
-                            if j = m - 1 && i < n - 1 then
-                              ( utf8string w ^^ pp_ws `None ws ^^ Token.pp (Op ","),
-                                (List.nth clauses (i + 1)).wscomma )
-                            else (utf8string w, ws))
-                          c.words)
-                      clauses) in
+          | Modal { wscoloneq; theory; fields } ->
+              ((Token.pp Coloneq, wscoloneq) :: List.map (fun (w, ws) -> (utf8string w, ws)) theory)
+              @ Option.fold ~none:[] ~some:pp_parens fields
+          | Noargs -> [] in
         let rec go = function
           | [] -> (empty, [])
           | [ (d, ws) ] ->
