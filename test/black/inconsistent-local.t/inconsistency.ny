@@ -1,4 +1,4 @@
-option parametric ≔ arity 2, letter p, name rel Br
+option parametric p (rel, Br) ≔ 2
 option modal ≔ inconsistent local
 
 def ∇ (A :∇| Disc) : Type ≔ sig ( (x :□| _) .unnab : A )

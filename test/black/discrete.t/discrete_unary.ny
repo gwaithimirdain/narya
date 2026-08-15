@@ -1,4 +1,4 @@
-option parametric ≔ arity 1, letter p, name rel Br
+option parametric p (rel, Br) ≔ 1
 option modal ≔ discrete tconn
 
 axiom X : Type

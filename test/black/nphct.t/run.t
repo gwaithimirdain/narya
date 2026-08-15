@@ -41,10 +41,10 @@ Without the modality, an ordinary parameter IS degenerated in the higher field's
 context, so the same field type fails to check: the parameter A becomes a square
 of type Type⁽ᵉ⁾ A.0 A.1, which is not a Type.
 
-  $ narya -e "option parametric ≔ arity 2, letter p option modal ≔ discrete coreflector def sqrt (A : Type) : Type ≔ codata [ x .root.p : A ]"
+  $ narya -e "option parametric p ≔ 2 option modal ≔ discrete coreflector def sqrt (A : Type) : Type ≔ codata [ x .root.p : A ]"
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | option parametric ≔ arity 2, letter p option modal ≔ discrete coreflector def sqrt (A : Type) : Type ≔ codata [ x .root.p : A ]
+   1 | option parametric p ≔ 2 option modal ≔ discrete coreflector def sqrt (A : Type) : Type ≔ codata [ x .root.p : A ]
      ^ term synthesized type
          Type⁽ᵖ⁾ A.0 A.1
        but is being checked against type

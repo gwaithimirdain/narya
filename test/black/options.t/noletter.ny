@@ -1,3 +1,3 @@
-option parametric ≔ arity 1
+option parametric ≔ 2
 
 axiom A : Type

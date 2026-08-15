@@ -131,15 +131,13 @@ module Command = struct
             `Variables of Whitespace.t list * (Whitespace.t list * string * Whitespace.t list) list
           ];
       }
-    (* An "option" command sets part of the type theory (see Core.Options).  Unlike a "display" command, it can only appear at the very beginning of a file, before any command that checks anything, since the internal design doesn't allow the type theory to change partway through a run.  Its clauses are stored as the raw words that were parsed, together with their whitespace, so that the command can be reformatted faithfully; the meaning extracted from them is stored alongside in [options]. *)
+    (* An "option" command sets part of the type theory (see Core.Options).  Unlike a "display" command, it can only appear at the very beginning of a file, before any command that checks anything, since the internal design doesn't allow the type theory to change partway through a run.  Its arguments are stored as the raw words that were parsed, together with their whitespace, so that the command can be reformatted faithfully; the meaning extracted from them is stored alongside in [options]. *)
     | Option of {
         wsoption : Whitespace.t list;
-        (* The name of the option: "parametric", "modal", "discreteness", or an abbreviation like "dtt". *)
+        (* The name of the option: "parametric", "modal", or an abbreviation like "dtt". *)
         what : string;
         wswhat : Whitespace.t list;
-        (* Empty if there was no ≔, in which case [clauses] is empty too. *)
-        wscoloneq : Whitespace.t list;
-        clauses : option_clause list;
+        args : option_args;
         (* What this command contributes to the options in force. *)
         options : Options.partial;
       }
@@ -162,46 +160,76 @@ module Command = struct
     | Bof of Whitespace.t list
     | Eof
 
-  (* One comma-separated clause of an "option" command, such as "arity 1" or "modalities △ □".  Each word is stored with the whitespace that followed it, and the clause with the whitespace that followed the comma introducing it (empty for the first clause). *)
+  (* The arguments of an "option" command. *)
+  and option_args =
+    (* A direction of parametricity: "parametric p (rel, Br) ≔ 2 (external)".  The letter naming the direction comes first, followed by its reflexivity names if any; the arity comes after the ≔, followed by any flags. *)
+    | Direction of {
+        letter : string;
+        wsletter : Whitespace.t list;
+        names : option_parens option;
+        wscoloneq : Whitespace.t list;
+        arity : string;
+        wsarity : Whitespace.t list;
+        flags : option_parens option;
+      }
+    (* A comma-separated list of clauses after a ≔, as in "modal ≔ discrete tconn, modes △ □".  The list is empty if there was no ≔ at all, as for an abbreviation like "dtt" that takes no arguments. *)
+    | Clauses of { wscoloneq : Whitespace.t list; clauses : option_clause list }
+
+  (* One comma-separated clause of an "option" command, such as "modalities △ □".  Each word is stored with the whitespace that followed it, and the clause with the whitespace that followed the comma introducing it (empty for the first clause). *)
   and option_clause = { wscomma : Whitespace.t list; words : (string * Whitespace.t list) list }
+
+  (* A parenthesized comma-separated list of words, such as "(rel, Br)".  Each word is stored with the whitespace of the comma preceding it (empty for the first one) and the whitespace following it. *)
+  and option_parens = {
+    wslparen : Whitespace.t list;
+    entries : (Whitespace.t list * string * Whitespace.t list) list;
+    wsrparen : Whitespace.t list;
+  }
 end
 
 include Command
 
-(* Interpret the name and clauses of an "option" command as a partial specification of the type theory (see Core.Options).  The settings are bundled into packages rather than being individually selectable: a single "option parametric" specifies the arity, the direction names, and internality all at once, and a single "option modal" specifies the mode theory together with any renaming of its modes, modalities, and cells.  This is because those settings are not independent -- some mode theories are compatible only with certain arities, or only with external parametricity -- so allowing a file to specify one without the others would suggest a polymorphism that doesn't exist. *)
-let interpret_option (what : string) (clauses : option_clause list) : Options.partial =
+(* Interpret the name and arguments of an "option" command as a partial specification of the type theory (see Core.Options).  The settings are bundled into packages rather than being individually selectable: a single "option parametric" specifies the arity, the direction names, and internality all at once, and a single "option modal" specifies the mode theory together with any renaming of its modes, modalities, and cells.  This is because those settings are not independent -- some mode theories are compatible only with certain arities, or only with external parametricity -- so allowing a file to specify one without the others would suggest a polymorphism that doesn't exist. *)
+let interpret_option (what : string) (args : option_args) : Options.partial =
   let invalid msg = fatal (Invalid_option (what, msg)) in
   (* For interpretation we only need the words, not their whitespace. *)
-  let clauses = List.map (fun (c : option_clause) -> List.map fst c.words) clauses in
-  match what with
-  | "parametric" ->
+  let parens_words = function
+    | Some (p : option_parens) -> List.map (fun (_, w, _) -> w) p.entries
+    | None -> [] in
+  let clauses =
+    match args with
+    | Clauses { clauses; _ } -> List.map (fun (c : option_clause) -> List.map fst c.words) clauses
+    | Direction _ -> [] in
+  match (what, args) with
+  | "parametric", Direction { letter; names; arity; flags; _ } ->
       (* The absence of an "option parametric" command asserts higher observational type theory, so its presence is what turns parametricity on.
 
-         The arity and the letter are both required, with no defaults, because they are properties of a *direction* of parametricity rather than of the theory as a whole.  Once parametricity is multidirectional, an "option parametric" command will add a direction on top of the fibrant one rather than configuring the unique one, and each added direction will carry its own arity and letter; there would be nothing sensible for them to default to.  The reflexivity names, by contrast, may reasonably be left out, in which case the direction gets the default ones. *)
-      let opts = ref { Options.empty with phott = Some false; pinternal = Some true } in
-      List.iter
-        (fun clause ->
-          match clause with
-          | [ "arity"; n ] -> (
-              match int_of_string_opt n with
-              | Some n -> opts := { !opts with parity = Some n }
-              | None -> invalid (Printf.sprintf "arity '%s' is not a number" n))
-          | [ "letter"; c ] ->
-              if String.length c <> 1 || c.[0] < 'a' || c.[0] > 'z' then
-                invalid "the letter of a direction must be a single lowercase letter";
-              opts := { !opts with prefl_char = Some c.[0] }
-          (* A bare "name" clause, with no names after it, means that this direction has no reflexivity names at all. *)
-          | "name" :: names -> opts := { !opts with prefl_names = Some names }
-          | [ "internal" ] -> opts := { !opts with pinternal = Some true }
-          | [ "external" ] -> opts := { !opts with pinternal = Some false }
-          | ws -> invalid (Printf.sprintf "unknown clause '%s'" (String.concat " " ws)))
-        clauses;
-      if !opts.parity = None then invalid "an 'arity' clause is required";
-      if !opts.prefl_char = None then invalid "a 'letter' clause is required";
-      (* A direction with no "name" clause has no reflexivity names at all, exactly as if it had a bare "name" clause.  There is no default set of names to fall back on: names like refl/Id/ap belong to the fibrant direction, not to an arbitrary added one. *)
-      if !opts.prefl_names = None then opts := { !opts with prefl_names = Some [] };
-      !opts
-  | "modal" ->
+         The arity and the letter are both required by the syntax, with no defaults, because they are properties of a *direction* of parametricity rather than of the theory as a whole.  Once parametricity is multidirectional, an "option parametric" command will add a direction on top of the fibrant one rather than configuring the unique one, and each added direction will carry its own arity and letter; there would be nothing sensible for them to default to.  The reflexivity names, by contrast, may reasonably be left out, in which case the direction has none: there is no default set to fall back on, since names like refl/Id/ap belong to the fibrant direction rather than to an arbitrary added one. *)
+      if String.length letter <> 1 || letter.[0] < 'a' || letter.[0] > 'z' then
+        invalid "the letter of a direction must be a single lowercase letter";
+      let arity =
+        match int_of_string_opt arity with
+        | Some n -> n
+        | None -> invalid (Printf.sprintf "arity '%s' is not a number" arity) in
+      let internal =
+        List.fold_left
+          (fun _ w ->
+            match w with
+            | "internal" -> true
+            | "external" -> false
+            | w -> invalid (Printf.sprintf "unknown flag '%s'" w))
+          true (parens_words flags) in
+      {
+        Options.empty with
+        phott = Some false;
+        parity = Some arity;
+        prefl_char = Some letter.[0];
+        prefl_names = Some (parens_words names);
+        pinternal = Some internal;
+      }
+  | "parametric", Clauses _ ->
+      (* The parser only produces [Clauses] for an option it doesn't know the syntax of. *)
+      invalid "expected a direction, as in 'option parametric p (rel, Br) ≔ 2'"
+  | "modal", _ ->
       (* The first clause is the name of the mode theory; the rest rename its modes, modalities, and cells.  The absence of an "option modal" command asserts the trivial mode theory, so there is no point in a bare "option modal" with no theory named. *)
       let opts = ref Options.empty in
       List.iteri
@@ -221,7 +249,7 @@ let interpret_option (what : string) (clauses : option_clause list) : Options.pa
       if clauses = [] then invalid "expected the name of a mode theory";
       !opts
   (* Abbreviations, which expand to a combination of the above. *)
-  | "dtt" ->
+  | "dtt", _ ->
       if clauses <> [] then invalid "expected no clauses";
       {
         Options.empty with
@@ -232,7 +260,7 @@ let interpret_option (what : string) (clauses : option_clause list) : Options.pa
         pinternal = Some false;
         ptheory = Some [ "discrete"; "tconn" ];
       }
-  | _ -> fatal (Invalid_option (what, "unknown option"))
+  | _, _ -> fatal (Invalid_option (what, "unknown option"))
 
 module Parse = struct
   open Parse
@@ -794,21 +822,44 @@ module Parse = struct
     let* ws = zero_or_more option_word in
     return (w :: ws)
 
+  (* A parenthesized comma-separated list of words, such as "(rel, Br)" or "(external)". *)
+  let option_parens =
+    let* wslparen = token LParen in
+    let* w, ws = option_word in
+    let* rest =
+      zero_or_more
+        (let* wscomma = token (Op ",") in
+         let* w, ws = option_word in
+         return (wscomma, w, ws)) in
+    let* wsrparen = token RParen in
+    return { Command.wslparen; entries = ([], w, ws) :: rest; wsrparen }
+
+  (* "option parametric" declares a direction of parametricity, so it has its own syntax naming that direction rather than a list of clauses. *)
+  let option_direction =
+    let* letter, wsletter = option_word in
+    let* names = optional option_parens in
+    let* wscoloneq = token Coloneq in
+    let* arity, wsarity = option_word in
+    let* flags = optional option_parens in
+    return (Command.Direction { letter; wsletter; names; wscoloneq; arity; wsarity; flags })
+
+  let option_clauses =
+    (let* wscoloneq = token Coloneq in
+     let* words = option_words in
+     let* rest =
+       zero_or_more
+         (let* wscomma = token (Op ",") in
+          let* words = option_words in
+          return { Command.wscomma; words }) in
+     return (Command.Clauses { wscoloneq; clauses = { Command.wscomma = []; words } :: rest }))
+    </> return (Command.Clauses { wscoloneq = []; clauses = [] })
+
   let option =
     let* wsoption = token Option in
     let* what, wswhat = option_word in
-    let* wscoloneq, clauses =
-      (let* wscoloneq = token Coloneq in
-       let* words = option_words in
-       let* rest =
-         zero_or_more
-           (let* wscomma = token (Op ",") in
-            let* words = option_words in
-            return { Command.wscomma; words }) in
-       return (wscoloneq, { Command.wscomma = []; words } :: rest))
-      </> return ([], []) in
-    let options = interpret_option what clauses in
-    return (Command.Option { wsoption; what; wswhat; wscoloneq; clauses; options })
+    let* args = if what = "parametric" then option_direction else option_clauses in
+    let options = interpret_option what args in
+    return (Command.Option { wsoption; what; wswhat; args; options })
 
   let undo =
     let* wsundo = token Undo in
@@ -1735,13 +1786,30 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
         (* Same with split, except here we've already done the printing. *)
         (0, data.printed_term, [])
     (* Unlike "display", "option" commands belong in source files, so they have to be reformatted faithfully.  We print the words exactly as they were parsed, each followed by its own whitespace, with the whitespace of the very last word split off and returned for the next command. *)
-    | Option { wsoption; what; wswhat; wscoloneq; clauses; _ } ->
+    | Option { wsoption; what; wswhat; args; _ } ->
+        (* The parentheses bind tightly to the words just inside them, and each comma to the word just before it; the whitespace that follows an opening parenthesis or a comma is stored with the word after it, so we pair each word's document with the whitespace introducing the *next* one. *)
+        let pp_parens (p : option_parens) =
+          let n = List.length p.entries in
+          List.mapi
+            (fun i (_, w, ws) ->
+              let opening = if i = 0 then Token.pp LParen ^^ pp_ws `None p.wslparen else empty in
+              if i = n - 1 then
+                (opening ^^ utf8string w ^^ pp_ws `None ws ^^ Token.pp RParen, p.wsrparen)
+              else
+                let wscomma, _, _ = List.nth p.entries (i + 1) in
+                (opening ^^ utf8string w ^^ pp_ws `None ws ^^ Token.pp (Op ","), wscomma))
+            p.entries in
         let items =
           [ (Token.pp Option, wsoption); (utf8string what, wswhat) ]
           @
-          match clauses with
-          | [] -> []
-          | _ ->
+          match args with
+          | Direction { letter; wsletter; names; wscoloneq; arity; wsarity; flags } ->
+              let pnames = Option.fold ~none:[] ~some:pp_parens names in
+              let pflags = Option.fold ~none:[] ~some:pp_parens flags in
+              ((utf8string letter, wsletter) :: pnames)
+              @ ((Token.pp Coloneq, wscoloneq) :: (utf8string arity, wsarity) :: pflags)
+          | Clauses { clauses = []; _ } -> []
+          | Clauses { wscoloneq; clauses } ->
               let n = List.length clauses in
               (Token.pp Coloneq, wscoloneq)
               :: List.concat

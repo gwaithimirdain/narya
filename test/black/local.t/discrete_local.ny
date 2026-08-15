@@ -1,4 +1,4 @@
-option parametric ≔ arity 2, letter p, name rel Br
+option parametric p (rel, Br) ≔ 2
 option modal ≔ discrete local
 
 ` In the discrete variant, ∇ is not tangible, so it can't appear in the

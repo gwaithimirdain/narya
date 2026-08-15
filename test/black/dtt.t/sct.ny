@@ -1,4 +1,4 @@
-option parametric ≔ arity 2, letter p
+option parametric p ≔ 2
 
 ` This should be -external, but we don't yet have a mode theory that supports external for arity≠1.
 

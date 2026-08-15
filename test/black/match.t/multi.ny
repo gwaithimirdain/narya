@@ -1,4 +1,4 @@
-option parametric ≔ arity 2, letter p, name rel Br
+option parametric p (rel, Br) ≔ 2
 
 def bool : Type ≔ data [ true. | false. ]
 def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]

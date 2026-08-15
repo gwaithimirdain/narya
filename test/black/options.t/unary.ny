@@ -1,4 +1,4 @@
-option parametric ≔ arity 1, letter d
+option parametric d ≔ 1
 
 axiom A : Type
 echo A⁽ᵈ⁾

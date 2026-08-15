@@ -1,4 +1,4 @@
-option parametric ≔ arity 1, letter d, external
+option parametric d ≔ 1 (external)
 option modal ≔ discrete tconn
 
 axiom A : Type

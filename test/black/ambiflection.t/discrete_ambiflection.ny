@@ -1,4 +1,4 @@
-option parametric ≔ arity 1, letter p, name rel Br
+option parametric p (rel, Br) ≔ 1
 option modal ≔ discrete ambiflection
 
 ` △□ is a *discrete* self-adjoint (co)monad on Type: working under a △□ lock filters out the

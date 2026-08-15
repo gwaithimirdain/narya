@@ -105,7 +105,7 @@ The nonparametric ambiflector mode theory currently requires -parametric.
 
 And -external is not allowed with it.
 
-  $ narya -e "option parametric ≔ arity 1, letter p, name rel Br, external option modal ≔ discrete ambiflector echo 1"
+  $ narya -e "option parametric p (rel, Br) ≔ 1 (external) option modal ≔ discrete ambiflector echo 1"
    ￫ error[E2322]
    ￮ invalid type theory options:
      external parametricity requires a compatible mode theory, not discrete ambiflector
@@ -115,7 +115,7 @@ And -external is not allowed with it.
 Since there is a 2-cell (the reflector unit) from the non-discrete identity modality to the
 discrete modality ♮, the arity of parametricity must be 1.
 
-  $ narya -e "option parametric ≔ arity 2, letter p, name rel Br option modal ≔ discrete ambiflector echo 1"
+  $ narya -e "option parametric p (rel, Br) ≔ 2 option modal ≔ discrete ambiflector echo 1"
    ￫ error[E2322]
    ￮ invalid type theory options:
      the discrete ambiflector mode theory requires arity 1

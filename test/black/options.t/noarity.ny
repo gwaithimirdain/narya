@@ -1,3 +1,3 @@
-option parametric ≔ letter p
+option parametric p ≔
 
 axiom A : Type

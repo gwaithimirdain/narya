@@ -1,4 +1,4 @@
-option parametric ≔ arity 2, letter p, name rel Br, external
+option parametric p (rel, Br) ≔ 2 (external)
 option modal ≔ discrete adjunction
 
 def △ (A :△| Disc) : Type ≔ data [ tri. (_ :△| A) ]

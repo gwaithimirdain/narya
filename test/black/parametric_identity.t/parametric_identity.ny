@@ -1,4 +1,4 @@
-option parametric ≔ arity 2, letter p, name rel Br
+option parametric p (rel, Br) ≔ 2
 
 def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig ( a .ungel : R a.0 a.1 )
 

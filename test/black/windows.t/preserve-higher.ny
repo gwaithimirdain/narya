@@ -1,4 +1,4 @@
-option parametric ≔ arity 2, letter p, name rel Br
+option parametric p (rel, Br) ≔ 2
 option modal ≔ transparent functor
 
 def Gel (A B : DomType) (R : A → B → DomType) : Br DomType A B

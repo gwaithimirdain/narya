@@ -1,3 +1,3 @@
-option parametric ≔ arity 2, letter p, name rel Br
+option parametric p (rel, Br) ≔ 2
 
 axiom B : Type

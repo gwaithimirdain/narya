@@ -1,4 +1,4 @@
-option parametric ≔ arity 2, letter p, name rel Br
+option parametric p (rel, Br) ≔ 2
 
 {` Uniqueness of iteration for Church encoded Nat from parametricity (from Thorsten) `}
 

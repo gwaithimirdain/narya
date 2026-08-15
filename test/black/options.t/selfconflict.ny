@@ -1,4 +1,4 @@
-option parametric ≔ arity 1, letter p
-option parametric ≔ arity 2, letter p
+option parametric p ≔ 1
+option parametric p ≔ 2
 
 axiom A : Type

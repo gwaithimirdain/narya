@@ -154,18 +154,22 @@ Abbreviations expand to exactly the options they stand for.
     : Type⁽ᵈ⁾ A
   
 
-The arity and the letter of a direction of parametricity are both required, with no
-defaults: they are properties of the direction rather than of the theory as a whole.
+The letter and the arity of a direction of parametricity are both required by the syntax,
+with no defaults: they are properties of the direction rather than of the theory as a whole.
 
   $ narya noarity.ny
-   ￫ error[E2320]
-   ￮ invalid 'option parametric': an 'arity' clause is required
+   ￫ error[E0200]
+   ￭ $TESTCASE_ROOT/noarity.ny
+   3 | axiom A : Type
+     ^ parse error: invalid syntax
   
   [1]
 
   $ narya noletter.ny
-   ￫ error[E2320]
-   ￮ invalid 'option parametric': a 'letter' clause is required
+   ￫ error[E0200]
+   ￭ $TESTCASE_ROOT/noletter.ny
+   1 | option parametric ≔ 2
+     ^ parse error: invalid syntax
   
   [1]
 
@@ -182,7 +186,7 @@ deprecated flags should be replaced by.
     : Type⁽ᵉ⁾ A A
   
 
-  $ narya -e 'option parametric ≔ arity 2, letter p, name rel Br axiom A : Type echo Br A'
+  $ narya -e 'option parametric p (rel, Br) ≔ 2 axiom A : Type echo Br A'
   Br A
     : Type⁽ᵖ⁾ A A
   

@@ -1,4 +1,4 @@
-option parametric ≔ arity 2, letter p, name rel Br
+option parametric p (rel, Br) ≔ 2
 option modal ≔ discrete coreflector
 
 ` The types of the higher fields of a higher coinductive type are checked in a

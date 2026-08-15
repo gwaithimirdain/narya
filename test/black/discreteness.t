@@ -1,12 +1,12 @@
   $ cat >jd.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def Jd (X:Type) (x:X) : X → Type ≔ data [ rfl. : Jd X x x ]
   > EOF
 
 Arbitrary types are not discrete:
 
   $ cat >arb.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > axiom A : Type
   > axiom a : A
   > def T ≔ A⁽ᵈ⁾ a
@@ -47,7 +47,7 @@ They remain so even when discreteness is on:
 There are no discrete datatypes if discreteness is off:
 
   $ cat >natd.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def ℕ : Type ≔ data [ zero. | suc. (_:ℕ) ]
   > axiom n : ℕ
   > def T ≔ ℕ⁽ᵈ⁾ n
@@ -83,7 +83,7 @@ There are no discrete datatypes if discreteness is off:
 Discrete datatypes are not themselves propositions:
 
   $ cat >nat.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def T : Type ≔ data [ zero. | suc. (_:T) ]
   > EOF
 
@@ -111,7 +111,7 @@ Discrete datatypes are not themselves propositions:
 But their degenerate versions are:
 
   $ cat >natd.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def ℕ : Type ≔ data [ zero. | suc. (_:ℕ) ]
   > axiom n : ℕ
   > def T ≔ ℕ⁽ᵈ⁾ n
@@ -137,7 +137,7 @@ But their degenerate versions are:
 Datatypes with nondiscrete parameters are not discrete:
 
   $ cat >param.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def List (A:Type) : Type ≔ data [ nil. | cons. (_:A) (_:List A) ]
   > axiom A : Type
   > axiom l : List A
@@ -177,7 +177,7 @@ Datatypes with nondiscrete parameters are not discrete:
 Even trivial parameters:
 
   $ cat >param2.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def param_empty (A:Type) : Type ≔ data [ ]
   > axiom A : Type
   > axiom l : param_empty A
@@ -218,7 +218,7 @@ Even trivial parameters:
 But datatypes with discrete parameters are discrete:
 
   $ cat >param3.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def ℕ : Type ≔ data [ zero. | suc. (_:ℕ) ]
   > def param_empty (n:ℕ) : Type ≔ data [ ]
   > axiom l : param_empty zero.
@@ -249,7 +249,7 @@ But datatypes with discrete parameters are discrete:
 Datatypes with discrete indices are discrete:
 
   $ cat >index.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def ℕ : Type ≔ data [ zero. | suc. (_:ℕ) ]
   > def iszero : ℕ → Type ≔ data [ iszero. : iszero zero. ]
   > axiom n : ℕ
@@ -283,7 +283,7 @@ Datatypes with discrete indices are discrete:
 But datatypes with nondiscrete indices, even trivial ones, are not discrete:
 
   $ cat >index2.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > axiom N : Type
   > axiom n : N
   > def index_unit : N → Type ≔ data [ foo. : index_unit n ]
@@ -328,7 +328,7 @@ But datatypes with nondiscrete indices, even trivial ones, are not discrete:
 Datatypes with constructors having non-discrete arguments are not discrete:
 
   $ cat >constr.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def foo : Type ≔ data [ foo. (_:Type) ]
   > axiom f : foo
   > def T ≔ foo⁽ᵈ⁾ f
@@ -365,7 +365,7 @@ Datatypes with constructors having non-discrete arguments are not discrete:
 Trivially mutually datatypes are discrete:
 
   $ cat >mutual2.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def empty : Type ≔ data [ ]
   > and unit : Type ≔ data [ ]
   > axiom e : unit
@@ -395,7 +395,7 @@ Trivially mutually datatypes are discrete:
 Nontrivially mutual datatypes can also be discrete, if treating them all as discrete validates all of their discreteness:
 
   $ cat >mutual3.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def even : Type ≔ data [ zero. | suc. (_ : odd) ]
   > and odd : Type ≔ data [ suc. (_:even) ]
   > axiom e : even
@@ -425,7 +425,7 @@ Nontrivially mutual datatypes can also be discrete, if treating them all as disc
 Including if they have discrete indices:
 
   $ cat >mutual4.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def ℕ : Type ≔ data [ zero. | suc. (_:ℕ) ]
   > def even : ℕ → Type ≔ data [ zero. : even zero. | suc. (n : ℕ) (_ : odd n) : even (suc. n) ]
   > and odd : ℕ → Type ≔ data [ suc. (n:ℕ) (_ : even n) : odd (suc. n) ]
@@ -458,7 +458,7 @@ Including if they have discrete indices:
 But nondiscreteness of any of them throws the others off:
 
   $ cat >mutual5.ny <<EOF
-  > option parametric ≔ arity 1, letter d
+  > option parametric d ≔ 1
   > def empty1 (A : Type) : Type ≔ data []
   > and empty2 : Type ≔ data [ ]
   > axiom e : empty2

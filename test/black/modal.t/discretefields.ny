@@ -1,4 +1,4 @@
-option parametric ≔ arity 2, letter p, name rel Br
+option parametric p (rel, Br) ≔ 2
 option modal ≔ discrete spatial
 
 ` In the discrete spatial mode theory, the left adjoint ♭ is *nonparametric*: it

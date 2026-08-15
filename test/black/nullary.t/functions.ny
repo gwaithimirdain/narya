@@ -1,4 +1,4 @@
-option parametric ≔ arity 0, letter w, name wk
+option parametric w (wk) ≔ 0
 
 axiom A : Type
 axiom B : A → Type
