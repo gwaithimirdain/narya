@@ -92,7 +92,7 @@ let is_concatenation s parts =
   n > 0 && dp.(n)
 
 (* Sanity-check the names used to rename modes, modalities, and modal cells.  The three list arguments are the user-supplied names (empty if that kind was not renamed); the effective names of each kind (user-supplied ones plus any left at their defaults) are read back from the installed mode theory, so this must be called *after* installing it.  Because renaming is all-or-nothing per kind, checks that could be triggered by a theory's default names are only run for the kinds the user actually renamed. *)
-let check_names modes modalities modalcells =
+let check_names modes modalities modalcells transparencies =
   let errors = ref [] in
   let err fmt = Printf.ksprintf (fun s -> errors := s :: !errors) fmt in
   (* 6. All user-supplied names must be valid single identifiers. *)
@@ -142,6 +142,12 @@ let check_names modes modalities modalcells =
             "modal cell name '%s' is a concatenation of modality names, which is ambiguous when modalities are single characters"
             c)
       uniq_cells;
+  (* 8. A transparency can only be given for a modality that the mode theory actually generates. *)
+  List.iter
+    (fun (m, _) ->
+      if not (List.mem m eff_modalities) then
+        err "no generating modality named '%s', so it has no transparency" m)
+    transparencies;
   match List.rev !errors with
   | [] -> ()
   | errs -> Reporter.fatal (Invalid_options errs)
@@ -155,13 +161,13 @@ let install_options ~install_hott (opts : Options.t) =
   (* The installation functions signal a wrong number of user-supplied names by raising Failure.  That's a user error in the options, not a bug, so we report it as one; otherwise the enclosing handler would turn it into an anomaly. *)
   | Some e -> (
       try
-        (* TODO: The user has no way to override the transparencies yet; that awaits a syntax for it in the "option modal" command. *)
-        e.install opts.modes opts.modalities opts.modalcells Modal.Modality.StringMap.empty
+        e.install opts.modes opts.modalities opts.modalcells
+          (Modal.Modality.StringMap.of_list opts.transparencies)
       with Failure msg -> Reporter.fatal (Invalid_options [ msg ]))
   | None ->
       Reporter.fatal
         (Invalid_options [ "unknown mode theory '" ^ Options.Theories.to_string opts.theory ^ "'" ]));
-  check_names opts.modes opts.modalities opts.modalcells;
+  check_names opts.modes opts.modalities opts.modalcells opts.transparencies;
   (* The universe notations are named after the modes, so they can only be installed once the mode theory is. *)
   Parser.Builtins.install_universes ();
   Core.Discrete.set !discreteness;

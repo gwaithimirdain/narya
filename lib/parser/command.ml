@@ -242,6 +242,8 @@ let interpret_option (what : string) (args : option_args) : Options.partial =
       (* The name of the mode theory comes first; the labeled clauses that may follow it say which directions of parametricity it is discrete for, and rename its modes, modalities, and cells.  The absence of an "option modal" command asserts the trivial mode theory, so there is no point in an "option modal" with no theory named. *)
       let opts = ref Options.empty in
       let discrete = ref None in
+      (* Unlike the other clauses, a "transparent" clause names the generating modality it applies to, and there can be one for each of them. *)
+      let transparencies = ref [] in
       List.iter
         (fun (c : option_clause) ->
           let xs = List.map fst c.words in
@@ -250,12 +252,27 @@ let interpret_option (what : string) (args : option_args) : Options.partial =
           | Some ([ ("modes", _) ], _) -> opts := { !opts with pmodes = Some xs }
           | Some ([ ("modalities", _) ], _) -> opts := { !opts with pmodalities = Some xs }
           | Some ([ ("modalcells", _) ], _) -> opts := { !opts with pmodalcells = Some xs }
+          | Some ([ ("transparent", _); (m, _) ], _) -> (
+              if List.mem_assoc m !transparencies then
+                invalid (Printf.sprintf "duplicate transparency for modality '%s'" m);
+              match xs with
+              | [ x ] -> (
+                  match Options.Modality.transparency_of_string x with
+                  | Some t -> transparencies := (m, t) :: !transparencies
+                  | None -> invalid (Printf.sprintf "unknown transparency '%s'" x))
+              | _ ->
+                  invalid
+                    "a 'transparent' clause must name one transparency: none, singleton, nonrecursive, or any"
+              )
           | Some (l, _) ->
               invalid (Printf.sprintf "unknown clause '%s'" (String.concat " " (List.map fst l)))
           | None -> invalid "expected a labeled clause, as in '(modes ≔ Type Disc)'")
         (match fields with
         | Some f -> f.clauses
         | None -> []);
+      (* The overrides are sorted by modality name, so that the same set of them compares equal however it was written. *)
+      if !transparencies <> [] then
+        opts := { !opts with ptransparencies = Some (List.sort compare !transparencies) };
       let name = List.map fst theory in
       let base =
         match Options.Theories.find name with

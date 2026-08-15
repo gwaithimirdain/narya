@@ -180,6 +180,16 @@ there is.
   
   [1]
 
+The transparency of a modality is part of the type theory too, so it is subject to the same
+agreement.
+
+  $ narya transparent.ny opaque.ny
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'opaque.ny' and
+     the options already in force: modality transparencies ((none) vs. ○=any)
+  
+  [1]
+
 The letter and the arity of a direction of parametricity are both required by the syntax,
 with no defaults: they are properties of the direction rather than of the theory as a whole.
 

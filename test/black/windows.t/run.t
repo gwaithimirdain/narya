@@ -285,3 +285,69 @@ is recursive:
    ￫ info[I0000]
    ￮ constant lgood defined
   
+
+A mode theory gives each of its generating modalities a transparency, saying what can be
+matched against inside a window annotated with it; a "transparent" clause overrides that.
+The ordinary functor mode theory makes ○ 'singleton', so it can only be a window for a
+match against a single-constructor non-recursive datatype -- not against ℕ.
+
+  $ narya -e 'option modal ≔ functor def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
+   ￫ error[E1707]
+   ￭ command-line exec string
+   1 | option modal ≔ functor def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]
+     ^ window modality ○ has transparency 'singleton', but a datatype with recursive constructors requires at least 'any'
+  
+  [1]
+
+Declaring ○ 'nonrecursive' is what -transparent-functor does, and is still not enough for a
+recursive datatype; 'any' is.
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
+   ￫ error[E1707]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
+  
+  [1]
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ any) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+
+The modality is named as the user writes it, so a renaming applies to the clause too.
+
+  $ narya -v -e 'option modal ≔ functor (modalities ≔ c, transparent c ≔ any) axiom A : DomType'
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+
+  $ narya -e 'option modal ≔ functor (modalities ≔ c, transparent ○ ≔ any) axiom A : DomType'
+   ￫ error[E2322]
+   ￮ invalid type theory options:
+     no generating modality named '○', so it has no transparency
+  
+  [1]
+
+There can be one clause for each generating modality, but only one.
+
+  $ narya -e 'option modal ≔ adjunction (transparent △ ≔ any, transparent □ ≔ none) axiom A : Type'
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ any, transparent ○ ≔ none) axiom A : DomType'
+   ￫ error[E2320]
+   ￮ invalid 'option modal': duplicate transparency for modality '○'
+  
+  [1]
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ opaque) axiom A : DomType'
+   ￫ error[E2320]
+   ￮ invalid 'option modal': unknown transparency 'opaque'
+  
+  [1]
+

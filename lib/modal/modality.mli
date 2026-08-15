@@ -54,6 +54,7 @@ module StringMap : Stdlib.Map.S with type key = string
 type transparencies = transparency StringMap.t
 
 val string_of_transparency : transparency -> string
+val transparency_of_string : string -> transparency option
 val set_transparency : transparencies -> ('a, 'm, 'b) gen -> transparency -> unit
 val transparency : ('a, 'm, 'b) t -> transparency
 

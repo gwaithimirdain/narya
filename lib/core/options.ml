@@ -5,6 +5,7 @@
    Thus a file is self-describing: running "narya foo.ny" uses the theory that foo.ny declares, and loading foo.ny from another file, or editing it in ProofGeneral, uses that same theory.  Command-line flags remain available, but when any file is loaded they can only agree with it or conflict with it. *)
 
 module Theories = Modal.Theories
+module Modality = Modal.Modality
 
 (* A complete specification of a type theory. *)
 type t = {
@@ -19,6 +20,8 @@ type t = {
   modes : string list;
   modalities : string list;
   modalcells : string list;
+  (* Transparencies of individual generating modalities, overriding the defaults that the mode theory gives them.  Sorted by name, so that the same set of overrides always compares equal however it was written. *)
+  transparencies : (string * Modality.transparency) list;
 }
 
 let defaults =
@@ -32,6 +35,7 @@ let defaults =
     modes = [];
     modalities = [];
     modalcells = [];
+    transparencies = [];
   }
 
 (* A partial specification, in which each field may be left unspecified. *)
@@ -45,6 +49,7 @@ type partial = {
   pmodes : string list option;
   pmodalities : string list option;
   pmodalcells : string list option;
+  ptransparencies : (string * Modality.transparency) list option;
 }
 
 let empty =
@@ -58,6 +63,7 @@ let empty =
     pmodes = None;
     pmodalities = None;
     pmodalcells = None;
+    ptransparencies = None;
   }
 
 let is_empty p = p = empty
@@ -74,6 +80,7 @@ let complete (p : partial) : t =
     modes = Option.value ~default:defaults.modes p.pmodes;
     modalities = Option.value ~default:defaults.modalities p.pmodalities;
     modalcells = Option.value ~default:defaults.modalcells p.pmodalcells;
+    transparencies = Option.value ~default:defaults.transparencies p.ptransparencies;
   }
 
 (* Descriptions of the individual fields, for reporting disagreements.  Each entry gives the name of the field, how to display one of its values, how to extract it from a total specification, and how to extract it from a partial one. *)
@@ -84,6 +91,10 @@ let show_int = string_of_int
 let show_char c = String.make 1 c
 let show_names xs = if xs = [] then "(none)" else String.concat "," xs
 let show_internal b = if b then "internal" else "external"
+
+let show_transparencies xs =
+  if xs = [] then "(none)"
+  else String.concat "," (List.map (fun (m, t) -> m ^ "=" ^ Modality.string_of_transparency t) xs)
 
 let fields =
   [
@@ -96,6 +107,11 @@ let fields =
     Field ("mode names", show_names, (fun t -> t.modes), fun p -> p.pmodes);
     Field ("modality names", show_names, (fun t -> t.modalities), fun p -> p.pmodalities);
     Field ("modal cell names", show_names, (fun t -> t.modalcells), fun p -> p.pmodalcells);
+    Field
+      ( "modality transparencies",
+        show_transparencies,
+        (fun t -> t.transparencies),
+        fun p -> p.ptransparencies );
   ]
 
 (* The ways in which a partial specification disagrees with a total one.  Each disagreement names the field and both values.  An empty list means they agree. *)
@@ -120,6 +136,7 @@ let to_partial (t : t) : partial =
     pmodes = Some t.modes;
     pmodalities = Some t.modalities;
     pmodalcells = Some t.modalcells;
+    ptransparencies = Some t.transparencies;
   }
 
 let agree (t : t) (p : partial) : (unit, string list) result =
@@ -140,6 +157,7 @@ let union (p1 : partial) (p2 : partial) : partial =
     pmodes = pick p1.pmodes p2.pmodes;
     pmodalities = pick p1.pmodalities p2.pmodalities;
     pmodalcells = pick p1.pmodalcells p2.pmodalcells;
+    ptransparencies = pick p1.ptransparencies p2.ptransparencies;
   }
 
 (* Merge two partial specifications, failing if they specify different values for the same field.  Only fields specified by *both* can disagree: a field where one is silent is simply taken from the other, since neither is asserting anything about it. *)
@@ -194,7 +212,7 @@ let validate ~(discreteness : bool) (t : t) : (unit, string list) result =
   | [] -> Ok ()
   | errs -> Error errs
 
-(* Display a complete specification as the equivalent sequence of command-line flags, for error messages about compiled files. *)
+(* Display a complete specification as the equivalent sequence of command-line flags, for error messages about compiled files.  The transparencies have no flag, since they can only be set by an "option modal" command, so we show them as that command's clauses. *)
 let to_string (t : t) =
   String.concat " "
     (List.filter
@@ -213,6 +231,15 @@ let to_string (t : t) =
          (if t.modes = [] then "" else "-modes " ^ String.concat "," t.modes);
          (if t.modalities = [] then "" else "-modalities " ^ String.concat "," t.modalities);
          (if t.modalcells = [] then "" else "-modalcells " ^ String.concat "," t.modalcells);
+         (if t.transparencies = [] then ""
+          else
+            "("
+            ^ String.concat ", "
+                (List.map
+                   (fun (m, ty) ->
+                     Printf.sprintf "transparent %s ≔ %s" m (Modality.string_of_transparency ty))
+                   t.transparencies)
+            ^ ")");
        ])
 
 (* Note that the deprecated strict parametric discreteness is deliberately *not* one of these options.  It is set only by the command-line flag -deprecated-discreteness, and doesn't participate in the agreement check, so that a library can still be loaded both with and without it while old code is being ported.  It is recorded separately in compiled files; see Execute.marshal. *)

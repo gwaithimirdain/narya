@@ -16,6 +16,13 @@ let string_of_transparency : transparency -> string = function
   | `Nonrecursive -> "nonrecursive"
   | `Any -> "any"
 
+let transparency_of_string : string -> transparency option = function
+  | "none" -> Some `None
+  | "singleton" -> Some `Singleton
+  | "nonrecursive" -> Some `Nonrecursive
+  | "any" -> Some `Any
+  | _ -> None
+
 let transparency_rank : transparency -> int = function
   | `None -> 0
   | `Singleton -> 1
