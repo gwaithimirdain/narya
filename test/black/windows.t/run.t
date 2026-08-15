@@ -136,7 +136,7 @@ mention their mutual companions:
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def nbad (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ u | suc. n ↦ u ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
   
   [1]
 
@@ -144,7 +144,7 @@ mention their mutual companions:
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def rbad (u : ○ R) : ⊥' ≔ match u [ circle. w ↦ match (w :○| _) [ r. y ↦ rbad (circle. y) ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
   
   [1]
 
@@ -152,7 +152,7 @@ mention their mutual companions:
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def xbad (u : ○ X) : ○ Y ≔ match u [ circle. w ↦ match (w :○| _) [ x. v ↦ circle. v ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
   
   [1]
 
@@ -163,7 +163,7 @@ let rec datatype is still non-recursive:
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def lbad (u : ○ LT) : ○ LT ≔ match u [ circle. w ↦ match (w :○| _) [ t. y ↦ circle. y ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with indirectly recursive constructors requires at least 'any'
   
   [1]
 
@@ -180,7 +180,7 @@ a clean let-bound variable is fine:
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def dbad (u : ○ DD) : ○ DD ≔ match u [ circle. w ↦ match (w :○| _) [ d. y ↦ u ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with indirectly recursive constructors requires at least 'any'
   
   [1]
 
@@ -244,7 +244,7 @@ recursively makes it permanent:
    ￫ error[E1707]
    ￭ command line fake-interact
    1 | def H : DomType ≔ data [ h. (_ : ?) ] solve 0 ≔ H def hbad (u : ○ H) : ○ H ≔ match u [ circle. w ↦ match (w :○| _) [ h. y ↦ circle. (h. y) ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with indirectly recursive constructors requires at least 'any'
   
 
 A datatype defined inside a hole solution that mentions its enclosing constant
@@ -266,7 +266,7 @@ is recursive:
    ￫ error[E1707]
    ￭ command line fake-interact
    1 | def K : DomType ≔ ? solve 0 ≔ data [ k. (_ : K) ] def kbad (u : ○ K) : ○ K ≔ match u [ circle. w ↦ match (w :○| _) [ k. y ↦ circle. (k. y) ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
   
 
   $ narya preserve.ny -fake-interact "def L : DomType ≔ ? solve 0 ≔ data [ l. ] def lgood (u : ○ L) : ○ L ≔ match u [ circle. w ↦ match (w :○| _) [ l. ↦ circle. (l.) ] ]"
@@ -295,7 +295,7 @@ match against a single-constructor non-recursive datatype -- not against ℕ.
    ￫ error[E1707]
    ￭ command-line exec string
    1 | option modal ≔ functor def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]
-     ^ window modality ○ has transparency 'singleton', but a datatype with recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'singleton', but a datatype with recursive constructors requires at least 'finitary'
   
   [1]
 
@@ -306,7 +306,7 @@ recursive datatype; 'any' is.
    ￫ error[E1707]
    ￭ command-line exec string
    1 | option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
   
   [1]
 
@@ -320,6 +320,41 @@ recursive datatype; 'any' is.
    ￫ info[I0000]
    ￮ constant f defined
   
+
+Between 'nonrecursive' and 'any' is 'finitary', which allows a datatype whose recursive
+occurrences are all *direct*, meaning that the whole argument type of a constructor is an
+instance of the family being defined.  ℕ is finitary; a W-type, whose constructor takes a
+whole B-indexed family of predecessors, is not.
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def B : DomType ≔ data [ b0. | b1. ] def W : DomType ≔ data [ sup. (f : B → W) ] def g (u : ○ W) : ○ W ≔ match u [ circle. w ↦ match (w :○| _) [ sup. f ↦ circle. (sup. f) ] ]'
+   ￫ error[E1707]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def B : DomType ≔ data [ b0. | b1. ] def W : DomType ≔ data [ sup. (f : B → W) ] def g (u : ○ W) : ○ W ≔ match u [ circle. w ↦ match (w :○| _) [ sup. f ↦ circle. (sup. f) ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]
+
+An occurrence anywhere but as the whole argument type is indirect, including one in an index
+of a type that is itself an instance of the family.
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def B : DomType ≔ data [ b0. | b1. ] def W : DomType ≔ data [ wsup. (_ : V (B → W)) ] and V (A : DomType) : DomType ≔ data [ vnil. | vcons. (_ : A) (_ : V A) ] def m (u : ○ W) : ○ W ≔ match u [ circle. w ↦ match (w :○| _) [ wsup. v ↦ circle. (wsup. v) ] ]'
+   ￫ error[E1707]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def B : DomType ≔ data [ b0. | b1. ] def W : DomType ≔ data [ wsup. (_ : V (B → W)) ] and V (A : DomType) : DomType ≔ data [ vnil. | vcons. (_ : A) (_ : V A) ] def m (u : ○ W) : ○ W ≔ match u [ circle. w ↦ match (w :○| _) [ wsup. v ↦ circle. (wsup. v) ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]
 
 The modality is named as the user writes it, so a renaming applies to the clause too.
 

@@ -205,7 +205,7 @@ module Code = struct
         ('a, 'm, 'b) Modality.t
         * Modality.transparency
         * bool
-        * [ `Nonrecursive | `Recursive | `Unknown ]
+        * [ `Nonrecursive | `Direct | `Recursive | `Unknown ]
         -> t
     | Non_mode_synthesizing : string -> t
     | Invalid_mode_theory : string -> t
@@ -990,7 +990,12 @@ module Code = struct
       | Intangible_modality m -> textf "modality %s is not tangible" (Modality.to_string m)
       | Nontransparent_window_modality (m, t, _, `Recursive) ->
           textf
-            "window modality %s has transparency '%s', but a datatype with recursive constructors requires at least 'any'"
+            "window modality %s has transparency '%s', but a datatype with indirectly recursive constructors requires at least 'any'"
+            (Modality.to_string m)
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, _, `Direct) ->
+          textf
+            "window modality %s has transparency '%s', but a datatype with recursive constructors requires at least 'finitary'"
             (Modality.to_string m)
             (Modality.string_of_transparency t)
       | Nontransparent_window_modality (m, t, _, `Unknown) ->

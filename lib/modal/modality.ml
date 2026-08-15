@@ -7,19 +7,21 @@ module StringMap = Map.Make (String)
 
 type ('a, 'm, 'b) gen = PK : 'a Mode.t * int * 'b Mode.t -> ('a, unit, 'b) gen
 
-(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it (see Check.check_window_transparency).  [`Any] allows any datatype, [`Nonrecursive] one with no recursive constructors, [`Singleton] one that in addition has only a single constructor, and [`None] nothing at all.  The values are thus linearly ordered, and the transparency of a composite modality is the minimum of those of its generating factors; in particular the identity, being the empty composite, is [`Any], which is also what the typechecker special-cases it as. *)
-type transparency = [ `None | `Singleton | `Nonrecursive | `Any ]
+(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it (see Check.check_window_transparency).  [`Any] allows any datatype, [`Finitary] one whose recursive occurrences are all direct, so that each constructor has only a fixed number of recursive arguments, [`Nonrecursive] one with no recursive constructors at all, [`Singleton] one that in addition has only a single constructor, and [`None] nothing at all.  The values are thus linearly ordered, and the transparency of a composite modality is the minimum of those of its generating factors; in particular the identity, being the empty composite, is [`Any], which is also what the typechecker special-cases it as. *)
+type transparency = [ `None | `Singleton | `Nonrecursive | `Finitary | `Any ]
 
 let string_of_transparency : transparency -> string = function
   | `None -> "none"
   | `Singleton -> "singleton"
   | `Nonrecursive -> "nonrecursive"
+  | `Finitary -> "finitary"
   | `Any -> "any"
 
 let transparency_of_string : string -> transparency option = function
   | "none" -> Some `None
   | "singleton" -> Some `Singleton
   | "nonrecursive" -> Some `Nonrecursive
+  | "finitary" -> Some `Finitary
   | "any" -> Some `Any
   | _ -> None
 
@@ -27,7 +29,8 @@ let transparency_rank : transparency -> int = function
   | `None -> 0
   | `Singleton -> 1
   | `Nonrecursive -> 2
-  | `Any -> 3
+  | `Finitary -> 3
+  | `Any -> 4
 
 let min_transparency (x : transparency) (y : transparency) : transparency =
   if transparency_rank x <= transparency_rank y then x else y

@@ -413,27 +413,34 @@ let get_window mode = function
   | None -> Wrap (Modality.id mode)
 
 (* Resolve the recursion verdict of a datatype by chasing the recorded verdicts of any blocking metavariables through Global, just as evaluation of a term containing metavariables consults their definitions.  A hole that has been solved has the verdict of its solution recorded; a still-unsolved hole remains unknown (and is treated conservatively as recursive by the window check, but nothing is cached, so a later check after solving it can succeed). *)
-let rec chase_recursion : Positivity.recursion -> [ `Nonrecursive | `Recursive | `Unknown ] =
-  function
+let rec chase_recursion : Positivity.recursion -> [ `Nonrecursive | `Direct | `Recursive | `Unknown ]
+    = function
   | `Nonrecursive -> `Nonrecursive
+  | `Direct -> `Direct
   | `Recursive -> `Recursive
   | `Unknown ms ->
       Meta.WrapSet.fold
         (fun (Meta.Wrap m) acc ->
           match acc with
           | `Recursive -> `Recursive
-          | `Nonrecursive | `Unknown -> (
+          | `Nonrecursive | `Direct | `Unknown -> (
               let (df : _ Metadef.t) = Global.find_meta m in
               match df.tm with
               | `Defined _ -> (
                   match (chase_recursion df.recursion, acc) with
                   | `Recursive, _ | _, `Recursive -> `Recursive
-                  | `Unknown, _ | _, `Unknown -> `Unknown
+                  (* As in Positivity.merge, a direct occurrence together with something still unknown has to be rounded up rather than left unknown. *)
+                  | `Direct, `Unknown | `Unknown, `Direct -> `Recursive
+                  | `Direct, (`Direct | `Nonrecursive) | `Nonrecursive, `Direct -> `Direct
+                  | `Unknown, (`Unknown | `Nonrecursive) | `Nonrecursive, `Unknown -> `Unknown
                   | `Nonrecursive, `Nonrecursive -> `Nonrecursive)
-              | `Axiom | `Undefined -> `Unknown))
+              | `Axiom | `Undefined -> (
+                  match acc with
+                  | `Direct -> `Recursive
+                  | _ -> `Unknown)))
         ms `Nonrecursive
 
-(* What can be matched against inside a window depends on the transparency of its modality: [`Any] allows any datatype, [`Nonrecursive] only one with no recursive constructors, [`Singleton] only one that in addition has a single constructor, and [`None] nothing at all.  The identity window modality is always allowed; as the empty composite its transparency is [`Any] anyway, but we special-case it so that mode theories don't have to worry about it. *)
+(* What can be matched against inside a window depends on the transparency of its modality: [`Any] allows any datatype, [`Finitary] one whose recursive occurrences are all direct, [`Nonrecursive] only one with no recursive constructors at all, [`Singleton] only one that in addition has a single constructor, and [`None] nothing at all.  The identity window modality is always allowed; as the empty composite its transparency is [`Any] anyway, but we special-case it so that mode theories don't have to worry about it. *)
 let check_window_transparency : type dom window mode k a.
     (dom, window, mode) Modality.t -> (k, a) Abwd.t -> Positivity.recursion -> unit =
  fun window constrs recursive ->
@@ -446,6 +453,7 @@ let check_window_transparency : type dom window mode k a.
         | _ -> false in
       match (Modality.transparency window, chase_recursion recursive) with
       | `Any, _ -> ()
+      | `Finitary, (`Nonrecursive | `Direct) -> ()
       | `Nonrecursive, `Nonrecursive -> ()
       | `Singleton, `Nonrecursive when single -> ()
       | t, r -> fatal (Nontransparent_window_modality (window, t, single, r)))
@@ -4293,8 +4301,17 @@ and check_tel : type mode a b c ac.
       | Ok (Wrap modality) ->
           if not (Modality.tangible modality) then fatal (Intangible_modality modality);
           let (Locked (plus, lctx)) = Ctx.lock ctx modality in
-          let cty = check (Kinetic `Nolet) lctx ty (universe (Modality.src modality) D.zero) in
-          let ety = eval_term (Ctx.env lctx) cty in
+          (* Each argument type gets its own occurrence-analysis scope, since whether the occurrences in it are direct depends on the type: they are, if the type is exactly an instance of a family currently being defined and that instance is the only occurrence in it.  We ask the *evaluated* type, so that a type which reduces to such an instance, e.g. through a let-bound variable, counts as one too.  A family bound by "let rec", though, is a metavariable that is already defined (to a placeholder) while its own body is being checked, so we cannot recognize it here, and its occurrences are conservatively indirect. *)
+          let (cty, ety), argrec, occurrences =
+            Positivity.unmerged_scope @@ fun () ->
+            let cty = check (Kinetic `Nolet) lctx ty (universe (Modality.src modality) D.zero) in
+            (cty, eval_term (Ctx.env lctx) cty) in
+          let instance =
+            match ety with
+            | Neu { head = Const { name; _ }; _ } ->
+                Constant.Map.mem name (Positivity.beingdefined ())
+            | _ -> false in
+          Positivity.record (Positivity.argument_type ~instance ~occurrences argrec);
           let _, newnfs = dom_vars ctx modality (CubeOf.singleton ety) in
           let ctx = Ctx.cube_vis ctx (Modality.filter_zero modality) x newnfs in
           let Checked_tel (ctys, ctx), disc = check_tel ?discrete ctx tys in
