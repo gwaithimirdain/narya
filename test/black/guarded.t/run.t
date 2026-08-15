@@ -25,7 +25,7 @@
   
 
 
-There is no cell in the reverse letter o, namef next, so a ▸-locked value cannot be used directly.
+There is no cell in the reverse direction of next, so a ▸-locked value cannot be used directly.
 
   $ narya guarded.ny -e "def backwards (A : Timed) (x :▸| A) : A := x"
    ￫ error[E1705]
