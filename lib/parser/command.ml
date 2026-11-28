@@ -524,7 +524,7 @@ module Parse = struct
          let* ws = token RParen in
          match u with
          | [ u ] -> return ((x, `Typed (wslparen, wsx, wscolon, u, wsu)), ws)
-         | _ -> fatal ~loc:(Range.convert loc) (Invalid_notation_arguments "expected a universe"))
+         | _ -> fatal ~loc:(Range.convert loc) (Invalid_notation_arguments `Expected_universe))
         </> let* bs = zero_or_more notation_binder in
             let* wsmapsto = token Mapsto in
             let* body, wsbody = notation_binder in
@@ -1198,14 +1198,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
       let not_typed args =
         List.iter
           (function
-            | (_, `Typed _), _ ->
-                fatal
-                  (Invalid_notation_arguments
-                     "only the operand of a degeneracy can be ascribed to a universe")
-            | (_, `Dot), _ ->
-                fatal
-                  (Invalid_notation_arguments
-                     "a dot is allowed only to instantiate a degenerated type in arity 0")
+            | (_, `Typed _), _ -> fatal (Invalid_notation_arguments `Typed_not_operand)
+            | (_, `Dot), _ -> fatal (Invalid_notation_arguments `Dot_not_nullary)
             | _ -> ())
           args in
       (* As in parsing a term, a degeneracy name takes precedence over a constant of the same name in the head of an application. *)
@@ -1222,47 +1216,33 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                 let u =
                   match (operand, x) with
                   | `Typed (_, _, _, u, _), _ -> u
-                  | _, None ->
-                      fatal
-                        (Invalid_notation_arguments
-                           "the operand of a degeneracy must be ascribed to a universe, as in (_ : Type)")
+                  | _, None -> fatal (Invalid_notation_arguments `Unascribed_operand)
                   | _, Some _ ->
                       fatal
                         (Unimplemented
                            "notations for degeneracies whose operand isn't ascribed to a universe")
                 in
                 if not (List.mem_assoc u (Modal.Mode.all ())) then
-                  fatal (Invalid_notation_arguments ("not a universe: " ^ u));
+                  fatal (Invalid_notation_arguments (`Not_universe u));
                 if
                   D.length (dom_deg s) <> 1
                   ||
                   match D.compare_zero (cod_deg s) with
                   | Zero -> false
                   | Pos _ -> true
-                then
-                  fatal
-                    (Invalid_notation_arguments
-                       ("the degeneracy " ^ str ^ " can't be applied to a 0-dimensional type"));
+                then fatal (Invalid_notation_arguments (`Zero_dimensional_degeneracy str));
                 (* The degenerated type must be fully instantiated, so that the notation can be displayed for exactly the instantiations it would produce.  In arity 0 that is a nullary instantiation, written with a dot (without which the notation would mean an uninstantiated 1-dimensional type). *)
                 let (Wrap arity) = Endpoints.wrapped () in
                 let arity = N.to_int (Endpoints.len arity) in
                 (match (arity, rest) with
                 | 0, [ ((_, `Dot), _) ] -> ()
-                | 0, _ ->
-                    fatal
-                      (Invalid_notation_arguments
-                         "in arity 0, a degenerated type must be instantiated by a single \".\"")
+                | 0, _ -> fatal (Invalid_notation_arguments `Nullary_instantiation)
                 | _ ->
                     not_typed rest;
                     if List.exists (fun ((_, i), _) -> i <> `Explicit) rest then
-                      fatal
-                        (Invalid_notation_arguments
-                           "the arguments instantiating a degenerated type must be explicit");
+                      fatal (Invalid_notation_arguments `Implicit_instantiation);
                     if List.length rest <> arity then
-                      fatal
-                        (Invalid_notation_arguments
-                           (Printf.sprintf "a degenerated type must be instantiated by %d arguments"
-                              arity)));
+                      fatal (Invalid_notation_arguments (`Instantiation_count arity)));
                 (`Deg (string_of_deg s, `Type u), Some (str, Any_deg s)))
         | `Constant c -> (
             not_typed args;
@@ -1318,10 +1298,6 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
           let cname = String.concat "." (Scope.name_of c) in
           let (Definition { ty; mode; _ }) = Global.find_const c in
           let ctx = Ctx.empty mode in
-          let show : User.arg -> string = function
-            | Arg (x, `Explicit) -> Option.value x ~default:"_"
-            | Arg (x, `Implicit) -> "{" ^ Option.value x ~default:"_" ^ "}"
-            | Abs (xs, body) -> "(" ^ String.concat " " xs ^ " ↦ " ^ body ^ ")" in
           (* Whether a function-type has at least k 0-dimensional explicit arguments before any implicit one, and if so the modalities of the first k of them, and if not how many it has or which of them is implicit. *)
           let rec arity k n modalities shape =
             if n >= k then `Enough (List.rev modalities)
@@ -1363,10 +1339,14 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
             match (args, shape) with
             | [], _ | _, (Arg_higher | Arg_unknown) -> ()
             | Abs _ :: _, Arg_none -> fatal (Invalid_notation_binder (`Too_few_arguments cname))
-            | arg :: _, Arg_none ->
+            | Arg (x, i) :: _, Arg_none ->
                 fatal
                   (Invalid_notation_arguments
-                     (Printf.sprintf "%s has no argument left for %s" cname (show arg)))
+                     (`No_argument_left
+                        ( cname,
+                          match i with
+                          | `Explicit -> `Explicit x
+                          | `Implicit -> `Implicit x )))
             | arg :: rest, Arg_pi { implicit; dom; cod; _ } -> (
                 match (User.implicitness arg, implicit) with
                 | `Explicit, `Implicit -> go (cod ()) args
@@ -1375,11 +1355,11 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                     check_abs arg dom;
                     go (cod ()) rest
                 | `Implicit, `Explicit ->
-                    fatal
-                      (Invalid_notation_arguments
-                         (Printf.sprintf
-                            "the next argument of %s is explicit, so it can't be given by the implicit argument %s"
-                            cname (show arg)))) in
+                    let x =
+                      match arg with
+                      | Arg (x, _) -> x
+                      | Abs _ -> fatal (Anomaly "implicit abstraction in notation") in
+                    fatal (Invalid_notation_arguments (`Implicit_for_explicit (cname, x)))) in
           go (arg_shape_of_ty ctx (Norm.eval_term (Ctx.env ctx) ty)) val_args
       | `Constr _ | `Deg _ -> ());
       let user = User { id = User.Id.make (); name; fixity; pattern; key; val_args; deg_head } in

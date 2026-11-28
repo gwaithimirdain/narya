@@ -286,7 +286,19 @@ module Code = struct
     | Notation_variable_used_twice : string -> t
     | Unbound_variable_in_notation : string list -> t
     | Head_already_has_notation : string -> t
-    | Invalid_notation_arguments : string -> t
+    | Invalid_notation_arguments :
+        [ `Expected_universe
+        | `Typed_not_operand
+        | `Dot_not_nullary
+        | `Unascribed_operand
+        | `Not_universe of string
+        | `Zero_dimensional_degeneracy of string
+        | `Nullary_instantiation
+        | `Implicit_instantiation
+        | `Instantiation_count of int
+        | `No_argument_left of string * [ `Explicit of string option | `Implicit of string option ]
+        | `Implicit_for_explicit of string * string option ]
+        -> t
     | Invalid_notation_binder :
         [ `Typed_var_not_bound of string
         | `Typed_type_bound of string
@@ -1274,7 +1286,34 @@ module Code = struct
       | Head_already_has_notation name ->
           textf "replacing printing notation for %s (previous notation will still be parseable)"
             name
-      | Invalid_notation_arguments str -> textf "invalid arguments of notation head: %s" str
+      | Invalid_notation_arguments err ->
+          let var x = Option.value x ~default:"_" in
+          textf "invalid arguments of notation head: %s"
+            (match err with
+            | `Expected_universe -> "expected a universe"
+            | `Typed_not_operand -> "only the operand of a degeneracy can be ascribed to a universe"
+            | `Dot_not_nullary ->
+                "a dot is allowed only to instantiate a degenerated type in arity 0"
+            | `Unascribed_operand ->
+                "the operand of a degeneracy must be ascribed to a universe, as in (_ : Type)"
+            | `Not_universe u -> "not a universe: " ^ u
+            | `Zero_dimensional_degeneracy str ->
+                Printf.sprintf "the degeneracy %s can't be applied to a 0-dimensional type" str
+            | `Nullary_instantiation ->
+                "in arity 0, a degenerated type must be instantiated by a single \".\""
+            | `Implicit_instantiation ->
+                "the arguments instantiating a degenerated type must be explicit"
+            | `Instantiation_count n ->
+                Printf.sprintf "a degenerated type must be instantiated by %d arguments" n
+            | `No_argument_left (head, arg) ->
+                Printf.sprintf "%s has no argument left for %s" head
+                  (match arg with
+                  | `Explicit x -> var x
+                  | `Implicit x -> "{" ^ var x ^ "}")
+            | `Implicit_for_explicit (head, x) ->
+                Printf.sprintf
+                  "the next argument of %s is explicit, so it can't be given by the implicit argument {%s}"
+                  head (var x))
       | Constant_assumed { name; parametric; holes } ->
           let p = if parametric then "" else "nonparametric " in
           if holes > 1 then
