@@ -61,7 +61,8 @@ let try_solve_direct : type mode a b.
                 if not typed then `Not_solved
                 else
                   (* If we can eta-contract, we do.  Otherwise, we read back v at the type of u, which has been substituted by its environment and arguments and hence lives in the current context like v. *)
-                  let solution =
+                  let solution, stale =
+                    tracking_unsolved_let_onlys @@ fun () ->
                     match List.find_map (fun attempt -> attempt ()) contracted with
                     | Some tm -> Ok tm
                     | None ->
@@ -70,7 +71,7 @@ let try_solve_direct : type mode a b.
                              ~prekeyed ~candidates v (Lazy.force uty)) in
                   match solution with
                   | Ok tm ->
-                      Global.solve_unif meta tm;
+                      Global.solve_unif ~stale meta tm;
                       `Solved
                   | Error `Flexible -> `Not_solved
                   | Error `Rigid -> `Impossible)))

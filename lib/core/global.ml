@@ -292,11 +292,15 @@ module Postponed = struct
   }
 end
 
+(* A unification metavariable whose solution mentioned, with nontrivial environments, other unification metavariables that weren't yet solved (see renormalize_stale_solutions). *)
+type stale_solution = Stale : ('mode, 'a, 'b, kinetic) Meta.t -> stale_solution
+
 type current_command = {
   holes_allowed : (unit, string) Result.t;
   current_holes : hole Bwd.t;
   unifs : Uniftable.t;
   postponed : Postponed.t list;
+  stale : stale_solution list;
   (* The number of unification metavariables that have been solved or released during this command, so that we can tell whether anything has been solved since a postponed constraint was last attempted. *)
   solves : int;
   parametric : [ `Must_be_parametric | `Maybe_parametric | `Nonparametric ];
@@ -308,6 +312,7 @@ let empty_command holes_allowed origin parametric =
     current_holes = Emp;
     unifs = Uniftable.empty origin;
     postponed = [];
+    stale = [];
     solves = 0;
     parametric;
   }
@@ -413,12 +418,16 @@ let set_unif_solution : type mode a b.
       d.unif := Some tm;
       Speculable.modify current_command (fun c -> { c with solves = c.solves + 1 })
 
-(* Record the solution of an unsolved unification metavariable, by writing it into its cell.  This is permanent, since a metavariable can only be solved at the depth of speculation where it was created (see Unifdata). *)
-let solve_unif : type mode a b. (mode, a, b, kinetic) Meta.t -> (mode, b, kinetic) term -> unit =
- fun meta tm ->
+(* Record the solution of an unsolved unification metavariable, by writing it into its cell.  This is permanent, since a metavariable can only be solved at the depth of speculation where it was created (see Unifdata).  If the solution mentions other unification metavariables that aren't yet solved, with nontrivial environments, it is stale, and we re-normalize it at the end of the command (see renormalize_stale_solutions). *)
+let solve_unif : type mode a b.
+    ?stale:bool -> (mode, a, b, kinetic) Meta.t -> (mode, b, kinetic) term -> unit =
+ fun ?(stale = false) meta tm ->
   if not (unif_assignable meta) then
     fatal (Anomaly ("solving delayed or outer unification metavariable " ^ Meta.name meta))
-  else set_unif_solution "solving" meta tm
+  else (
+    set_unif_solution "solving" meta tm;
+    if stale then
+      Speculable.modify current_command (fun c -> { c with stale = Stale meta :: c.stale }))
 
 (* Release a delayed metavariable, giving it its value, once the constraint it was waiting for has been decided.  If that constraint failed, its value is a failed term. *)
 let release_unif : type mode a b. (mode, a, b, kinetic) Meta.t -> (mode, b, kinetic) term -> unit =
@@ -584,6 +593,30 @@ let report_postponed () =
       then p.report ())
     (Speculable.get current_command).postponed
 
+(* A solution of a unification metavariable is read back when it is found, so the other unification metavariables that it mentions that weren't yet solved appear in it as themselves, and if their environments are nontrivial, inside let-onlys binding the variables of their contexts to their environments.  Thus, once they are solved, the solution is stale: it doesn't display as the value that it is.  So at the end of a command, while the contexts of its metavariables are still available, we re-normalize each stale solution in the context of its metavariable, which substitutes the solutions of the metavariables in it.  This is done in Readback, which comes later. *)
+type renormalizer = {
+  renormalize :
+    'mode 'a 'b.
+    ('mode, 'a, 'b) Ctx.t ->
+    ('mode, 'b, kinetic) term ->
+    ('mode, 'b, kinetic) term ->
+    ('mode, 'b, kinetic) term;
+}
+
+let renormalizer : renormalizer ref = ref { renormalize = (fun _ _ tm -> tm) }
+let set_renormalizer r = renormalizer := r
+
+let renormalize_stale_solutions () =
+  List.iter
+    (fun (Stale meta) ->
+      let { unif; ctx; ty; _ } : _ Unifdata.t = find_unif meta in
+      match !unif with
+      | Some tm ->
+          invalidate ();
+          unif := Some (!renormalizer.renormalize ctx ty tm)
+      | None -> ())
+    (List.rev (Speculable.get current_command).stale)
+
 (* At the end of a command, all its unification metavariables must be solved, or else it fails.  If the command has already failed for some other reason, we don't report its unsolved unification metavariables, since they are likely to be consequences of that failure. *)
 let finish_unifs () =
   if not (moribund ()) then settle_unifs ();
@@ -591,6 +624,7 @@ let finish_unifs () =
   if not (moribund ()) then (
     report_postponed ();
     report_unsolved_unifs ());
+  if not (moribund ()) then renormalize_stale_solutions ();
   (* Even if the command failed, the constants it was defining may still be used by later commands, with their failed parts failing silently if they are inspected.  Thus, an unsolved unification metavariable, whose table is about to go away, must become such a failed part. *)
   Uniftable.fold
     {

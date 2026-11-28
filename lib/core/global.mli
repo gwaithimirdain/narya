@@ -87,7 +87,18 @@ val add_unif :
 val unif_ctx : ('mode, 'a, 'b, kinetic) Meta.t -> ('mode, 'a, 'b) Ctx.t
 val unif_error : ('mode, 'a, 'b, kinetic) Meta.t -> Asai.Range.t option * Reporter.Code.t
 val unif_assignable : ('mode, 'a, 'b, kinetic) Meta.t -> bool
-val solve_unif : ('mode, 'a, 'b, kinetic) Meta.t -> ('mode, 'b, kinetic) term -> unit
+val solve_unif : ?stale:bool -> ('mode, 'a, 'b, kinetic) Meta.t -> ('mode, 'b, kinetic) term -> unit
+
+type renormalizer = {
+  renormalize :
+    'mode 'a 'b.
+    ('mode, 'a, 'b) Ctx.t ->
+    ('mode, 'b, kinetic) term ->
+    ('mode, 'b, kinetic) term ->
+    ('mode, 'b, kinetic) term;
+}
+
+val set_renormalizer : renormalizer -> unit
 val release_unif : ('mode, 'a, 'b, kinetic) Meta.t -> ('mode, 'b, kinetic) term -> unit
 
 val postpone :

@@ -496,6 +496,19 @@ type (_, _) replayed =
   | Stuck_at : ('m1, potential) head * ('m1, 'mode, 'any, live) apps -> ('mode, 'any) replayed
   | Not_stuck : ('mode, potential) evaluation -> ('mode, 'any) replayed
 
+(* Whether a readback has produced an unsolved unification metavariable inside a let-only binding the variables of its context to a nontrivial environment, so that if it is the solution of another one, that solution will be stale once the first is solved (see Global.renormalize_stale_solutions).  A bare unsolved metavariable doesn't make a solution stale, since it is displayed as its solution, or as the name of a variable let-bound to it, which shows the sharing. *)
+let saw_unsolved_let_only = ref false
+
+(* Run a computation, such as the readback of a solution, and say also whether it produced an unsolved unification metavariable inside a let-only. *)
+let tracking_unsolved_let_onlys (f : unit -> 'a) : 'a * bool =
+  let outer = !saw_unsolved_let_only in
+  saw_unsolved_let_only := false;
+  Fun.protect
+    ~finally:(fun () -> saw_unsolved_let_only := outer || !saw_unsolved_let_only)
+    (fun () ->
+      let result = f () in
+      (result, !saw_unsolved_let_only))
+
 (* Readback of values to terms.  Closely follows equality-testing in equal.ml, so most comments are omitted.  However, unlike equality-testing and the "readback" in theoretical NbE, this readback does *not* eta-expand functions and tuples.  It is used for (1) displaying terms to the user, who will usually prefer not to see things eta-expanded, and (2) turning values into terms so that we can re-evaluate them in a new environment, for which purpose eta-expansion is irrelevant.  There are two exceptions:
 
    1. When reading back at a record type that the user has marked as transparent, we eta-expand tuples.  This is chosen based on the readback type.
@@ -1854,6 +1867,9 @@ and readback_head : type mode s c z.
             Act (Kinetic, tm, perm, (`Other, canonical)) in
       (* We only need the context of the metavariable if we have to bind its variables, which may be expensive to compute for a unification metavariable, so we don't ask for it otherwise. *)
       let letonly () =
+        (match kind with
+        | Unif_meta unif when not (Global.unif_solved unif) -> saw_unsolved_let_only := true
+        | _ -> ());
         let termctx = Global.meta_termctx meta kind in
         Letonly
           {
@@ -3457,3 +3473,16 @@ let readback_unif_solution : type mode a b x y.
   match if check_type then ignore (readback_val ctx ty) with
   | exception Unsolvable _ -> Error `Flexible
   | () -> ( try Ok (readback_at Kinetic ctx v ty) with Unsolvable rigidity -> Error rigidity)
+
+(* Re-normalize a stale solution of a unification metavariable, at the end of the command that created it (see Global.renormalize_stale_solutions): by now the metavariables it mentions are solved, so evaluating it in the context of its metavariable and reading it back substitutes their solutions.  Since this only improves the display of the solution, if anything goes wrong we keep it as it was. *)
+let () =
+  Global.set_renormalizer
+    {
+      renormalize =
+        (fun ctx ty tm ->
+          Reporter.discard_errors ~fallback:(fun () -> tm) @@ fun () ->
+          without_budget @@ fun () ->
+          Displaying.run ~env:false @@ fun () ->
+          let env = Ctx.env ctx in
+          readback_at Kinetic ctx (Norm.eval_term env tm) (Norm.eval_term env ty));
+    }

@@ -961,7 +961,14 @@ let rec unparse : type mode n lt ls rt rs s.
                   ~right_ok:No.minusomega_lt_minusomegaplusone)))
   (* Otherwise, we unparse and display all the binding clauses of a let-only.  But an abbreviable one whose body is displayed (such as the definition of a bare metavariable, or a stuck match) is displayed with "display let ≔ names" by only the names of the variables it binds, "let only x, y ≔ ⋯ in M", so that it's clear which variables in the body are bound by it, but without their types, values, or any locks or keys. *)
   | Letonly { termctx = Permute (_, ctx); env = tmenv; tm = body; ty; abbreviable } -> (
-      let names_only = abbreviable && Display.lets () = `Names in
+      (* A solved unification metavariable is always displayed as its value, so if the body is one, we display the values of the variables too. *)
+      let names_only =
+        abbreviable
+        && Display.lets () = `Names
+        &&
+        match body with
+        | Meta (v, kind, _) -> Option.is_none (solved_unif v kind)
+        | _ -> true in
       (* The bound terms are unparsed in the ambient context, while the types and the body are unparsed in the context of only the bound variables. *)
       let binding, bodyvars = unparse_letonly_clauses ~names_only vars ctx tmenv in
       (* The body must synthesize, so if it wouldn't after unparsing, we ascribe it with its stored type. *)

@@ -2212,7 +2212,7 @@ A permutation of a variable isn't the same as that variable, when reading back a
   > about s
   > EOF
   let H ≔ z ↦ z in
-  let G ≔ x ↦ let only z ≔ ⋯ in z in
+  let G ≔ x ↦ sym x in
   y ↦
   let k ≔ rf U (G (sym y)) in
   let k2 ≔ rf U y in
