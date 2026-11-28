@@ -122,7 +122,7 @@ Implicit arguments are displayed only if requested, in which case a notation isn
   > axiom a : A
   > axiom f : {x : A} → B x
   > axiom g : {x : A} (y : B x) → B x
-  > notation(1) y "!" ≔ g y
+  > notation(1) y "#" ≔ g y
   > echo g {a} (f {a})
   > echo (y ↦ g {a} y) : B a → B a
   > display implicits ≔ on
@@ -130,10 +130,10 @@ Implicit arguments are displayed only if requested, in which case a notation isn
   > echo (y ↦ g {a} y) : B a → B a
   > echo ({y} ↦ f {y}) : {x : A} → B x
   > EOF
-  f . !
+  f . #
     : B a
   
-  y ↦ y !
+  y ↦ y #
     : B a → B a
   
   g {a} (f {a})

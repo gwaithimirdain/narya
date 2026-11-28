@@ -104,6 +104,12 @@ let set_degctx (impl : degctx_impl) = degctx_hook := impl
 let degctx : type mode a b k. (mode, a, b) Ctx.t -> k D.t -> (mode, a, b, k) degctx =
  fun ctx k -> !degctx_hook.degctx ctx k
 
+(* Whether a metavariable whose value is stuck is displayed as that stuck value rather than as itself (applied to its environment).  This is decided by the display settings, which live downstream in the parser, so it is a forward reference set by Unparse.  It is only consulted while displaying. *)
+type stuck_meta_shown = { shown : 'mode 'x 'b 's. ('mode, 'x, 'b, 's) Meta.t -> bool }
+
+let stuck_meta_shown_hook : stuck_meta_shown ref = ref { shown = (fun _ -> false) }
+let set_stuck_meta_shown (f : stuck_meta_shown) = stuck_meta_shown_hook := f
+
 (* Given a (viewed) type, compute whether its elements are type families, functions of another sort, or neither.  Right now, we do this by descending through Pi binders, extending the context. *)
 let rec sort_of_ty : type mode a z.
     ?isfunc:bool -> (mode, z, a) Ctx.t -> mode View.view_type -> [ `Type | `Function | `Other ] =
@@ -354,9 +360,16 @@ let let_var_of_meta : type mode a b bb d x s mmode dfull dom modality f k.
     [ Ctx.bindings_entry entry ];
   !result
 
-(* Search for a way to read back a metavariable whose environment is the identity on the context we are reading back in, possibly weakened by some variables, each of which may lie behind locks. *)
+(* What we read back at an environment that might be a weakened identity: either a metavariable (with its kind), which might also be read back as a variable let-bound to it, or any term living in the context of the environment. *)
+type (_, _, _, _) idenv_subject =
+  | Meta_subject :
+      ('mode, 'x, 'd, 's) Meta.t * ('mode, 'd, 's, kinetic) meta_kind
+      -> ('mode, 'x, 'd, kinetic) idenv_subject
+  | Term_subject : ('mode, 'd, 'e) term -> ('mode, 'x, 'd, 'e) idenv_subject
+
+(* Search for a way to read back a metavariable whose environment is the identity on the context we are reading back in, possibly weakened by some variables, each of which may lie behind locks.  If no metavariable is given, we search only for a weakened identity, as for any other term living in the context of the environment. *)
 let rec find_meta_readback : type mode a b d x s mmode dfull.
-    (mmode, x, dfull, s) Meta.t ->
+    (mmode, x, dfull, s) idenv_subject ->
     (mmode, dfull) Tctx.t ->
     (mode, a, b) Ctx.Ordered.t ->
     (mode, D.zero, d) env ->
@@ -378,7 +391,11 @@ let rec find_meta_readback : type mode a b d x s mmode dfull.
       | Snoc (rest, ({ vars = Vars; _ } as entry), _), _ -> (
           let k = Ctx.dim_entry entry in
           let filter = Ctx.filter_entry entry in
-          match let_var_of_meta meta fullctx rest entry env envctx with
+          match
+            match meta with
+            | Meta_subject (meta, _) -> let_var_of_meta meta fullctx rest entry env envctx
+            | Term_subject _ -> None
+          with
           | Some (SFace_of fa) -> Some (Let_var (plus_with_no_locks mode, fa, filter))
           | None -> (
               (* If not, we remove it from the context and try again, weakening the result if successful. *)
@@ -409,29 +426,35 @@ let rec find_meta_readback : type mode a b d x s mmode dfull.
               else None)
       | _ -> None)
 
-(* Check whether the environment on a metavariable is a weakened identity on the context we are reading back in, possibly prekeyed (as happens when a let-bound variable whose value is the metavariable is used with a key).  If so, we can read it back as either a Term.Meta, or a Term.Var if there is a variable let-bound to it, with a Key.  Since this is only an optimization of display, any errors encountered just mean that the search fails. *)
-let readback_meta_at_idenv : type mode a b n d x s.
+(* Check whether an environment for a term (such as a metavariable), whose context is given, is a weakened identity on the context we are reading back in, possibly prekeyed (as happens when a let-bound variable whose value is the metavariable is used with a key).  If so, we can read it back as the term itself with a Key, or for a metavariable possibly as a Term.Var if there is a variable let-bound to it.  Since this is only an optimization of display, any errors encountered just mean that the search fails. *)
+let readback_at_idenv : type mode a b n d x e.
     (mode, a, b) Ctx.t ->
-    (mode, x, d, s) Meta.t ->
-    (mode, d, s, kinetic) meta_kind ->
     (mode, n, d) env ->
-    (mode, b, kinetic) term option =
- fun ctx meta kind env ->
+    (mode, d) Tctx.t ->
+    (mode, x, d, e) idenv_subject ->
+    (mode, b, e) term option =
+ fun ctx env envctx subject ->
   let open Monad.Ops (Monad.Maybe) in
-  let envctx = Meta.tctx meta in
-  let search : type a b.
-      (mode, a, b) Ctx.t -> (mode, D.zero, d) env -> (mode, b, kinetic) term option =
+  let search : type a b. (mode, a, b) Ctx.t -> (mode, D.zero, d) env -> (mode, b, e) term option =
    fun (Permute { ctx; _ }) env ->
-    match find_meta_readback meta envctx ctx env envctx with
+    match find_meta_readback subject envctx ctx env envctx with
     | Some (Weakened_meta (plus, newplus)) ->
-        Some (weaken_gen plus (Meta (meta, kind, Kinetic)) newplus)
+        let tm : (mode, d, e) term =
+          match subject with
+          | Meta_subject (meta, kind) -> Meta (meta, kind, Kinetic)
+          | Term_subject tm -> tm in
+        Some (weaken_gen plus tm newplus)
     | Some (Let_var (newplus, fa, filter)) -> (
-        (* The variable can be referred to without a key only if the composite of the locks behind which it lies is its modal annotation. *)
-        match
-          Modality.compare (Modality.filter_modality filter) (plus_with_locks_modality newplus)
-        with
-        | Eq -> Some (Var (Index (Now, fa, filter, newplus)))
-        | Neq -> None)
+        match subject with
+        | Meta_subject _ -> (
+            (* The variable can be referred to without a key only if the composite of the locks behind which it lies is its modal annotation. *)
+            match
+              Modality.compare (Modality.filter_modality filter) (plus_with_locks_modality newplus)
+            with
+            | Eq -> Some (Var (Index (Now, fa, filter, newplus)))
+            | Neq -> None)
+        (* Only a metavariable can be let-bound to a variable. *)
+        | Term_subject _ -> None)
     | None -> None in
   Reporter.discard_errors ~fallback:(fun () -> None) @@ fun () ->
   match (D.compare (dim_env env) D.zero, envctx) with
@@ -453,12 +476,17 @@ let no_checked_vars : type mode b. (mode, b) Tctx.t -> (b, mode emp) Eq.t option
   | Path (Suc (Zero, Proj _), _) -> Some Eq
   | _ -> None
 
+(* The result of replaying an application spine to find where a case tree got stuck: either the stuck point that a match remembers, with the rest of the spine that was applied after it, or the evaluation of the whole spine if no such point was found.  The second parameter records, as for apps, whether the spine ends with an instantiation. *)
+type (_, _) replayed =
+  | Stuck_at : ('m1, potential) head * ('m1, 'mode, 'any, live) apps -> ('mode, 'any) replayed
+  | Not_stuck : ('mode, potential) evaluation -> ('mode, 'any) replayed
+
 (* Readback of values to terms.  Closely follows equality-testing in equal.ml, so most comments are omitted.  However, unlike equality-testing and the "readback" in theoretical NbE, this readback does *not* eta-expand functions and tuples.  It is used for (1) displaying terms to the user, who will usually prefer not to see things eta-expanded, and (2) turning values into terms so that we can re-evaluate them in a new environment, for which purpose eta-expansion is irrelevant.  There are two exceptions:
 
    1. When reading back at a record type that the user has marked as transparent, we eta-expand tuples.  This is chosen based on the readback type.
    2. When reading back a higher-dimensional pi-type, we eta-expand its instantiation arguments so that we can display it prettily.  This is controlled by the flag ~eta.
 
-   In typechecking we only ever read back kinetic terms.  But reading back potential terms is useful for displaying definitions to the user, so we work as energy-polymorphically as possible.  A case tree that is stuck, however, is not reconstructed: it is displayed as the application spine of the neutral whose value it is. *)
+   In typechecking we only ever read back kinetic terms.  But reading back potential terms is useful for displaying definitions to the user, so we work as energy-polymorphically as possible. *)
 
 (* Remove locks from a context during readback.  When reading back the solution of a unification metavariable, the context might not have the required locks, which means there is no solution. *)
 let remove_lock : type mode modality cod a bc.
@@ -527,6 +555,12 @@ let after_same_depth () =
   match !display_budget with
   | Some b -> b.depth <- b.depth + 1
   | None -> ()
+
+(* Run a readback whose result will be evaluated rather than displayed, such as when replaying a stuck spine (see replay_stuck), outside the budget of any display readback it happens during, since a term truncated for display can't be evaluated. *)
+let without_budget (f : unit -> 'a) : 'a =
+  let saved = !display_budget in
+  display_budget := None;
+  Fun.protect ~finally:(fun () -> display_budget := saved) f
 
 (* Run a readback for display with a budget (None meaning unlimited), returning its result and whether it had to be truncated.  The first attempt is unlimited in depth, so a term that fits is read back only once.  If it overflows, we don't need the greatest depth at which it would fit, only some indication of what it looks like.  If the first attempt overflowed after reaching depth d, then all the subterms it produced lie within depth d, so it can't fit at depth d.  We guess a depth from the number of subterms the first attempt produced at each depth, as the greatest depth whose subterms so far fill at most half of the budget (since the first attempt only saw part of the term), and halve it until the term fits. *)
 let budgeted (size : int option) (f : unit -> 'a) : 'a * bool =
@@ -731,8 +765,10 @@ and readback_eval : type mode a z s.
   | Val v, _ -> readback_at ~eta status ctx v ty
   (* In the realize case the value is kinetic, so the stored self-term in the Potential status is discarded. *)
   | Realize v, _ -> Realize (readback_at ~eta Kinetic ctx v ty)
-  (* A stuck case tree is displayed as the application spine of the neutral that the status carries, whether it is stuck permanently or only on an unsolved unification metavariable.  Only a potential readback can meet an Unrealized or Blocked, so that neutral is always available. *)
-  | (Unrealized | Blocked _), Potential neutral -> Realize (readback_val ctx neutral)
+  (* A case tree stuck on a match that remembers where it got stuck is displayed as a let-only binding the variables of that match's context to the values they had there, around the match itself. *)
+  | Unrealized (Some stuck), Potential _ -> readback_head ~abbreviable:false ctx stuck
+  (* Any other stuck case tree is displayed as the application spine of the neutral that the status carries, whether it is stuck permanently or only on an unsolved unification metavariable.  Only a potential readback can meet an Unrealized or Blocked, so that neutral is always available. *)
+  | (Unrealized None | Blocked _), Potential neutral -> Realize (readback_val ctx neutral)
 
 (* A failed term is read back as Failed, whatever its type.  And a term whose type is failed can't be eta-expanded, so we read it back without its type if possible. *)
 and readback_at : type mode a z s.
@@ -853,7 +889,7 @@ and readback_at_type : type mode a z s.
                (mode, m, n, a, et) codata_args),
            ins,
            _ ) :
-          hmode head
+          (hmode, kinetic) head
           * (mode, m, n) canonical
           * (mn, m, n) insertion
           * (D.zero, mn, mn, mode normal) TubeOf.t),
@@ -1056,7 +1092,7 @@ and readback_at_type : type mode a z s.
   | ( Canonical
         (type hmode m n mn)
         ((_, UU (_, mk), ins0, boundary) :
-          hmode head
+          (hmode, kinetic) head
           * (mode, m, n) canonical
           * (mn, m, n) insertion
           * (D.zero, mn, mn, mode normal) TubeOf.t),
@@ -1138,10 +1174,29 @@ and readback_val_unbudgeted : type mode a z s.
       | None -> (
           match (force_eval value, Displaying.read ()) with
           | Realize v, true -> readback_at Kinetic ctx v (Lazy.force ty)
+          (* When displaying, a metavariable whose value is stuck on a match may be displayed as that stuck value, if the display settings call for it.  If the value remembers where it got stuck, nothing more has been applied to it since, so it is the value of the whole neutral. *)
+          | Unrealized (Some stuck), true -> (
+              match head with
+              | Meta { meta; _ } when !stuck_meta_shown_hook.shown meta ->
+                  Stuck_meta (meta, readback_head ~abbreviable:true ctx stuck)
+              | _ -> rigidly @@ fun () -> readback_neu ~canonical:`Other ctx head args)
+          (* If more has been applied to it after it got stuck, we find the stuck point by replaying its spine. *)
+          | Unrealized None, true -> (
+              match (head, args) with
+              | Meta { meta; _ }, Snoc _ when !stuck_meta_shown_hook.shown meta -> (
+                  match replay_stuck ctx head args with
+                  | Stuck_at (stuck, rest) ->
+                      Stuck_meta
+                        ( meta,
+                          readback_spine Potential ~canonical:`Other ~abbreviable:true ctx stuck
+                            rest )
+                  | Not_stuck _ -> rigidly @@ fun () -> readback_neu ~canonical:`Other ctx head args
+                  )
+              | _ -> rigidly @@ fun () -> readback_neu ~canonical:`Other ctx head args)
           | Val (Canonical _), _ ->
               rigidly @@ fun () -> readback_neu ~canonical:`Canonical ctx head args
           (* A neutral that is permanently stuck is rigid, but one that is stuck on a metavariable or might unfold is not, since its arguments might go away. *)
-          | Unrealized, _ -> rigidly @@ fun () -> readback_neu ~canonical:`Other ctx head args
+          | Unrealized _, _ -> rigidly @@ fun () -> readback_neu ~canonical:`Other ctx head args
           | Blocked b, _ when Option.is_some !blocked_dependence ->
               Reporter.try_with
                 ~fatal:(fun d ->
@@ -1161,7 +1216,7 @@ and readback_val_unbudgeted : type mode a z s.
 
 (* A solved unification metavariable is always read back as its solution, since that is what it will become when the term is linked.  This matters because its environment contains its whole context, and thus might use variables that aren't in the context we are reading back in, even if the solution doesn't.  Moreover, when reading back the solution of another unification metavariable (see Unifying), decide whether a neutral with a given head must be unfolded to its value, which is then returned, or whether the readback fails. *)
 and unfold_solved : type hmode mode.
-    hmode head -> (mode, potential) lazy_eval -> (mode, kinetic) value option =
+    (hmode, kinetic) head -> (mode, potential) lazy_eval -> (mode, kinetic) value option =
  fun head value ->
   match Unifying.read () with
   | None -> (
@@ -1193,12 +1248,10 @@ and unfold_solved : type hmode mode.
 and readback_neu : type hmode mode a z any.
     ?canonical:[ `Canonical | `Other ] ->
     (mode, z, a) Ctx.t ->
-    hmode head ->
+    (hmode, kinetic) head ->
     (hmode, mode, any, live) apps ->
     (mode, a, kinetic) term =
  fun ?(canonical = `Other) ctx head apps ->
-  (* The degeneracies appearing on the spine of a neutral are all *permutations*, which are never displayed with a name like "refl" or "Id" that depends on the sort of their argument.  Thus the only place the sort matters is at the head, where it is computed from the type of the head itself (see readback_head).  Here we only pass along whether the whole neutral is a canonical type, which determines whether a reflexivity at the head is displayed as a superscript. *)
-  let sort = (`Other, canonical) in
   (* A variable that the renamed context recovers by applying another variable (see inversion) is read back with its first arguments in place of those applications, so we do that when we have peeled off the rest of the spine. *)
   let inverted : (mode, a, kinetic) term option =
     match head with
@@ -1216,55 +1269,121 @@ and readback_neu : type hmode mode a z any.
   | Some tm -> tm
   | None -> (
       match (apps, head) with
-      | Emp, _ -> readback_head ~canonical ctx head
-      | Snoc (apps, Arg (filter, implicit, args, ins)), _ ->
-          let modality = Modality.filter_modality filter in
-          let (To p) = deg_of_ins ins in
-          let (Locked (plus, lctx)) = Ctx.lock ctx modality in
-          Term.Act
-            ( Kinetic,
-              App
-                ( Kinetic,
-                  readback_neu ~canonical ctx head apps,
-                  cod_left_ins ins,
-                  filter,
-                  implicit,
-                  Modal
-                    ( modality,
-                      plus,
-                      CubeOf.mmap { map = (fun _ [ tm ] -> readback_nf lctx tm) } [ args ] ) ),
-              p,
-              sort )
-      | Snoc (apps, Field (filter, fld, fldplus, ins)), _ -> (
-          let fm = Modality.filter_modality filter in
-          let (To p) = deg_of_ins ins in
-          (* The spine inside a modal field projection lives behind a lock by the left adjoint, so we read it back in the locked context, at the filtered dimension. *)
-          let (Locked (plus_lock, lctx)) = Ctx.lock ctx fm in
-          let t = cod_left_ins ins in
-          let inner = readback_neu ~canonical lctx head apps in
-          match Modality.filter_is_trivial t filter with
-          | Some Eq ->
-              (* Trivial filter: the inner spine is at the full result dimension t, and we build the projection there directly. *)
-              Term.Act
-                ( Kinetic,
-                  Field (Kinetic, Modal (fm, plus_lock, inner), fld, id_ins t fldplus),
-                  p,
-                  sort )
-          | None ->
-              (* Nontrivial filter: the field's modality is nonparametric and a degeneracy has acted, so the inner spine lives at a strictly smaller filtered dimension ft than the result dimension t.  We read back the projection at ft and lift it to t by the filter's degeneracy, which reconstructs (and prints as) the acting degeneracy — this is exactly the "disappeared" projection viewed as a degeneracy of a lower-dimensional one, and it re-evaluates correctly since eval filters the environment dimension. *)
-              let ft = Modality.filtered t filter in
-              let (Plus new_fldplus) = D.plus (D.plus_right fldplus) in
-              let fieldterm : (_, _, kinetic) Term.term =
-                Term.Field (Kinetic, Modal (fm, plus_lock, inner), fld, id_ins ft new_fldplus) in
-              let liftdeg = Modality.deg_of_filter t filter in
-              Term.Act (Kinetic, Term.Act (Kinetic, fieldterm, liftdeg, sort), p, sort))
       | Snoc (Emp, Inst (_, args)), Pi _ when TubeOf.is_full args ->
           (* When reading back a fully instantiated higher-dimensional pi-type, we eta-expand the instantiation arguments so that it can be printed with a nice notation. *)
           let args = TubeOf.mmap { map = (fun _ [ x ] -> readback_nf ~eta:true ctx x) } [ args ] in
           Inst (Kinetic, readback_head ~canonical ctx head, args)
-      | Snoc (apps, Inst (_, args)), _ ->
-          let args = TubeOf.mmap { map = (fun _ [ x ] -> readback_nf ctx x) } [ args ] in
-          Inst (Kinetic, readback_neu ~canonical ctx head apps, args))
+      | _ -> readback_spine Kinetic ~canonical ctx head apps)
+
+(* Read back an application spine on top of a head that we know how to read back, with any energy.  A potential spine arises only for display, from a stuck case tree (see replay_stuck). *)
+and readback_spine : type hmode mode a z any s.
+    s energy ->
+    canonical:[ `Canonical | `Other ] ->
+    ?abbreviable:bool ->
+    (mode, z, a) Ctx.t ->
+    (hmode, s) head ->
+    (hmode, mode, any, live) apps ->
+    (mode, a, s) term =
+ fun energy ~canonical ?(abbreviable = false) ctx head apps ->
+  (* The degeneracies appearing on the spine of a neutral are all *permutations*, which are never displayed with a name like "refl" or "Id" that depends on the sort of their argument.  Thus the only place the sort matters is at the head, where it is computed from the type of the head itself (see readback_head).  Here we only pass along whether the whole neutral is a canonical type, which determines whether a reflexivity at the head is displayed as a superscript. *)
+  let sort = (`Other, canonical) in
+  match apps with
+  | Emp -> readback_head ~canonical ~abbreviable ctx head
+  | Snoc (apps, Arg (filter, implicit, args, ins)) ->
+      let modality = Modality.filter_modality filter in
+      let (To p) = deg_of_ins ins in
+      let (Locked (plus, lctx)) = Ctx.lock ctx modality in
+      Term.Act
+        ( energy,
+          App
+            ( energy,
+              readback_spine_prefix energy ~canonical ~abbreviable ctx head apps,
+              cod_left_ins ins,
+              filter,
+              implicit,
+              Modal
+                ( modality,
+                  plus,
+                  CubeOf.mmap { map = (fun _ [ tm ] -> readback_nf lctx tm) } [ args ] ) ),
+          p,
+          sort )
+  | Snoc (apps, Field (filter, fld, fldplus, ins)) -> (
+      let fm = Modality.filter_modality filter in
+      let (To p) = deg_of_ins ins in
+      (* The spine inside a modal field projection lives behind a lock by the left adjoint, so we read it back in the locked context, at the filtered dimension. *)
+      let (Locked (plus_lock, lctx)) = Ctx.lock ctx fm in
+      let t = cod_left_ins ins in
+      let inner = readback_spine_prefix energy ~canonical lctx head apps in
+      match Modality.filter_is_trivial t filter with
+      | Some Eq ->
+          (* Trivial filter: the inner spine is at the full result dimension t, and we build the projection there directly. *)
+          Term.Act
+            (energy, Field (energy, Modal (fm, plus_lock, inner), fld, id_ins t fldplus), p, sort)
+      | None ->
+          (* Nontrivial filter: the field's modality is nonparametric and a degeneracy has acted, so the inner spine lives at a strictly smaller filtered dimension ft than the result dimension t.  We read back the projection at ft and lift it to t by the filter's degeneracy, which reconstructs (and prints as) the acting degeneracy — this is exactly the "disappeared" projection viewed as a degeneracy of a lower-dimensional one, and it re-evaluates correctly since eval filters the environment dimension. *)
+          let ft = Modality.filtered t filter in
+          let (Plus new_fldplus) = D.plus (D.plus_right fldplus) in
+          let fieldterm : (_, _, s) Term.term =
+            Term.Field (energy, Modal (fm, plus_lock, inner), fld, id_ins ft new_fldplus) in
+          let liftdeg = Modality.deg_of_filter t filter in
+          Term.Act (energy, Term.Act (energy, fieldterm, liftdeg, sort), p, sort))
+  | Snoc (apps, Inst (_, args)) ->
+      let args = TubeOf.mmap { map = (fun _ [ x ] -> readback_nf ctx x) } [ args ] in
+      Inst (energy, readback_spine_prefix energy ~canonical ctx head apps, args)
+
+(* Read back the part of a spine before its last entry.  A kinetic one is read back as a neutral of its own, since a variable that the renamed context recovers by applying another variable (see inversion) has to be read back together with the first part of its spine. *)
+and readback_spine_prefix : type hmode mode a z any s.
+    s energy ->
+    canonical:[ `Canonical | `Other ] ->
+    ?abbreviable:bool ->
+    (mode, z, a) Ctx.t ->
+    (hmode, s) head ->
+    (hmode, mode, any, live) apps ->
+    (mode, a, s) term =
+ fun energy ~canonical ?abbreviable ctx head apps ->
+  match energy with
+  | Kinetic -> readback_neu ~canonical ctx head apps
+  | Potential -> readback_spine Potential ~canonical ?abbreviable ctx head apps
+
+(* Replay the application spine of a neutral from its head, to find the point at which its case tree got stuck on a match, if the match remembers it, and the rest of the spine applied after that.  The value of a neutral can remember where it got stuck only if nothing more has been applied to it since, so this is how we find the stuck point of one that has.  We get the evaluation of the head by reading it back (internally, not for display, and outside any display budget) and evaluating it in the identity environment, in the context locked by the modalities of any field projections in the spine, so that we don't have to know how its value depends on the kind of head; and then we apply the entries of the spine to it one at a time.  Only a constant or metavariable can have a case tree to get stuck. *)
+and replay_stuck : type hmode mode a z any.
+    (mode, z, a) Ctx.t ->
+    (hmode, kinetic) head ->
+    (hmode, mode, any, live) apps ->
+    (mode, any) replayed =
+ fun ctx head apps ->
+  (* Extend a replay by one more entry of the spine. *)
+  let replay_entry : type m1 m2 any inst.
+      (m1, any) replayed -> (m1, m2, any, inst) apps_entry -> (m2, inst) replayed =
+   fun r e ->
+    match r with
+    | Stuck_at (stuck, rest) -> Stuck_at (stuck, Snoc (rest, e))
+    | Not_stuck ev -> (
+        let ev = app_eval_entry ev e in
+        match (ev, e) with
+        | Unrealized (Some stuck), Arg _ -> Stuck_at (stuck, Emp)
+        | Unrealized (Some stuck), Field _ -> Stuck_at (stuck, Emp)
+        (* Instantiating a stuck case tree forgets where it got stuck, so an instantiation can't be the stuck point. *)
+        | _ -> Not_stuck ev) in
+  match apps with
+  | Emp -> (
+      match head with
+      | Const _ | Meta _ -> (
+          let tm =
+            without_budget @@ fun () ->
+            Displaying.run ~env:false @@ fun () -> readback_head ctx head in
+          match eval_term (Ctx.env ctx) tm with
+          | Neu { value; _ } -> (
+              match force_eval value with
+              | Unrealized (Some stuck) -> Stuck_at (stuck, Emp)
+              | ev -> Not_stuck ev)
+          | _ -> Not_stuck (Unrealized None))
+      | _ -> Not_stuck (Unrealized None))
+  | Snoc (rest, (Arg _ as e)) -> replay_entry (replay_stuck ctx head rest) e
+  | Snoc (rest, (Field (filter, _, _, _) as e)) ->
+      let (Locked (_, lctx)) = Ctx.lock ctx (Modality.filter_modality filter) in
+      replay_entry (replay_stuck lctx head rest) e
+  | Snoc (rest, (Inst _ as e)) -> replay_entry (replay_stuck ctx head rest) e
 
 (* Given the outer prekeys acting on a variable of a metavariable's context (see prekey_data), the locks to its right there, and the locks to its right in the current context, which extend those by the locks added during readback, prewhisker the prekeys by the added locks, the innermost one first, as restrict_keys would. *)
 and prewhisker_added : type a l b m n c e lm f e2.
@@ -1399,7 +1518,7 @@ and prekeyed_key : type mode kmode c z alpha nu cod.
 (* Read back the application of a variable of the current context that the renamed context recovers by applying another variable (see inversion), given that variable as the head, how it is recovered, and exactly as many arguments as the path has applications.  We compute the rest of the path on the value of the part before the first application (see readback_inverted_head), applying it to the arguments, which are given at the modality of the variable's own arguments, with the modality of the abstraction instead, and read back the result.  Projections, both ordinary and modal, and applications commute with degeneracies, so they are at the dimension of the result of the degeneracy. *)
 and readback_inverted_apps : type hmode mode a z any.
     (mode, z, a) Ctx.t ->
-    hmode head ->
+    (hmode, kinetic) head ->
     inversion ->
     (hmode, mode, any, live) apps ->
     (mode, a, kinetic) term =
@@ -1607,13 +1726,14 @@ and inverted_prekeyed_key : type mode kmode z c alpha nu cod.
   | Unclear -> Unclear_fit
   | No -> No_fit
 
-and readback_head : type mode c z.
+and readback_head : type mode s c z.
     ?canonical:[ `Canonical | `Other ] ->
     ?rekey:bool ->
+    ?abbreviable:bool ->
     (mode, z, c) Ctx.t ->
-    mode head ->
-    (mode, c, kinetic) term =
- fun ?(canonical = `Other) ?(rekey = true) ctx h ->
+    (mode, s) head ->
+    (mode, c, s) term =
+ fun ?(canonical = `Other) ?(rekey = true) ?(abbreviable = false) ctx h ->
   match h with
   (* A variable with more than one preimage is read back as the one that the occurrence comes from (see resolve_candidate). *)
   | Var { level; deg; key } when Option.is_some (candidates_of level) -> (
@@ -1720,16 +1840,27 @@ and readback_head : type mode c z.
       (* We only need the context of the metavariable if we have to bind its variables, which may be expensive to compute for a unification metavariable, so we don't ask for it otherwise. *)
       let letonly () =
         let termctx = Global.meta_termctx meta kind in
-        Letonly { termctx; env = readback_env ctx env termctx; tm = Meta (meta, kind, Kinetic); ty }
-      in
+        Letonly
+          {
+            termctx;
+            env = readback_env ctx env termctx;
+            tm = Meta (meta, kind, Kinetic);
+            ty;
+            abbreviable = true;
+          } in
       (* If the environment is the identity, possibly weakened, we can omit it. *)
-      match readback_meta_at_idenv ctx meta kind env with
+      match readback_at_idenv ctx env (Meta.tctx meta) (Meta_subject (meta, kind)) with
       | Some tm -> with_perm tm
       | None -> (
           match no_checked_vars (Meta.tctx meta) with
           (* If the context of the metavariable has no variables, an environment for it of positive dimension carries no information, so the metavariable is just degenerated, possibly with a permutation. *)
           | Some Eq -> (
-              match readback_meta_at_idenv ctx meta kind (Emp (Ctx.mode ctx, D.zero)) with
+              match
+                readback_at_idenv ctx
+                  (Emp (Ctx.mode ctx, D.zero))
+                  (Meta.tctx meta)
+                  (Meta_subject (meta, kind))
+              with
               | Some tm -> (
                   let (To perm) = deg_of_ins ins in
                   let (DegExt (_, _, deg)) = comp_deg_extending (deg_zero (cod_left_ins ins)) perm in
@@ -1741,6 +1872,12 @@ and readback_head : type mode c z.
           | None -> with_perm (letonly ())))
   | UU (mode, n) -> UU (mode, n)
   | Pi args -> readback_pi ctx args
+  (* Read back a case tree stuck on a match, as a let-only binding the variables of that match's context to the values they had when it got stuck, around the match itself (ascribed with its type).  The let-only is abbreviable by the display settings if it appears inside a term (as the value of a metavariable), but not if it is what the "about" command was asked to display. *)
+  | Stuck { env; tm; display = termctx, ty } -> (
+      (* If the environment is the identity, possibly weakened, we can omit it, as for a metavariable. *)
+      match readback_at_idenv ctx env (Termctx.tctx termctx) (Term_subject tm) with
+      | Some tm -> tm
+      | None -> Letonly { termctx; env = readback_env ctx env termctx; tm; ty; abbreviable })
 
 and readback_pi : type c z dom modality mode k n.
     (mode, z, c) Ctx.t -> (dom, modality, mode, k, n) pi_args -> (mode, c, kinetic) term =
@@ -2358,17 +2495,29 @@ and uninstantiate_value : type mode. (mode, potential) lazy_eval -> (mode, poten
               }))
   | _ -> value
 
-(* The "about" command reads back the *potential* value of a neutral, passing the neutral itself as readback's status so that a canonical type displays as its declaration and a comatch as itself; readback_at handles the rest, including descending through parameter abstractions.  None means the neutral has no potential value at all to display -- an axiom, or a permanently stuck case tree -- so the caller shows its normal form instead. *)
+(* The "about" command reads back the *potential* value of a neutral, passing the neutral itself as readback's status so that a canonical type displays as its declaration and a comatch as itself; readback_at handles the rest, including descending through parameter abstractions.  A case tree stuck on a match is displayed as a let-only around that match, with any spine applied after it got stuck put back on outside.  None means the neutral has no potential value at all to display -- an axiom, or a case tree stuck on something other than a match that remembers it, such as a hole or an unsolved unification metavariable -- so the caller shows its normal form instead. *)
 let rec readback_about : type mode a b.
     (mode, a, b) Ctx.t -> (mode, kinetic) Value.value -> (mode, b, potential) Term.term option =
  fun ctx value ->
   match value with
-  | Neu { value = v; ty; _ } -> (
+  | Neu { head = Live head; args; value = v; ty; acted = _ } -> (
       match force_eval v with
       | Val v -> Some (readback_at (Potential value) ctx v (Lazy.force ty))
       (* Under glued evaluation, a constant whose definition is an ordinary term rather than a case tree is a neutral whose value realizes that term.  It has no potential value of its own, but the neutral it realizes to may, so we look there. *)
       | Realize v -> readback_about ctx v
-      | Unrealized | Blocked _ -> None)
+      (* A case tree stuck on a match whose display data is stored can be displayed as a let-only around that match. *)
+      | Unrealized (Some _) as ev -> Some (readback_eval (Potential value) ctx ev (Lazy.force ty))
+      (* If it has been applied to more arguments since it got stuck, we find the stuck point by replaying the spine, and put the rest of the spine back on outside. *)
+      | Unrealized None -> (
+          match args with
+          | Emp -> None
+          | Snoc _ -> (
+              match replay_stuck ctx head args with
+              | Stuck_at (stuck, rest) ->
+                  Some
+                    (readback_spine Potential ~canonical:`Other ~abbreviable:false ctx stuck rest)
+              | Not_stuck _ -> None))
+      | Blocked _ -> None)
   | _ -> None
 
 (* ********** Solutions of unification metavariables ********** *)
@@ -2723,7 +2872,7 @@ type (_, _) renamed_args =
 
 (* The head and a prefix of the spine of a neutral value that could be an eta-contracted solution of a metavariable applied to arguments. *)
 type _ contractible =
-  | Contractible : 'hmode head * ('hmode, 'mode, 'any, live) apps -> 'mode contractible
+  | Contractible : ('hmode, kinetic) head * ('hmode, 'mode, 'any, live) apps -> 'mode contractible
 
 (* A prefix of a neutral doesn't have a stored value, so we can only contract neutrals whose readback doesn't need to look at it (see unfold_solved). *)
 let contractible : type mode. (mode, kinetic) value -> mode contractible option = function

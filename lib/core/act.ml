@@ -192,6 +192,18 @@ module Act = struct
                ((deg0, new_ins, _, _) :
                  (q, p) deg * (ql, q, l) insertion * (k, j, l) D.plus * (m, z, ql) D.plus)) =
           insfact_comp_ext ins s in
+        (* A modal field whose (left adjoint) modality is nonparametric disappears at any dimension it filters nontrivially, so a tuple at such a dimension omits it (see Check.check_field); thus so must a degeneration of a tuple to such a dimension. *)
+        let q = dom_deg deg0 in
+        let fields =
+          Bwd.Bwd.filter
+            (fun (StructfieldAbwd.Entry (_, sfld) : (mode * p * status * et) StructfieldAbwd.entry)
+               ->
+              match sfld with
+              | Structfield.Lower (adj, _, _) ->
+                  let (Has_filter filter) = Modality.filter (Modalcell.adj_left adj) q in
+                  Option.is_some (Modality.filter_is_trivial q filter)
+              | Structfield.Higher _ -> true)
+            fields in
         let fields = act_structfield_abwd deg0 c fields in
         Struct { fields; ins = new_ins; energy; eta }
     | Constr (name, dim, args) ->
@@ -340,7 +352,8 @@ module Act = struct
       (mode, s) evaluation =
    fun tm s c ->
     match tm with
-    | Unrealized -> Unrealized
+    | Unrealized None -> Unrealized None
+    | Unrealized (Some stuck) -> Unrealized (Some (act_head stuck s c))
     | Blocked b -> Blocked b
     | Realize tm -> Realize (act_value tm s c)
     | Val tm -> Val (act_value tm s c)
@@ -450,7 +463,7 @@ module Act = struct
           match force_eval value with
           (* The one way a normalized type can be realized is if it was stuck on a unification metavariable that has been solved since we normalized it, in which case we act on what it now realizes. *)
           | Realize v -> Realize (gact_ty ?err tm v s cell)
-          | Unrealized -> Unrealized
+          | Unrealized _ -> Unrealized None
           | Blocked b -> Blocked b
           | Val
               (Canonical { mode; canonical = c; tyargs = ctyargs; ins; fields = _; inst_fields = _ })
@@ -530,8 +543,8 @@ module Act = struct
     | Live head -> Live (act_head head s c)
 
   (* Action on a head *)
-  and act_head : type mode mu1 mu2 cod a b.
-      mode head -> (a, b) deg -> (mode, mu1, mu2, cod) Modalcell.t -> mode head =
+  and act_head : type mode s mu1 mu2 cod a b.
+      (mode, s) head -> (a, b) deg -> (mode, mu1, mu2, cod) Modalcell.t -> (mode, s) head =
    fun ne s c ->
     match ne with
     (* To act on a variable, we accumulate the delayed actions, extending if necessary to match. *)
@@ -567,6 +580,11 @@ module Act = struct
         let (Of fa) = deg_plus_to s (BindCube.dim cods) ~on:"pi-type head" in
         let (Act_pi (fb, filter, doms, cods)) = act_pi filter doms cods fa c in
         Pi { x = act_variables x fb; filter; implicit; doms; cods }
+    (* A stuck match stays stuck in the acted environment, so we can push the action into it.  The environment of a stuck match has the dimension of the evaluation (Shift and Unshift change the dimension of the environment that the match itself is evaluated in, not just of its result), and an evaluation is only ever acted on by a degeneracy whose codomain is its dimension.  But since evaluations aren't indexed by their dimension we have to check this. *)
+    | Stuck { env; tm; display } -> (
+        match D.compare (cod_deg s) (dim_env env) with
+        | Eq -> Stuck { env = act_env_deg env s c; tm; display }
+        | Neq -> fatal (Anomaly "acting on a stuck match by a degeneracy of the wrong dimension"))
 
   and act_pi : type dom modality mode mu1 mu2 cod m n k.
       (dom, modality, mode, k, n) Modality.filter_dim ->
@@ -728,5 +746,5 @@ let field_lazy : type src f mode s n t i.
   let (Has_filter filter) = Modality.filter f n in
   let lev = act_lazy_eval lev p (Modalcell.id2 src) in
   match !lev with
-  | Ready Unrealized -> ready Unrealized
+  | Ready (Unrealized _) -> ready (Unrealized None)
   | _ -> ref (Applied (lev, Apps (Field (filter, fld, nk, ins_zero n))))

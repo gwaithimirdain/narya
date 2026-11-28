@@ -4,17 +4,20 @@ open Value
 open Reporter
 open Origin
 
-let phead : 'mode head -> printable = function
+let phead : type mode s. (mode, s) head -> printable = function
   | Const { name; _ } -> PConstant name
   | Meta { meta; _ } -> PMeta meta
-  | _ -> PString "(variable)"
+  | Var _ -> PString "(variable)"
+  | UU _ -> PString "(UU)"
+  | Pi _ -> PString "(pi)"
+  | Stuck _ -> PString "(stuck)"
 
 type printable +=
   | PLevel : level -> printable
   | PTerm : ('mode, 'a, 'b) Ctx.t * ('mode, 'b, 's) term -> printable
   | (* A head, read back only if it is printed.  Reading back a head can be expensive, e.g. for a metavariable with a nontrivial environment, and an equality check records the heads it finds unequal in case it has to report them, but usually doesn't. *)
       PHead :
-      ('mode, 'a, 'b) Ctx.t * 'mode head
+      ('mode, 'a, 'b) Ctx.t * ('mode, 's) head
       -> printable
   | PVal : ('mode, 'a, 'b) Ctx.t * ('mode, kinetic) value -> printable
   | PNormal : ('mode, 'a, 'b) Ctx.t * 'mode normal -> printable
