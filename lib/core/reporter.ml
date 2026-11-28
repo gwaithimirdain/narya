@@ -97,6 +97,24 @@ module Unequal = struct
         ("head " ^ str, p1, p2)
 end
 
+(* An abstraction in the definition of a notation: its bound variables, each explicit or implicit, its body, and whether it is an explicit or implicit argument of the head. *)
+type notation_abs = {
+  binders : (string * [ `Explicit | `Implicit ]) list;
+  body : string;
+  implicit : [ `Explicit | `Implicit ];
+}
+
+(* Display an abstraction in the definition of a notation as it was written, "(x {y} ↦ b)", in braces if it is an implicit argument. *)
+let string_of_notation_abs ({ binders; body; implicit } : notation_abs) : string =
+  let binder (x, i) =
+    match i with
+    | `Explicit -> x
+    | `Implicit -> "{" ^ x ^ "}" in
+  let inner = String.concat " " (List.map binder binders) ^ " ↦ " ^ body in
+  match implicit with
+  | `Explicit -> "(" ^ inner ^ ")"
+  | `Implicit -> "{" ^ inner ^ "}"
+
 module Code = struct
   type t =
     | Parse_error : string -> t
@@ -297,15 +315,18 @@ module Code = struct
         | `Implicit_instantiation
         | `Instantiation_count of int
         | `No_argument_left of string * [ `Explicit of string option | `Implicit of string option ]
-        | `Implicit_for_explicit of string * string option ]
+        | `Implicit_for_explicit of string * [ `Var of string option | `Abs of notation_abs ] ]
         -> t
     | Invalid_notation_binder :
         [ `Typed_var_not_bound of string
         | `Typed_type_bound of string
         | `Too_few_arguments of string
         | `Arg_arity of
-          string list * string * string * int * [ `Only of int | `Higher | `Implicit of int ]
-        | `Arg_modality of string * string list * string list * string * string * string list ]
+          notation_abs
+          * string
+          * int
+          * [ `Only of int | `Higher | `Implicitness of int * [ `Explicit | `Implicit ] ]
+        | `Arg_modality of string * string list * notation_abs * string * string list ]
         -> t
     | Constant_assumed : { name : printable; parametric : bool; holes : int } -> t
     | Constant_defined : { names : printable list; parametric : bool; holes : int } -> t
@@ -1268,20 +1289,25 @@ module Code = struct
               textf
                 "invalid binding in notation: %s doesn't take enough arguments for this notation"
                 head
-          | `Arg_arity (xs, body, head, k, found) ->
+          | `Arg_arity (abs, head, k, found) ->
               textf
-                "invalid binding in notation: argument (%s ↦ %s) of %s must have a function-type with at least %d argument%s, but its type %s"
-                (String.concat " " xs) body head k
+                "invalid binding in notation: argument %s of %s must have a function-type with at least %d argument%s, but its type %s"
+                (string_of_notation_abs abs) head k
                 (if k = 1 then "" else "s")
                 (match found with
                 | `Only 0 -> "is not a function-type"
                 | `Only n -> Printf.sprintf "has only %d" n
                 | `Higher -> "has a higher-dimensional argument"
-                | `Implicit i -> Printf.sprintf "has argument %d implicit" i)
-          | `Arg_modality (x, binder_modality, xs, body, head, arg_modality) ->
+                | `Implicitness (i, `Implicit) ->
+                    Printf.sprintf
+                      "has argument %d implicit, while the abstraction binds it explicitly" i
+                | `Implicitness (i, `Explicit) ->
+                    Printf.sprintf
+                      "has argument %d explicit, while the abstraction binds it implicitly" i)
+          | `Arg_modality (x, binder_modality, abs, head, arg_modality) ->
               textf
-                "invalid binding in notation: typed binder %s has %s, but the type of argument (%s ↦ %s) of %s binds it with %s"
-                x (show_modality binder_modality) (String.concat " " xs) body head
+                "invalid binding in notation: typed binder %s has %s, but the type of argument %s of %s binds it with %s"
+                x (show_modality binder_modality) (string_of_notation_abs abs) head
                 (show_modality arg_modality))
       | Head_already_has_notation name ->
           textf "replacing printing notation for %s (previous notation will still be parseable)"
@@ -1310,10 +1336,13 @@ module Code = struct
                   (match arg with
                   | `Explicit x -> var x
                   | `Implicit x -> "{" ^ var x ^ "}")
-            | `Implicit_for_explicit (head, x) ->
+            | `Implicit_for_explicit (head, arg) ->
                 Printf.sprintf
-                  "the next argument of %s is explicit, so it can't be given by the implicit argument {%s}"
-                  head (var x))
+                  "the next argument of %s is explicit, so it can't be given by the implicit argument %s"
+                  head
+                  (match arg with
+                  | `Var x -> "{" ^ var x ^ "}"
+                  | `Abs abs -> string_of_notation_abs abs))
       | Constant_assumed { name; parametric; holes } ->
           let p = if parametric then "" else "nonparametric " in
           if holes > 1 then

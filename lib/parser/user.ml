@@ -166,12 +166,12 @@ type key =
   | `Constr of Core.Constr.t * int
   | `Deg of string * [ `Type of string ] ]
 
-(* An argument of the head in the definition of a notation: either a variable of the pattern or a placeholder, explicit or implicit (in braces), or an explicit abstraction "(x y ↦ b)" of a variable of the pattern over one or more others, which are thereby "binders" of the notation. *)
-type arg = Arg of string option * [ `Explicit | `Implicit ] | Abs of string list * string
+(* An argument of the head in the definition of a notation: either a variable of the pattern or a placeholder, or an abstraction "(x {y} ↦ b)" of a variable of the pattern over one or more others, each explicit or implicit, which are thereby "binders" of the notation.  Either can be an explicit or implicit (in braces) argument of the head. *)
+type arg = Arg of string option * [ `Explicit | `Implicit ] | Abs of notation_abs
 
 let implicitness : arg -> [ `Explicit | `Implicit ] = function
   | Arg (_, implicit) -> implicit
-  | Abs _ -> `Explicit
+  | Abs { implicit; _ } -> implicit
 
 let is_abs : arg -> bool = function
   | Abs _ -> true
@@ -182,7 +182,7 @@ let binders_of_args (args : arg list) : string list =
   List.concat_map
     (function
       | Arg _ -> []
-      | Abs (xs, _) -> xs)
+      | Abs { binders; _ } -> List.map fst binders)
     args
 
 type ('left, 'tight, 'right) prenotation_data = {
@@ -332,13 +332,16 @@ let make_user : prenotation -> notation =
             match StringMap.find_opt k terms with
             | Some (Wrap x) -> !global_processor.process ctx x
             | None -> fatal (Anomaly "not found processing user") in
-          (* An abstraction binds its variables in its body, with the given ascriptions if any. *)
+          (* An abstraction binds its variables in its body, explicitly or implicitly, with the given ascriptions if any. *)
           let rec process_abs : type n.
-              (string option, n) Bwv.t -> string list -> string -> n Raw.check Asai.Range.located =
+              (string option, n) Bwv.t ->
+              (string * [ `Explicit | `Implicit ]) list ->
+              string ->
+              n Raw.check Asai.Range.located =
            fun ctx xs body ->
             match xs with
             | [] -> process_term ctx body
-            | x :: xs -> (
+            | (x, implicit) :: xs -> (
                 match StringMap.find_opt x binder_args with
                 | Some (name, dom) ->
                     let dom =
@@ -350,13 +353,7 @@ let make_user : prenotation -> notation =
                     {
                       value =
                         Raw.Lam
-                          {
-                            name;
-                            cube = Asai.Range.locate_opt None `Normal;
-                            implicit = `Explicit;
-                            dom;
-                            body;
-                          };
+                          { name; cube = Asai.Range.locate_opt None `Normal; implicit; dom; body };
                       (* The binder can come after the body in the notation, so we can't merge their locations; instead we use that of the whole notation. *)
                       loc;
                     }
@@ -365,7 +362,7 @@ let make_user : prenotation -> notation =
           let process_arg : arg -> _ Raw.check Asai.Range.located = function
             | Arg (None, _) -> { value = Raw.Unif None; loc }
             | Arg (Some k, _) -> process_term ctx k
-            | Abs (xs, body) -> process_abs ctx xs body in
+            | Abs { binders; body; _ } -> process_abs ctx binders body in
           let spine head val_args =
             List.fold_left
               (fun acc a ->

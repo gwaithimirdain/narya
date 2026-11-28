@@ -54,10 +54,10 @@ type unparser = {
   unparse :
     'lt 'ls 'rt 'rs.
     ('lt, 'ls) No.iinterval -> ('rt, 'rs) No.iinterval -> ('lt, 'ls, 'rt, 'rs) parse located;
-  peel : int -> (peeled list * unparser) option;
+  peel : [ `Explicit | `Implicit ] list -> (peeled list * unparser) option;
 }
 
-let no_peel : int -> (peeled list * unparser) option = fun _ -> None
+let no_peel : [ `Explicit | `Implicit ] list -> (peeled list * unparser) option = fun _ -> None
 
 (* The usual sort of unparser: an explicit argument that isn't an abstraction that can be peeled off. *)
 let unparser_of_fn ({ unparse } : unparse_fn) : unparser =
@@ -89,10 +89,11 @@ let match_notation : type x.
             | Arg (None, _) -> if droppable x then take labels' elts' terms binders else None
             | Arg (Some k, _) ->
                 take labels' elts' (terms |> StringMap.add k (unparser_of x)) binders
-            | Abs (xs, body) ->
-                let* names, bodyx = (unparser_of x).peel (List.length xs) in
+            | Abs { binders = xs; body; _ } ->
+                let* names, bodyx = (unparser_of x).peel (List.map snd xs) in
                 let binders =
-                  List.fold_left2 (fun acc x n -> acc |> StringMap.add x n) binders xs names in
+                  List.fold_left2 (fun acc (x, _) n -> acc |> StringMap.add x n) binders xs names
+                in
                 take labels' elts' (terms |> StringMap.add body bodyx) binders)) in
   let* terms, binders, rest = take val_args (Bwd.to_list args) StringMap.empty StringMap.empty in
   let find k map = StringMap.find_opt k map <|> Anomaly "not found in match_notation" in
@@ -1104,26 +1105,28 @@ and unparser_of_term : type mode n s. n Names.t -> (mode, n, s) term -> unparser
     unparse = (fun li ri -> unparse vars tm li ri);
   }
 
-(* Peel off a given number of 0-dimensional explicit abstractions from a term, if it has that many.  An implicit abstraction can't be peeled off, since the abstraction of a notation that binds variables is explicit. *)
+(* Peel off 0-dimensional abstractions from a term, one with each given implicitness, if it has them.  This is how an argument of a notation that binds variables is recognized, so an abstraction with the wrong implicitness can't be peeled off, since re-parsing the notation would produce one with the right implicitness. *)
 and peel_lams : type mode n s.
-    n Names.t -> (mode, n, s) term -> int -> (peeled list * unparser) option =
- fun vars tm k ->
-  if k <= 0 then Some ([], unparser_of_term vars tm)
-  else
-    match tm with
-    | Lam (boundvars, n, _, `Explicit, body) -> (
-        match D.compare_zero n with
-        | Zero ->
-            let anon =
-              match top_variable boundvars with
-              | `Anon _ -> true
-              | `Named _ -> false in
-            let Variables (_, _, x), vars = Names.add vars boundvars in
-            Option.map
-              (fun (names, body) -> ({ name = NICubeOf.find_top x; anon } :: names, body))
-              (peel_lams vars body (k - 1))
-        | Pos _ -> None)
-    | _ -> None
+    n Names.t ->
+    (mode, n, s) term ->
+    [ `Explicit | `Implicit ] list ->
+    (peeled list * unparser) option =
+ fun vars tm is ->
+  match (is, tm) with
+  | [], _ -> Some ([], unparser_of_term vars tm)
+  | i :: is, Lam (boundvars, n, _, i', body) when i = i' -> (
+      match D.compare_zero n with
+      | Zero ->
+          let anon =
+            match top_variable boundvars with
+            | `Anon _ -> true
+            | `Named _ -> false in
+          let Variables (_, _, x), vars = Names.add vars boundvars in
+          Option.map
+            (fun (names, body) -> ({ name = NICubeOf.find_top x; anon } :: names, body))
+            (peel_lams vars body is)
+      | Pos _ -> None)
+  | _ :: _, _ -> None
 
 (* The body of a let-only displayed without its clauses.  A let-only of positive dimension degenerates its body, so then we display the body acted on by the degeneracy from dimension zero, named according to the sort of its type. *)
 and unparse_letonly_body : type mode n k b s lt ls rt rs.
