@@ -500,3 +500,43 @@ Reformatting.
    ￮ replacing printing notation for Id (_ : Type) (previous notation will still be parseable)
   
   $ diff reformat_deg_comments.ny reformat_deg_comments_1.ny
+
+  $ narya implicitargs.ny
+  F a , e
+    : Id A a a
+  
+   ￫ warning[E2209]
+   ￮ replacing printing notation for f (previous notation will still be parseable)
+  
+  (K a) e
+    : Id A a a
+  
+  g a {y ↦ y} {y ↦ y} (y ⤇ y.2)
+    : Id A a a
+  
+   ￫ warning[E2209]
+   ￮ replacing printing notation for g (previous notation will still be parseable)
+  
+  (L a) {y ↦ y} {y ↦ y} (y ⤇ y.2)
+    : Id A a a
+  
+
+  $ narya -show-implicits implicitargs.ny
+  f a {a} {a} e
+    : Id A a a
+  
+   ￫ warning[E2209]
+   ￮ replacing printing notation for f (previous notation will still be parseable)
+  
+  (K a) {a} {a} e
+    : Id A a a
+  
+  g a {y ↦ y} {y ↦ y} (y ⤇ y.2)
+    : Id A a a
+  
+   ￫ warning[E2209]
+   ￮ replacing printing notation for g (previous notation will still be parseable)
+  
+  (L a) {y ↦ y} {y ↦ y} (y ⤇ y.2)
+    : Id A a a
+  

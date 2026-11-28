@@ -9,23 +9,42 @@ module StringMap = Map.Make (String)
 (* A user notation pattern is a nonempty sequence of operator symbols and variable names.  There must be at least one operator symbol, and any two variable names must be separated by at least one symbol.  It is left-closed if the first element is an operator symbol and left-open if the first element is a variable, and similarly for right-open and -closed and the last element.  The two opennesses in turn determine whether it is infix, prefix, postfix, or outfix, but not its associativity or tightness.  *)
 
 module Pattern = struct
+  (* A variable position of a pattern, or "slot", is usually a single variable.  It can also be a "typed binder" "(x : A)" for a notation that binds a variable, which is a single term position in the notation, but at which the user can write either an ascribed variable "(x : A)", binding x with type A, or just a term A, binding an anonymous variable with type A, as in a pi-type.  A typed binder can also be modal, "(x :μ| A)", in which case an ascribed variable at that position must have the same modality.  For a typed binder we remember the whitespace after the left parenthesis, the variable, the colon, each name in the modality, the bar (if the modality is nonempty), and the type; that after the right parenthesis is stored along with the slot as for any other one. *)
+  type slot =
+    | Plain of string
+    | Typed of {
+        var : string;
+        ty : string;
+        wslparen : Whitespace.t list;
+        wsvar : Whitespace.t list;
+        wscolon : Whitespace.t list;
+        modality : (string * Whitespace.t list) list;
+        wsbar : Whitespace.t list;
+        wsty : Whitespace.t list;
+      }
+
+  (* The variable names introduced by a slot. *)
+  let slot_names : slot -> string list = function
+    | Plain x -> [ x ]
+    | Typed { var; ty; _ } -> [ var; ty ]
+
   (* This type ensures statically that all the invariants mentioned above must hold, and is parametrized by the left- and right-openness.
-     Each symbol or variable is stored along with the type of space following it, except for those that occur last. *)
+     Each symbol or slot is stored along with the type of space following it, except for those that occur last. *)
   type (_, _) t =
     | Op_nil : Token.t * Whitespace.t list -> (closed, closed) t
-    (* If a pattern ends with a variable, that variable must be immediately preceded by an operator symbol, so we include that in the corresponding "nil". *)
+    (* If a pattern ends with a slot, that slot must be immediately preceded by an operator symbol, so we include that in the corresponding "nil". *)
     | Var_nil :
-        (Token.t * space * Whitespace.t list) * (string * Whitespace.t list)
+        (Token.t * space * Whitespace.t list) * (slot * Whitespace.t list)
         -> (closed, 's opn) t
     | Op : (Token.t * space * Whitespace.t list) * ('left, 'right) t -> (closed, 'right) t
-    | Var : (string * space * Whitespace.t list) * (closed, 'right) t -> ('s opn, 'right) t
+    | Var : (slot * space * Whitespace.t list) * (closed, 'right) t -> ('s opn, 'right) t
 
-  (* List the variable names used in a pattern. *)
-  let rec vars : type left right. (left, right) t -> string list = function
+  (* List the slots of a pattern. *)
+  let rec slots : type left right. (left, right) t -> slot list = function
     | Op_nil _ -> []
     | Var_nil (_, (x, _)) -> [ x ]
-    | Op (_, pat) -> vars pat
-    | Var ((x, _, _), pat) -> x :: vars pat
+    | Op (_, pat) -> slots pat
+    | Var ((x, _, _), pat) -> x :: slots pat
 
   let inner_symbols : type left right.
       (left, right) t ->
@@ -51,7 +70,7 @@ module Pattern = struct
 
   (* Cons a variable on the left of any pattern, raising an error if that would put two variables next to each other. *)
   let var : type left right s.
-      string * space * Whitespace.t list -> (left, right) t -> (s opn, right) t =
+      slot * space * Whitespace.t list -> (left, right) t -> (s opn, right) t =
    fun v pat ->
     match pat with
     | Op_nil _ as pat -> Var (v, pat)
@@ -66,6 +85,32 @@ module Pattern = struct
     | Var (_, rest) -> "_ " ^ to_string rest
 end
 
+(* Print a slot of a pattern the way the user would enter it. *)
+let pp_slot : Pattern.slot -> document = function
+  | Plain x -> utf8string x
+  | Typed { var; ty; wslparen; wsvar; wscolon; modality; wsbar; wsty } ->
+      Token.pp LParen
+      ^^ pp_ws `None wslparen
+      ^^ utf8string var
+      ^^ pp_ws `Break wsvar
+      ^^ Token.pp Colon
+      (* As for modal ascriptions in terms, a single modality name is printed attached to the colon and bar, as is a composite one if all generators are single characters (with its names run together, although we keep any comments between them), while otherwise a composite one is spaced out. *)
+      ^^ (match modality with
+        | [] -> pp_ws `Nobreak wscolon
+        | ([ _ ] | _) when Modal.Modality.one_char () ->
+            pp_ws `None wscolon
+            ^^ concat_map (fun (m, wsm) -> utf8string m ^^ pp_ws `None wsm) modality
+            ^^ Token.pp (Op "|")
+            ^^ pp_ws `Nobreak wsbar
+        | ms ->
+            pp_ws `Nobreak wscolon
+            ^^ concat_map (fun (m, wsm) -> utf8string m ^^ pp_ws `Break wsm) ms
+            ^^ Token.pp (Op "|")
+            ^^ pp_ws `Nobreak wsbar)
+      ^^ utf8string ty
+      ^^ pp_ws `None wsty
+      ^^ Token.pp RParen
+
 (* Print a *pattern* the way the user would enter it in a "notation" command, with quotes around the operator symbols. *)
 let pp_pattern : type left right. (left, right) Pattern.t -> document * Whitespace.t list =
  fun pattern ->
@@ -75,10 +120,10 @@ let pp_pattern : type left right. (left, right) Pattern.t -> document * Whitespa
     match pattern with
     | Var ((x, _, ws), pat) ->
         let ppat, wpat = go pat (Some ws) in
-        (group (optional (pp_ws `Break) prews ^^ utf8string x) ^^ ppat, wpat)
+        (group (optional (pp_ws `Break) prews ^^ pp_slot x) ^^ ppat, wpat)
     | Var_nil ((op, _, opws), (x, varws)) ->
         ( group (optional (pp_ws `Break) prews ^^ dquotes (Token.pp op))
-          ^^ group (pp_ws `Break opws ^^ utf8string x),
+          ^^ group (pp_ws `Break opws ^^ pp_slot x),
           varws )
     | Op ((op, _, ws), pat) ->
         let ppat, wpat = go pat (Some ws) in
@@ -121,29 +166,55 @@ type key =
   | `Constr of Core.Constr.t * int
   | `Deg of string * [ `Type of string ] ]
 
+(* An argument of the head in the definition of a notation: either a variable of the pattern or a placeholder, explicit or implicit (in braces), or an explicit abstraction "(x y ↦ b)" of a variable of the pattern over one or more others, which are thereby "binders" of the notation. *)
+type arg = Arg of string option * [ `Explicit | `Implicit ] | Abs of string list * string
+
+let implicitness : arg -> [ `Explicit | `Implicit ] = function
+  | Arg (_, implicit) -> implicit
+  | Abs _ -> `Explicit
+
+let is_abs : arg -> bool = function
+  | Abs _ -> true
+  | Arg _ -> false
+
+(* The variables of the pattern that are binders. *)
+let binders_of_args (args : arg list) : string list =
+  List.concat_map
+    (function
+      | Arg _ -> []
+      | Abs (xs, _) -> xs)
+    args
+
 type ('left, 'tight, 'right) prenotation_data = {
   id : Id.t;
   name : string;
   fixity : ('left, 'tight, 'right) fixity;
   pattern : ('left, 'right) Pattern.t;
   key : key;
-  (* The arguments of the head in the definition of the notation: variables of the pattern, or placeholders.  For a degeneracy, the first of them is its operand. *)
-  val_vars : (string option * [ `Explicit | `Implicit ]) list;
+  (* The arguments of the head in the definition of the notation.  For a degeneracy, the first of them is its operand. *)
+  val_args : arg list;
   (* For a degeneracy, the name it was written with, and the degeneracy itself. *)
   deg_head : (string * Dim.any_deg) option;
 }
 
 type prenotation = User : ('left, 'tight, 'right) prenotation_data -> prenotation
 
-(* Whereas a user "notation" has been compiled into a notation tree, but remembers the variables from the pattern and the definition, so as to implement the necessary permutation. *)
+(* Whereas a user "notation" has been compiled into a notation tree, but remembers the slots from the pattern and the arguments in the definition, so as to implement the necessary permutation and binding. *)
 
 type notation = {
   keys : key list;
   notn : Notation.t;
-  pat_vars : string list;
-  val_vars : (string option * [ `Explicit | `Implicit ]) list;
+  pat_slots : Pattern.slot list;
+  val_args : arg list;
   inner_symbols : [ `Single of Token.t | `Multiple of Token.t * Token.t option list * Token.t ];
 }
+
+(* What was written at a binding position of a notation: a variable or underscore, or a parenthesized variable or underscore ascribed to a type, possibly with a modality; or a parenthesized ascription that can't be a binder (with the reason), or something else. *)
+type binder_parse =
+  | Binder of
+      string option * (string Asai.Range.located list Asai.Range.located * wrapped_parse) option
+  | Invalid_binder of [ `Implicit | `Multiple | `Not_variable ]
+  | Not_binder
 
 (* The global processing function isn't defined until postprocess.ml, but we need it before that here. *)
 
@@ -154,6 +225,7 @@ type global_processor = {
     ('lt, 'ls, 'rt, 'rs) parse Asai.Range.located ->
     'n Raw.check Asai.Range.located;
   pattern : 'lt 'ls 'rt 'rs. ('lt, 'ls, 'rt, 'rs) parse Asai.Range.located -> Matchpattern.t;
+  binder : 'lt 'ls 'rt 'rs. ('lt, 'ls, 'rt, 'rs) parse Asai.Range.located -> binder_parse;
 }
 
 let global_processor : global_processor ref =
@@ -161,7 +233,33 @@ let global_processor : global_processor ref =
     {
       process = (fun _ _ -> fatal (Anomaly "global_processor not set"));
       pattern = (fun _ -> fatal (Anomaly "global_processor not set"));
+      binder = (fun _ -> fatal (Anomaly "global_processor not set"));
     }
+
+(* Whether two modality names are the same, once split into generators. *)
+let same_modality (m1 : string Asai.Range.located list) (m2 : string list) : bool =
+  let split ms =
+    List.map (fun (m : string Asai.Range.located) -> m.value) (Modal.Modality.split_names ms) in
+  split m1 = split (List.map (Asai.Range.locate_opt None) m2)
+
+(* Interpret what was written at a slot of a notation that is used as a binder: a plain slot must be a variable, possibly ascribed (with any modality), which ascribes the domain of the abstraction.  A typed slot can be an ascribed variable with the slot's modality, or any other term, which is then the type of an anonymous variable; either way the type is an argument rather than the domain of the abstraction. *)
+let get_binder (slot : Pattern.slot) (Wrap x : wrapped_parse) :
+    string option Asai.Range.located
+    * (string Asai.Range.located list Asai.Range.located * wrapped_parse) option =
+  match (slot, !global_processor.binder x) with
+  | _, Invalid_binder err ->
+      fatal ?loc:x.loc
+        (Invalid_notation_binding
+           (err :> [ `Implicit | `Multiple | `Not_variable | `Modality of string list ]))
+  | Plain _, Binder (name, dom) -> ({ value = name; loc = x.loc }, dom)
+  | Plain _, Not_binder -> fatal ?loc:x.loc (Invalid_notation_binding `Not_variable)
+  | Typed { modality; _ }, Binder (name, Some (m, ty)) ->
+      let modality = List.map fst modality in
+      if not (same_modality m.value modality) then
+        fatal ?loc:x.loc (Invalid_notation_binding (`Modality modality));
+      ({ value = name; loc = x.loc }, Some (m, ty))
+  | Typed _, (Binder (_, None) | Not_binder) ->
+      ({ value = None; loc = x.loc }, Some (Asai.Range.locate_opt None [], Wrap x))
 
 (* Compile a prenotation into a notation.  *)
 
@@ -170,7 +268,7 @@ let make_user : prenotation -> notation =
   let open Notation in
   let (User
          (type l t r)
-         ({ id = _; name; fixity; pattern; key; val_vars; deg_head } : (l, t, r) prenotation_data))
+         ({ id = _; name; fixity; pattern; key; val_args; deg_head } : (l, t, r) prenotation_data))
       =
     notn in
   let module New = Make (struct
@@ -179,7 +277,8 @@ let make_user : prenotation -> notation =
     type nonrec right = r
   end) in
   let n = (New.User, fixity) in
-  let pat_vars = Pattern.vars pattern in
+  let pat_slots = Pattern.slots pattern in
+  let binders = binders_of_args val_args in
   let inner_symbols = Pattern.inner_symbols pattern in
   make n
     {
@@ -206,51 +305,95 @@ let make_user : prenotation -> notation =
          | Var_nil ((tok, _, _), _) -> Closed_entry (eop tok (Done_closed n)));
       processor =
         (fun ctx obs loc ->
-          let args =
+          (* Sort the terms written in the slots into those that are arguments (including the types of typed binders) and those that are binders. *)
+          let terms, binder_args =
             List.fold_left2
-              (fun acc k -> function
-                | (Wrap x : wrapped_parse) ->
-                    acc |> StringMap.add k (!global_processor.process ctx x))
-              StringMap.empty pat_vars
+              (fun (terms, binder_args) slot (x : wrapped_parse) ->
+                match slot with
+                | Pattern.Plain k when List.mem k binders ->
+                    (terms, binder_args |> StringMap.add k (get_binder slot x))
+                | Plain k -> (terms |> StringMap.add k x, binder_args)
+                | Typed { var; ty; _ } -> (
+                    match get_binder slot x with
+                    | name, Some (_, ty') ->
+                        ( terms |> StringMap.add ty ty',
+                          binder_args |> StringMap.add var (name, None) )
+                    | _, None -> fatal (Anomaly "typed binder without type")))
+              (StringMap.empty, StringMap.empty)
+              pat_slots
               (List.filter_map
                  (function
                    | Term x -> Some (Wrap x : wrapped_parse)
                    | _ -> None)
                  obs) in
+          let process_term : type n.
+              (string option, n) Bwv.t -> string -> n Raw.check Asai.Range.located =
+           fun ctx k ->
+            match StringMap.find_opt k terms with
+            | Some (Wrap x) -> !global_processor.process ctx x
+            | None -> fatal (Anomaly "not found processing user") in
+          (* An abstraction binds its variables in its body, with the given ascriptions if any. *)
+          let rec process_abs : type n.
+              (string option, n) Bwv.t -> string list -> string -> n Raw.check Asai.Range.located =
+           fun ctx xs body ->
+            match xs with
+            | [] -> process_term ctx body
+            | x :: xs -> (
+                match StringMap.find_opt x binder_args with
+                | Some (name, dom) ->
+                    let dom =
+                      Option.map
+                        (fun (modality, (Wrap dom : wrapped_parse)) ->
+                          (modality, !global_processor.process ctx dom))
+                        dom in
+                    let body = process_abs (Bwv.snoc ctx name.value) xs body in
+                    {
+                      value =
+                        Raw.Lam
+                          {
+                            name;
+                            cube = Asai.Range.locate_opt None `Normal;
+                            implicit = `Explicit;
+                            dom;
+                            body;
+                          };
+                      (* The binder can come after the body in the notation, so we can't merge their locations; instead we use that of the whole notation. *)
+                      loc;
+                    }
+                | None -> fatal (Anomaly "binder not found processing user")) in
           (* A placeholder in the definition of the notation becomes a placeholder in each use of it. *)
-          let arg_of k : _ Raw.check Asai.Range.located =
-            match k with
-            | None -> { value = Raw.Unif None; loc }
-            | Some k -> (
-                match StringMap.find_opt k args with
-                | None -> fatal (Anomaly "not found processing user")
-                | Some arg -> arg) in
-          let spine head val_vars =
+          let process_arg : arg -> _ Raw.check Asai.Range.located = function
+            | Arg (None, _) -> { value = Raw.Unif None; loc }
+            | Arg (Some k, _) -> process_term ctx k
+            | Abs (xs, body) -> process_abs ctx xs body in
+          let spine head val_args =
             List.fold_left
-              (fun acc (k, implicit) ->
-                let arg = arg_of k in
+              (fun acc a ->
+                let arg = process_arg a in
                 Raw.App
                   ( { value = Synth acc; loc },
                     { value = `Arg arg.value; loc = arg.loc },
-                    Asai.Range.locate_opt None implicit ))
-              head val_vars in
+                    Asai.Range.locate_opt None (implicitness a) ))
+              head val_args in
           let value =
             match key with
-            | `Constant c -> Raw.Synth (spine (Const c) val_vars)
+            | `Constant c -> Raw.Synth (spine (Const c) val_args)
             | `Deg (_, `Type uname) -> (
-                match (deg_head, val_vars) with
-                | Some (str, Any_deg s), (k, _) :: val_vars ->
+                match (deg_head, val_args) with
+                | Some (str, Any_deg s), operand :: val_args ->
                     (* The operand is ascribed to the universe, so that the degeneracy synthesizes a type of the dimension of the degeneracy, which the remaining arguments instantiate. *)
                     let (Modal.Mode.Wrap mode) =
                       match List.assoc_opt uname (Modal.Mode.all ()) with
                       | Some mode -> mode
                       | None -> fatal (Anomaly "universe not found processing user") in
                     let operand : _ Raw.check Asai.Range.located =
-                      { value = Synth (Asc (arg_of k, { value = Synth (UU mode); loc })); loc }
-                    in
-                    let head = spine (Act ({ value = str; loc }, s, Some operand)) val_vars in
+                      {
+                        value = Synth (Asc (process_arg operand, { value = Synth (UU mode); loc }));
+                        loc;
+                      } in
+                    let head = spine (Act ({ value = str; loc }, s, Some operand)) val_args in
                     (* In arity zero, a full instantiation is a nullary one, which the definition of the notation wrote as a dot. *)
-                    if val_vars = [] then
+                    if val_args = [] then
                       Raw.Synth
                         (App
                            ( { value = Synth head; loc },
@@ -261,40 +404,45 @@ let make_user : prenotation -> notation =
             | `Constr (c, _) ->
                 let args =
                   List.map
-                    (fun (k, implicit) ->
-                      let (arg : _ Raw.check Asai.Range.located) =
-                        match k with
-                        | None -> { value = Raw.Unif None; loc }
-                        | Some k -> StringMap.find k args in
+                    (fun a ->
+                      let arg = process_arg a in
                       ( Asai.Range.locate_opt arg.loc (`Arg arg.value),
-                        Asai.Range.locate_opt arg.loc implicit ))
-                    val_vars in
+                        Asai.Range.locate_opt arg.loc (implicitness a) ))
+                    val_args in
                 Raw.Constr ({ value = c; loc }, args) in
           { value; loc });
       pattern =
         (fun obs loc ->
-          let args =
-            Mlist.fold_left2
-              (fun (acc : Matchpattern.t StringMap.t) k (Wrap x : wrapped_parse) ->
-                acc |> StringMap.add k (!global_processor.pattern x))
-              StringMap.empty pat_vars
-              (List.filter_map
-                 (function
-                   | Term x -> Some (Wrap x : wrapped_parse)
-                   | _ -> None)
-                 obs) in
           match key with
           | `Constr (c, _) ->
+              (* A notation that binds variables can't be a pattern, so all its slots are plain. *)
+              if not (List.is_empty binders) then
+                fatal ?loc
+                  (Parse_error "a notation that binds variables can't be used in a pattern");
+              let args =
+                Mlist.fold_left2
+                  (fun (acc : Matchpattern.t StringMap.t) slot (Wrap x : wrapped_parse) ->
+                    match slot with
+                    | Pattern.Plain k -> acc |> StringMap.add k (!global_processor.pattern x)
+                    | Typed _ -> fatal (Anomaly "typed binder in pattern"))
+                  StringMap.empty pat_slots
+                  (List.filter_map
+                     (function
+                       | Term x -> Some (Wrap x : wrapped_parse)
+                       | _ -> None)
+                     obs) in
               (* A user notation's pattern variables are always ordinary (cube) ones; there is no way to give explicit boundaries for them.  An implicit argument in the definition of the notation is a pattern in braces, and a placeholder becomes a wildcard. *)
-              let arg (k, implicit) : Matchpattern.arg =
-                let pat : Matchpattern.t =
-                  match k with
-                  | None -> Var { value = None; loc }
-                  | Some k -> StringMap.find k args in
-                match implicit with
-                | `Implicit -> Braced pat
-                | `Explicit -> Plain pat in
-              let (Wrap args) = Vec.of_list_map arg val_vars in
+              let arg : arg -> Matchpattern.arg = function
+                | Arg (k, implicit) -> (
+                    let pat : Matchpattern.t =
+                      match k with
+                      | None -> Var { value = None; loc }
+                      | Some k -> StringMap.find k args in
+                    match implicit with
+                    | `Implicit -> Braced pat
+                    | `Explicit -> Plain pat)
+                | Abs _ -> fatal (Anomaly "abstraction in pattern") in
+              let (Wrap args) = Vec.of_list_map arg val_args in
               Matchpattern.Constr ({ value = c; loc }, args)
           (* Only a notation for a constructor can be used in a pattern. *)
           | `Constant _ | `Deg _ -> fatal ?loc (Invalid_notation_pattern name));
@@ -332,4 +480,4 @@ let make_user : prenotation -> notation =
       print_case = None;
       is_case = (fun _ -> false);
     };
-  { keys = [ key ]; notn = Wrap n; pat_vars; val_vars; inner_symbols }
+  { keys = [ key ]; notn = Wrap n; pat_slots; val_args; inner_symbols }
