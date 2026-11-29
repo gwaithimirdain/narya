@@ -76,7 +76,6 @@ type arg_shape =
   | Arg_pi of { modality : string list; dom : unit -> arg_shape; cod : unit -> arg_shape }
   | Arg_higher
   | Arg_none
-  | Arg_unknown
 
 let rec arg_shape_of_ty : type mode a z. (mode, z, a) Ctx.t -> (mode, kinetic) value -> arg_shape =
  fun ctx ty ->
@@ -95,9 +94,8 @@ let rec arg_shape_of_ty : type mode a z. (mode, z, a) Ctx.t -> (mode, kinetic) v
               modality = Modality.name modality;
               dom =
                 (fun () ->
-                  match Modality.compare_id modality with
-                  | Eq -> arg_shape_of_ty ctx (CubeOf.find_top doms)
-                  | Neq -> Arg_unknown);
+                  let (Locked (_, lctx)) = Ctx.lock ctx modality in
+                  arg_shape_of_ty lctx (CubeOf.find_top doms));
               cod =
                 (fun () ->
                   let args, newnfs = dom_vars ctx modality doms in

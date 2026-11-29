@@ -313,6 +313,12 @@ Modal binders
   
   [1]
 
+  $ narya -spatial modalprelude.ny -e "notation (1) x \"@\" A \"%\" B ≔ S (x ↦ A) B"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: argument (x ↦ A) of S must have a function-type with at least 1 argument, but its type is not a function-type
+  
+  [1]
+
 Reformatting a notation command
 
   $ cat >reformat.ny <<'EOS'

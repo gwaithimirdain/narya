@@ -1220,8 +1220,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
               | Arg_pi { modality; cod; _ } ->
                   arity k (n + 1) (Snoc (modalities, modality)) (cod ())
               | Arg_none -> `Only n
-              | Arg_higher -> `Higher
-              | Arg_unknown -> `Unknown in
+              | Arg_higher -> `Higher in
           (* The modality of each typed binder, which must be that of the corresponding argument. *)
           let typed_modalities =
             List.filter_map
@@ -1231,7 +1230,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
               (User.Pattern.slots pattern) in
           let rec go shape args =
             match (args, shape) with
-            | [], _ | _, (Arg_higher | Arg_unknown) -> ()
+            | [], _ | _, Arg_higher -> ()
             | _ :: _, Arg_none ->
                 if List.exists User.is_abs args then
                   fatal (Invalid_notation_binder (`Too_few_arguments cname))
@@ -1254,7 +1253,6 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                                      (`Arg_modality (x, tm, xs, body, cname, m)))
                             | _ -> ())
                           xs modalities
-                    | `Unknown -> ()
                     | (`Only _ | `Higher) as found -> fail found));
                 go (cod ()) args in
           go (arg_shape_of_ty ctx (Norm.eval_term (Ctx.env ctx) ty)) val_args
