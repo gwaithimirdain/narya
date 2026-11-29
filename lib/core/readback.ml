@@ -80,7 +80,6 @@ type arg_shape =
 
 let rec arg_shape_of_ty : type mode a z. (mode, z, a) Ctx.t -> (mode, kinetic) value -> arg_shape =
  fun ctx ty ->
-  Reporter.discard_errors ~fallback:(fun () -> Arg_unknown) @@ fun () ->
   match view_type ty "arg_shape_of_ty" with
   | Canonical (_, Pi { x = _; filter; doms; cods }, _, tyargs) -> (
       match
@@ -101,7 +100,6 @@ let rec arg_shape_of_ty : type mode a z. (mode, z, a) Ctx.t -> (mode, kinetic) v
                   | Neq -> Arg_unknown);
               cod =
                 (fun () ->
-                  Reporter.discard_errors ~fallback:(fun () -> Arg_unknown) @@ fun () ->
                   let args, newnfs = dom_vars ctx modality doms in
                   let newctx = Ctx.invis ctx (Modality.filter_idempotent filter) newnfs in
                   arg_shape_of_ty newctx (tyof_app cods tyargs filter args));
