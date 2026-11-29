@@ -141,11 +141,16 @@ module rec Value : sig
     cods : ('m, 'mode * 'modality * 'dom) BindCube.t;
   }
 
-  and (_, _, _, _) apps =
-    | Emp : ('mode, 'mode, noninst, 'fail) apps
+  and (_, _, _, _, _) apps =
+    | Emp : ('mode, 'mode, noninst, 'fail, 'energy) apps
     | Snoc :
-        ('hmode, 'mode1, 'any, live) apps * ('mode1, 'mode2, 'any, 'inst) apps_entry
-        -> ('hmode, 'mode2, 'inst, live) apps
+        ('hmode, 'mode1, 'any, live, 'energy) apps * ('mode1, 'mode2, 'any, 'inst) apps_entry
+        -> ('hmode, 'mode2, 'inst, live, 'energy) apps
+    | Act :
+        ('hmode, 'mode, 'any, live, potential) apps
+        * ('m, 'n) deg
+        * ('mode, 'mu, 'nu, 'cod) Modalcell.t
+        -> ('hmode, 'mode, 'any, live, potential) apps
 
   and (_, _, _, _) apps_entry =
     | Arg :
@@ -176,7 +181,7 @@ module rec Value : sig
   and (_, _) value =
     | Neu : {
         head : ('hmode, 'fail) neu_head;
-        args : ('hmode, 'mode, 'any, 'fail) apps;
+        args : ('hmode, 'mode, 'any, 'fail, kinetic) apps;
         value : ('mode, potential) lazy_eval;
         ty : ('mode, kinetic) value Lazy.t;
       }
@@ -211,7 +216,9 @@ module rec Value : sig
   and (_, _) evaluation =
     | Val : ('mode, 's) value -> ('mode, 's) evaluation
     | Realize : ('mode, kinetic) value -> ('mode, potential) evaluation
-    | Unrealized : ('mode, potential) head option -> ('mode, potential) evaluation
+    | Unrealized :
+        (('hmode, potential) head * ('hmode, 'mode, 'any, live, potential) apps) option
+        -> ('mode, potential) evaluation
 
   and (_, _, _) canonical =
     | UU : 'mode Mode.t * 'm D.t -> ('mode, 'm, D.zero) canonical
@@ -450,12 +457,18 @@ end = struct
   }
 
   (* An application contains the data of an n-dimensional argument and its boundary, together with a neutral insertion applied outside that can't be pushed in.  This represents the *argument list* of a single application, not the function.  Thus, an application spine will be a head together with a list of apps.  Each application could be along a different modality. *)
-  and (_, _, _, _) apps =
+  and (_, _, _, _, _) apps =
     (* An apps has *two* mode parameters: the first is the mode at the head end of the spine, and the second is the mode of the whole spine.  These differ exactly when the spine crosses a modal field projection, whose left adjoint modality is stored in the Field entry.  The third parameter records whether the last entry was an instantiation. *)
-    | Emp : ('mode, 'mode, noninst, 'fail) apps
+    | Emp : ('mode, 'mode, noninst, 'fail, 'energy) apps
     | Snoc :
-        ('hmode, 'mode1, 'any, live) apps * ('mode1, 'mode2, 'any, 'inst) apps_entry
-        -> ('hmode, 'mode2, 'inst, live) apps
+        ('hmode, 'mode1, 'any, live, 'energy) apps * ('mode1, 'mode2, 'any, 'inst) apps_entry
+        -> ('hmode, 'mode2, 'inst, live, 'energy) apps
+    (* Ordinary neutrals have kinetic spines.  Potential spines belong to stuck evaluations, and store actions lazily so as to avoid the work of pushing them in unless we are asked to display the stuck term. *)
+    | Act :
+        ('hmode, 'mode, 'any, live, potential) apps
+        * ('m, 'n) deg
+        * ('mode, 'mu, 'nu, 'cod) Modalcell.t
+        -> ('hmode, 'mode, 'any, live, potential) apps
 
   (* A single entry in an application spine.  The first two parameters are the modes inside and outside it, the third is whether the spine it extends ends with an instantiation, and the fourth is whether it is itself one. *)
   and (_, _, _, _) apps_entry =
@@ -493,7 +506,7 @@ end = struct
     | Neu : {
         (* The head lives at the mode at the head end of the spine, which differs from the mode of the whole neutral if the spine crosses a modal field projection. *)
         head : ('hmode, 'fail) neu_head;
-        args : ('hmode, 'mode, 'any, 'fail) apps;
+        args : ('hmode, 'mode, 'any, 'fail, kinetic) apps;
         value : ('mode, potential) lazy_eval;
         ty : ('mode, kinetic) value Lazy.t;
       }
@@ -536,8 +549,10 @@ end = struct
     (* When 's = potential, a Val means the case tree is not yet fully applied; while when 's = kinetic, it is the only possible kind of result.  Collapsing these two together seems to unify the code for Lam and Struct as much as possible. *)
     | Val : ('mode, 's) value -> ('mode, 's) evaluation
     | Realize : ('mode, kinetic) value -> ('mode, potential) evaluation
-    (* A stuck case tree can remember its term and environment.  This is dropped as soon as anything more is done to the stuck evaluation other than acting on it by a degeneracy or modal cell (which can be pushed into the environment); in that case to display it we recompute the stuck value along with the rest of the spine. *)
-    | Unrealized : ('mode, potential) head option -> ('mode, potential) evaluation
+    (* A case tree stuck on a match remembers that match as a potential head (Stuck), together with everything that has been done to it since: a potential neutral.  Its spine is an ordinary application spine except that it can also contain delayed actions by degeneracies and modal cells.  Acting on an ordinary spine has to push the action through all its entries to the head, but acting on a stuck evaluation just adds a delayed action on the outside, so that the work of pushing it in is only done if the stuck evaluation is displayed (see Act.push_stuck).  The value of a stuck spine is that of applying its entries in order to the evaluation of its head, as app_eval_entry and act_evaluation do; in particular an entry's insertion is part of that entry, as in an ordinary spine. *)
+    | Unrealized :
+        (('hmode, potential) head * ('hmode, 'mode, 'any, live, potential) apps) option
+        -> ('mode, potential) evaluation
 
   (* A canonical type value is either a universe, a function-type, a datatype, or a codatatype/record.  It is parametrized by its dimension as a type, which might be larger than its evaluation dimension if it has an intrinsic dimension (e.g. Gel), and by that intrinsic dimension. *)
   and (_, _, _) canonical =
@@ -806,7 +821,7 @@ let apply_lazy : type dom modality mode m n s.
  fun lev m filter xs ->
   match !lev with
   | Ready (Unrealized None) -> lev
-  | Ready (Unrealized (Some _)) -> ready (Unrealized None)
+  (* A stuck evaluation that remembers where it got stuck is extended by app_eval_entry when forced. *)
   | _ -> ref (Applied (lev, Apps (Arg (filter, xs, ins_zero m))))
 
 (* We defer "field_lazy" to act.ml, since it requires pushing a permutation inside the apps. *)
@@ -1028,7 +1043,8 @@ let failed_type : type mode. mode Mode.t -> (mode, kinetic) value =
 let failed_untyped : type mode. mode Mode.t -> (mode, kinetic) value =
  fun mode -> failed mode (lazy (failed_type mode))
 
-type ('hmode, 'mode) any_apps = Any : ('hmode, 'mode, 'any, live) apps -> ('hmode, 'mode) any_apps
+type ('hmode, 'mode) any_apps =
+  | Any : ('hmode, 'mode, 'any, live, kinetic) apps -> ('hmode, 'mode) any_apps
 
 (* Instantiate a lazy value.  An instantiation of an Unrealized value is still Unrealized. *)
 let inst_lazy : type mode m n mn s.
@@ -1036,7 +1052,6 @@ let inst_lazy : type mode m n mn s.
  fun lev args ->
   match (D.compare_zero (TubeOf.inst args), !lev) with
   | Zero, _ | _, Ready (Unrealized None) -> lev
-  | _, Ready (Unrealized (Some _)) -> ready (Unrealized None)
   | Pos k, _ -> ref (Applied (lev, Apps (Inst (k, args))))
 
 let inst_tys : type mode. (mode, kinetic) value -> (mode, kinetic) value TubeOf.full = function
@@ -1051,16 +1066,22 @@ let inst_tys : type mode. (mode, kinetic) value -> (mode, kinetic) value TubeOf.
       fatal (Dependent "instantiating a term of failed type")
   | _ -> fatal (Anomaly "invalid type, has no instantiation arguments")
 
-(* Split off an instantiation, if any, at the end of an apps *)
-let inst_of_apps : type hmode mode any.
-    (hmode, mode, any, live) apps ->
-    (hmode, mode, noninst, live) apps * mode normal TubeOf.any option =
- fun apps ->
-  match apps with
-  | Snoc (base_args, Inst (_, args1)) -> (base_args, Some (TubeOf.Any_tube args1))
-  | Emp -> (apps, None)
-  | Snoc (_, Arg _) -> (apps, None)
-  | Snoc (_, Field _) -> (apps, None)
+(* Add a delayed action to the outside of a stuck spine, composing it with one that is already there. *)
+let act_stuck_apps : type hmode mode any mu1 mu2 cod m n.
+    (hmode, mode, any, live, potential) apps ->
+    (m, n) deg ->
+    (mode, mu1, mu2, cod) Modalcell.t ->
+    (hmode, mode, any, live, potential) apps =
+ fun spine s c ->
+  match (is_id_deg s, Modalcell.compare_id2 c) with
+  | Some _, Eq -> spine
+  | _ -> (
+      match spine with
+      | Act (spine, s', c') ->
+          let (DegExt (_, _, fa)) = comp_deg_extending s' s in
+          let (Wrap newc) = key_vcomp c c' in
+          Act (spine, fa, newc)
+      | _ -> Act (spine, s, c))
 
 (* A head together with an application spine ending at a given mode, with the mode at the head end existentially quantified. *)
 type _ head_apps =
@@ -1092,18 +1113,18 @@ module Fwd_app = struct
     | Cons : ('a, 'b, 'any, noninst) apps_entry * ('b, 'c) fwd -> ('a, 'c) fwd
 
   let snoc : type hmode mode mode2 any any2.
-      (hmode, mode, any, live) apps ->
+      (hmode, mode, any, live, kinetic) apps ->
       (mode, mode2, any2, noninst) apps_entry ->
-      (hmode, mode2, noninst, live) apps =
+      (hmode, mode2, noninst, live, kinetic) apps =
    fun apps app ->
     match app with
     | Arg (filter, arg, ins) -> Snoc (apps, Arg (filter, arg, ins))
     | Field (f, fld, plus, ins) -> Snoc (apps, Field (f, fld, plus, ins))
 
-  let of_apps : type hmode mode any. (hmode, mode, any, live) apps -> (hmode, mode) fwd =
+  let of_apps : type hmode mode any. (hmode, mode, any, live, kinetic) apps -> (hmode, mode) fwd =
    fun apps ->
     let rec go : type hmode mode mode2 any.
-        (hmode, mode, any, live) apps -> (mode, mode2) fwd -> (hmode, mode2) fwd =
+        (hmode, mode, any, live, kinetic) apps -> (mode, mode2) fwd -> (hmode, mode2) fwd =
      fun apps fwds ->
       match apps with
       | Emp -> fwds
@@ -1116,17 +1137,17 @@ end
 (* The result of splitting an application spine ending at a given mode: a prefix spine ending at some intermediate mode, and the rest as a forward sequence. *)
 type (_, _) split_apps =
   | Split_apps :
-      ('hmode, 'mode2, noninst, live) apps * ('mode2, 'mode) Fwd_app.fwd
+      ('hmode, 'mode2, noninst, live, kinetic) apps * ('mode2, 'mode) Fwd_app.fwd
       -> ('hmode, 'mode) split_apps
 
 (* Given two apps, the second longer, split the second into one of the same length and the rest. *)
 let split_apps_at_length : type hmode1 hmode2 mode1 mode2 any1 any2.
-    (hmode1, mode1, any1, live) apps ->
-    (hmode2, mode2, any2, live) apps ->
+    (hmode1, mode1, any1, live, kinetic) apps ->
+    (hmode2, mode2, any2, live, kinetic) apps ->
     (hmode2, mode2) split_apps option =
  fun apps1 apps2 ->
   let rec go : type h1 m1 m2 mode2.
-      (hmode2, m2, noninst, live) apps ->
+      (hmode2, m2, noninst, live, kinetic) apps ->
       (h1, m1) Fwd_app.fwd ->
       (m2, mode2) Fwd_app.fwd ->
       (hmode2, mode2) split_apps option =
