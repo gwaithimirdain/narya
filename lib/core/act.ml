@@ -783,16 +783,5 @@ let field_lazy : type src f mode s n t i.
   (* A stuck evaluation that remembers where it got stuck is extended by app_eval_entry when forced. *)
   | _ -> ref (Applied (lev, Apps (Field (filter, fld, nk, ins_zero n))))
 
-(* The ordinary application spine of a stuck evaluation, with all its delayed actions pushed into its head. *)
-type _ pushed_stuck =
-  | Pushed_stuck :
-      ('hmode, potential) head * ('hmode, 'mode, 'any, live, kinetic) apps
-      -> 'mode pushed_stuck
-
 let inst_of_apps = Act.inst_of_apps
-
-let push_stuck : type hmode any mode.
-    (hmode, potential) head * (hmode, mode, any, live, potential) apps -> mode pushed_stuck =
- fun (head, spine) ->
-  let head, apps = Act.push_stuck_spine head spine None in
-  Pushed_stuck (head, apps)
+let push_stuck_spine head apps = Act.push_stuck_spine head apps None

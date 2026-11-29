@@ -66,10 +66,7 @@ val inst_of_apps :
   ('hmode, 'mode, 'any, live, 'energy) apps ->
   ('hmode, 'mode, noninst, live, 'energy) apps * 'mode normal TubeOf.any option
 
-type _ pushed_stuck =
-  | Pushed_stuck :
-      ('hmode, potential) head * ('hmode, 'mode, 'any, live, kinetic) apps
-      -> 'mode pushed_stuck
-
-val push_stuck :
-  ('hmode, potential) head * ('hmode, 'mode, 'any, live, potential) apps -> 'mode pushed_stuck
+val push_stuck_spine :
+  ('hmode, potential) head ->
+  ('hmode, 'mode, 'any, live, potential) apps ->
+  ('hmode, potential) head * ('hmode, 'mode, 'any, live, kinetic) apps
