@@ -1214,10 +1214,11 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
           let ctx = Ctx.empty mode in
           (* Whether a function-type has at least k 0-dimensional arguments, and if so the modalities of the first k of them, and if not how many it has. *)
           let rec arity k n modalities shape =
-            if n >= k then `Enough (List.rev modalities)
+            if n >= k then `Enough (Bwd.to_list modalities)
             else
               match shape with
-              | Arg_pi { modality; cod; _ } -> arity k (n + 1) (modality :: modalities) (cod ())
+              | Arg_pi { modality; cod; _ } ->
+                  arity k (n + 1) (Snoc (modalities, modality)) (cod ())
               | Arg_none -> `Only n
               | Arg_higher -> `Higher
               | Arg_unknown -> `Unknown in
@@ -1241,7 +1242,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                     let k = List.length xs in
                     let fail found =
                       fatal (Invalid_notation_binder (`Arg_arity (xs, body, cname, k, found))) in
-                    match arity k 0 [] (dom ()) with
+                    match arity k 0 Emp (dom ()) with
                     | `Enough modalities ->
                         List.iter2
                           (fun x m ->
