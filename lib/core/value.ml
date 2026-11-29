@@ -146,6 +146,11 @@ module rec Value : sig
     | Snoc :
         ('hmode, 'mode1, 'any, live, 'energy) apps * ('mode1, 'mode2, 'any, 'inst) apps_entry
         -> ('hmode, 'mode2, 'inst, live, 'energy) apps
+    | Act :
+        ('hmode, 'mode, 'any, live, potential) apps
+        * ('m, 'n) deg
+        * ('mode, 'mu, 'nu, 'cod) Modalcell.t
+        -> ('hmode, 'mode, 'any, live, potential) apps
 
   and (_, _, _, _) apps_entry =
     | Arg :
@@ -212,17 +217,8 @@ module rec Value : sig
     | Val : ('mode, 's) value -> ('mode, 's) evaluation
     | Realize : ('mode, kinetic) value -> ('mode, potential) evaluation
     | Unrealized :
-        (('hmode, potential) head * ('hmode, 'mode, 'any) stuck_spine) option
+        (('hmode, potential) head * ('hmode, 'mode, 'any, live, potential) apps) option
         -> ('mode, potential) evaluation
-
-  and (_, _, _) stuck_spine =
-    | Stuck_emp : ('mode, 'mode, noninst) stuck_spine
-    | Stuck_app :
-        ('hmode, 'mode1, 'any) stuck_spine * ('mode1, 'mode2, 'any, 'inst) apps_entry
-        -> ('hmode, 'mode2, 'inst) stuck_spine
-    | Stuck_act :
-        ('hmode, 'mode, 'any) stuck_spine * ('m, 'n) deg * ('mode, 'mu, 'nu, 'cod) Modalcell.t
-        -> ('hmode, 'mode, 'any) stuck_spine
 
   and (_, _, _) canonical =
     | UU : 'mode Mode.t * 'm D.t -> ('mode, 'm, D.zero) canonical
@@ -467,6 +463,12 @@ end = struct
     | Snoc :
         ('hmode, 'mode1, 'any, live, 'energy) apps * ('mode1, 'mode2, 'any, 'inst) apps_entry
         -> ('hmode, 'mode2, 'inst, live, 'energy) apps
+    (* Ordinary neutrals have kinetic spines.  Potential spines belong to stuck evaluations, and store actions lazily so as to avoid the work of pushing them in unless we are asked to display the stuck term. *)
+    | Act :
+        ('hmode, 'mode, 'any, live, potential) apps
+        * ('m, 'n) deg
+        * ('mode, 'mu, 'nu, 'cod) Modalcell.t
+        -> ('hmode, 'mode, 'any, live, potential) apps
 
   (* A single entry in an application spine.  The first two parameters are the modes inside and outside it, the third is whether the spine it extends ends with an instantiation, and the fourth is whether it is itself one. *)
   and (_, _, _, _) apps_entry =
@@ -549,18 +551,8 @@ end = struct
     | Realize : ('mode, kinetic) value -> ('mode, potential) evaluation
     (* A case tree stuck on a match remembers that match as a potential head (Stuck), together with everything that has been done to it since: a potential neutral.  Its spine is an ordinary application spine except that it can also contain delayed actions by degeneracies and modal cells.  Acting on an ordinary spine has to push the action through all its entries to the head, but acting on a stuck evaluation just adds a delayed action on the outside, so that the work of pushing it in is only done if the stuck evaluation is displayed (see Act.push_stuck).  The value of a stuck spine is that of applying its entries in order to the evaluation of its head, as app_eval_entry and act_evaluation do; in particular an entry's insertion is part of that entry, as in an ordinary spine. *)
     | Unrealized :
-        (('hmode, potential) head * ('hmode, 'mode, 'any) stuck_spine) option
+        (('hmode, potential) head * ('hmode, 'mode, 'any, live, potential) apps) option
         -> ('mode, potential) evaluation
-
-  (* As for apps, the first two parameters are the modes at the head and of the whole spine, and the third is whether it ends with an instantiation, ignoring delayed actions. *)
-  and (_, _, _) stuck_spine =
-    | Stuck_emp : ('mode, 'mode, noninst) stuck_spine
-    | Stuck_app :
-        ('hmode, 'mode1, 'any) stuck_spine * ('mode1, 'mode2, 'any, 'inst) apps_entry
-        -> ('hmode, 'mode2, 'inst) stuck_spine
-    | Stuck_act :
-        ('hmode, 'mode, 'any) stuck_spine * ('m, 'n) deg * ('mode, 'mu, 'nu, 'cod) Modalcell.t
-        -> ('hmode, 'mode, 'any) stuck_spine
 
   (* A canonical type value is either a universe, a function-type, a datatype, or a codatatype/record.  It is parametrized by its dimension as a type, which might be larger than its evaluation dimension if it has an intrinsic dimension (e.g. Gel), and by that intrinsic dimension. *)
   and (_, _, _) canonical =
@@ -1074,16 +1066,22 @@ let inst_tys : type mode. (mode, kinetic) value -> (mode, kinetic) value TubeOf.
       fatal (Dependent "instantiating a term of failed type")
   | _ -> fatal (Anomaly "invalid type, has no instantiation arguments")
 
-(* Split off an instantiation, if any, at the end of an apps *)
-let inst_of_apps : type hmode mode any energy.
-    (hmode, mode, any, live, energy) apps ->
-    (hmode, mode, noninst, live, energy) apps * mode normal TubeOf.any option =
- fun apps ->
-  match apps with
-  | Snoc (base_args, Inst (_, args1)) -> (base_args, Some (TubeOf.Any_tube args1))
-  | Emp -> (apps, None)
-  | Snoc (_, Arg _) -> (apps, None)
-  | Snoc (_, Field _) -> (apps, None)
+(* Add a delayed action to the outside of a stuck spine, composing it with one that is already there. *)
+let act_stuck_apps : type hmode mode any mu1 mu2 cod m n.
+    (hmode, mode, any, live, potential) apps ->
+    (m, n) deg ->
+    (mode, mu1, mu2, cod) Modalcell.t ->
+    (hmode, mode, any, live, potential) apps =
+ fun spine s c ->
+  match (is_id_deg s, Modalcell.compare_id2 c) with
+  | Some _, Eq -> spine
+  | _ -> (
+      match spine with
+      | Act (spine, s', c') ->
+          let (DegExt (_, _, fa)) = comp_deg_extending s' s in
+          let (Wrap newc) = key_vcomp c c' in
+          Act (spine, fa, newc)
+      | _ -> Act (spine, s, c))
 
 (* A head together with an application spine ending at a given mode, with the mode at the head end existentially quantified. *)
 type _ head_apps =

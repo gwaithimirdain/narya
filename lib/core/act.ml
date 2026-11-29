@@ -11,13 +11,6 @@ open View
 
 (* Operator actions on values.  Unlike substitution, operator actions take a *value* as input (and produces another value). *)
 
-(* A stuck spine with its final instantiation, if any, split off. *)
-type (_, _) stuck_split_inst =
-  | No_inst : ('hmode, 'mode, noninst) stuck_spine -> ('hmode, 'mode) stuck_split_inst
-  | Has_inst :
-      ('hmode, 'mode, noninst) stuck_spine * 'k D.pos * ('n, 'k, 'nk, 'mode normal) TubeOf.t
-      -> ('hmode, 'mode) stuck_split_inst
-
 (* Since values don't have a statically specified dimension, we have to act on them by an *arbitrary* degeneracy, which means that in many places we have to check dynamically that the dimensions either match or can be extended to match.  This function encapsulates that. *)
 let deg_plus_to : type m n nk. on:string -> ?err:dim_err -> (m, n) deg -> nk D.t -> nk deg_of =
  fun ~on ?err s nk ->
@@ -344,67 +337,46 @@ module Act = struct
     match tm with
     | Unrealized None -> Unrealized None
     (* Acting on a stuck evaluation just delays the action (see Value.stuck). *)
-    | Unrealized (Some (head, spine)) -> Unrealized (Some (head, stuck_act spine s c))
+    | Unrealized (Some (head, spine)) -> Unrealized (Some (head, act_stuck_apps spine s c))
     | Realize tm -> Realize (act_value tm s c)
     | Val tm -> Val (act_value tm s c)
 
-  (* Add a delayed action to the outside of a stuck spine, composing it with one that is already there. *)
-  and stuck_act : type hmode mode any mu1 mu2 cod m n.
-      (hmode, mode, any) stuck_spine ->
-      (m, n) deg ->
-      (mode, mu1, mu2, cod) Modalcell.t ->
-      (hmode, mode, any) stuck_spine =
-   fun spine s c ->
-    match (is_id_deg s, Modalcell.compare_id2 c) with
-    | Some _, Eq -> spine
-    | _ -> (
-        match spine with
-        | Stuck_act (spine, s', c') ->
-            let (DegExt (_, _, fa)) = comp_deg_extending s' s in
-            let (Wrap newc) = key_vcomp c c' in
-            Stuck_act (spine, fa, newc)
-        | _ -> Stuck_act (spine, s, c))
-
-  (* Split a final instantiation off a stuck spine, if there is one, pushing any action delayed outside it inside it. *)
-  and stuck_split_inst : type hmode mode any.
-      (hmode, mode, any) stuck_spine -> (hmode, mode) stuck_split_inst = function
-    | Stuck_emp -> No_inst Stuck_emp
-    | Stuck_app (_, Arg _) as spine -> No_inst spine
-    | Stuck_app (_, Field _) as spine -> No_inst spine
-    | Stuck_app (spine, Inst (k, args)) -> Has_inst (spine, k, args)
-    | Stuck_act (spine, s, c) -> (
-        match stuck_split_inst spine with
-        | No_inst spine -> No_inst (stuck_act spine s c)
-        | Has_inst (spine, k, args) ->
+  (* Split off an instantiation, if any, at the end of an apps *)
+  and inst_of_apps : type hmode mode any energy.
+      (hmode, mode, any, live, energy) apps ->
+      (hmode, mode, noninst, live, energy) apps * mode normal TubeOf.any option =
+   fun apps ->
+    match apps with
+    | Snoc (base_args, Inst (_, args1)) -> (base_args, Some (TubeOf.Any_tube args1))
+    | Emp -> (apps, None)
+    | Snoc (_, Arg _) -> (apps, None)
+    | Snoc (_, Field _) -> (apps, None)
+    | Act (spine, s, c) -> (
+        match inst_of_apps spine with
+        | spine, None -> (act_stuck_apps spine s c, None)
+        | spine, Some (Any_tube args) ->
             let (Acted_instargs (fa, args, None)) = act_instargs args s c None in
-            Has_inst (stuck_act spine fa c, k, args))
-
-  and stuck_uninst : type hmode mode any.
-      (hmode, mode, any) stuck_spine -> (hmode, mode, noninst) stuck_spine =
-   fun spine ->
-    match stuck_split_inst spine with
-    | No_inst spine -> spine
-    | Has_inst (spine, _, _) -> spine
+            (act_stuck_apps spine fa c, Some (Any_tube args)))
 
   (* Push all the delayed actions in a stuck spine through its entries into its head, giving an ordinary application spine.  The action being pushed in, if any, is the composite of all those delayed outside the current point. *)
   and push_stuck_spine : type hmode mode any a b mu1 mu2 cod.
       (hmode, potential) head ->
-      (hmode, mode, any) stuck_spine ->
+      (hmode, mode, any, live, potential) apps ->
       ((a, b) deg * (mode, mu1, mu2, cod) Modalcell.t) option ->
       (hmode, potential) head * (hmode, mode, any, live, kinetic) apps =
    fun head spine pending ->
     match (spine, pending) with
-    | Stuck_emp, None -> (head, Emp)
-    | Stuck_emp, Some (s, c) -> (act_head head s c, Emp)
-    | Stuck_act (spine, s, c), None -> push_stuck_spine head spine (Some (s, c))
-    | Stuck_act (spine, s', c'), Some (s, c) ->
+    | Emp, None -> (head, Emp)
+    | Emp, Some (s, c) -> (act_head head s c, Emp)
+    | Act (spine, s, c), None -> push_stuck_spine head spine (Some (s, c))
+    | Act (spine, s', c'), Some (s, c) ->
         let (DegExt (_, _, fa)) = comp_deg_extending s' s in
         let (Wrap newc) = key_vcomp c c' in
         push_stuck_spine head spine (Some (fa, newc))
-    | Stuck_app (spine, e), None ->
+    | Snoc (spine, e), None ->
         let head, apps = push_stuck_spine head spine None in
         (head, Snoc (apps, e))
-    | Stuck_app (spine, e), Some (s, c) ->
+    | Snoc (spine, e), Some (s, c) ->
         let Any_deg s, Wrap c, e = act_apps_entry e s c in
         let head, apps = push_stuck_spine head spine (Some (s, c)) in
         (head, Snoc (apps, e))
@@ -515,10 +487,10 @@ module Act = struct
           | Unrealized None -> Unrealized None
           (* A stuck type is acted on in the same way as its spine: the part before its instantiation by fa, and then the new instantiation.  Its spine was built entry by entry along with that of the neutral, so it ends with an instantiation exactly when the neutral's does. *)
           | Unrealized (Some (shead, spine)) -> (
-              let base = stuck_act (stuck_uninst spine) fa cell in
+              let base = act_stuck_apps (fst (inst_of_apps spine)) fa cell in
               match D.compare_zero (TubeOf.inst new_inst_args) with
               | Zero -> Unrealized (Some (shead, base))
-              | Pos k -> Unrealized (Some (shead, Stuck_app (base, Inst (k, new_inst_args)))))
+              | Pos k -> Unrealized (Some (shead, Snoc (base, Inst (k, new_inst_args)))))
           | Val
               (Canonical { mode; canonical = c; tyargs = ctyargs; ins; fields = _; inst_fields = _ })
             -> (
@@ -817,10 +789,10 @@ type _ pushed_stuck =
       ('hmode, potential) head * ('hmode, 'mode, 'any, live, kinetic) apps
       -> 'mode pushed_stuck
 
-let stuck_split_inst = Act.stuck_split_inst
+let inst_of_apps = Act.inst_of_apps
 
 let push_stuck : type hmode any mode.
-    (hmode, potential) head * (hmode, mode, any) stuck_spine -> mode pushed_stuck =
+    (hmode, potential) head * (hmode, mode, any, live, potential) apps -> mode pushed_stuck =
  fun (head, spine) ->
   let head, apps = Act.push_stuck_spine head spine None in
   Pushed_stuck (head, apps)

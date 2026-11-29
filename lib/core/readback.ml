@@ -993,7 +993,7 @@ and readback_spine : type hmode mode a z any s.
 and readback_stuck : type hmode mode any a z.
     abbreviable:bool ->
     (mode, z, a) Ctx.t ->
-    (hmode, potential) head * (hmode, mode, any) stuck_spine ->
+    (hmode, potential) head * (hmode, mode, any, live, potential) apps ->
     (mode, a, potential) term =
  fun ~abbreviable ctx stuck ->
   let (Pushed_stuck (head, apps)) = push_stuck stuck in

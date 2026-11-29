@@ -581,7 +581,7 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
       (* Otherwise, the case tree doesn't reduce.  If the match has display data, we remember where it got stuck, for display by "about". *)
       | _ -> (
           match display with
-          | Some display -> Unrealized (Some (Stuck { env; tm = mtch; display }, Stuck_emp))
+          | Some display -> Unrealized (Some (Stuck { env; tm = mtch; display }, Emp))
           | None -> Unrealized None))
   | Realize tm -> Realize (eval_term env tm)
   | Canonical c -> eval_canonical env c
@@ -1551,7 +1551,7 @@ and app_eval_entry : type mode1 mode2 s any inst.
           Realize v
       | Unrealized None -> Unrealized None
       | Unrealized (Some (head, spine)) ->
-          Unrealized (Some (head, Stuck_app (spine, Arg (filter, xs, ins)))))
+          Unrealized (Some (head, Snoc (spine, Arg (filter, xs, ins)))))
   | Field (filter, fld, fldplus, ins) -> (
       let fm = Modality.filter_modality filter in
       let mode = Modality.tgt fm in
@@ -1569,7 +1569,7 @@ and app_eval_entry : type mode1 mode2 s any inst.
           Realize v
       | Unrealized None -> Unrealized None
       | Unrealized (Some (head, spine)) ->
-          Unrealized (Some (head, Stuck_app (spine, Field (filter, fld, fldplus, ins)))))
+          Unrealized (Some (head, Snoc (spine, Field (filter, fld, fldplus, ins)))))
   | Inst (dim2, args2) -> (
       match ev with
       | Val tm -> Val (inst tm args2)
@@ -1577,9 +1577,9 @@ and app_eval_entry : type mode1 mode2 s any inst.
       | Unrealized None -> Unrealized None
       (* As in inst, a new instantiation of a stuck spine is combined with any existing one at its end. *)
       | Unrealized (Some (head, spine)) -> (
-          match stuck_split_inst spine with
-          | No_inst spine -> Unrealized (Some (head, Stuck_app (spine, Inst (dim2, args2))))
-          | Has_inst (spine, _, args1) -> (
+          match inst_of_apps spine with
+          | spine, None -> Unrealized (Some (head, Snoc (spine, Inst (dim2, args2))))
+          | spine, Some (Any_tube args1) -> (
               match D.compare (TubeOf.out args2) (TubeOf.uninst args1) with
               | Neq ->
                   fatal
@@ -1588,7 +1588,7 @@ and app_eval_entry : type mode1 mode2 s any inst.
               | Eq ->
                   let (Plus nk) = D.plus (TubeOf.inst args1) in
                   let newargs = TubeOf.plus_tube nk args1 args2 in
-                  Unrealized (Some (head, Stuck_app (spine, Inst (D.pos_plus dim2 nk, newargs)))))))
+                  Unrealized (Some (head, Snoc (spine, Inst (D.pos_plus dim2 nk, newargs)))))))
 
 (* Look up a cube of values in an environment by variable index, accumulating operator actions, shifts, and keys as we go.  At the end, we usually use the operator to select a value from the cubes (with its face part) and act on it (with its degeneracy part).  We assume all the Locks on the end of the environment have already been stripped off by restrict_keys (which the type of the index ensures, since an insertion only passes dimension entries).  Any Prekeys inside are accumulated into a prekey action. *)
 and lookup_cube : type dom mu mode n a b k mk nk.
