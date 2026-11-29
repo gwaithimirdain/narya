@@ -208,13 +208,15 @@ Errors when defining binding notations
 
   $ narya prelude.ny -e "notation(0) \"∀\" x \",\" y \",\" P ≔ ex (x y ↦ P)"
    ￫ error[E2211]
-   ￮ invalid binding in notation: argument (x y ↦ P) of ex must have a function-type with at least 2 arguments, but its type has only 1
+   ￮ invalid binding in notation: argument (x y ↦ P) of ex must have a function-type
+     with at least 2 arguments, but its type has only 1
   
   [1]
 
   $ narya prelude.ny -e "notation(0) \"∀\" x \",\" P ≔ Σ (x ↦ P)"
    ￫ error[E2211]
-   ￮ invalid binding in notation: argument (x ↦ P) of Σ must have a function-type with at least 1 argument, but its type is not a function-type
+   ￮ invalid binding in notation: argument (x ↦ P) of Σ must have a function-type
+     with at least 1 argument, but its type is not a function-type
   
   [1]
 
@@ -226,7 +228,8 @@ Errors when defining binding notations
 
   $ narya prelude.ny -e "axiom F : Type → Type" -e "notation(0) \"∀\" x \",\" P ≔ F (x ↦ P)"
    ￫ error[E2211]
-   ￮ invalid binding in notation: argument (x ↦ P) of F must have a function-type with at least 1 argument, but its type is not a function-type
+   ￮ invalid binding in notation: argument (x ↦ P) of F must have a function-type
+     with at least 1 argument, but its type is not a function-type
   
   [1]
 
@@ -240,7 +243,8 @@ Errors when defining binding notations
 
   $ narya prelude.ny -e "axiom H : (Fam : Type) → Fam → Type" -e "notation(0) \"∀\" F \",\" x \",\" P ≔ H F (x ↦ P)"
    ￫ error[E2211]
-   ￮ invalid binding in notation: argument (x ↦ P) of H must have a function-type with at least 1 argument, but its type is not a function-type
+   ￮ invalid binding in notation: argument (x ↦ P) of H must have a function-type
+     with at least 1 argument, but its type is not a function-type
   
   [1]
 
@@ -297,25 +301,29 @@ Modal binders
 
   $ narya -spatial modalprelude.ny -e "notation(1) (x : X) \"⊗⊗\" Y ≔ S X (x ↦ Y)"
    ￫ error[E2211]
-   ￮ invalid binding in notation: typed binder x has no modality, but the type of argument (x ↦ Y) of S binds it with modality ♭
+   ￮ invalid binding in notation: typed binder x has no modality,
+     but the type of argument (x ↦ Y) of S binds it with modality ♭
   
   [1]
 
   $ narya -spatial modalprelude.ny -e "notation(1) (x :♯| X) \"⊗⊗\" Y ≔ S X (x ↦ Y)"
    ￫ error[E2211]
-   ￮ invalid binding in notation: typed binder x has modality ♯, but the type of argument (x ↦ Y) of S binds it with modality ♭
+   ￮ invalid binding in notation: typed binder x has modality ♯,
+     but the type of argument (x ↦ Y) of S binds it with modality ♭
   
   [1]
 
   $ narya -spatial modalprelude.ny -e "notation(1) (x :♭| X) \"⊗⊗\" Y ≔ T X (x ↦ Y)"
    ￫ error[E2211]
-   ￮ invalid binding in notation: typed binder x has modality ♭, but the type of argument (x ↦ Y) of T binds it with modality ♭♯
+   ￮ invalid binding in notation: typed binder x has modality ♭,
+     but the type of argument (x ↦ Y) of T binds it with modality ♭♯
   
   [1]
 
   $ narya -spatial modalprelude.ny -e "notation (1) x \"@\" A \"%\" B ≔ S (x ↦ A) B"
    ￫ error[E2211]
-   ￮ invalid binding in notation: argument (x ↦ A) of S must have a function-type with at least 1 argument, but its type is not a function-type
+   ￮ invalid binding in notation: argument (x ↦ A) of S must have a function-type
+     with at least 1 argument, but its type is not a function-type
   
   [1]
 

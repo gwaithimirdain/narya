@@ -1175,13 +1175,15 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
             | Notn_arg (x, _) -> User.Arg x
             | Notn_abs { binders; body = body, _; _ } -> User.Abs (List.map fst binders, body))
           args in
-      (* Each variable of the pattern must be used exactly once in the definition, either as an argument (possibly the body of an abstraction) or as a variable bound by an abstraction. *)
+      (* Each variable of the pattern must be used exactly once in the definition, either as an argument (possibly the body of an abstraction) or as a variable bound by an abstraction.  First we collect all the variables used in the definition. *)
       let uses =
-        List.concat_map
-          (function
-            | User.Arg x -> [ (x, `Arg) ]
-            | Abs (xs, body) -> List.map (fun x -> (x, `Binder)) xs @ [ (body, `Arg) ])
-          val_args in
+        List.fold_left
+          (fun acc -> function
+            | User.Arg x -> (x, `Arg) :: acc
+            | Abs (xs, body) ->
+                (body, `Arg) :: List.fold_right (fun x acc -> (x, `Binder) :: acc) xs acc)
+          [] val_args in
+      (* Then we collect all the variables from the pattern, raising errors in case of duplicates or variables not used or used more than once. *)
       let seen =
         List.fold_left
           (fun seen x ->
@@ -1189,10 +1191,10 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
             match List.filter (fun (y, _) -> x = y) uses with
             | [ _ ] -> x :: seen
             | [] -> fatal (Unused_notation_variable x)
-            | _ -> fatal (Notation_variable_used_twice x))
+            | _ :: _ :: _ -> fatal (Notation_variable_used_twice x))
           []
           (List.concat_map User.Pattern.slot_names (User.Pattern.slots pattern)) in
-      (* Find the "unbound" variables, if any, in the notation definition. *)
+      (* Finally, we raise errors for any variables used in the definition that were not declared in the pattern. *)
       (match List.filter (fun (x, _) -> not (List.mem x seen)) uses with
       | [] -> ()
       | _ :: _ as unbound -> fatal (Unbound_variable_in_notation (List.map fst unbound)));
@@ -1209,7 +1211,6 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
       (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype. *)
       (match key with
       | `Constant c when List.exists User.is_abs val_args ->
-          let cname = String.concat "." (Scope.name_of c) in
           let (Definition { ty; mode; _ }) = Global.find_const c in
           let ctx = Ctx.empty mode in
           (* Whether a function-type has at least k 0-dimensional arguments, and if so the modalities of the first k of them, and if not how many it has. *)
@@ -1233,14 +1234,15 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
             | [], _ | _, Arg_higher -> ()
             | _ :: _, Arg_none ->
                 if List.exists User.is_abs args then
-                  fatal (Invalid_notation_binder (`Too_few_arguments cname))
+                  fatal (Invalid_notation_binder (`Too_few_arguments (PConstant c)))
             | arg :: args, Arg_pi { dom; cod; _ } ->
                 (match arg with
                 | User.Arg _ -> ()
                 | Abs (xs, body) -> (
                     let k = List.length xs in
                     let fail found =
-                      fatal (Invalid_notation_binder (`Arg_arity (xs, body, cname, k, found))) in
+                      fatal (Invalid_notation_binder (`Arg_arity (xs, body, PConstant c, k, found)))
+                    in
                     match arity k 0 Emp (dom ()) with
                     | `Enough modalities ->
                         List.iter2
@@ -1250,7 +1252,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                               when not (User.same_modality (List.map (locate_opt None) tm) m) ->
                                 fatal
                                   (Invalid_notation_binder
-                                     (`Arg_modality (x, tm, xs, body, cname, m)))
+                                     (`Arg_modality (x, tm, xs, body, PConstant c, m)))
                             | _ -> ())
                           xs modalities
                     | (`Only _ | `Higher) as found -> fail found));

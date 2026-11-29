@@ -260,9 +260,9 @@ module Code = struct
     | Invalid_notation_binder :
         [ `Typed_var_not_bound of string
         | `Typed_type_bound of string
-        | `Too_few_arguments of string
-        | `Arg_arity of string list * string * string * int * [ `Only of int | `Higher ]
-        | `Arg_modality of string * string list * string list * string * string * string list ]
+        | `Too_few_arguments of printable
+        | `Arg_arity of string list * string * printable * int * [ `Only of int | `Higher ]
+        | `Arg_modality of string * string list * string list * string * printable * string list ]
         -> t
     | Constant_assumed : { name : printable; parametric : bool; holes : int } -> t
     | Constant_defined : { names : printable list; parametric : bool; holes : int } -> t
@@ -1142,12 +1142,12 @@ module Code = struct
                 ty
           | `Too_few_arguments head ->
               textf
-                "invalid binding in notation: %s doesn't take enough arguments for this notation"
-                head
+                "invalid binding in notation: %a doesn't take enough arguments for this notation"
+                pp_printed (print head)
           | `Arg_arity (xs, body, head, k, found) ->
               textf
-                "invalid binding in notation: argument (%s ↦ %s) of %s must have a function-type with at least %d argument%s, but its type %s"
-                (String.concat " " xs) body head k
+                "invalid binding in notation: argument (%s ↦ %s) of %a must have a function-type@ with at least %d argument%s,@ but its type %s"
+                (String.concat " " xs) body pp_printed (print head) k
                 (if k = 1 then "" else "s")
                 (match found with
                 | `Only 0 -> "is not a function-type"
@@ -1155,9 +1155,9 @@ module Code = struct
                 | `Higher -> "has a higher-dimensional argument")
           | `Arg_modality (x, binder_modality, xs, body, head, arg_modality) ->
               textf
-                "invalid binding in notation: typed binder %s has %s, but the type of argument (%s ↦ %s) of %s binds it with %s"
-                x (show_modality binder_modality) (String.concat " " xs) body head
-                (show_modality arg_modality))
+                "invalid binding in notation: typed binder %s has %s,@ but the type of argument (%s ↦ %s) of %a binds it with %s"
+                x (show_modality binder_modality) (String.concat " " xs) body pp_printed
+                (print head) (show_modality arg_modality))
       | Head_already_has_notation name ->
           textf "replacing printing notation for %s (previous notation will still be parseable)"
             name
