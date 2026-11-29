@@ -2427,7 +2427,7 @@ and make_match_status : type dom window mode annotations a am b ab c n x y z.
          (type hm d any)
          ((head, args, hyp) :
            (hm, d) potential_head
-           * (hm, mode, any, live) apps
+           * (hm, mode, any, live, kinetic) apps
            * ((mode, a, potential) term -> (hm, d, potential) term))) =
     status in
   let head, apps =
@@ -2437,8 +2437,8 @@ and make_match_status : type dom window mode annotations a am b ab c n x y z.
         let rec erapps : type m2 any2 x1 z1 k.
             (m2, x1, z1) Ctx.t ->
             (m2, k, z1) env ->
-            (hm, m2, any2, live) apps ->
-            (hm, d) potential_head * (hm, m2, any2, live) apps =
+            (hm, m2, any2, live, kinetic) apps ->
+            (hm, d) potential_head * (hm, m2, any2, live, kinetic) apps =
          fun oldctx newenv -> function
            | Emp ->
                let (erhead : (hm, d) potential_head) =
@@ -2831,8 +2831,8 @@ and implicit_goal_arg : type mode a b.
 and get_indices : type mode hmode1 hmode2 a b any1 any2.
     (mode, a, b) Ctx.t ->
     Constr.t ->
-    (hmode1, mode, any1, live) apps ->
-    (hmode2, mode, any2, live) apps ->
+    (hmode1, mode, any1, live, kinetic) apps ->
+    (hmode2, mode, any2, live, kinetic) apps ->
     Asai.Range.t option ->
     (mode, b, kinetic) term Vec.wrapped =
  fun ctx c current output loc ->
@@ -3483,14 +3483,14 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
             (type hm aa any)
             ((head, args, hyp) :
               (hm, aa) potential_head
-              * (hm, mode, any, live) apps
+              * (hm, mode, any, live, kinetic) apps
               * ((mode, b, potential) term -> (hm, aa, potential) term)) ->
             (* We eval-readback the args to raise them to degctx.  We also increase the dimension of the potential_head; this happens at the bottom of the spine recursion, where the accumulated locks from any modal field projections put the contexts at the head's mode. *)
             let rec erapps : type m2 any2 x2 z2.
                 (m2, x2, z2) Ctx.t ->
                 (m2, r, z2) env ->
-                (hm, m2, any2, live) apps ->
-                (hm, aa) potential_head * (hm, m2, any2, live) apps =
+                (hm, m2, any2, live, kinetic) apps ->
+                (hm, aa) potential_head * (hm, m2, any2, live, kinetic) apps =
              fun ctx degenv -> function
                | Emp ->
                    let (head : (hm, aa) potential_head) =

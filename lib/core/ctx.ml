@@ -73,9 +73,9 @@ let variables_entry : type dom modality mode f n b bb.
 
 (* Given an entry containing no let-bound variables, produce an "app" that says how to apply a function to its cube of (free) variables. *)
 let app_entry : type hmode dom modality mode f n b bb any.
-    (hmode, mode, any, live) apps ->
+    (hmode, mode, any, live, kinetic) apps ->
     (dom, modality, mode, f, n, b, bb) entry ->
-    (hmode, mode, noninst, live) apps =
+    (hmode, mode, noninst, live, kinetic) apps =
  fun apps { bindings; filter; _ } ->
   if all_free bindings then
     let n = CubeOf.dim bindings in
@@ -227,7 +227,8 @@ module Ordered = struct
         let newctx = lock_to ctx (Path (modality, mode)) (Plus_lock (l, al)) in
         Lock (newctx, mu)
 
-  let rec apps : type mode a b. (mode, a, b) t -> (mode, mode, noninst, live) apps = function
+  let rec apps : type mode a b. (mode, a, b) t -> (mode, mode, noninst, live, kinetic) apps =
+    function
     | Emp _ -> Emp
     | Snoc (ctx, ({ vars = Vars; _ } as e), _) -> app_entry (apps ctx) e
     (* An alias contributes no checked variables. *)

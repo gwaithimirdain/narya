@@ -22,7 +22,7 @@ type printable +=
   | Env : ('mode, 'n, 'b) Value.env -> printable
   | DeepEnv : ('mode, 'n, 'b) Value.env * int -> printable
   | Check : 'a check -> printable
-  | Apps : ('hmode, 'mode, 'any, 'fail) apps -> printable
+  | Apps : ('hmode, 'mode, 'any, 'fail, kinetic) apps -> printable
   | Entry : ('dom, 'modality, 'mode, 'x, 'n, 'b, 'bb) Ctx.entry -> printable
   | OrderedCtx : ('mode, 'a, 'b) Ctx.Ordered.t -> printable
   | Ctx : ('mode, 'a, 'b) Ctx.t -> printable
@@ -153,7 +153,7 @@ module F = struct
     | Realize v -> fprintf ppf "Realize (%a)" (dvalue depth) v
     | Val v -> fprintf ppf "Val (%a)" (dvalue depth) v
 
-  and apps : type hmode mode any fail. formatter -> (hmode, mode, any, fail) apps -> unit =
+  and apps : type hmode mode any fail. formatter -> (hmode, mode, any, fail, kinetic) apps -> unit =
    fun ppf args ->
     match args with
     | Emp -> fprintf ppf "Emp"

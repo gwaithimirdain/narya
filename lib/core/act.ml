@@ -336,9 +336,50 @@ module Act = struct
    fun tm s c ->
     match tm with
     | Unrealized None -> Unrealized None
-    | Unrealized (Some stuck) -> Unrealized (Some (act_head stuck s c))
+    (* Acting on a stuck evaluation just delays the action (see Value.stuck). *)
+    | Unrealized (Some (head, spine)) -> Unrealized (Some (head, act_stuck_apps spine s c))
     | Realize tm -> Realize (act_value tm s c)
     | Val tm -> Val (act_value tm s c)
+
+  (* Split off an instantiation, if any, at the end of an apps *)
+  and inst_of_apps : type hmode mode any energy.
+      (hmode, mode, any, live, energy) apps ->
+      (hmode, mode, noninst, live, energy) apps * mode normal TubeOf.any option =
+   fun apps ->
+    match apps with
+    | Snoc (base_args, Inst (_, args1)) -> (base_args, Some (TubeOf.Any_tube args1))
+    | Emp -> (apps, None)
+    | Snoc (_, Arg _) -> (apps, None)
+    | Snoc (_, Field _) -> (apps, None)
+    | Act (spine, s, c) -> (
+        match inst_of_apps spine with
+        | spine, None -> (act_stuck_apps spine s c, None)
+        | spine, Some (Any_tube args) ->
+            let (Acted_instargs (fa, args, None)) = act_instargs args s c None in
+            (act_stuck_apps spine fa c, Some (Any_tube args)))
+
+  (* Push all the delayed actions in a stuck spine through its entries into its head, giving an ordinary application spine.  The action being pushed in, if any, is the composite of all those delayed outside the current point. *)
+  and push_stuck_spine : type hmode mode any a b mu1 mu2 cod.
+      (hmode, potential) head ->
+      (hmode, mode, any, live, potential) apps ->
+      ((a, b) deg * (mode, mu1, mu2, cod) Modalcell.t) option ->
+      (hmode, potential) head * (hmode, mode, any, live, kinetic) apps =
+   fun head spine pending ->
+    match (spine, pending) with
+    | Emp, None -> (head, Emp)
+    | Emp, Some (s, c) -> (act_head head s c, Emp)
+    | Act (spine, s, c), None -> push_stuck_spine head spine (Some (s, c))
+    | Act (spine, s', c'), Some (s, c) ->
+        let (DegExt (_, _, fa)) = comp_deg_extending s' s in
+        let (Wrap newc) = key_vcomp c c' in
+        push_stuck_spine head spine (Some (fa, newc))
+    | Snoc (spine, e), None ->
+        let head, apps = push_stuck_spine head spine None in
+        (head, Snoc (apps, e))
+    | Snoc (spine, e), Some (s, c) ->
+        let Any_deg s, Wrap c, e = act_apps_entry e s c in
+        let head, apps = push_stuck_spine head spine (Some (s, c)) in
+        (head, Snoc (apps, e))
 
   and act_env_deg : type mode m n b mu1 mu2 cod.
       (mode, n, b) env -> (m, n) deg -> (mode, mu1, mu2, cod) Modalcell.t -> (mode, m, b) env =
@@ -416,19 +457,18 @@ module Act = struct
     (* The type must be UU 0, since this IS a TYPE (that has elements).  But we don't bother checking that it is. *)
     | Neu { head = Live head; args; value; ty } ->
         (* Pull off the instantiation, perhaps empty, from the end of the arguments. *)
-        let base_args, Full_tube inst_args =
-          match args with
-          | Snoc (base_args, Inst (_, inst_args)) -> (
+        let base_args, inst_args = inst_of_apps args in
+        let (Full_tube inst_args) =
+          match inst_args with
+          | None -> TubeOf.Full_tube (TubeOf.empty D.zero)
+          | Some (Any_tube inst_args) -> (
               match D.compare_zero (TubeOf.uninst inst_args) with
               | Zero ->
                   let Eq =
                     D.plus_uniq (TubeOf.plus inst_args) (D.zero_plus (TubeOf.inst inst_args)) in
-                  ( (base_args : (_, mode, noninst, live) apps),
-                    (TubeOf.Full_tube inst_args : mode normal TubeOf.full) )
+                  (TubeOf.Full_tube inst_args : mode normal TubeOf.full)
               | Pos _ -> fatal (Dimension_mismatch ("act_ty", TubeOf.uninst inst_args, D.zero)))
-          | Snoc (_, Arg _) -> (args, TubeOf.Full_tube (TubeOf.empty D.zero))
-          | Snoc (_, Field _) -> (args, TubeOf.Full_tube (TubeOf.empty D.zero))
-          | Emp -> (args, TubeOf.Full_tube (TubeOf.empty D.zero)) in
+        in
         let (Ty_acted_instargs (fa, new_inst_args)) =
           gact_ty_instargs ?err tm tmty inst_args s cell in
         (* Now we act on the rest of the spine in the ordinary way.  The cell for the head is the one returned by act_apps, which has been prewhiskered by the left adjoints of any modal field projections in the spine. *)
@@ -444,7 +484,13 @@ module Act = struct
           defer @@ fun () ->
           match force_eval value with
           | Realize _ -> fatal (Anomaly "Realize in normalized type in act_ty")
-          | Unrealized _ -> Unrealized None
+          | Unrealized None -> Unrealized None
+          (* A stuck type is acted on in the same way as its spine: the part before its instantiation by fa, and then the new instantiation.  Its spine was built entry by entry along with that of the neutral, so it ends with an instantiation exactly when the neutral's does. *)
+          | Unrealized (Some (shead, spine)) -> (
+              let base = act_stuck_apps (fst (inst_of_apps spine)) fa cell in
+              match D.compare_zero (TubeOf.inst new_inst_args) with
+              | Zero -> Unrealized (Some (shead, base))
+              | Pos k -> Unrealized (Some (shead, Snoc (base, Inst (k, new_inst_args)))))
           | Val
               (Canonical { mode; canonical = c; tyargs = ctyargs; ins; fields = _; inst_fields = _ })
             -> (
@@ -561,10 +607,9 @@ module Act = struct
         let (Act_pi (fb, filter, doms, cods)) = act_pi filter doms cods fa c in
         Pi { x = act_variables x fb; filter; doms; cods }
     (* A stuck match stays stuck in the acted environment, so we can push the action into it.  The environment of a stuck match has the dimension of the evaluation (Shift and Unshift change the dimension of the environment that the match itself is evaluated in, not just of its result), and an evaluation is only ever acted on by a degeneracy whose codomain is its dimension.  But since evaluations aren't indexed by their dimension we have to check this. *)
-    | Stuck { env; tm; display } -> (
-        match D.compare (cod_deg s) (dim_env env) with
-        | Eq -> Stuck { env = act_env_deg env s c; tm; display }
-        | Neq -> fatal (Anomaly "acting on a stuck match by a degeneracy of the wrong dimension"))
+    | Stuck { env; tm; display } ->
+        let (Of fa) = deg_plus_to s (dim_env env) ~on:"stuck match" in
+        Stuck { env = act_env_deg env fa c; tm; display }
 
   and act_pi : type dom modality mode mu1 mu2 cod m n k.
       (dom, modality, mode, k, n) Modality.filter_dim ->
@@ -594,15 +639,28 @@ module Act = struct
 
   (* Action on a Bwd of applications (each of which is just the argument and its boundary).  Pushes the degeneracy past the stored insertions, factoring it each time and leaving an appropriate insertion on the outside.  Also returns the innermost degeneracy and key cell, for acting on the head with: the cell gets prewhiskered by the left adjoint each time it crosses a modal field projection. *)
   and act_apps : type hmode mode mu1 mu2 cod a b any fail.
-      (hmode, mode, any, fail) apps ->
+      (hmode, mode, any, fail, kinetic) apps ->
       (a, b) deg ->
       (mode, mu1, mu2, cod) Modalcell.t ->
-      any_deg * hmode Modalcell.cod2_wrapped * (hmode, mode, any, fail) apps =
+      any_deg * hmode Modalcell.cod2_wrapped * (hmode, mode, any, fail, kinetic) apps =
    fun apps s c ->
     match apps with
     | Emp -> (Any_deg s, Wrap c, Emp)
+    | Snoc (rest, e) ->
+        let Any_deg s, Wrap c, e = act_apps_entry e s c in
+        let new_s, new_c, new_rest = act_apps rest s c in
+        (new_s, new_c, Snoc (new_rest, e))
+
+  (* Action on a single entry of an application spine, returning the acted entry and the degeneracy and cell to push into the spine it extends. *)
+  and act_apps_entry : type mode1 mode2 mu1 mu2 cod a b any inst.
+      (mode1, mode2, any, inst) apps_entry ->
+      (a, b) deg ->
+      (mode2, mu1, mu2, cod) Modalcell.t ->
+      any_deg * mode1 Modalcell.cod2_wrapped * (mode1, mode2, any, inst) apps_entry =
+   fun e s c ->
+    match e with
     (* To act on an application, we compose the acting degeneracy with the delayed insertion, factor the result into a new insertion to leave outside and a smaller degeneracy to push in, and push the smaller degeneracy action into the application, acting on the function/struct. *)
-    | Snoc (rest, Arg (filter, args, ins)) ->
+    | Arg (filter, args, ins) ->
         (* In the function case, we also act on the arguments by factorization of dimensions and by whiskering of keys. *)
         let modality = Modality.filter_modality filter in
         let (Insfact_comp_ext (fa, new_ins, _, _)) = insfact_comp_ext ins s in
@@ -610,28 +668,24 @@ module Act = struct
         let new_arg =
           let (Wrap newc) = Modalcell.prewhisker_wrapped c modality in
           act_cube { act = (fun x s c -> act_normal x s c) } args fb newc in
-        let new_s, new_c, new_rest = act_apps rest fa c in
-        (new_s, new_c, Snoc (new_rest, Arg (arg_filter, new_arg, new_ins)))
-    | Snoc (rest, Field (filter, fld, fldplus, ins)) -> (
+        (Any_deg fa, Wrap c, Arg (arg_filter, new_arg, new_ins))
+    | Field (filter, fld, fldplus, ins) -> (
         let (Insfact_comp_ext (fa, new_ins, _, _)) = insfact_comp_ext ins s in
         (* Note that we don't need to change the degeneracy on the outside, since it can be extended on the right as needed. *)
         let (Plus new_fldplus) = D.plus (D.plus_right fldplus) in
         (* The spine inside a modal field projection lives at the *filtered* dimension of the field's modality.  So we factor the degeneracy fa (pushed past the outer insertion) through the filter with filter_deg: this yields the smaller degeneracy fb that acts on the filtered inner spine, and the new filter for the acted result. *)
         let (Filter_deg (fb, new_filter)) = Modality.filter_deg filter fa in
         let modality = Modality.filter_modality filter in
+        let e = Field (new_filter, fld, new_fldplus, new_ins) in
         (* Crossing a modal field projection, the cell is prewhiskered by the left adjoint, since the spine inside lives behind a lock by it.  For ordinary fields the left adjoint is the identity and the cell passes through unchanged. *)
         match Modality.compare_id modality with
-        | Eq ->
-            let new_s, new_c, new_rest = act_apps rest fb c in
-            (new_s, new_c, Snoc (new_rest, Field (new_filter, fld, new_fldplus, new_ins)))
+        | Eq -> (Any_deg fb, Wrap c, e)
         | Neq ->
             let (Wrap c) = Modalcell.prewhisker_wrapped c modality in
-            let new_s, new_c, new_rest = act_apps rest fb c in
-            (new_s, new_c, Snoc (new_rest, Field (new_filter, fld, new_fldplus, new_ins))))
-    | Snoc (rest, Inst (dim, args)) ->
+            (Any_deg fb, Wrap c, e))
+    | Inst (dim, args) ->
         let (Acted_instargs (fa, new_args, None)) = act_instargs args s c None in
-        let new_s, new_c, new_rest = act_apps rest fa c in
-        (new_s, new_c, Snoc (new_rest, Inst (dim, new_args)))
+        (Any_deg fa, Wrap c, Inst (dim, new_args))
 
   and act_instargs : type mode mu1 mu2 cod a b n j nj p.
       (n, j, nj, mode normal) TubeOf.t ->
@@ -725,5 +779,9 @@ let field_lazy : type src f mode s n t i.
   let (Has_filter filter) = Modality.filter f n in
   let lev = act_lazy_eval lev p (Modalcell.id2 src) in
   match !lev with
-  | Ready (Unrealized _) -> ready (Unrealized None)
+  | Ready (Unrealized None) -> ready (Unrealized None)
+  (* A stuck evaluation that remembers where it got stuck is extended by app_eval_entry when forced. *)
   | _ -> ref (Applied (lev, Apps (Field (filter, fld, nk, ins_zero n))))
+
+let inst_of_apps = Act.inst_of_apps
+let push_stuck_spine head apps = Act.push_stuck_spine head apps None
