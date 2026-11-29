@@ -486,19 +486,18 @@ module Act = struct
     (* The type must be UU 0, since this IS a TYPE (that has elements).  But we don't bother checking that it is. *)
     | Neu { head = Live head; args; value; ty } ->
         (* Pull off the instantiation, perhaps empty, from the end of the arguments. *)
-        let base_args, Full_tube inst_args =
-          match args with
-          | Snoc (base_args, Inst (_, inst_args)) -> (
+        let base_args, inst_args = inst_of_apps args in
+        let (Full_tube inst_args) =
+          match inst_args with
+          | None -> TubeOf.Full_tube (TubeOf.empty D.zero)
+          | Some (Any_tube inst_args) -> (
               match D.compare_zero (TubeOf.uninst inst_args) with
               | Zero ->
                   let Eq =
                     D.plus_uniq (TubeOf.plus inst_args) (D.zero_plus (TubeOf.inst inst_args)) in
-                  ( (base_args : (_, mode, noninst, live) apps),
-                    (TubeOf.Full_tube inst_args : mode normal TubeOf.full) )
+                  (TubeOf.Full_tube inst_args : mode normal TubeOf.full)
               | Pos _ -> fatal (Dimension_mismatch ("act_ty", TubeOf.uninst inst_args, D.zero)))
-          | Snoc (_, Arg _) -> (args, TubeOf.Full_tube (TubeOf.empty D.zero))
-          | Snoc (_, Field _) -> (args, TubeOf.Full_tube (TubeOf.empty D.zero))
-          | Emp -> (args, TubeOf.Full_tube (TubeOf.empty D.zero)) in
+        in
         let (Ty_acted_instargs (fa, new_inst_args)) =
           gact_ty_instargs ?err tm tmty inst_args s cell in
         (* Now we act on the rest of the spine in the ordinary way.  The cell for the head is the one returned by act_apps, which has been prewhiskered by the left adjoints of any modal field projections in the spine. *)
