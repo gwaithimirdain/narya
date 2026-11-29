@@ -211,10 +211,9 @@ module rec Value : sig
   and (_, _) evaluation =
     | Val : ('mode, 's) value -> ('mode, 's) evaluation
     | Realize : ('mode, kinetic) value -> ('mode, potential) evaluation
-    | Unrealized : 'mode stuck option -> ('mode, potential) evaluation
-
-  and _ stuck =
-    | Stuck_neu : ('hmode, potential) head * ('hmode, 'mode, 'any) stuck_spine -> 'mode stuck
+    | Unrealized :
+        (('hmode, potential) head * ('hmode, 'mode, 'any) stuck_spine) option
+        -> ('mode, potential) evaluation
 
   and (_, _, _) stuck_spine =
     | Stuck_emp : ('mode, 'mode, noninst) stuck_spine
@@ -548,12 +547,10 @@ end = struct
     (* When 's = potential, a Val means the case tree is not yet fully applied; while when 's = kinetic, it is the only possible kind of result.  Collapsing these two together seems to unify the code for Lam and Struct as much as possible. *)
     | Val : ('mode, 's) value -> ('mode, 's) evaluation
     | Realize : ('mode, kinetic) value -> ('mode, potential) evaluation
-    (* A stuck case tree can remember where it got stuck, for display (see stuck). *)
-    | Unrealized : 'mode stuck option -> ('mode, potential) evaluation
-
-  (* A case tree stuck on a match remembers that match as a potential head (Stuck), together with everything that has been done to it since: a potential neutral.  Its spine is an ordinary application spine except that it can also contain delayed actions by degeneracies and modal cells.  Acting on an ordinary spine has to push the action through all its entries to the head, but acting on a stuck evaluation just adds a delayed action on the outside, so that the work of pushing it in is only done if the stuck evaluation is displayed (see Act.push_stuck).  The value of a stuck spine is that of applying its entries in order to the evaluation of its head, as app_eval_entry and act_evaluation do; in particular an entry's insertion is part of that entry, as in an ordinary spine. *)
-  and _ stuck =
-    | Stuck_neu : ('hmode, potential) head * ('hmode, 'mode, 'any) stuck_spine -> 'mode stuck
+    (* A case tree stuck on a match remembers that match as a potential head (Stuck), together with everything that has been done to it since: a potential neutral.  Its spine is an ordinary application spine except that it can also contain delayed actions by degeneracies and modal cells.  Acting on an ordinary spine has to push the action through all its entries to the head, but acting on a stuck evaluation just adds a delayed action on the outside, so that the work of pushing it in is only done if the stuck evaluation is displayed (see Act.push_stuck).  The value of a stuck spine is that of applying its entries in order to the evaluation of its head, as app_eval_entry and act_evaluation do; in particular an entry's insertion is part of that entry, as in an ordinary spine. *)
+    | Unrealized :
+        (('hmode, potential) head * ('hmode, 'mode, 'any) stuck_spine) option
+        -> ('mode, potential) evaluation
 
   (* As for apps, the first two parameters are the modes at the head and of the whole spine, and the third is whether it ends with an instantiation, ignoring delayed actions. *)
   and (_, _, _) stuck_spine =

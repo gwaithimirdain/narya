@@ -344,8 +344,7 @@ module Act = struct
     match tm with
     | Unrealized None -> Unrealized None
     (* Acting on a stuck evaluation just delays the action (see Value.stuck). *)
-    | Unrealized (Some (Stuck_neu (head, spine))) ->
-        Unrealized (Some (Stuck_neu (head, stuck_act spine s c)))
+    | Unrealized (Some (head, spine)) -> Unrealized (Some (head, stuck_act spine s c))
     | Realize tm -> Realize (act_value tm s c)
     | Val tm -> Val (act_value tm s c)
 
@@ -515,12 +514,11 @@ module Act = struct
           | Realize _ -> fatal (Anomaly "Realize in normalized type in act_ty")
           | Unrealized None -> Unrealized None
           (* A stuck type is acted on in the same way as its spine: the part before its instantiation by fa, and then the new instantiation.  Its spine was built entry by entry along with that of the neutral, so it ends with an instantiation exactly when the neutral's does. *)
-          | Unrealized (Some (Stuck_neu (shead, spine))) -> (
+          | Unrealized (Some (shead, spine)) -> (
               let base = stuck_act (stuck_uninst spine) fa cell in
               match D.compare_zero (TubeOf.inst new_inst_args) with
-              | Zero -> Unrealized (Some (Stuck_neu (shead, base)))
-              | Pos k ->
-                  Unrealized (Some (Stuck_neu (shead, Stuck_app (base, Inst (k, new_inst_args))))))
+              | Zero -> Unrealized (Some (shead, base))
+              | Pos k -> Unrealized (Some (shead, Stuck_app (base, Inst (k, new_inst_args)))))
           | Val
               (Canonical { mode; canonical = c; tyargs = ctyargs; ins; fields = _; inst_fields = _ })
             -> (
@@ -819,7 +817,8 @@ type _ pushed_stuck =
 
 let stuck_split_inst = Act.stuck_split_inst
 
-let push_stuck : type mode. mode stuck -> mode pushed_stuck =
- fun (Stuck_neu (head, spine)) ->
+let push_stuck : type hmode any mode.
+    (hmode, potential) head * (hmode, mode, any) stuck_spine -> mode pushed_stuck =
+ fun (head, spine) ->
   let head, apps = Act.push_stuck_spine head spine None in
   Pushed_stuck (head, apps)

@@ -990,8 +990,11 @@ and readback_spine : type hmode mode a z any s.
       Inst (energy, readback_spine energy ~canonical ctx head apps, args)
 
 (* Read back a stuck evaluation as the match it got stuck on, with everything applied to it since put back on outside, after pushing any delayed actions in it into that match (see Value.stuck). *)
-and readback_stuck : type mode a z.
-    abbreviable:bool -> (mode, z, a) Ctx.t -> mode stuck -> (mode, a, potential) term =
+and readback_stuck : type hmode mode any a z.
+    abbreviable:bool ->
+    (mode, z, a) Ctx.t ->
+    (hmode, potential) head * (hmode, mode, any) stuck_spine ->
+    (mode, a, potential) term =
  fun ~abbreviable ctx stuck ->
   let (Pushed_stuck (head, apps)) = push_stuck stuck in
   readback_spine Potential ~canonical:`Other ~abbreviable ctx head apps
