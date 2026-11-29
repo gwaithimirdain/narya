@@ -391,7 +391,7 @@ module Act = struct
       (hmode, potential) head ->
       (hmode, mode, any) stuck_spine ->
       ((a, b) deg * (mode, mu1, mu2, cod) Modalcell.t) option ->
-      (hmode, potential) head * (hmode, mode, any, live) apps =
+      (hmode, potential) head * (hmode, mode, any, live, kinetic) apps =
    fun head spine pending ->
     match (spine, pending) with
     | Stuck_emp, None -> (head, Emp)
@@ -667,10 +667,10 @@ module Act = struct
 
   (* Action on a Bwd of applications (each of which is just the argument and its boundary).  Pushes the degeneracy past the stored insertions, factoring it each time and leaving an appropriate insertion on the outside.  Also returns the innermost degeneracy and key cell, for acting on the head with: the cell gets prewhiskered by the left adjoint each time it crosses a modal field projection. *)
   and act_apps : type hmode mode mu1 mu2 cod a b any fail.
-      (hmode, mode, any, fail) apps ->
+      (hmode, mode, any, fail, kinetic) apps ->
       (a, b) deg ->
       (mode, mu1, mu2, cod) Modalcell.t ->
-      any_deg * hmode Modalcell.cod2_wrapped * (hmode, mode, any, fail) apps =
+      any_deg * hmode Modalcell.cod2_wrapped * (hmode, mode, any, fail, kinetic) apps =
    fun apps s c ->
     match apps with
     | Emp -> (Any_deg s, Wrap c, Emp)
@@ -813,7 +813,9 @@ let field_lazy : type src f mode s n t i.
 
 (* The ordinary application spine of a stuck evaluation, with all its delayed actions pushed into its head. *)
 type _ pushed_stuck =
-  | Pushed_stuck : ('hmode, potential) head * ('hmode, 'mode, 'any, live) apps -> 'mode pushed_stuck
+  | Pushed_stuck :
+      ('hmode, potential) head * ('hmode, 'mode, 'any, live, kinetic) apps
+      -> 'mode pushed_stuck
 
 let stuck_split_inst = Act.stuck_split_inst
 

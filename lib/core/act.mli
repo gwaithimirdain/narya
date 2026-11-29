@@ -71,6 +71,8 @@ type (_, _) stuck_split_inst =
 val stuck_split_inst : ('hmode, 'mode, 'any) stuck_spine -> ('hmode, 'mode) stuck_split_inst
 
 type _ pushed_stuck =
-  | Pushed_stuck : ('hmode, potential) head * ('hmode, 'mode, 'any, live) apps -> 'mode pushed_stuck
+  | Pushed_stuck :
+      ('hmode, potential) head * ('hmode, 'mode, 'any, live, kinetic) apps
+      -> 'mode pushed_stuck
 
 val push_stuck : ('hmode, potential) head * ('hmode, 'mode, 'any) stuck_spine -> 'mode pushed_stuck

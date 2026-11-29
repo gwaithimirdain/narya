@@ -56,7 +56,7 @@ let if_known (test : 'a Err.t option) err =
 
 (* If an application spine crosses no modal field projection (every field has the identity left adjoint), then its head lives at the ambient mode; this returns a witness of that mode equality, or None if the spine is modal. *)
 let rec nonmodal_apps : type hmode mode any.
-    (hmode, mode, any, live) apps -> (hmode, mode) Eq.t option = function
+    (hmode, mode, any, live, kinetic) apps -> (hmode, mode) Eq.t option = function
   | Emp -> Some Eq
   | Snoc (rest, Arg _) -> nonmodal_apps rest
   | Snoc (rest, Inst _) -> nonmodal_apps rest
@@ -67,7 +67,8 @@ let rec nonmodal_apps : type hmode mode any.
 
 (* The first entry of a spine, if it is a nonmodal field projection. *)
 let rec first_field_apps : type hmode mode any.
-    (hmode, mode, any, live) apps -> (hmode, hmode, noninst, live) apps option = function
+    (hmode, mode, any, live, kinetic) apps -> (hmode, hmode, noninst, live, kinetic) apps option =
+  function
   | Emp -> None
   | Snoc (Emp, (Field (filter, _, _, _) as e)) -> (
       match Modality.compare_id (Modality.filter_modality filter) with
@@ -79,7 +80,7 @@ let rec first_field_apps : type hmode mode any.
 let readback_unequal_head : type mode a b any.
     (mode, a, b) Ctx.t ->
     (mode, kinetic) head ->
-    (mode, mode, any, live) apps ->
+    (mode, mode, any, live, kinetic) apps ->
     (mode, b, kinetic) term =
  fun ctx head apps ->
   match head with
@@ -316,8 +317,8 @@ and equal_heads : type mode a b c d any1 any2.
     (mode, c, d) Ctx.t ->
     (mode, kinetic) head ->
     (mode, kinetic) head ->
-    (mode, mode, any1, live) apps ->
-    (mode, mode, any2, live) apps ->
+    (mode, mode, any1, live, kinetic) apps ->
+    (mode, mode, any2, live, kinetic) apps ->
     unit Err.t =
  fun cctx rctx head1 head2 apps1 apps2 ->
   let reported () =
@@ -431,8 +432,8 @@ and equal_head : type mode a b.
 and equal_apps : type h1 h2 mode any1 any2 a b.
     (mode, a, b) Ctx.t ->
     ?heads:(h1, kinetic) head * (h2, kinetic) head ->
-    (h1, mode, any1, live) apps ->
-    (h2, mode, any2, live) apps ->
+    (h1, mode, any1, live, kinetic) apps ->
+    (h2, mode, any2, live, kinetic) apps ->
     unit ErrOpt.t =
  fun ctx ?heads apps1 apps2 ->
   let open Monad.Ops (ErrOpt) in

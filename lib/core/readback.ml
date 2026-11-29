@@ -916,7 +916,7 @@ and readback_neu : type hmode mode a z any.
     ?canonical:[ `Canonical | `Other ] ->
     (mode, z, a) Ctx.t ->
     (hmode, kinetic) head ->
-    (hmode, mode, any, live) apps ->
+    (hmode, mode, any, live, kinetic) apps ->
     (mode, a, kinetic) term =
  fun ?(canonical = `Other) ctx head apps ->
   match (apps, head) with
@@ -933,7 +933,7 @@ and readback_spine : type hmode mode a z any s.
     ?abbreviable:bool ->
     (mode, z, a) Ctx.t ->
     (hmode, s) head ->
-    (hmode, mode, any, live) apps ->
+    (hmode, mode, any, live, kinetic) apps ->
     (mode, a, s) term =
  fun energy ~canonical ?(abbreviable = false) ctx head apps ->
   (* The degeneracies appearing on the spine of a neutral are all *permutations*, which are never displayed with a name like "refl" or "Id" that depends on the sort of their argument.  Thus the only place the sort matters is at the head, where it is computed from the type of the head itself (see readback_head).  Here we only pass along whether the whole neutral is a canonical type, which determines whether a reflexivity at the head is displayed as a superscript. *)

@@ -141,11 +141,11 @@ module rec Value : sig
     cods : ('m, 'mode * 'modality * 'dom) BindCube.t;
   }
 
-  and (_, _, _, _) apps =
-    | Emp : ('mode, 'mode, noninst, 'fail) apps
+  and (_, _, _, _, _) apps =
+    | Emp : ('mode, 'mode, noninst, 'fail, 'energy) apps
     | Snoc :
-        ('hmode, 'mode1, 'any, live) apps * ('mode1, 'mode2, 'any, 'inst) apps_entry
-        -> ('hmode, 'mode2, 'inst, live) apps
+        ('hmode, 'mode1, 'any, live, 'energy) apps * ('mode1, 'mode2, 'any, 'inst) apps_entry
+        -> ('hmode, 'mode2, 'inst, live, 'energy) apps
 
   and (_, _, _, _) apps_entry =
     | Arg :
@@ -176,7 +176,7 @@ module rec Value : sig
   and (_, _) value =
     | Neu : {
         head : ('hmode, 'fail) neu_head;
-        args : ('hmode, 'mode, 'any, 'fail) apps;
+        args : ('hmode, 'mode, 'any, 'fail, kinetic) apps;
         value : ('mode, potential) lazy_eval;
         ty : ('mode, kinetic) value Lazy.t;
       }
@@ -461,12 +461,12 @@ end = struct
   }
 
   (* An application contains the data of an n-dimensional argument and its boundary, together with a neutral insertion applied outside that can't be pushed in.  This represents the *argument list* of a single application, not the function.  Thus, an application spine will be a head together with a list of apps.  Each application could be along a different modality. *)
-  and (_, _, _, _) apps =
+  and (_, _, _, _, _) apps =
     (* An apps has *two* mode parameters: the first is the mode at the head end of the spine, and the second is the mode of the whole spine.  These differ exactly when the spine crosses a modal field projection, whose left adjoint modality is stored in the Field entry.  The third parameter records whether the last entry was an instantiation. *)
-    | Emp : ('mode, 'mode, noninst, 'fail) apps
+    | Emp : ('mode, 'mode, noninst, 'fail, 'energy) apps
     | Snoc :
-        ('hmode, 'mode1, 'any, live) apps * ('mode1, 'mode2, 'any, 'inst) apps_entry
-        -> ('hmode, 'mode2, 'inst, live) apps
+        ('hmode, 'mode1, 'any, live, 'energy) apps * ('mode1, 'mode2, 'any, 'inst) apps_entry
+        -> ('hmode, 'mode2, 'inst, live, 'energy) apps
 
   (* A single entry in an application spine.  The first two parameters are the modes inside and outside it, the third is whether the spine it extends ends with an instantiation, and the fourth is whether it is itself one. *)
   and (_, _, _, _) apps_entry =
@@ -504,7 +504,7 @@ end = struct
     | Neu : {
         (* The head lives at the mode at the head end of the spine, which differs from the mode of the whole neutral if the spine crosses a modal field projection. *)
         head : ('hmode, 'fail) neu_head;
-        args : ('hmode, 'mode, 'any, 'fail) apps;
+        args : ('hmode, 'mode, 'any, 'fail, kinetic) apps;
         value : ('mode, potential) lazy_eval;
         ty : ('mode, kinetic) value Lazy.t;
       }
@@ -1051,7 +1051,8 @@ let failed_type : type mode. mode Mode.t -> (mode, kinetic) value =
 let failed_untyped : type mode. mode Mode.t -> (mode, kinetic) value =
  fun mode -> failed mode (lazy (failed_type mode))
 
-type ('hmode, 'mode) any_apps = Any : ('hmode, 'mode, 'any, live) apps -> ('hmode, 'mode) any_apps
+type ('hmode, 'mode) any_apps =
+  | Any : ('hmode, 'mode, 'any, live, kinetic) apps -> ('hmode, 'mode) any_apps
 
 (* Instantiate a lazy value.  An instantiation of an Unrealized value is still Unrealized. *)
 let inst_lazy : type mode m n mn s.
@@ -1074,9 +1075,9 @@ let inst_tys : type mode. (mode, kinetic) value -> (mode, kinetic) value TubeOf.
   | _ -> fatal (Anomaly "invalid type, has no instantiation arguments")
 
 (* Split off an instantiation, if any, at the end of an apps *)
-let inst_of_apps : type hmode mode any.
-    (hmode, mode, any, live) apps ->
-    (hmode, mode, noninst, live) apps * mode normal TubeOf.any option =
+let inst_of_apps : type hmode mode any energy.
+    (hmode, mode, any, live, energy) apps ->
+    (hmode, mode, noninst, live, energy) apps * mode normal TubeOf.any option =
  fun apps ->
   match apps with
   | Snoc (base_args, Inst (_, args1)) -> (base_args, Some (TubeOf.Any_tube args1))
@@ -1114,18 +1115,18 @@ module Fwd_app = struct
     | Cons : ('a, 'b, 'any, noninst) apps_entry * ('b, 'c) fwd -> ('a, 'c) fwd
 
   let snoc : type hmode mode mode2 any any2.
-      (hmode, mode, any, live) apps ->
+      (hmode, mode, any, live, kinetic) apps ->
       (mode, mode2, any2, noninst) apps_entry ->
-      (hmode, mode2, noninst, live) apps =
+      (hmode, mode2, noninst, live, kinetic) apps =
    fun apps app ->
     match app with
     | Arg (filter, arg, ins) -> Snoc (apps, Arg (filter, arg, ins))
     | Field (f, fld, plus, ins) -> Snoc (apps, Field (f, fld, plus, ins))
 
-  let of_apps : type hmode mode any. (hmode, mode, any, live) apps -> (hmode, mode) fwd =
+  let of_apps : type hmode mode any. (hmode, mode, any, live, kinetic) apps -> (hmode, mode) fwd =
    fun apps ->
     let rec go : type hmode mode mode2 any.
-        (hmode, mode, any, live) apps -> (mode, mode2) fwd -> (hmode, mode2) fwd =
+        (hmode, mode, any, live, kinetic) apps -> (mode, mode2) fwd -> (hmode, mode2) fwd =
      fun apps fwds ->
       match apps with
       | Emp -> fwds
@@ -1138,17 +1139,17 @@ end
 (* The result of splitting an application spine ending at a given mode: a prefix spine ending at some intermediate mode, and the rest as a forward sequence. *)
 type (_, _) split_apps =
   | Split_apps :
-      ('hmode, 'mode2, noninst, live) apps * ('mode2, 'mode) Fwd_app.fwd
+      ('hmode, 'mode2, noninst, live, kinetic) apps * ('mode2, 'mode) Fwd_app.fwd
       -> ('hmode, 'mode) split_apps
 
 (* Given two apps, the second longer, split the second into one of the same length and the rest. *)
 let split_apps_at_length : type hmode1 hmode2 mode1 mode2 any1 any2.
-    (hmode1, mode1, any1, live) apps ->
-    (hmode2, mode2, any2, live) apps ->
+    (hmode1, mode1, any1, live, kinetic) apps ->
+    (hmode2, mode2, any2, live, kinetic) apps ->
     (hmode2, mode2) split_apps option =
  fun apps1 apps2 ->
   let rec go : type h1 m1 m2 mode2.
-      (hmode2, m2, noninst, live) apps ->
+      (hmode2, m2, noninst, live, kinetic) apps ->
       (h1, m1) Fwd_app.fwd ->
       (m2, mode2) Fwd_app.fwd ->
       (hmode2, mode2) split_apps option =

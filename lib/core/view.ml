@@ -15,7 +15,7 @@ type 'mode view_type =
       -> 'mode view_type
   | Neutral :
       (('hmode, kinetic) head
-      * ('hmode, 'mode, noninst, live) apps
+      * ('hmode, 'mode, noninst, live, kinetic) apps
       * (D.zero, 'k, 'k, 'mode normal) TubeOf.t)
       -> 'mode view_type
 
