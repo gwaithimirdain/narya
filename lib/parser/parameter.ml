@@ -10,7 +10,7 @@ type 'p t = {
   names :
     ((string option * Whitespace.t list) list, string * Whitespace.t list, 'p) Perhaps.or_else;
   wscolon : Whitespace.t list;
-  modality : (string * Whitespace.t list) Asai.Range.located list;
+  modality : (string * Whitespace.t list) Asai.Range.located list Asai.Range.located;
   wsbar : Whitespace.t list;
   ty : (Notation.wrapped_parse, string * Whitespace.t list, 'p) Perhaps.or_else;
   wsrparen : Whitespace.t list;
@@ -36,7 +36,7 @@ let pp : type p. Whitespace.t list option -> p t -> PPrint.document * Whitespace
                ^^ group pnames
                ^^ optional (pp_ws `Break) wnames)
           ^^ Token.pp Colon
-          ^^ pp_modality wscolon modality wsbar
+          ^^ pp_modality wscolon modality.value wsbar
           ^^ (match ty with
             | Some ty -> pp_complete_term ty `None
             | Else (name, ws) -> utf8string name ^^ pp_ws `None ws)

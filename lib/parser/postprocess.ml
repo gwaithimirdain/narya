@@ -335,7 +335,7 @@ let rec process_tel : type n. (string option, n) Bwv.t -> some Parameter.t list 
   match parameters with
   | [] -> Processed_tel (Emp, ctx, [])
   | { names = Some names; modality; ty = Some ty; _ } :: parameters ->
-      process_vars ctx names (Some (process_modality (locate_modality modality), ty)) parameters
+      process_vars ctx names (Some (process_modality modality, ty)) parameters
 
 and process_vars : type n.
     (string option, n) Bwv.t ->

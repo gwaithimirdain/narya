@@ -1,5 +1,7 @@
+open Asai.Range
 open Util
 open Perhaps
+open Modal
 open Core
 open Reporter
 open Notation
@@ -198,14 +200,25 @@ let same_modality (m1 : string Asai.Range.located list) (m2 : string list) : boo
 
 (* Interpret what was written at a slot of a notation that is used as a binder: a plain slot must be a variable, possibly ascribed (with any modality), which ascribes the domain of the abstraction.  A typed slot can be an ascribed variable with the slot's modality, or any other term, which is then the type of an anonymous variable; either way the type is an argument rather than the domain of the abstraction. *)
 let get_binder (slot : Pattern.slot) (Wrap x : wrapped_parse) :
-    string option Asai.Range.located
-    * (string Asai.Range.located list Asai.Range.located * wrapped_parse) option =
+    string option located * (string located list located * wrapped_parse) option =
   match (slot, !global_processor.binder x) with
   | Plain _, (name, dom) -> ({ value = name; loc = x.loc }, dom)
   | Typed { modality; _ }, (name, Some (m, ty)) ->
-      let modality = modality_strings modality in
-      if not (same_modality m.value modality) then
-        fatal ?loc:x.loc (Invalid_notation_binding (`Modality modality));
+      let modality = process_modality modality in
+      (if
+         try
+           List.exists2
+             (fun (x : _ located) (y : _ located) -> x.value <> y.value)
+             (Modality.split_names m.value)
+             (Modality.split_names modality.value)
+         with Invalid_argument _ -> true
+       then
+         let mname (m : _ located) =
+           if List.is_empty m.value then "identity modality"
+           else "modality " ^ String.concat " " (List.map (fun (x : _ located) -> x.value) m.value)
+         in
+         fatal ?loc:x.loc
+           (Parse_error (mname m ^ " doesn't match binding notation's " ^ mname modality)));
       ({ value = name; loc = x.loc }, Some (m, ty))
   | Typed _, (_, None) ->
       ({ value = None; loc = x.loc }, Some (Asai.Range.locate_opt None [], Wrap x))

@@ -314,6 +314,7 @@ let name : type a m b. (a, m, b) t -> string list =
   | true, Snoc _ -> [ Bwd.fold_right (fun x y -> x ^ y) names "" ]
   | _ -> Bwd.to_list names
 
+(* Split a name into the names of its generators, which, if all generators are single characters, may have been run together. *)
 let split_names cs =
   if one_char () then
     List.flatten (List.map (fun x -> List.map (locate_opt x.loc) (Unicode.split_utf8 x.value)) cs)

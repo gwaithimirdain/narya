@@ -233,6 +233,7 @@ module Parse = struct
           | Wrap { value = Ident ([ name ], ws); _ } -> Else (name, ws)
           | Wrap { loc; _ } -> fatal ?loc (Parse_error ("type in " ^ str ^ " must be a variable")))
     in
+    let modality = locate_modality modality in
     return ({ wslparen; names; wscolon; modality; wsbar; ty; wsrparen } : p Parameter.t)
 
   let attribute : type a. a StringsMap.t -> a attribute option t =
@@ -1224,7 +1225,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
             List.filter_map
               (function
                 | User.Pattern.Typed { names = Else (var, _); modality; _ } ->
-                    Some (var, modality_strings modality)
+                    Some (var, modality_strings modality.value)
                 | Plain _ -> None)
               (User.Pattern.slots pattern) in
           let rec go shape args =

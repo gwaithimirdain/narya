@@ -300,18 +300,18 @@ Modal binders
   
 
   $ narya -spatial modalprelude.ny -e "echo (x : A) ⊗ B x"
-   ￫ error[E0211]
+   ￫ error[E0200]
    ￭ command-line exec string
    1 | echo (x : A) ⊗ B x
-     ^ invalid binder in notation: this notation binds a variable here with modality ♭
+     ^ parse error: identity modality doesn't match binding notation's modality ♭
   
   [1]
 
   $ narya -spatial modalprelude.ny -e "echo (x :♯| A) ⊗ B x"
-   ￫ error[E0211]
+   ￫ error[E0200]
    ￭ command-line exec string
    1 | echo (x :♯| A) ⊗ B x
-     ^ invalid binder in notation: this notation binds a variable here with modality ♭
+     ^ parse error: modality ♯ doesn't match binding notation's modality ♭
   
   [1]
 
