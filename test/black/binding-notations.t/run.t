@@ -135,34 +135,34 @@ The notations survive compilation
 Errors when using binding notations
 
   $ narya prelude.ny -e "echo ∃ (a b), B a"
-   ￫ error[E0211]
+   ￫ error[E0200]
    ￭ command-line exec string
    1 | echo ∃ (a b), B a
-     ^ invalid binder in notation: not a variable
+     ^ parse error: invalid variable
   
   [1]
 
   $ narya prelude.ny -e "echo ∃ (x y : A), B x"
-   ￫ error[E0211]
+   ￫ error[E0200]
    ￭ command-line exec string
    1 | echo ∃ (x y : A), B x
-     ^ invalid binder in notation: this notation binds only one variable here
+     ^ parse error: invalid variable
   
   [1]
 
   $ narya prelude.ny -e "echo (x y : A) × B x"
-   ￫ error[E0211]
+   ￫ error[E0200]
    ￭ command-line exec string
    1 | echo (x y : A) × B x
-     ^ invalid binder in notation: this notation binds only one variable here
+     ^ parse error: invalid variable
   
   [1]
 
   $ narya prelude.ny -e "echo ∃ {x : A}, B x"
-   ￫ error[E0211]
+   ￫ error[E0200]
    ￭ command-line exec string
    1 | echo ∃ {x : A}, B x
-     ^ invalid binder in notation: this notation can't bind an implicit variable
+     ^ parse error: notation binder can't be implicit
   
   [1]
 

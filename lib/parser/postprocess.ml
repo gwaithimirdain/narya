@@ -49,6 +49,16 @@ let dot : (closed, No.plus_omega, closed) notation = (Dot, Outfix)
 let omitted : (closed, No.plus_omega, closed) notation = (Omitted, Outfix)
 let ascvar : (closed, No.plus_omega, closed) notation = (AscVar, Outfix)
 
+(* Require the argument to be either a valid local variable name (to be bound, so faces of cubical variables are not allowed) or an underscore, and return a corresponding 'string option'. *)
+let get_var : type lt ls rt rs. (lt, ls, rt, rs) parse located -> string option =
+ fun { value; loc } ->
+  with_loc loc @@ fun () ->
+  match value with
+  | Ident ([ x ], _) when Lexer.valid_var x -> Some x
+  | Ident (xs, _) -> fatal (Invalid_variable xs)
+  | Placeholder _ -> None
+  | _ -> fatal (Parse_error "invalid variable")
+
 (* Process a bare identifier, resolving it into either a variable, a cube variable with face, a constant, a numeral, or a degeneracy name (the latter being an error since it isn't applied to anything). *)
 let process_ident ctx loc parts =
   let open Monad.Ops (Monad.Maybe) in
@@ -394,26 +404,18 @@ let get_pattern : type lt1 ls1 rt1 rs1. (lt1, ls1, rt1, rs1) parse located -> Ma
   go pat (locate_opt pat.loc Vec.[])
 
 (* Interpret a term written at a binding position of a user notation: a variable or an underscore, possibly ascribed in parentheses to a type, with or without a modality.  Ascriptions of more than one variable, or in braces, are rejected, since a user notation's binder is a single explicit variable. *)
-let get_binder : type lt ls rt rs. (lt, ls, rt, rs) parse located -> User.binder_parse =
+let get_binder : type lt ls rt rs.
+    (lt, ls, rt, rs) parse located ->
+    string option * (string Asai.Range.located list Asai.Range.located * wrapped_parse) option =
  fun x ->
-  let var : type lt ls rt rs. (lt, ls, rt, rs) parse located -> string option option = function
-    | { value = Ident ([ x ], _); _ } when Lexer.valid_var x -> Some (Some x)
-    | { value = Placeholder _; _ } -> Some None
-    | _ -> None in
   match x.value with
   | Notn ((AscVar, _), n) -> (
       match notation_args n with
-      | Token (LBrace, _) :: _ -> Invalid_binder `Implicit
-      | obs -> (
+      | Token (LBrace, _) :: _ -> fatal ?loc:x.loc (Parse_error "notation binder can't be implicit")
+      | obs ->
           let Wrap v, modality, ty = args_of_ascvar ?loc:x.loc obs in
-          match (var v, v.value) with
-          | Some name, _ -> Binder (name, Some (modality, ty))
-          | None, App _ -> Invalid_binder `Multiple
-          | None, _ -> Invalid_binder `Not_variable))
-  | _ -> (
-      match var x with
-      | Some name -> Binder (name, None)
-      | None -> Not_binder)
+          (get_var v, Some (modality, ty)))
+  | _ -> (get_var x, None)
 
 (* Now that we've defined these functions, we can pass them back to User. *)
 let () =
