@@ -34,6 +34,8 @@ module Config = struct
     lets : lets;
     implicits : show;
     unique_keys : show;
+    (* Whether to display constants and constructors using the notations that the user has associated to them, or always by name in prefix form. *)
+    notations : show;
     (* Degeneracies that are iterated reflexivities are displayed with iterated names, like "refl (refl x)" or "Id (Id X)", when the number of iterations is at most this value, and with a superscript otherwise. *)
     degeneracy_names : int;
     variables : string list;
@@ -52,6 +54,7 @@ let default : Config.t =
     lets = `Names;
     implicits = `Hide;
     unique_keys = `Hide;
+    notations = `Show;
     degeneracy_names = 1;
     variables = [ "𝑥"; "𝑦"; "𝑧"; "𝑤"; "𝑢"; "𝑣" ];
     size = Some 2000;
@@ -71,6 +74,7 @@ let argstyle () = (State.get ()).argstyle
 let spacing () = (State.get ()).spacing
 let implicits () = (State.get ()).implicits
 let unique_keys () = (State.get ()).unique_keys
+let notations () = (State.get ()).notations
 let holes () = (State.get ()).holes
 let lets () = (State.get ()).lets
 let variables () = (State.get ()).variables
@@ -126,6 +130,16 @@ let modify_unique_keys uk =
     | `Toggle, `Hide -> `Show in
   State.set { s with unique_keys };
   unique_keys
+
+let modify_notations nt =
+  let s = State.get () in
+  let notations =
+    match (nt, s.notations) with
+    | `Set x, _ -> x
+    | `Toggle, `Show -> `Hide
+    | `Toggle, `Hide -> `Show in
+  State.set { s with notations };
+  notations
 
 (* For now, we hardcode this. *)
 let columns () = 75

@@ -67,14 +67,20 @@ let no_peel : eta:bool -> binder_hint list -> (peeled list * unparser) option = 
 let unparser_of_fn ({ unparse } : unparse_fn) : unparser =
   { implicitness = `Explicit; unparse; peel = no_peel }
 
+(* The notation with which to print a constant or constructor, if it has one and the user hasn't turned off the display of notations. *)
+let print_notation (key : Situation.PrintKey.t) : User.notation option =
+  match Display.notations () with
+  | `Show -> Scope.Situation.unparse key
+  | `Hide -> None
+
 (* If the head of an application spine is a constant or constructor, and it has an associated notation, and there are enough of the supplied arguments to instantiate the notation, split off that many arguments and return the notation, those arguments permuted to match the order of the slots in the notation, the symbols to intersperse with them, and the remaining arguments.  The arguments split off must all be explicit.  An argument that the notation abstracts over some of its variables is displayed as an abstraction over that many variables, whose body is the argument of the notation and whose variables are displayed at the slots of those variables.  If the head is a constant, an argument with fewer abstractions is eta-expanded to have enough: this is safe because when the notation was defined we checked that the constant's type has enough 0-dimensional pi-types at that argument, and it ensures that definitionally equal terms are displayed alike.  But a constructor can belong to many datatypes in which its arguments have different types, so we only peel off abstractions that are actually there, and if there aren't enough the notation doesn't apply. *)
 let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Constr.t ] -> _ -> _ =
  fun head args ->
   let open Monad.Ops (Monad.Maybe) in
   let* { keys = _; notn; pat_slots; val_args; inner_symbols } =
     match head with
-    | `Term (Const c) -> Scope.Situation.unparse (`Constant c)
-    | `Constr c -> Scope.Situation.unparse (`Constr (c, Bwd.length args))
+    | `Term (Const c) -> print_notation (`Constant c)
+    | `Constr c -> print_notation (`Constr (c, Bwd.length args))
     (* TODO: Can we associate notations to Fields too? *)
     | _ -> None in
   let eta =
@@ -664,7 +670,7 @@ let rec unparse : type mode n lt ls rt rs s.
   match tm with
   | Var x -> unlocated (Ident (Names.lookup vars x, []))
   | Const c -> (
-      match Scope.Situation.unparse (`Constant c) with
+      match print_notation (`Constant c) with
       | Some { keys = _; notn = Wrap notn; pat_slots = []; val_args = []; inner_symbols } ->
           unparse_notation notn [] inner_symbols li ri
       | _ -> unlocated (Ident (constant_name vars (Scope.name_of c), [])))
@@ -1818,7 +1824,11 @@ and unparse_numeral : type mode n lt ls rt rs.
         | Eq -> getsucs (Names.add_lock vars plus) (CubeOf.find_top arg) (k + 1)
         | Neq -> None)
     | _ -> (
-        match Scope.Situation.successor () with
+        let successor =
+          match Display.notations () with
+          | `Show -> Scope.Situation.successor ()
+          | `Hide -> None in
+        match successor with
         | Some { notn = Wrap notn; pat_slots; val_args = _; inner_symbols; keys = _ }
           when k > 0 && List.length pat_slots = 2 ->
             let base = unparser_of_term vars tm in

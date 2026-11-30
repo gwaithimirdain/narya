@@ -29,6 +29,7 @@ let extra_spaces = ref true
 let show_implicits = ref false
 let display_size = ref Display.default.size
 let show_unique_keys = ref false
+let show_notations = ref true
 let variables = ref None
 
 (* Marshal the current flags to a file. *)
@@ -87,6 +88,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
         spacing = (if !extra_spaces then `Wide else `Narrow);
         implicits = (if !show_implicits then `Show else `Hide);
         unique_keys = (if !show_unique_keys then `Show else `Hide);
+        notations = (if !show_notations then `Show else `Hide);
         degeneracy_names = Display.default.degeneracy_names;
         lets = Display.default.lets;
         size = !display_size;

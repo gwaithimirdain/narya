@@ -1132,6 +1132,19 @@ With a negative prefix argument,set display of implicit arguments off."
          "display implicits := off")
      "display implicits := toggle")))
 
+(defun narya-display-notations (arg)
+  "Set, unset, or toggle display of user notations.
+With no prefix argument, toggle display of user notations.
+With a positive prefix argument, set display of user notations on.
+With a negative prefix argument, set display of user notations off."
+  (interactive "P")
+  (proof-shell-invisible-command
+   (if arg
+       (if (> (prefix-numeric-value arg) 0)
+           "display notations := on"
+         "display notations := off")
+     "display notations := toggle")))
+
 (defun narya-display-boundaries-deprecated (arg)
   "Deprecated alias for `narya-display-implicits'.
 The separate commands for function and type boundaries have been
@@ -1194,6 +1207,8 @@ than with a superscript."
     "display chars ≔ ascii"
     "display implicits ≔ on"
     "display implicits ≔ off"
+    "display notations ≔ on"
+    "display notations ≔ off"
     "display unique keys ≔ on"
     "display unique keys ≔ off"
     "display let ≔ names"
@@ -1312,6 +1327,7 @@ than with a superscript."
 (keymap-set narya-mode-map "C-c C-d C-f" 'narya-display-boundaries-deprecated)
 (keymap-set narya-mode-map "C-c C-d C-t" 'narya-display-boundaries-deprecated)
 (keymap-set narya-mode-map "C-c C-d C-k" 'narya-display-unique-keys)
+(keymap-set narya-mode-map "C-c C-d C-n" 'narya-display-notations)
 (keymap-set narya-mode-map "C-c C-d C-l" 'narya-display-let)
 (keymap-set narya-mode-map "C-c C-d C-v" 'narya-display-variables)
 (keymap-set narya-mode-map "C-c C-d C-d" 'narya-display-degeneracy-names)
