@@ -104,7 +104,7 @@ Note that the parentheses and the colon are *not* in quotation marks.  With a no
 
 This sort of notation also has an automatic non-dependent specialization: if with the above definition you write ``A × B``, where the first argument is not an ascribed variable, it is interpreted as ``(_ : A) × B``.
 
-When using :ref:`Observational higher dimensions`, only zero-dimensional binders can appear in notations.  When using :ref:`Modal type theory`, a typed binder can be given a modal annotation, which must match the modal annotation wherever it is used.
+When using :ref:`Observational higher dimensions`, only zero-dimensional binders can appear in notations.  When using :ref:`Modal type theory`, a typed binder can be given a modal annotation, which must match the modal annotation wherever it is used (see :ref:`Modal binding notations`).
 
 
 Comments and strings

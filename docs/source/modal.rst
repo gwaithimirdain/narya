@@ -406,9 +406,9 @@ On the other hand, the variable in a typed binder can be given a modal annotatio
 
 .. code-block:: none
 
-   notation(1) (x :□| A) "×" B ≔ Σ A (x ↦ B)
+   notation(1) (x :□| A) "⊗" B ≔ Σ A (x ↦ B)
 
-This must then match the modality of the function-type argument of the head (if the head is a constant), and must also be given explicitly and identically whenever the notation is used, as in ``(x :□| A) × B x``.  As usual, the lack of any annotation is equivalent to annotating by the identity modality.
+This must then match the modality of the function-type argument of the head (if the head is a constant), and must also be given explicitly and identically whenever the notation is used, as in ``(x :□| A) ⊗ B x``.  As usual, the lack of any annotation is equivalent to annotating by the identity modality.
 
 
 Modal HOTT
