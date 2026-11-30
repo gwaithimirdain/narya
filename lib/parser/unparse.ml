@@ -13,6 +13,7 @@ open Notation
 open Builtins
 open Reporter
 open Printable
+open Modalities
 open Range
 open Readback
 module StringMap = Map.Make (String)
@@ -38,8 +39,15 @@ let dimtok : type n. Token.t -> n D.t -> (token_ws, ss_token_ws) Either.t =
   | Zero -> wstok tok
   | Pos _ -> sstok tok (string_of_dim dim)
 
-(* A variable bound by an abstraction that has been peeled off, with the name it is displayed with and whether it was anonymous. *)
-type peeled = { name : string; anon : bool }
+(* A variable bound by an abstraction that has been peeled off, with the name it is displayed with, the name of its modality (empty for the identity), and whether it was anonymous. *)
+type peeled = Peeled of { name : string; modality : string list; anon : bool }
+
+(* A variable that a notation expects an argument to abstract over, with its name in the notation, the modality declared for it there (empty if none, as for a plain slot), and the implicitness with which the notation binds it.  An abstraction can only be peeled off if it has that implicitness.  If the argument doesn't abstract over the variable, it can be eta-expanded to do so, and then these are the name hint, the modality, and the implicitness of the new variable. *)
+type binder_hint = {
+  hint : string;
+  hint_modality : string list;
+  hint_implicit : [ `Explicit | `Implicit ];
+}
 
 (* Just the function part of an unparser (see below), so that one can be built with the usual values of its other fields by 'unparser_of_fn'.  It must be defined before 'unparser', so that the field name 'unparse' refers to the latter by default. *)
 type unparse_fn = {
@@ -48,31 +56,43 @@ type unparse_fn = {
     ('lt, 'ls) No.iinterval -> ('rt, 'rs) No.iinterval -> ('lt, 'ls, 'rt, 'rs) parse located;
 }
 
-(* A "delayed" result of unparsing that needs only to know the tightness intervals to produce a result.  If it is the unparsing of a term that is an iterated abstraction, it can also peel off a given number of those abstractions, returning the variables they bind and the delayed unparsing of the body; this is used to display it as an argument of a notation that binds variables. *)
+(* A "delayed" result of unparsing that needs only to know the tightness intervals to produce a result.  If it is the unparsing of a term, it can also peel off abstractions over the given variables from its front, returning the variables they bind and the delayed unparsing of the body; this is used to display it as an argument of a notation that binds variables.  With ~eta, if the term has fewer than that many abstractions at the front, the rest are supplied by eta-expansion. *)
 type unparser = {
   implicitness : [ `Explicit | `Implicit ];
   unparse :
     'lt 'ls 'rt 'rs.
     ('lt, 'ls) No.iinterval -> ('rt, 'rs) No.iinterval -> ('lt, 'ls, 'rt, 'rs) parse located;
-  peel : [ `Explicit | `Implicit ] list -> (peeled list * unparser) option;
+  peel : eta:bool -> binder_hint list -> (peeled list * unparser) option;
 }
 
-let no_peel : [ `Explicit | `Implicit ] list -> (peeled list * unparser) option = fun _ -> None
+let no_peel : eta:bool -> binder_hint list -> (peeled list * unparser) option = fun ~eta:_ _ -> None
 
 (* The usual sort of unparser: an explicit argument that isn't an abstraction that can be peeled off. *)
 let unparser_of_fn ({ unparse } : unparse_fn) : unparser =
   { implicitness = `Explicit; unparse; peel = no_peel }
 
-(* Match the arguments of the head in the definition of a notation against the arguments in a spine (or the variables in a pattern), according to their implicitness, and return the notation, the unparsers of the arguments for its slots in their order, the symbols to intersperse with them, and the remaining arguments.  An explicit argument of the notation matches the next explicit argument, skipping any hidden implicit ones before it, which would be inserted; and an implicit one matches the next implicit argument, hidden or not.  If an implicit argument that is being displayed would be skipped, or omitted by a placeholder in the notation, we don't use the notation, since the notation can't display it.  An argument that the notation abstracts over some of its variables must be an abstraction over that many variables, whose body is the argument of the notation and whose variables are displayed at the slots of those variables; otherwise the notation doesn't apply. *)
+(* Match the arguments of the head in the definition of a notation against the arguments in a spine (or the variables in a pattern), according to their implicitness, and return the notation, the unparsers of the arguments for its slots in their order, the symbols to intersperse with them, and the remaining arguments.  An explicit argument of the notation matches the next explicit argument, skipping any hidden implicit ones before it, which would be inserted; and an implicit one matches the next implicit argument, hidden or not.  If an implicit argument that is being displayed would be skipped, or omitted by a placeholder in the notation, we don't use the notation, since the notation can't display it.  An argument that the notation abstracts over some of its variables is displayed as an abstraction over that many variables, whose body is the argument of the notation and whose variables are displayed at the slots of those variables.  With ~eta, which should be set when the head is a constant, an argument with fewer abstractions is eta-expanded to have enough: this is safe because when the notation was defined we checked that the constant's type has enough 0-dimensional pi-types at that argument, with the right implicitness, and it ensures that definitionally equal terms are displayed alike.  But a constructor can belong to many datatypes in which its arguments have different types, so then we only peel off abstractions that are actually there, and if there aren't enough the notation doesn't apply. *)
 let match_notation : type x.
     ?droppable:(x -> bool) ->
+    ?eta:bool ->
     (x -> [ `Implicit | `Explicit | `Hidden ]) ->
     (x -> unparser) ->
     User.notation ->
     x Bwd.t ->
     (User.notation * unparser list * x Bwd.t) option =
- fun ?(droppable = fun _ -> true) kind unparser_of ({ pat_slots; val_args; _ } as notn) args ->
+ fun ?(droppable = fun _ -> true) ?(eta = false) kind unparser_of
+     ({ pat_slots; val_args; _ } as notn) args ->
   let open Monad.Ops (Monad.Maybe) in
+  (* The modality declared for a variable bound by the notation, if it is the variable of a typed slot, split into generators so that it is displayed like the modality of an actual abstraction. *)
+  let binder_hint (x, hint_implicit) =
+    let hint_modality =
+      List.find_map
+        (function
+          | User.Pattern.Typed { names = Else (y, _); modality; _ } when y = x ->
+              Some (Modality.split_names_unloc (modality_strings modality.value))
+          | _ -> None)
+        pat_slots in
+    { hint = x; hint_modality = Option.value hint_modality ~default:[]; hint_implicit } in
   (* There's probably a more efficient way to do this that doesn't involve converting to and from forwards lists, but this way is more natural and easier to understand, and I think this is unlikely to be a performance bottleneck. *)
   let rec take labels elts terms binders =
     match (labels, elts) with
@@ -90,7 +110,7 @@ let match_notation : type x.
             | Arg (Some k, _) ->
                 take labels' elts' (terms |> StringMap.add k (unparser_of x)) binders
             | Abs { binders = xs; body; _ } ->
-                let* names, bodyx = (unparser_of x).peel (List.map snd xs) in
+                let* names, bodyx = (unparser_of x).peel ~eta (List.map binder_hint xs) in
                 let binders =
                   List.fold_left2 (fun acc (x, _) n -> acc |> StringMap.add x n) binders xs names
                 in
@@ -101,40 +121,23 @@ let match_notation : type x.
   let first =
     List.map
       (function
-        | User.Pattern.Plain k -> (
+        | User.Pattern.Plain (k, _) -> (
             match StringMap.find_opt k terms with
             | Some x -> x
             | None ->
-                let { name; anon = _ } = find k binders in
+                let (Peeled { name; _ }) = find k binders in
                 unparser_of_fn { unparse = (fun _ _ -> var name) })
-        | Typed { var = x; ty; modality; _ } -> (
+        | Typed { names = Else (x, _); ty = Else (ty, _); _ } -> (
             let ty = find ty terms in
-            (* The modality of a typed binder is displayed as the modality it names would be, in particular with its generators run together if they are all single characters. *)
-            let modality =
-              let names =
-                List.map
-                  (fun (m : string located) -> m.value)
-                  (Modality.split_names (List.map (fun (m, _) -> unlocated m) modality)) in
-              let names =
-                if Modality.one_char () && names <> [] then [ String.concat "" names ] else names
-              in
-              List.map (fun m -> (m, ())) names in
-            let colon obs =
-              match modality with
-              | [] -> obs <: mktok Colon
-              | (m, _) :: ms ->
-                  let left_ok, right_ok = (No.le_refl No.plus_omega, No.le_refl No.plus_omega) in
-                  obs
-                  <: mktok Colon
-                  <: Term
-                       (List.fold_left
-                          (fun fn (m, _) -> unlocated (App { fn; arg = var m; left_ok; right_ok }))
-                          (var m) ms)
-                  <: mktok (Op "|") in
             match find x binders with
             (* A typed binder of an anonymous variable is displayed as just its type, like the domain of a non-dependent pi-type. *)
-            | { anon = true; _ } -> ty
-            | { name; anon = false } ->
+            | Peeled { anon = true; _ } -> ty
+            | Peeled { name; anon = false; modality } ->
+                let var_colon = Emp <: Term (var name) <: mktok Colon in
+                let var_colon_modality =
+                  match modality with
+                  | [] -> var_colon
+                  | _ :: _ -> var_colon <: unparse_modality_strings modality <: mktok (Op "|") in
                 unparser_of_fn
                   {
                     unparse =
@@ -144,7 +147,7 @@ let match_notation : type x.
                              ~inner:
                                (Multiple
                                   ( wstok LParen,
-                                    colon (Emp <: Term (var name))
+                                    var_colon_modality
                                     <: Term (ty.unparse No.Interval.entire No.Interval.entire),
                                     wstok RParen ))));
                   }))
@@ -164,8 +167,12 @@ let get_notation : type mode n s.
     | `Constr c -> Scope.Situation.unparse (`Constr (c, Bwd.length args))
     (* TODO: Can we associate notations to Fields too? *)
     | _ -> None in
+  let eta =
+    match head with
+    | `Term (Const _) -> true
+    | _ -> false in
   let* { notn; inner_symbols; _ }, first, rest =
-    match_notation
+    match_notation ~eta
       (fun (x : unparser) -> (x.implicitness :> [ `Implicit | `Explicit | `Hidden ]))
       Fun.id notn args in
   let used = List.filteri (fun i _ -> i < Bwd.length args - Bwd.length rest) (Bwd.to_list args) in
@@ -623,7 +630,7 @@ let notation_of_spine : type mode a s.
     match head with
     | Const c -> Scope.Situation.unparse (`Constant c)
     | _ -> None in
-  match_notation
+  match_notation ~eta:true
     ~droppable:(fun x -> spine_arg_kind x <> `Implicit)
     spine_arg_kind unparser_of notn args
 
@@ -663,28 +670,7 @@ let unparse_field_app (x : string) (fld : string) (pbij : string list) :
       unlocated (App { fn; arg; left_ok; right_ok })
   | _ -> fatal (Anomaly "impossible interval in unparse_field_app")
 
-(* Build a modality's name as an application spine of identifiers, e.g. "♭" or a parametrized "Gel A".  An unnamed (identity) modality becomes a placeholder. *)
-let unparse_modality_name : type dom f mode.
-    (dom, f, mode) Modality.t ->
-    (No.plus_omega, No.nonstrict, No.plus_omega, No.nonstrict) parse located =
- fun fm ->
-  match Modality.name fm with
-  | [] -> unlocated (Placeholder [])
-  | x :: xs ->
-      List.fold_left
-        (fun fn y ->
-          unlocated
-            (App
-               {
-                 fn;
-                 arg = unlocated (Ident ([ y ], []));
-                 left_ok = No.le_refl No.plus_omega;
-                 right_ok = No.le_refl No.plus_omega;
-               }))
-        (unlocated (Ident ([ x ], [])))
-        xs
-
-(* Wrap an already-unparsed term in the modal variable ascription "(inner :f| _)", which annotates a modal field projection or declaration with its locking modality f. *)
+(* Wrap an already-unparsed term in the modal variable ascription "(inner :f| _)", which annotates a modal field projection or declaration with its locking modality f.  The modality must not be the identity. *)
 let unparse_modal_ascription : type dom f mode lt ls rt rs.
     (No.minus_omega, No.nonstrict, No.minus_omega, No.nonstrict) parse located ->
     (dom, f, mode) Modality.t ->
@@ -698,7 +684,7 @@ let unparse_modal_ascription : type dom f mode lt ls rt rs.
               Emp
               <: Term inner
               <: mktok Colon
-              <: Term (unparse_modality_name fm)
+              <: unparse_modality_name fm
               <: mktok (Op "|")
               <: Term (unlocated (Placeholder [])),
               Left (RParen, ([], None)) )))
@@ -1112,28 +1098,74 @@ and unparser_of_term : type mode n s. n Names.t -> (mode, n, s) term -> unparser
     unparse = (fun li ri -> unparse vars tm li ri);
   }
 
-(* Peel off 0-dimensional abstractions from a term, one with each given implicitness, if it has them.  This is how an argument of a notation that binds variables is recognized, so an abstraction with the wrong implicitness can't be peeled off, since re-parsing the notation would produce one with the right implicitness. *)
+(* Peel off 0-dimensional abstractions over the given variables from a term, if it has them, each with the implicitness given for its variable.  This is how an argument of a notation that binds variables is recognized, so an abstraction with the wrong implicitness can't be peeled off, since re-parsing the notation would produce one with the right implicitness.  If the term has fewer abstractions and ~eta is set, eta-expand it to supply the rest. *)
 and peel_lams : type mode n s.
     n Names.t ->
     (mode, n, s) term ->
-    [ `Explicit | `Implicit ] list ->
+    eta:bool ->
+    binder_hint list ->
     (peeled list * unparser) option =
- fun vars tm is ->
-  match (is, tm) with
+ fun vars tm ~eta hints ->
+  match (hints, tm) with
   | [], _ -> Some ([], unparser_of_term vars tm)
-  | i :: is, Lam (boundvars, n, _, i', body) when i = i' -> (
+  | { hint_implicit; _ } :: hints, Lam (boundvars, n, filter, i', body) when hint_implicit = i' -> (
       match D.compare_zero n with
       | Zero ->
           let anon =
             match top_variable boundvars with
             | `Anon _ -> true
             | `Named _ -> false in
+          let modality = Modality.name (Modality.filter_modality filter) in
           let Variables (_, _, x), vars = Names.add vars boundvars in
           Option.map
-            (fun (names, body) -> ({ name = NICubeOf.find_top x; anon } :: names, body))
-            (peel_lams vars body is)
+            (fun (names, body) ->
+              (Peeled { name = NICubeOf.find_top x; anon; modality } :: names, body))
+            (peel_lams vars body ~eta hints)
+      (* A higher-dimensional abstraction isn't a function of 0-dimensional variables, so it can't be eta-expanded into one either. *)
       | Pos _ -> None)
+  (* An abstraction with the wrong implicitness isn't eta-expanded either. *)
+  | _ :: _, Lam _ -> None
+  | _ :: _, _ when eta -> Some (eta_peel vars tm hints)
   | _ :: _, _ -> None
+
+(* Eta-expand a term over new variables named after the given hints, returning those variables and the delayed unparsing of the term applied to them, explicitly or implicitly according to the hints.  Since the term doesn't mention the new variables, we display the application in its original context, just adding the names of the new variables as arguments.  We choose those names to be fresh in the original context so that they don't capture any of its variables, and display the term with them hidden so that they don't capture any constants either. *)
+and eta_peel : type mode n s.
+    n Names.t -> (mode, n, s) term -> binder_hint list -> peeled list * unparser =
+ fun vars tm hints ->
+  let rec fresh : type b. b Names.t -> binder_hint list -> peeled list =
+   fun vars -> function
+     | [] -> []
+     | { hint; hint_modality; _ } :: hints ->
+         let name, vars = Names.add_cube D.zero vars (`Named hint) in
+         Peeled { name; modality = hint_modality; anon = false } :: fresh vars hints in
+  let peeled = fresh vars hints in
+  let vars = Names.hide (List.map (fun (Peeled { name; _ }) -> name) peeled) vars in
+  let extra =
+    List.map2
+      (fun (Peeled { name; _ }) { hint_implicit; _ } ->
+        match hint_implicit with
+        | `Explicit -> unparser_of_fn { unparse = (fun _ _ -> unparse_var name) }
+        | `Implicit ->
+            {
+              implicitness = `Implicit;
+              peel = no_peel;
+              unparse = (fun _ _ -> braceize (unparse_var name));
+            })
+      peeled hints in
+  (* As in displaying an application, hidden implicit arguments at the end of the spine of the term are omitted if they would be inserted, namely if the first new argument is explicit. *)
+  let dots_at_end =
+    match hints with
+    | { hint_implicit = `Implicit; _ } :: _ -> true
+    | _ -> false in
+  let head, args =
+    match get_spine tm with
+    | `App (fn, args) ->
+        (`Term fn, Bwd.map (unparser_of_spine_arg vars) (drop_inserted ~dots_at_end args))
+    | `Field (head, fld, ins, args) ->
+        ( `Field (head, fld, ins),
+          Bwd.map (unparser_of_spine_arg vars) (drop_inserted ~dots_at_end args) ) in
+  let args = Bwd.append args extra in
+  (peeled, unparser_of_fn { unparse = (fun li ri -> unparse_spine vars head args li ri) })
 
 (* The body of a let-only displayed without its clauses.  A let-only of positive dimension degenerates its body, so then we display the body acted on by the degeneracy from dimension zero, named according to the sort of its type. *)
 and unparse_letonly_body : type mode n k b s lt ls rt rs.
@@ -1870,6 +1902,7 @@ and unparse_field : type mode n lt ls rt rs s.
           let right_ok = No.le_refl No.plus_omega in
           parenthesize (unlocated (App { fn; arg; left_ok; right_ok })))
 
+(* A projection of a field from a self-variable whose fields are visible as field variables (see Names.add_fields) is displayed as that field variable.  Any degeneracy or key on the field variable is outside the projection, since that is how both the elaborator and readback (see Readback.readback_head) produce them. *)
 and unparse_field_var : type mode n lt ls rt rs s.
     n Names.t -> (mode, n, s) term -> string -> (lt, ls, rt, rs) parse located option =
  fun vars tm fld ->
@@ -1880,15 +1913,6 @@ and unparse_field_var : type mode n lt ls rt rs s.
       | Some name -> Some (unlocated (Ident (name, [])))
       (* If the field is still leftover after the lookup, we unparse it as a field. *)
       | None -> None)
-  (* TODO: Nonidentity degeneracies and keys of field variables should still be field variables, but with the degeneracies and keys on the outside.  Currently we just fail if there is a nonidentity degeneracy or key, probably leading to printing the unnamed self variable. *)
-  | Act (_, tm, deg, _) -> (
-      match is_id_deg deg with
-      | Some _ -> unparse_field_var vars tm fld
-      | None -> None)
-  | Key { tm; cell; plus_src; plus_tgt = Plus_with_locks (comp, _) } -> (
-      match Modalcell.compare_id2 cell with
-      | Eq -> unparse_field_var (Names.add_lock (Names.split vars comp) plus_src) tm fld
-      | Neq -> None)
   | _ -> None
 
 (* Unparse a key operation applied postfix to a synthesizing term.  The body is unparsed in the context locked by the key's source, obtained from the ambient names by splitting off the target locks ('comp') and re-adding the source lock ('plus_src').  Since elaboration inserts a key on a variable after stripping off any keys applied to it explicitly, we decide whether to print a whole nest of keys at once, by its composite (see decide_keys): if elaboration would insert the composite itself, we omit all of them, and otherwise we print all of them except the identities.  This decision is made at the outermost key and passed to the others.  To print a key, we ask the mode theory for a normal form of the cell, as a vertical composite (outer list) of horizontal composites / whiskerings (inner list), and emit one syntactic key application "#a.b.c" for each entry of the vertical composite. *)
@@ -2225,7 +2249,7 @@ and unparse_deg_inst : type mode n m k mk s.
   let args =
     List.map
       (function
-        | User.Pattern.Plain k ->
+        | User.Pattern.Plain (k, _) ->
             StringMap.find_opt k map <|> Anomaly "not found in unparse_deg_inst"
         | Typed _ -> fatal (Anomaly "typed binder in degeneracy notation"))
       pat_slots in
@@ -2790,8 +2814,9 @@ let () =
             (Wrap (unparse (Names.of_ctx ctx) tm No.Interval.entire No.Interval.entire))
             `None
       (* A displayed value or head is limited to the display size. *)
-      | PHead (ctx, h) ->
-          let rtm, truncated = budgeted (Display.size ()) (fun () -> readback_head ctx h) in
+      | PHead (ctx, h, apps) ->
+          let rtm, truncated =
+            budgeted (Display.size ()) (fun () -> readback_unequal_head ctx h apps) in
           pp_complete_term
             (Wrap (unparse (Names.of_ctx ctx) rtm No.Interval.entire No.Interval.entire))
             `None

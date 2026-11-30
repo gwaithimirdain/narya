@@ -61,3 +61,12 @@ val field_lazy :
   'i Field.t ->
   ('n, 't, 'i) insertion ->
   ('mode, 's) lazy_eval
+
+val inst_of_apps :
+  ('hmode, 'mode, 'any, live, 'energy) apps ->
+  ('hmode, 'mode, noninst, live, 'energy) apps * 'mode normal TubeOf.any option
+
+val push_stuck_spine :
+  ('hmode, potential) head ->
+  ('hmode, 'mode, 'any, live, potential) apps ->
+  ('hmode, potential) head * ('hmode, 'mode, 'any, live, kinetic) apps

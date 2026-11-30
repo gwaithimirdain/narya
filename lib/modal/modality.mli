@@ -90,11 +90,11 @@ val of_name_src :
   result
 
 val to_string : ('a, 'm, 'b) t -> string
-
-(* Split a name into the names of its generators, which, if all generators are single characters, may have been run together. *)
 val split_names : string located list -> string located list
+val split_names_unloc : string list -> string list
+val equal_names : string located list -> string located list -> bool
+val equal_names_unloc : string list -> string list -> bool
 
-(* *)
 val compare_name :
   string located list ->
   ('x, 'm, 'y) t ->

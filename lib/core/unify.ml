@@ -88,7 +88,7 @@ let inverse_of_ins : type a b c. (a, b, c) insertion -> any_deg option =
 
 (* The permutation that removes all the insertions from a metavariable applied to arguments.  Acting on an application by a permutation composes it with the insertion of that application, and then pushes the part of the result that acts on the function inside, where it composes with the next insertion and also permutes the arguments.  Thus, we start from the outside by undoing the outermost insertion, and follow that by the permutation that undoes the rest, which is extended by an identity on the dimensions of the output.  We return None if there is nothing to undo, or if the spine contains anything other than arguments. *)
 let rec inverse_of_spine : type a b c hmode mode any.
-    (a, b, c) insertion -> (hmode, mode, any, live) apps -> any_deg option =
+    (a, b, c) insertion -> (hmode, mode, any, live, kinetic) apps -> any_deg option =
  fun ins args ->
   match args with
   | Emp -> inverse_of_ins ins
@@ -171,7 +171,7 @@ let field_names : type mode a m n et.
 let expansion_shape : type hmode mode any.
     (hmode, kinetic) value ->
     expansion list ->
-    (hmode, mode, any, live) apps ->
+    (hmode, mode, any, live, kinetic) apps ->
     expansion option ->
     expansion list option =
  fun head start args last ->
@@ -179,8 +179,8 @@ let expansion_shape : type hmode mode any.
   let tyof : type m. (m, kinetic) value -> m View.view_type = function
     | Neu { ty; _ } -> view_type ~severity:Asai.Diagnostic.Error (Lazy.force ty) "expansion_shape"
     | _ -> raise_notrace Stuck in
-  let rec go : type m any. (hmode, m, any, live) apps -> (m, kinetic) value * expansion list =
-    function
+  let rec go : type m any.
+      (hmode, m, any, live, kinetic) apps -> (m, kinetic) value * expansion list = function
     | Emp -> (head, start)
     | Snoc (args, entry) ->
         let cur, shape = go args in

@@ -1,7 +1,9 @@
 open Bwd
 open Bwd.Infix
 open Dim
+open Modal
 open Util
+open Perhaps
 open List_extra
 open Core
 open Origin
@@ -9,6 +11,7 @@ open Readback
 open Notation
 open Postprocess
 open Unparse
+open Modalities
 open Print
 open Reporter
 open User
@@ -40,7 +43,7 @@ type def = {
   name : Trie.path;
   loc : Asai.Range.t option;
   wsname : Whitespace.t list;
-  parameters : Parameter.t list;
+  parameters : some Parameter.t list;
   ty : (Whitespace.t list * wrapped_parse) option;
   wscoloneq : Whitespace.t list;
   tm : wrapped_parse;
@@ -70,7 +73,7 @@ module Command = struct
         name : Trie.path;
         loc : Asai.Range.t option;
         wsname : Whitespace.t list;
-        parameters : Parameter.t list;
+        parameters : some Parameter.t list;
         wscolon : Whitespace.t list;
         ty : wrapped_parse;
       }
@@ -202,11 +205,28 @@ module Parse = struct
     | None -> return (None, w)
     | Some xs -> fatal ~loc:(Range.convert loc) (Invalid_variable xs)
 
-  (* A group of parameters, in parentheses, or in braces if they are implicit. *)
-  let parameter_in (ldelim : Token.t) (rdelim : Token.t) implicit =
+  (* A group of parameters, in parentheses, or in braces if they are implicit.  A typed binder in a notation pattern is always in parentheses (see Parameter). *)
+  let parameter_in : type p.
+      Token.t ->
+      Token.t ->
+      [ `Explicit | `Implicit ] ->
+      (unit, string, p) Perhaps.or_else ->
+      p Parameter.t C.Basic.t =
+   fun ldelim rdelim implicit multiple ->
     let* wslparen = token ldelim in
-    let* name, names = one_or_more variable in
-    let names = name :: names in
+    let* varsloc, (name, names) = located (one_or_more variable) in
+    let names :
+        ((string option * Whitespace.t list) list, string * Whitespace.t list, p) Perhaps.or_else =
+      match multiple with
+      | Some () -> Some (name :: names)
+      | Else str -> (
+          match (name, names) with
+          | _, _ :: _ ->
+              fatal ~loc:(Range.convert varsloc)
+                (Parse_error ("multiple variables not allowed in " ^ str))
+          | (None, _), [] ->
+              fatal ~loc:(Range.convert varsloc) (Parse_error ("placeholder not allowed in " ^ str))
+          | (Some x, ws), [] -> Else (x, ws)) in
     let* wscolon = token Colon in
     let* modality_or_ty = C.term [ rdelim; Op "|" ] in
     let* modality, wsbar, ty, wsrparen =
@@ -216,11 +236,26 @@ module Parse = struct
           let* ty = C.term [ rdelim ] in
           let* wsrparen = token rdelim in
           let (Wrap modality) = modality_or_ty in
-          let modality = (Builtins.get_modality Fun.id modality).value in
+          let modality = (get_modality Fun.id modality).value in
           return (modality, wsbar, ty, wsrparen) in
-    return ({ implicit; wslparen; names; wscolon; modality; wsbar; ty; wsrparen } : Parameter.t)
+    let ty : (wrapped_parse, string * Whitespace.t list, p) Perhaps.or_else =
+      match multiple with
+      | Some () -> Some ty
+      | Else str -> (
+          match ty with
+          | Wrap { value = Ident ([ name ], ws); _ } -> Else (name, ws)
+          | Wrap { loc; _ } -> fatal ?loc (Parse_error ("type in " ^ str ^ " must be a variable")))
+    in
+    let modality = locate_modality modality in
+    return ({ implicit; wslparen; names; wscolon; modality; wsbar; ty; wsrparen } : p Parameter.t)
 
-  let parameter = parameter_in LParen RParen `Explicit </> parameter_in LBrace RBrace `Implicit
+  let parameter : type p. (unit, string, p) Perhaps.or_else -> p Parameter.t C.Basic.t =
+   fun multiple ->
+    match multiple with
+    | Some () ->
+        parameter_in LParen RParen `Explicit multiple
+        </> parameter_in LBrace RBrace `Implicit multiple
+    | Else _ -> parameter_in LParen RParen `Explicit multiple
 
   let attribute : type a. a StringsMap.t -> a attribute option t =
    fun values ->
@@ -242,7 +277,7 @@ module Parse = struct
     let* nameloc, (name, wsname) = located ident in
     let loc = Some (Range.convert nameloc) in
     if not (Lexer.valid_ident name) then fatal ?loc (Invalid_constant_name (name, None));
-    let* parameters = zero_or_more parameter in
+    let* parameters = zero_or_more (parameter (Some ())) in
     let* wscolon = token Colon in
     (* Axioms live at a mode and are always available.  MODALTODO: "Postulates" live under a modality, like variables at the beginning of the context.  *)
     let* ty = C.term [] in
@@ -253,7 +288,7 @@ module Parse = struct
     let* nameloc, (name, wsname) = located ident in
     let loc = Some (Range.convert nameloc) in
     if not (Lexer.valid_ident name) then fatal ?loc (Invalid_constant_name (name, None));
-    let* parameters = zero_or_more parameter in
+    let* parameters = zero_or_more (parameter (Some ())) in
     let* ty, wscoloneq, tm =
       (let* wscolon = token Colon in
        (* Definitions can't currently be under a modality (though their parameters can).  MODALTODO: Could they? *)
@@ -352,39 +387,14 @@ module Parse = struct
     let* loc, (x, ws) = located ident in
     match x with
     (* Currently we hard code a `Break space after each *variable* in a notation. *)
-    | [ x ] when Lexer.valid_var x -> return (`Var (User.Pattern.Plain x, `Break, ws))
+    | [ x ] when Lexer.valid_var x -> return (`Var (User.Pattern.Plain (x, ws), `Break))
     | _ -> fatal ~loc:(Range.convert loc) (Invalid_variable x)
 
   (* A typed binder "(x : A)" or "(x :μ| A)" in a pattern. *)
   let pattern_typed =
-    let* wslparen = token LParen in
-    let valid_var =
-      let* loc, (x, ws) = located ident in
-      match x with
-      | [ x ] when Lexer.valid_var x -> return (x, ws)
-      | _ -> fatal ~loc:(Range.convert loc) (Invalid_variable x) in
-    let* var, wsvar = valid_var in
-    let* wscolon = token Colon in
-    (* After the colon come either the type, or a modality (a sequence of names) followed by a bar and the type. *)
-    let* first = valid_var in
-    let* rest = zero_or_more valid_var in
-    let* modality, wsbar, (ty, wsty) =
-      (let* wsbar = token (Op "|") in
-       let* ty = valid_var in
-       return (first :: rest, wsbar, ty))
-      </>
-      (* We bind a unit so that the failure is only raised if this alternative is reached. *)
-      let* () = return () in
-      match rest with
-      | [] -> return ([], [], first)
-      | _ -> fatal (Invalid_notation_pattern "invalid typed binder") in
-    let* wsrparen = token RParen in
+    let* b = parameter (Else "typed binder") in
     (* As for an ordinary variable, we hard code a `Break space after a typed binder. *)
-    return
-      (`Var
-         ( User.Pattern.Typed { var; ty; wslparen; wsvar; wscolon; modality; wsbar; wsty },
-           `Break,
-           wsrparen ))
+    return (`Var (User.Pattern.Typed b, `Break))
 
   let pattern_ellipsis =
     let* ws = token Ellipsis in
@@ -399,7 +409,7 @@ module Parse = struct
 
   let fixity_of_pattern pat tight =
     let rec go : type left right.
-        [ `Var of User.Pattern.slot * space * Whitespace.t list
+        [ `Var of User.Pattern.slot * space
         | `Op of Token.t * space * Whitespace.t list
         | `Ellipsis of Whitespace.t list ]
         Bwd.t ->
@@ -412,7 +422,7 @@ module Parse = struct
       | Snoc (bwd_pat, `Op v) -> go bwd_pat (Op (v, new_pat))
       | Snoc (_, `Ellipsis _) -> fatal (Unimplemented "internal ellipses in notation") in
     let opnil (a, _, c) = User.Pattern.Op_nil (a, c) in
-    let varnil v (a, _, c) = User.Pattern.Var_nil (v, (a, c)) in
+    let varnil v (a, _) = User.Pattern.Var_nil (v, a) in
     match pat with
     | [] -> fatal (Invalid_notation_pattern "empty")
     | [ `Ellipsis _ ] -> fatal (Invalid_notation_pattern "has no symbols")
@@ -1298,7 +1308,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                 Some (User.Abs { binders = List.map binder binders; body; implicit })
             | `Abs _, None -> fatal (Anomaly "abstraction without a body"))
           args in
-      (* Each variable of the pattern must be used exactly once in the definition, either as an argument (possibly the body of an abstraction) or as a variable bound by an abstraction.  Placeholders in the definition are not variables. *)
+      (* Each variable of the pattern must be used exactly once in the definition, either as an argument (possibly the body of an abstraction) or as a variable bound by an abstraction.  Placeholders in the definition are not variables.  First we collect all the variables used in the definition. *)
       let uses =
         List.concat_map
           (function
@@ -1307,6 +1317,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
             | Abs { binders; body; _ } ->
                 List.map (fun (x, _) -> (x, `Binder)) binders @ [ (body, `Arg) ])
           val_args in
+      (* Then we collect all the variables from the pattern, raising errors in case of duplicates or variables not used or used more than once. *)
       let seen =
         List.fold_left
           (fun seen x ->
@@ -1314,10 +1325,10 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
             match List.filter (fun (y, _) -> x = y) uses with
             | [ _ ] -> x :: seen
             | [] -> fatal (Unused_notation_variable x)
-            | _ -> fatal (Notation_variable_used_twice x))
+            | _ :: _ :: _ -> fatal (Notation_variable_used_twice x))
           []
           (List.concat_map User.Pattern.slot_names (User.Pattern.slots pattern)) in
-      (* Find the "unbound" variables, if any, in the notation definition. *)
+      (* Finally, we raise errors for any variables used in the definition that were not declared in the pattern. *)
       (match List.filter (fun (x, _) -> not (List.mem x seen)) uses with
       | [] -> ()
       | _ :: _ as unbound -> fatal (Unbound_variable_in_notation (List.map fst unbound)));
@@ -1325,7 +1336,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
       List.iter
         (function
           | User.Pattern.Plain _ -> ()
-          | Typed { var; ty; _ } ->
+          | Typed { names = Else (var, _); ty = Else (ty, _); _ } ->
               if List.assoc var uses <> `Binder then
                 fatal (Invalid_notation_binder (`Typed_var_not_bound var));
               if List.assoc ty uses <> `Arg then
@@ -1345,13 +1356,13 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                 if implicit = i then arity binders (n + 1) (modality :: modalities) (cod ())
                 else `Implicitness (n + 1, implicit)
             | _ :: _, Arg_none -> `Only n
-            | _ :: _, Arg_higher -> `Higher
-            | _ :: _, Arg_unknown -> `Unknown in
+            | _ :: _, Arg_higher -> `Higher in
           (* The modality of each typed binder, which must be that of the corresponding argument. *)
           let typed_modalities =
             List.filter_map
               (function
-                | User.Pattern.Typed { var; modality; _ } -> Some (var, List.map fst modality)
+                | User.Pattern.Typed { names = Else (var, _); modality; _ } ->
+                    Some (var, modality_strings modality.value)
                 | Plain _ -> None)
               (User.Pattern.slots pattern) in
           let check_abs (arg : User.arg) dom =
@@ -1361,22 +1372,23 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                 let fail found =
                   fatal
                     (Invalid_notation_binder
-                       (`Arg_arity (abs, cname, List.length abs.binders, found))) in
+                       (`Arg_arity (abs, PConstant c, List.length abs.binders, found))) in
                 match arity abs.binders 0 [] (dom ()) with
                 | `Enough modalities ->
                     List.iter2
                       (fun (x, _) m ->
                         match List.assoc_opt x typed_modalities with
-                        | Some tm when not (User.same_modality (List.map (locate_opt None) tm) m) ->
-                            fatal (Invalid_notation_binder (`Arg_modality (x, tm, abs, cname, m)))
+                        | Some tm when not (Modality.equal_names_unloc tm m) ->
+                            fatal
+                              (Invalid_notation_binder (`Arg_modality (x, tm, abs, PConstant c, m)))
                         | _ -> ())
                       abs.binders modalities
-                | `Unknown -> ()
                 | (`Only _ | `Higher | `Implicitness _) as found -> fail found) in
           let rec go (shape : arg_shape) (args : User.arg list) =
             match (args, shape) with
-            | [], _ | _, (Arg_higher | Arg_unknown) -> ()
-            | Abs _ :: _, Arg_none -> fatal (Invalid_notation_binder (`Too_few_arguments cname))
+            | [], _ | _, Arg_higher -> ()
+            | Abs _ :: _, Arg_none ->
+                fatal (Invalid_notation_binder (`Too_few_arguments (PConstant c)))
             | Arg (x, i) :: _, Arg_none ->
                 fatal
                   (Invalid_notation_arguments
@@ -1809,32 +1821,16 @@ let pp_notation_var ((x, implicit) : string option * notation_arg) : PPrint.docu
              ^^ pp_ws `None wsu)
         ^^ Token.pp RParen)
 
-let rec pp_parameters : Whitespace.t list -> Parameter.t list -> PPrint.document * Whitespace.t list
-    =
+let rec pp_parameters : type p.
+    Whitespace.t list -> p Parameter.t list -> PPrint.document * Whitespace.t list =
  fun prews params ->
   let open PPrint in
   match params with
   | [] -> (empty, prews)
-  | { implicit; wslparen; names; modality; wsbar; wscolon; ty; wsrparen } :: params ->
-      let pnames, wnames =
-        List.fold_left
-          (fun (accum, prews) (name, wsname) ->
-            (accum ^^ group (optional (pp_ws `Break) prews ^^ pp_var name), Some wsname))
-          (empty, None) names in
+  | p :: params ->
+      let ppp, wsrparen = Parameter.pp (Some prews) p in
       let pparams, wparams = pp_parameters wsrparen params in
-      ( group
-          (pp_ws `Break prews
-          ^^ group
-               (Token.pp (if implicit = `Implicit then LBrace else LParen)
-               ^^ pp_ws `None wslparen
-               ^^ group pnames
-               ^^ optional (pp_ws `Break) wnames)
-          ^^ Token.pp Colon
-          ^^ Builtins.pp_modality wscolon fst modality wsbar
-          ^^ pp_complete_term ty `None
-          ^^ Token.pp (if implicit = `Implicit then RBrace else RParen))
-        ^^ pparams,
-        wparams )
+      (ppp ^^ pparams, wparams)
 
 let rec pp_defs :
     Token.t ->

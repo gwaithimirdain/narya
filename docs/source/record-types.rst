@@ -41,11 +41,13 @@ Like any definition, record types can have parameters.  For example, Σ-types ar
 
 However, we consider it better style in general to use specialized record types rather than generic Σ-types, as it provides better error-checking and documentation of the meaning of the fields.  It is also probably more efficient to use one record type with a lot of fields than an iterated Σ-type.  In the future we plan to implement metaprogramming-like capabilities for proving theorems about arbitrary record types, so that using them in preference to generic Σ-types does not entail a loss of expressivity.
 
-We can give Σ-types a notation that binds a variable (see :ref:`Binding notations`), which can be used both dependently, as in ``(x : A) × B x``, and non-dependently, as in ``A × C``:
+By the way, note that we can define a :ref:`binding notation <Binding notations>` for ``Σ`` such as:
 
 .. code-block:: none
 
    notation(2) (x : A) "×" B … ≔ Σ A (x ↦ B)
+
+This can then be used either dependently or non-dependently: ``(x : A) × B x`` means ``Σ A (x ↦ B x)``, while ``A × B`` means ``Σ A (_ ↦ B)``.  The ``…`` makes it right-associative, so that ``(x : A) × (y : B x) × C x y`` means ``Σ A (x ↦ Σ (B x) (y ↦ C x y))``.
 
 The fact that parameters can equivalently be abstracted over in the type and the term applies also to record type declarations.  That is, the above definition of Σ-types is entirely equivalent to
 

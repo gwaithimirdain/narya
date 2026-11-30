@@ -320,13 +320,13 @@ module Code = struct
     | Invalid_notation_binder :
         [ `Typed_var_not_bound of string
         | `Typed_type_bound of string
-        | `Too_few_arguments of string
+        | `Too_few_arguments of printable
         | `Arg_arity of
           notation_abs
-          * string
+          * printable
           * int
           * [ `Only of int | `Higher | `Implicitness of int * [ `Explicit | `Implicit ] ]
-        | `Arg_modality of string * string list * notation_abs * string * string list ]
+        | `Arg_modality of string * string list * notation_abs * printable * string list ]
         -> t
     | Constant_assumed : { name : printable; parametric : bool; holes : int } -> t
     | Constant_defined : { names : printable list; parametric : bool; holes : int } -> t
@@ -367,9 +367,6 @@ module Code = struct
     | Invalid_synthesized_type : string * printable -> t
     | Unrecognized_attribute : t
     | Display_only_syntax : string -> t
-    | Invalid_notation_binding :
-        [ `Implicit | `Multiple | `Not_variable | `Modality of string list ]
-        -> t
     | Generative_copy : t
     | Invalid_degeneracy_action : string * 'nk D.t * 'n D.t -> t
     | Wrong_number_of_patterns : t
@@ -573,7 +570,6 @@ module Code = struct
     | Invalid_synthesized_type _ -> Error
     | Unrecognized_attribute -> Error
     | Display_only_syntax _ -> Error
-    | Invalid_notation_binding _ -> Error
     | Generative_copy -> Warning
     | Invalid_degeneracy_action _ -> Bug
     | Wrong_number_of_patterns -> Error
@@ -646,7 +642,6 @@ module Code = struct
     | No_relative_precedence _ -> "E0207"
     | Unrecognized_attribute -> "E0208"
     | Display_only_syntax _ -> "E0209"
-    | Invalid_notation_binding _ -> "E0211"
     | Generative_copy -> "W0210"
     | Comment_end_in_string -> "E0250"
     | Encoding_error -> "E0299"
@@ -1287,12 +1282,12 @@ module Code = struct
                 ty
           | `Too_few_arguments head ->
               textf
-                "invalid binding in notation: %s doesn't take enough arguments for this notation"
-                head
+                "invalid binding in notation: %a doesn't take enough arguments for this notation"
+                pp_printed (print head)
           | `Arg_arity (abs, head, k, found) ->
               textf
-                "invalid binding in notation: argument %s of %s must have a function-type with at least %d argument%s, but its type %s"
-                (string_of_notation_abs abs) head k
+                "invalid binding in notation: argument %s of %a must have a function-type@ with at least %d argument%s,@ but its type %s"
+                (string_of_notation_abs abs) pp_printed (print head) k
                 (if k = 1 then "" else "s")
                 (match found with
                 | `Only 0 -> "is not a function-type"
@@ -1306,9 +1301,9 @@ module Code = struct
                       "has argument %d explicit, while the abstraction binds it implicitly" i)
           | `Arg_modality (x, binder_modality, abs, head, arg_modality) ->
               textf
-                "invalid binding in notation: typed binder %s has %s, but the type of argument %s of %s binds it with %s"
-                x (show_modality binder_modality) (string_of_notation_abs abs) head
-                (show_modality arg_modality))
+                "invalid binding in notation: typed binder %s has %s,@ but the type of argument %s of %a binds it with %s"
+                x (show_modality binder_modality) (string_of_notation_abs abs) pp_printed
+                (print head) (show_modality arg_modality))
       | Head_already_has_notation name ->
           textf "replacing printing notation for %s (previous notation will still be parseable)"
             name
@@ -1441,15 +1436,6 @@ module Code = struct
           textf "type %a synthesized by %s is invalid for entire term" pp_printed (print ty) str
       | Unrecognized_attribute -> textf "unrecognized attribute"
       | Display_only_syntax str -> textf "display-only syntax can't be parsed: %s" str
-      | Invalid_notation_binding err ->
-          textf "invalid binder in notation: %s"
-            (match err with
-            | `Implicit -> "this notation can't bind an implicit variable"
-            | `Multiple -> "this notation binds only one variable here"
-            | `Not_variable -> "not a variable"
-            | `Modality [] -> "this notation binds a variable here without a modality"
-            | `Modality m ->
-                "this notation binds a variable here with modality " ^ String.concat " " m)
       | Generative_copy ->
           textf "a term copied from a printed local case tree won't be equal to the original"
       | Invalid_degeneracy_action (str, nk, n) ->

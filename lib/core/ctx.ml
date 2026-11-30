@@ -79,9 +79,9 @@ let pop_implicit : implicitness list -> implicitness list * implicitness = funct
 (* Given an entry containing no let-bound variables, produce an "app" that says how to apply a function to its cube of (free) variables, implicitly or explicitly. *)
 let app_entry : type hmode dom modality mode f n b bb any.
     implicitness ->
-    (hmode, mode, any, live) apps ->
+    (hmode, mode, any, live, kinetic) apps ->
     (dom, modality, mode, f, n, b, bb) entry ->
-    (hmode, mode, noninst, live) apps =
+    (hmode, mode, noninst, live, kinetic) apps =
  fun implicit apps { bindings; filter; _ } ->
   if all_free bindings then
     let n = CubeOf.dim bindings in
@@ -240,7 +240,7 @@ module Ordered = struct
 
   (* The application spine applying a function to the variables of a context, such as the parameters of a definition.  Their implicitness, if given, is listed last first, aligned with the entries of the context that contribute variables; by default they are explicit. *)
   let rec apps : type mode a b.
-      ?implicits:implicitness list -> (mode, a, b) t -> (mode, mode, noninst, live) apps =
+      ?implicits:implicitness list -> (mode, a, b) t -> (mode, mode, noninst, live, kinetic) apps =
    fun ?(implicits = []) ctx ->
     match ctx with
     | Emp _ -> Emp
@@ -499,6 +499,24 @@ module Ordered = struct
     match !result with
     | Some v -> Some v
     | None -> Option.map (pop_lookup modality (CubeOf.dim vars) filter) (find_level ctx i)
+
+  (* Whether a De Bruijn level is that of a variable whose fields are visible as field variables (see vis_fields), such as the self-variable of a record type declared with field-variable syntax.  Such a variable has no name of its own for display, only its fields do. *)
+  let rec level_has_fields : type mode a b. (mode, a, b) t -> level -> bool =
+   fun ctx i ->
+    match ctx with
+    | Emp _ -> false
+    | Snoc (ctx, { bindings; vis; vars = Vars; _ }, _) -> (
+        let here = ref false in
+        CubeOf.miter
+          { it = (fun _ [ x ] -> if Binding.level x = Some i then here := true) }
+          [ bindings ];
+        match (!here, vis) with
+        | true, Vis { hasfields = Has_fields; _ } -> true
+        | true, _ -> false
+        | false, _ -> level_has_fields ctx i)
+    | Snoc (ctx, { vars = Alias; _ }, _) -> level_has_fields ctx i
+    | Lock (ctx, _) -> level_has_fields ctx i
+    | Weaken (ctx, _) -> level_has_fields ctx i
 
   (* Every context has an underlying environment that substitutes each (level) variable for itself (index).  This environment ALWAYS HAS DIMENSION ZERO, and therefore in particular the variables don't need to come with any boundaries.  It is represented by the context itself (see Value.env), so computing it takes constant time. *)
   let env : type mode a b. (mode, a, b) t -> (mode, D.zero, b) env = fun ctx -> Ctx ctx
@@ -833,6 +851,7 @@ let apps ?implicits (Permute { ctx; _ }) = Ordered.apps ?implicits ctx
 (* Lookup is the only place where the permutations are used nontrivially: we apply the permutation to the raw index before looking it up. *)
 let lookup (Permute { perm; ctx; _ }) i = Ordered.lookup ctx (N.perm_apply perm (fst i), snd i)
 let find_level (Permute { ctx; _ }) x = Ordered.find_level ctx x
+let level_has_fields (Permute { ctx; _ }) x = Ordered.level_has_fields ctx x
 let env (Permute { ctx; _ }) = Ordered.env ctx
 
 let ext (Permute { perm; level; ctx }) modality xs ty =

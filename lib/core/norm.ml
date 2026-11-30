@@ -640,7 +640,7 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
           | Some b -> Blocked b
           | None -> (
               match display with
-              | Some display -> Unrealized (Some (Stuck { env; tm = mtch; display }))
+              | Some display -> Unrealized (Some (Stuck { env; tm = mtch; display }, Emp))
               | None -> Unrealized None)))
   | Realize tm -> Realize (eval_term env tm)
   | Canonical c -> eval_canonical env c
@@ -1038,11 +1038,28 @@ and self_values : type amode f g gmode mn.
   let vs = TubeOf.plus_cube (val_of_norm_tube tyargs) (CubeOf.singleton tm) in
   CubeOf.mmap { map = (fun _ [ v ] -> act_value v (id_deg D.zero) unit) } [ vs ]
 
+(* The boundary of the type of an ambient value being projected from, transported along the adjunction unit like the value itself is by self_values, so that it presents the boundary of the self in the context behind the locks.  This is what instantiates the type of a *component* of a tuple or comatch (~key:`Nokey below), which stays behind the lock by the right adjoint; whereas the type of a projection (~key:`Counit) is keyed back into the ambient context, where it is instantiated by the untransported boundary. *)
+and self_tyargs : type amode f g gmode mn.
+    (amode, f, g, gmode) Modalcell.adjunction ->
+    (D.zero, mn, mn, amode normal) TubeOf.t ->
+    (D.zero, mn, mn, amode normal) TubeOf.t =
+ fun (Adjunction { unit; _ }) tyargs ->
+  TubeOf.mmap
+    {
+      map =
+        (fun _ [ nf ] ->
+          {
+            tm = act_value nf.tm (id_deg D.zero) unit;
+            ty = lazy (act_value (Lazy.force nf.ty) (id_deg D.zero) unit);
+          });
+    }
+    [ tyargs ]
+
 (* We dispatch to separate helper functions for lower fields and higher fields that assume all the dimensions are correct.  These helper functions can be called directly by a caller who knows that all the dimensions are correct, such as check_field where the field is obtained by iterating directly through the codatatype.  The ~key flag distinguishes two uses.  `Counit computes the type of a *projection* x .fld, which is keyed by the adjunction counit to put it in the ambient context (rule 3 of modal fields).  `Nokey computes the type at which the *component* of a tuple/comatch is checked or read back, which lives behind the lock by the right adjoint and is not keyed (rule 2).  For ordinary fields the two agree, since the counit is the identity. *)
 and tyof_lower_codatafield : type amode m n mn a f g gmode ag.
     (* As for a higher field, the self value and its boundary, in the context behind the locks where the field's type lives: an ambient value being projected from is transported there along the adjunction unit (self_values does that), while a caller displaying a codatatype supplies the self variable of its self-extended context, which is already there. *)
     (mn, (amode, kinetic) value) CubeOf.t ->
-    (* The boundary of the self, as its type presents it in the context where it lives: an ambient term's untransported boundary, or the boundary of the self variable's own type.  These are the terms whose field projections instantiate the field type. *)
+    (* The terms whose field projections instantiate the field type, which must live where the resulting type does.  For a projection (~key:`Counit), whose type is keyed back into the ambient context, they are the untransported boundary of the type of the ambient term.  For a component (~key:`Nokey), whose type stays behind the lock by the right adjoint, they are the boundary of the self as its type presents it there: the boundary of the self variable's own type, or that of an ambient term transported along the unit (see self_tyargs). *)
     (D.zero, mn, mn, amode normal) TubeOf.t ->
     D.zero Field.t ->
     (amode, f, g, gmode) Modalcell.adjunction ->
@@ -1628,12 +1645,12 @@ and force_eval_term : type mode. (mode, kinetic) lazy_eval -> (mode, kinetic) va
   let (Val v) = force_eval v in
   v
 
-(* Apply a single entry of an 'apps' to something, calling either 'apply' or 'field' or 'inst' as appropriate.  Applying, projecting from, or instantiating a stuck evaluation leaves it stuck, but forgets where it got stuck (see Value.stuck): all Unrealizeds become None.  It may not be possible to reach here with a nontrivial stuck entry for an application or an instantiation, but it definitely is for a field projection, so we treat them all the same. *)
+(* Apply a single entry of an 'apps' to something, calling either 'apply' or 'field' or 'inst' as appropriate.  Applying, projecting from, or instantiating a stuck evaluation leaves it stuck; if it remembers where it got stuck, we add the entry to its spine (see Value.stuck). *)
 and app_eval_entry : type mode1 mode2 s any inst.
     (mode1, s) evaluation -> (mode1, mode2, any, inst) apps_entry -> (mode2, s) evaluation =
  fun ev e ->
   match e with
-  | Arg (filter, _, xs, ins) -> (
+  | Arg (filter, implicit, xs, ins) -> (
       let modality = Modality.filter_modality filter in
       let mode = Modality.tgt modality in
       let (To p) = deg_of_ins ins in
@@ -1659,7 +1676,9 @@ and app_eval_entry : type mode1 mode2 s any inst.
           let (Val v) =
             act_evaluation (apply tm filter (val_of_norm_cube xs)) p (Modalcell.id2 mode) in
           Realize v
-      | Unrealized _ -> Unrealized None
+      | Unrealized None -> Unrealized None
+      | Unrealized (Some (head, spine)) ->
+          Unrealized (Some (head, Snoc (spine, Arg (filter, implicit, xs, ins))))
       | Blocked b -> Blocked b)
   | Field (filter, fld, fldplus, ins) -> (
       let fm = Modality.filter_modality filter in
@@ -1676,13 +1695,29 @@ and app_eval_entry : type mode1 mode2 s any inst.
               (field fm tm fld (id_ins (cod_left_ins ins) fldplus))
               p (Modalcell.id2 mode) in
           Realize v
-      | Unrealized _ -> Unrealized None
+      | Unrealized None -> Unrealized None
+      | Unrealized (Some (head, spine)) ->
+          Unrealized (Some (head, Snoc (spine, Field (filter, fld, fldplus, ins))))
       | Blocked b -> Blocked b)
-  | Inst (_, args) -> (
+  | Inst (dim2, args2) -> (
       match ev with
-      | Val tm -> Val (inst tm args)
-      | Realize tm -> Realize (inst tm args)
-      | Unrealized _ -> Unrealized None
+      | Val tm -> Val (inst tm args2)
+      | Realize tm -> Realize (inst tm args2)
+      | Unrealized None -> Unrealized None
+      (* As in inst, a new instantiation of a stuck spine is combined with any existing one at its end. *)
+      | Unrealized (Some (head, spine)) -> (
+          match inst_of_apps spine with
+          | spine, None -> Unrealized (Some (head, Snoc (spine, Inst (dim2, args2))))
+          | spine, Some (Any_tube args1) -> (
+              match D.compare (TubeOf.out args2) (TubeOf.uninst args1) with
+              | Neq ->
+                  fatal
+                    (Dimension_mismatch
+                       ("instantiating a stuck type", TubeOf.out args2, TubeOf.uninst args1))
+              | Eq ->
+                  let (Plus nk) = D.plus (TubeOf.inst args1) in
+                  let newargs = TubeOf.plus_tube nk args1 args2 in
+                  Unrealized (Some (head, Snoc (spine, Inst (D.pos_plus dim2 nk, newargs))))))
       | Blocked b -> Blocked b)
 
 (* Look up a cube of values in an environment by variable index, accumulating operator actions, shifts, and keys as we go.  At the end, we usually use the operator to select a value from the cubes (with its face part) and act on it (with its degeneracy part).  We assume all the Locks on the end of the environment have already been stripped off by restrict_keys (which the type of the index ensures, since an insertion only passes dimension entries).  Any Prekeys inside are accumulated into a prekey action. *)

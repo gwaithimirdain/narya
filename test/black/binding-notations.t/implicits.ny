@@ -42,3 +42,15 @@ notation(0) "J" x "," y "," P ";" c ≔ J {{x} y ↦ P} c
 echo J x, y, Id A x y; c
 display implicits ≔ on
 echo J x, y, Id A x y; c
+
+{` An argument with too few abstractions is eta-expanded, with implicit arguments for the implicitly bound variables `}
+axiom Q : {x : A} → Type
+echo IAll Q
+axiom K : {F : {x : A} → A → Type} → C → Type
+notation(0) "𝕂" x "," y "," P ";" c ≔ K {{x} y ↦ P} c
+axiom F : {x : A} → A → Type
+echo K {F} c
+axiom a : A
+axiom H : A → {x : A} → A → Type
+echo K {H a} c
+echo K {{x} ↦ H a {x}} c

@@ -180,6 +180,11 @@ let reserve : type b. string list -> b t -> b t =
  fun xs { ctx; used; hidden; aliases } ->
   { ctx; used = List.fold_right StringSet.add xs used; hidden; aliases }
 
+(* Mark some names as those of variables in textual scope that aren't in the context, so that a constant with one of those names will be displayed so as not to be captured by them.  This is for displaying a term in a scope that binds more variables than its context, as when eta-expanding it to display it as the body of an abstraction. *)
+let hide : type b. string list -> b t -> b t =
+ fun xs { ctx; used; hidden; aliases } ->
+  { ctx; used; hidden = List.fold_right StringSet.add xs hidden; aliases }
+
 (* Make a variable name unique, adding the new one to the list of used variables and returning it. *)
 let uniquify : string -> StringSet.t -> string * [ `Original | `Renamed ] * StringSet.t =
  fun name used ->

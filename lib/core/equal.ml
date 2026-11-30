@@ -63,7 +63,7 @@ let prekey_equal : type mode m1 n1 c1 m2 n2 c2.
 
 (* If an application spine crosses no modal field projection (every field has the identity left adjoint), then its head lives at the ambient mode; this returns a witness of that mode equality, or None if the spine is modal. *)
 let rec nonmodal_apps : type hmode mode any.
-    (hmode, mode, any, live) apps -> (hmode, mode) Eq.t option = function
+    (hmode, mode, any, live, kinetic) apps -> (hmode, mode) Eq.t option = function
   | Emp -> Some Eq
   | Snoc (rest, Arg _) -> nonmodal_apps rest
   | Snoc (rest, Inst _) -> nonmodal_apps rest
@@ -151,8 +151,8 @@ let union_blockers (bs1 : blocker list) (bs2 : blocker list) : blocker list =
 (* The unification metavariables that a neutral is blocked on, so that solving one of them might change the result of comparing it.  These are the metavariable that its value is blocked on, which includes that of an unsolved unification metavariable head, together with any that its arguments are blocked on, since solving those might make the spine of a metavariable a renaming.  A neutral that is permanently stuck has no blockers. *)
 let blockers_of : type mode s. (mode, s) value -> blocker list =
  fun x ->
-  let rec arg_blockers : type hmode mode any. (hmode, mode, any, live) apps -> blocker list =
-    function
+  let rec arg_blockers : type hmode mode any. (hmode, mode, any, live, kinetic) apps -> blocker list
+      = function
     | Emp -> []
     | Snoc (rest, Arg (_, _, xs, _)) ->
         union_blockers (arg_blockers rest) (Option.to_list (blocker_of (CubeOf.find_top xs).tm))
@@ -367,7 +367,7 @@ and equal_at : type mode a b.
       match (x, y) with
       | Neu { head = Live h1; args = a1; _ }, Neu { head = Live h2; args = a2; _ } -> (
           match (nonmodal_apps a1, nonmodal_apps a2) with
-          | Some Eq, Some Eq -> Heads (Terms (PHead (ctx, h1), PHead (ctx, h2)))
+          | Some Eq, Some Eq -> Heads (Terms (PHead (ctx, h1, a1), PHead (ctx, h2, a2)))
           | _ -> Terms (PVal (ctx, x), PVal (ctx, y)))
       | _ -> Terms (PVal (ctx, x), PVal (ctx, y)) in
     Error (stuck_on x y (Unequal why))
@@ -524,10 +524,9 @@ and equal_neu : type mode a b.
       match (nonmodal_apps apps1, nonmodal_apps apps2) with
       (* If neither spine crosses a modal field projection, the heads are at the ambient mode and we can compare them first (as we always did before modal fields), which gives more precise "unequal heads" error messages. *)
       | Some Eq, Some Eq -> (
-          match equal_head ctx head1 head2 with
-          | Some (Error err) -> Error (map_why (fun why -> Heads why) err)
-          | None -> fail (Heads (Terms (PHead (ctx, head1), PHead (ctx, head2))))
-          | Some (Ok ()) -> (
+          match equal_heads ctx ctx head1 head2 apps1 apps2 with
+          | Error err -> Error err
+          | Ok () -> (
               match equal_apps ctx apps1 apps2 with
               | None -> fail (Terms (PVal (ctx, x), PVal (ctx, y)))
               | Some x -> x))
@@ -539,6 +538,32 @@ and equal_neu : type mode a b.
   | Lam _, _ | _, Lam _ -> fatal (Anomaly "unexpected lambda in synthesizing equality-check")
   | Struct _, _ | _, Struct _ -> fatal (Anomaly "unexpected struct in synthesizing equality-check")
   | Constr _, _ | _, Constr _ -> fatal (Anomaly "unexpected constr in synthesizing equality-check")
+
+(* Compare the heads of two neutrals, in the context "cctx".  If they are unequal, we report them as read back (lazily, only if printed) in the context "rctx" (at the same mode) together with any leading projections of their spines that are needed to display them (see Readback.readback_unequal_head). *)
+and equal_heads : type mode a b c d any1 any2.
+    (mode, a, b) Ctx.t ->
+    (mode, c, d) Ctx.t ->
+    (mode, kinetic) head ->
+    (mode, kinetic) head ->
+    (mode, mode, any1, live, kinetic) apps ->
+    (mode, mode, any2, live, kinetic) apps ->
+    unit Err.t =
+ fun cctx rctx head1 head2 apps1 apps2 ->
+  let reported () = (PHead (rctx, head1, apps1), PHead (rctx, head2, apps2)) in
+  match equal_head cctx head1 head2 with
+  | Some (Ok ()) -> Ok ()
+  | Some (Error err) ->
+      Error
+        (map_why
+           (function
+             | Variables _ ->
+                 let t1, t2 = reported () in
+                 Heads (Variables (t1, t2))
+             | why -> Heads why)
+           err)
+  | None ->
+      let t1, t2 = reported () in
+      fail (Heads (Terms (t1, t2)))
 
 and equal_tyargs : type mode n1 k1 nk1 n2 k2 nk2 a b.
     ?types:bool ->
@@ -580,7 +605,7 @@ and equal_head : type mode a b.
           | Eq -> return ()
           | Neq -> None
         else None
-      else Some (fail (Variables (PHead (ctx, x), PHead (ctx, y))))
+      else Some (fail (Variables (PHead (ctx, x, Emp), PHead (ctx, y, Emp))))
   | Const { name = c1; ins = i1 }, Const { name = c2; ins = i2 } -> (
       let* () = Some (guard (c1 = c2) (Unequal.Constants (c1, c2))) in
       match D.compare (cod_left_ins i1) (cod_left_ins i2) with
@@ -646,8 +671,8 @@ and equal_head : type mode a b.
 and equal_apps : type h1 h2 mode any1 any2 a b.
     (mode, a, b) Ctx.t ->
     ?heads:(h1, kinetic) head * (h2, kinetic) head ->
-    (h1, mode, any1, live) apps ->
-    (h2, mode, any2, live) apps ->
+    (h1, mode, any1, live, kinetic) apps ->
+    (h2, mode, any2, live, kinetic) apps ->
     unit ErrOpt.t =
  fun ctx ?heads apps1 apps2 ->
   let open Monad.Ops (ErrOpt) in
@@ -656,11 +681,7 @@ and equal_apps : type h1 h2 mode any1 any2 a b.
   | Emp, Emp -> (
       match heads with
       | None -> return ()
-      | Some (head1, head2) -> (
-          match equal_head ctx head1 head2 with
-          | Some (Ok ()) -> return ()
-          | Some (Error err) -> Some (Error (map_why (fun why -> Heads why) err))
-          | None -> Some (fail (Heads (Terms (PHead (ctx, head1), PHead (ctx, head2)))))))
+      | Some (head1, head2) -> Some (equal_heads ctx ctx head1 head2 Emp Emp))
   (* Arguments in the same position of the spines of equal functions have the same implicitness, since it is determined by their types. *)
   | Snoc (rest1, Arg (filter1, _, a1, i1)), Snoc (rest2, Arg (filter2, _, a2, i2)) -> (
       let modality1 = Modality.filter_modality filter1 in
@@ -690,7 +711,12 @@ and equal_apps : type h1 h2 mode any1 any2 a b.
       | Neq -> None
       | Eq -> (
           let (Locked (_, lctx)) = Ctx.lock ctx fm1 in
-          let* () = equal_apps lctx rest1 rest2 ?heads in
+          let* () =
+            match (rest1, rest2, heads, Modality.compare_id fm1) with
+            (* If this is a nonmodal projection at the bottom of both spines, we compare the heads here rather than at the bottom of the recursion, so that we can report them together with this projection (see readback_unequal_head). *)
+            | Emp, Emp, Some (head1, head2), Eq ->
+                Some (equal_heads lctx ctx head1 head2 apps1 apps2)
+            | _ -> equal_apps lctx rest1 rest2 ?heads in
           let To d1, To d2 = (deg_of_ins i1, deg_of_ins i2) in
           let* () = ErrOpt.of_opt (deg_equiv d1 d2) in
           (* The 'plus' parts must automatically be equal if the fields are equal and well-typed. *)
@@ -842,7 +868,7 @@ let equal_tyargs : type mode n1 k1 nk1 n2 k2 nk2 a b.
 let equal_apps : type h1 h2 mode any1 any2 a b.
     (mode, a, b) Ctx.t ->
     ?heads:(h1, kinetic) head * (h2, kinetic) head ->
-    (h1, mode, any1, live) apps ->
-    (h2, mode, any2, live) apps ->
+    (h1, mode, any1, live, kinetic) apps ->
+    (h2, mode, any2, live, kinetic) apps ->
     unit ErrOpt.t =
  fun ctx ?heads apps1 apps2 -> comparison @@ fun () -> equal_apps ctx ?heads apps1 apps2
