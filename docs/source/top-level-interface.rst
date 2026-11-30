@@ -25,6 +25,8 @@ Formatting output
 - ``-hide-implicits``: Hide implicit arguments (default)
 - ``-show-unique-keys``: Display keys that are the unique one between their endpoints (see :ref:`Keys`)
 - ``-hide-unique-keys``: Hide keys that are the unique one between their endpoints (default)
+- ``-show-notations``: Display constants and constructors using their user-defined notations (default; see :ref:`Mixfix notations`)
+- ``-hide-notations``: Display constants and constructors by name, ignoring their notations
 - ``-variables X,Y,Z``: Set the default variable names (see :ref:`Default names`)
 - ``-display-size N``: Truncate displayed terms at around ``N`` subterms (default 2000), or never if ``N=∞`` (see :ref:`Display`)
 
@@ -239,6 +241,14 @@ See :ref:`Keys` for more information about unique keys.
 
 .. code-block:: none
 
+    display notations ≔ on
+    display notations ≔ off
+    display notations ≔ toggle
+
+Whether to display constants and constructors using the notations that have been associated to them (see :ref:`Mixfix notations`), or always by name in ordinary prefix form.  This affects only display: the notations remain available for parsing.  Built-in syntax, such as numerals, is not affected.
+
+.. code-block:: none
+
     display let ≔ names
     display let ≔ environments
     display let ≔ definitions
@@ -366,6 +376,7 @@ Narya's ProofGeneral mode also defines the following additional key commands.
 - ``C-c C-d C-u``: Toggle display of unicode characters.
 - ``C-c C-d C-i``: Toggle display of implicit arguments.
 - ``C-c C-d C-k``: Toggle display of unique keys.
+- ``C-c C-d C-n``: Toggle display of user notations.
 - ``C-c C-d C-l``: Cycle the display of local definitions and holes between names, environments, and definitions.
 - ``C-c C-d C-v``: Set the default variable names.
 - ``C-c C-d C-d``: Set the dimension up to which degeneracies are displayed with names.

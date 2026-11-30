@@ -71,6 +71,12 @@ let speclist =
     ( "-show-unique-keys",
       Arg.Set show_unique_keys,
       "Display keys that are the unique one between their endpoints" );
+    ( "-show-notations",
+      Arg.Set show_notations,
+      "Display constants and constructors using their notations (default)" );
+    ( "-hide-notations",
+      Arg.Clear show_notations,
+      "Display constants and constructors by name, ignoring their notations" );
     ("-variables", Arg.String (fun str -> variables := Some str), "Default variable names");
     ("-arity", Arg.Set_int arity, "Arity of parametricity (default = 2)");
     ( "-direction",
