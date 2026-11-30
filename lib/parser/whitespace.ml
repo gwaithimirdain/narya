@@ -1,5 +1,12 @@
 type t = [ `Block of string | `Line of string | `Newlines of int ]
 
+(* Whether some whitespace is trivial, in that Print.pp_ws prints it as just the supplied space: it contains no comments and at most one newline. *)
+let is_trivial (ws : t list) : bool =
+  match ws with
+  | [] -> true
+  | [ `Newlines n ] -> n < 2
+  | _ -> false
+
 (* Ensure that blank lines never come in groups of more than one.  Also return OK if there is a block of at least DESIRED newlines. *)
 let rec condense (desired : int) (seen : int) (ws : t list) : t list * bool =
   match ws with

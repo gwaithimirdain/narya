@@ -204,24 +204,9 @@ and args_of_ascvar :
       Token (rdelim, _);
     ] -> (
       match (ldelim, rdelim) with
-      | LParen, RParen -> (Wrap x, modality_name modality, Wrap ty)
+      | LParen, RParen -> (Wrap x, get_modality fst modality, Wrap ty)
       | _ -> fatal ?loc (Parse_error "invalid braces"))
   | _ -> fatal ?loc (Anomaly "invalid notation arguments for ascvar")
-
-(* Extract a modality name (a sequence of identifiers) from its parse tree. *)
-and modality_name : type lt ls rt rs. (lt, ls, rt, rs) parse located -> string located list located
-    =
- fun m ->
-  let rec go : type lt ls rt rs. (lt, ls, rt, rs) parse located -> string located Bwd.t =
-   fun { value; loc } ->
-    match value with
-    | App { fn; arg; _ } -> (
-        match arg.value with
-        | Ident ([ x ], _) -> Snoc (go fn, locate_opt arg.loc x)
-        | _ -> fatal ?loc:arg.loc (Parse_error "invalid modality 3"))
-    | Ident ([ x ], _) -> Snoc (Emp, locate_opt loc x)
-    | _ -> fatal ?loc (Parse_error "invalid modality 4") in
-  locate_opt m.loc (Bwd.to_list (go m))
 
 and process_apps_head : type n lt ls rt rs.
     (string option, n) Bwv.t ->
@@ -340,9 +325,7 @@ let rec process_tel : type n. (string option, n) Bwv.t -> some Parameter.t list 
   match parameters with
   | [] -> Processed_tel (Emp, ctx, [])
   | { names = Some names; modality; ty = Some ty; _ } :: parameters ->
-      process_vars ctx names
-        (Some (locate_modality (List.map (fun x -> locate_opt x.loc (fst x.value)) modality), ty))
-        parameters
+      process_vars ctx names (Some (process_modality (locate_modality modality), ty)) parameters
 
 and process_vars : type n.
     (string option, n) Bwv.t ->

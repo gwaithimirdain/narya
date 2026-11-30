@@ -26,7 +26,7 @@ let locate_modality : 'a located list -> 'a located list located =
   | None -> locate_opt None []
   | Some l -> locate_opt (Range.merge_opt (List.hd modality).loc l.loc) modality
 
-(* Get a modality name from a modality term, with their locations.  If processing, we want to extract only the names and not the whitespace (including comments), whereas if retaining information that may be reformatted we need to keep the whtespace; thus the first argument is generally either [fst] or [Fun.id]. *)
+(* Get a modality name from a modality term, with their locations.  If processing, we want to extract only the names and not the whitespace (including comments), whereas if retaining information that may be reformatted we need to keep the whitespace; thus the first argument is generally either [fst] or [Fun.id]. *)
 let get_modality : type lt ls rt rs a.
     (string * Whitespace.t list -> a) -> (lt, ls, rt, rs) parse located -> a located list located =
  fun f m ->
@@ -39,10 +39,10 @@ let get_modality : type lt ls rt rs a.
         let x =
           match arg.value with
           | Ident ([ x ], wsx) -> (x, wsx)
-          | _ -> fatal (Parse_error "invalid modality 1") in
+          | _ -> fatal (Parse_error "invalid modality") in
         Snoc (go fn, locate_opt arg.loc (f x))
     | Ident ([ x ], wsx) -> Snoc (Emp, locate_opt loc (f (x, wsx)))
-    | _ -> fatal (Parse_error "invalid modality 2") in
+    | _ -> fatal (Parse_error "invalid modality") in
   locate_modality (Bwd.to_list (go m))
 
 (* Remove the whitespace and locations from a modality name that was gotten with them. *)
@@ -76,14 +76,15 @@ let pp_modality =
                ms
           ^^ Token.pp (Op "|")
           ^^ pp_ws `Nobreak wsbar) in
-      (* If modalities have one-character names, then we print them all run together without spaces, unless there is nontrivial whitespace (comment) in between some of them. *)
+      (* If modalities have one-character names, then we print them all run together without spaces, unless there is nontrivial whitespace (a comment or blank line) in between some of them.  (A single newline is trivial, since pp_ws would print it as a space anyway, so it would be lost on reformatting and the result would not be idempotent.) *)
       if Modality.one_char () then
         let exception Modality_whitespace in
         try
           pp_ws `None wscolon
           ^^ concat_map
                (fun ({ value = x, ws; loc = _ } : _ located) ->
-                 if List.is_empty ws then utf8string x else raise_notrace Modality_whitespace)
+                 if Whitespace.is_trivial ws then utf8string x
+                 else raise_notrace Modality_whitespace)
                ms
           ^^ Token.pp (Op "|")
           ^^ pp_ws `Nobreak wsbar

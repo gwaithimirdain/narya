@@ -201,15 +201,18 @@ module Parse = struct
   let parameter : type p. (unit, string, p) Perhaps.or_else -> p Parameter.t C.Basic.t =
    fun multiple ->
     let* wslparen = token LParen in
-    let* name, names = one_or_more variable in
+    let* varsloc, (name, names) = located (one_or_more variable) in
     let names :
         ((string option * Whitespace.t list) list, string * Whitespace.t list, p) Perhaps.or_else =
       match multiple with
       | Some () -> Some (name :: names)
       | Else str -> (
           match (name, names) with
-          | _, _ :: _ -> fatal (Parse_error ("multiple variables not allowed in " ^ str))
-          | (None, _), [] -> fatal (Parse_error ("placeholder not allowed in " ^ str))
+          | _, _ :: _ ->
+              fatal ~loc:(Range.convert varsloc)
+                (Parse_error ("multiple variables not allowed in " ^ str))
+          | (None, _), [] ->
+              fatal ~loc:(Range.convert varsloc) (Parse_error ("placeholder not allowed in " ^ str))
           | (Some x, ws), [] -> Else (x, ws)) in
     let* wscolon = token Colon in
     let* modality_or_ty = C.term [ RParen; Op "|" ] in
@@ -228,7 +231,8 @@ module Parse = struct
       | Else str -> (
           match ty with
           | Wrap { value = Ident ([ name ], ws); _ } -> Else (name, ws)
-          | _ -> fatal (Parse_error ("type in " ^ str ^ " must be a variable"))) in
+          | Wrap { loc; _ } -> fatal ?loc (Parse_error ("type in " ^ str ^ " must be a variable")))
+    in
     return ({ wslparen; names; wscolon; modality; wsbar; ty; wsrparen } : p Parameter.t)
 
   let attribute : type a. a StringsMap.t -> a attribute option t =

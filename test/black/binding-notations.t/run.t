@@ -206,6 +206,30 @@ Errors when defining binding notations
   
   [1]
 
+  $ narya prelude.ny -e "notation(0) \"∀\" (x y : X) \",\" P ≔ Σ X (x ↦ P)"
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | notation(0) "∀" (x y : X) "," P ≔ Σ X (x ↦ P)
+     ^ parse error: multiple variables not allowed in typed binder
+  
+  [1]
+
+  $ narya prelude.ny -e "notation(0) \"∀\" (_ : X) \",\" P ≔ Σ X (x ↦ P)"
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | notation(0) "∀" (_ : X) "," P ≔ Σ X (x ↦ P)
+     ^ parse error: placeholder not allowed in typed binder
+  
+  [1]
+
+  $ narya prelude.ny -e "notation(0) \"∀\" (x : X X) \",\" P ≔ Σ X (x ↦ P)"
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | notation(0) "∀" (x : X X) "," P ≔ Σ X (x ↦ P)
+     ^ parse error: type in typed binder must be a variable
+  
+  [1]
+
   $ narya prelude.ny -e "notation(0) \"∀\" x \",\" y \",\" P ≔ ex (x y ↦ P)"
    ￫ error[E2211]
    ￮ invalid binding in notation: argument (x y ↦ P) of ex must have a function-type
@@ -355,6 +379,9 @@ Reformatting a notation command
   > notation(1) (x :♭ ♯|X) "⊠" Y … ≔ T X (x ↦ Y)
   > notation(1) (x :♭ {` comment `} ♯|X) "⊠⊠" Y … ≔ T X (x ↦ Y)
   > axiom U : (X :♭ ♯| Type) → (x : ♭ ♯ | X) → Type
+  > axiom V : (X :♭
+  > ♯| Type) → Type
+  > def W (X :♭ {` c1 `} ♯| Type) : Type ≔ let Y :♭ {` c2 `} ♯| Type ≔ X in Type
   > EOS
   $ narya -spatial reformat-modal.ny
    ￫ warning[E2209]
@@ -372,3 +399,9 @@ Reformatting a notation command
   notation(1) (x : ♭ {` comment `} ♯ | X) "⊠⊠" Y … ≔ T X (x ↦ Y)
   
   axiom U : (X :♭♯| Type) → (x :♭♯| X) → Type
+  
+  axiom V : (X :♭♯| Type) → Type
+  
+  def W (X : ♭ {` c1 `} ♯ | Type) : Type ≔
+    let Y : ♭ {` c2 `} ♯ | Type ≔ X in
+    Type
