@@ -130,10 +130,18 @@ end
 
 (* A user "prenotation" includes all the information from a "notation" command, parsed and validated into a pattern, fixity, and so on, but not yet compiled into a notation tree. *)
 
-type key = [ `Constant of Core.Constant.t | `Constr of Core.Constr.t * int ]
+(* A notation whose head is a degeneracy, like "x = y ≔ Id (_ : Type) x y", is keyed by that degeneracy (as its superscript string, which is canonical, unlike its representation) and the form of its operand.  Currently the only form is an operand ascribed to be a (0-dimensional) type in the universe of some mode, given by name, so that the remaining arguments are its instantiation arguments. *)
+type key =
+  [ `Constant of Core.Constant.t
+  | `Constr of Core.Constr.t * int
+  | `Deg of string * [ `Type of string ] ]
 
-(* An argument of the head in the definition of a notation: either a variable of the pattern, or an abstraction "(x y ↦ b)" of a variable of the pattern over one or more others, which are thereby "binders" of the notation. *)
-type arg = Arg of string | Abs of string list * string
+(* An argument of the head in the definition of a notation: either a variable of the pattern or a placeholder, or an abstraction "(x {y} ↦ b)" of a variable of the pattern over one or more others, each explicit or implicit, which are thereby "binders" of the notation.  Either can be an explicit or implicit (in braces) argument of the head. *)
+type arg = Arg of string option * [ `Explicit | `Implicit ] | Abs of notation_abs
+
+let implicitness : arg -> [ `Explicit | `Implicit ] = function
+  | Arg (_, implicit) -> implicit
+  | Abs { implicit; _ } -> implicit
 
 let is_abs : arg -> bool = function
   | Abs _ -> true
@@ -144,7 +152,7 @@ let binders_of_args (args : arg list) : string list =
   List.concat_map
     (function
       | Arg _ -> []
-      | Abs (xs, _) -> xs)
+      | Abs { binders; _ } -> List.map fst binders)
     args
 
 type ('left, 'tight, 'right) prenotation_data = {
@@ -153,7 +161,10 @@ type ('left, 'tight, 'right) prenotation_data = {
   fixity : ('left, 'tight, 'right) fixity;
   pattern : ('left, 'right) Pattern.t;
   key : key;
+  (* The arguments of the head in the definition of the notation.  For a degeneracy, the first of them is its operand. *)
   val_args : arg list;
+  (* For a degeneracy, the name it was written with, and the degeneracy itself. *)
+  deg_head : (string * Dim.any_deg) option;
 }
 
 type prenotation = User : ('left, 'tight, 'right) prenotation_data -> prenotation
@@ -217,7 +228,8 @@ let make_user : prenotation -> notation =
   let open Notation in
   let (User
          (type l t r)
-         ({ id = _; name; fixity; pattern; key; val_args } : (l, t, r) prenotation_data)) =
+         ({ id = _; name; fixity; pattern; key; val_args; deg_head } : (l, t, r) prenotation_data))
+      =
     notn in
   let module New = Make (struct
     type nonrec left = l
@@ -280,13 +292,16 @@ let make_user : prenotation -> notation =
             match StringMap.find_opt k terms with
             | Some (Wrap x) -> !global_processor.process ctx x
             | None -> fatal (Anomaly "not found processing user") in
-          (* An abstraction binds its variables in its body, with the given ascriptions if any. *)
+          (* An abstraction binds its variables in its body, explicitly or implicitly, with the given ascriptions if any. *)
           let rec process_abs : type n.
-              (string option, n) Bwv.t -> string list -> string -> n Raw.check Asai.Range.located =
+              (string option, n) Bwv.t ->
+              (string * [ `Explicit | `Implicit ]) list ->
+              string ->
+              n Raw.check Asai.Range.located =
            fun ctx xs body ->
             match xs with
             | [] -> process_term ctx body
-            | x :: xs -> (
+            | (x, implicit) :: xs -> (
                 match StringMap.find_opt x binder_args with
                 | Some (name, dom) ->
                     let dom =
@@ -298,41 +313,60 @@ let make_user : prenotation -> notation =
                     {
                       value =
                         Raw.Lam
-                          {
-                            name;
-                            cube = Asai.Range.locate_opt None `Normal;
-                            implicit = `Explicit;
-                            dom;
-                            body;
-                          };
+                          { name; cube = Asai.Range.locate_opt None `Normal; implicit; dom; body };
                       (* The binder can come after the body in the notation, so we can't merge their locations; instead we use that of the whole notation. *)
                       loc;
                     }
                 | None -> fatal (Anomaly "binder not found processing user")) in
-          let process_arg = function
-            | Arg k -> process_term ctx k
-            | Abs (xs, body) -> process_abs ctx xs body in
+          (* A placeholder in the definition of the notation becomes a placeholder in each use of it. *)
+          let process_arg : arg -> _ Raw.check Asai.Range.located = function
+            | Arg (None, _) -> { value = Raw.Unif None; loc }
+            | Arg (Some k, _) -> process_term ctx k
+            | Abs { binders; body; _ } -> process_abs ctx binders body in
+          let spine head val_args =
+            List.fold_left
+              (fun acc a ->
+                let arg = process_arg a in
+                Raw.App
+                  ( { value = Synth acc; loc },
+                    { value = `Arg arg.value; loc = arg.loc },
+                    Asai.Range.locate_opt None (implicitness a) ))
+              head val_args in
           let value =
             match key with
-            | `Constant c ->
-                let spine =
-                  List.fold_left
-                    (fun acc k ->
-                      let arg = process_arg k in
-                      Raw.App
-                        ( { value = Synth acc; loc },
-                          { value = Some arg.value; loc = arg.loc },
-                          Asai.Range.locate_opt None `Explicit ))
-                    (Const c) val_args in
-                Raw.Synth spine
+            | `Constant c -> Raw.Synth (spine (Const c) val_args)
+            | `Deg (_, `Type uname) -> (
+                match (deg_head, val_args) with
+                | Some (str, Any_deg s), operand :: val_args ->
+                    (* The operand is ascribed to the universe, so that the degeneracy synthesizes a type of the dimension of the degeneracy, which the remaining arguments instantiate. *)
+                    let (Modal.Mode.Wrap mode) =
+                      match List.assoc_opt uname (Modal.Mode.all ()) with
+                      | Some mode -> mode
+                      | None -> fatal (Anomaly "universe not found processing user") in
+                    let operand : _ Raw.check Asai.Range.located =
+                      {
+                        value = Synth (Asc (process_arg operand, { value = Synth (UU mode); loc }));
+                        loc;
+                      } in
+                    let head = spine (Act ({ value = str; loc }, s, Some operand)) val_args in
+                    (* In arity zero, a full instantiation is a nullary one, which the definition of the notation wrote as a dot. *)
+                    if val_args = [] then
+                      Raw.Synth
+                        (App
+                           ( { value = Synth head; loc },
+                             { value = `Dot; loc },
+                             Asai.Range.locate_opt None `Explicit ))
+                    else Raw.Synth head
+                | _ -> fatal (Anomaly "invalid degeneracy notation processing user"))
             | `Constr (c, _) ->
-                let args = List.map process_arg val_args in
-                Raw.Constr
-                  ( { value = c; loc },
-                    List.map
-                      (fun (arg : _ Raw.check Asai.Range.located) ->
-                        (arg, Asai.Range.locate_opt arg.loc `Explicit))
-                      args ) in
+                let args =
+                  List.map
+                    (fun a ->
+                      let arg = process_arg a in
+                      ( Asai.Range.locate_opt arg.loc (`Arg arg.value),
+                        Asai.Range.locate_opt arg.loc (implicitness a) ))
+                    val_args in
+                Raw.Constr ({ value = c; loc }, args) in
           { value; loc });
       pattern =
         (fun obs loc ->
@@ -354,13 +388,21 @@ let make_user : prenotation -> notation =
                        | Term x -> Some (Wrap x : wrapped_parse)
                        | _ -> None)
                      obs) in
-              (* A user notation's pattern variables are always ordinary (cube) ones; there is no way to give explicit boundaries for them. *)
-              let explicit = function
-                | Arg k -> Matchpattern.explicit (StringMap.find k args)
+              (* A user notation's pattern variables are always ordinary (cube) ones; there is no way to give explicit boundaries for them.  An implicit argument in the definition of the notation is a pattern in braces, and a placeholder becomes a wildcard. *)
+              let arg : arg -> Matchpattern.arg = function
+                | Arg (k, implicit) -> (
+                    let pat : Matchpattern.t =
+                      match k with
+                      | None -> Var { value = None; loc }
+                      | Some k -> StringMap.find k args in
+                    match implicit with
+                    | `Implicit -> Braced pat
+                    | `Explicit -> Plain pat)
                 | Abs _ -> fatal (Anomaly "abstraction in pattern") in
-              let (Wrap args) = Vec.of_list_map explicit val_args in
+              let (Wrap args) = Vec.of_list_map arg val_args in
               Matchpattern.Constr ({ value = c; loc }, args)
-          | `Constant _ -> fatal ?loc (Parse_error "invalid pattern"));
+          (* Only a notation for a constructor can be used in a pattern. *)
+          | `Constant _ | `Deg _ -> fatal ?loc (Invalid_notation_pattern name));
       (* We define this function inline here so that it can match against the constructor New.User that was generated above by the inline Make functor application.  The only way I can think of to factor this function out (and, for instance, put it in user.ml instead of this file) would be to pass it a first-class module as an argument.  At the moment, that seems like unnecessary complication. *)
       print_term =
         Some

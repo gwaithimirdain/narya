@@ -19,7 +19,8 @@ let () =
            pattern =
              Var ((Plain ("x", []), `Nobreak), Var_nil ((Op "&", `Break, []), Plain ("y", [])));
            key = `Constant foo;
-           val_args = [ Arg "y"; Arg "x" ];
+           val_args = [ Arg (Some "y", `Explicit); Arg (Some "x", `Explicit) ];
+           deg_head = None;
          }) in
   assume "a" "A";
   assume "b" "A";

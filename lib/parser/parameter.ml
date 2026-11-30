@@ -3,9 +3,10 @@ open Util.Perhaps
 open Print
 open Modalities
 
-(* A [some Parameter.t] is a parameter that can occur in a definition, which can have multiple variables and a type that is an arbitrary term.  A [none Parameter.t] is a typed binder that appears in a notation pattern, which has only one variable and in which the type must also be a variable. *)
+(* A [some Parameter.t] is a parameter that can occur in a definition, which can have multiple variables and a type that is an arbitrary term, and is in parentheses, or in braces if it is implicit.  A [none Parameter.t] is a typed binder that appears in a notation pattern, which has only one variable, is always explicit, and in which the type must also be a variable. *)
 
 type 'p t = {
+  implicit : [ `Explicit | `Implicit ];
   wslparen : Whitespace.t list;
   names :
     ((string option * Whitespace.t list) list, string * Whitespace.t list, 'p) Perhaps.or_else;
@@ -18,7 +19,7 @@ type 'p t = {
 
 let pp : type p. Whitespace.t list option -> p t -> PPrint.document * Whitespace.t list =
  fun prews -> function
-  | { wslparen; names; modality; wsbar; wscolon; ty; wsrparen } ->
+  | { implicit; wslparen; names; modality; wsbar; wscolon; ty; wsrparen } ->
       let names =
         match names with
         | Some names -> names
@@ -31,7 +32,7 @@ let pp : type p. Whitespace.t list option -> p t -> PPrint.document * Whitespace
       ( group
           (optional (pp_ws `Break) prews
           ^^ group
-               (Token.pp LParen
+               (Token.pp (if implicit = `Implicit then LBrace else LParen)
                ^^ pp_ws `None wslparen
                ^^ group pnames
                ^^ optional (pp_ws `Break) wnames)
@@ -40,5 +41,5 @@ let pp : type p. Whitespace.t list option -> p t -> PPrint.document * Whitespace
           ^^ (match ty with
             | Some ty -> pp_complete_term ty `None
             | Else (name, ws) -> utf8string name ^^ pp_ws `None ws)
-          ^^ Token.pp RParen),
+          ^^ Token.pp (if implicit = `Implicit then RBrace else RParen)),
         wsrparen )

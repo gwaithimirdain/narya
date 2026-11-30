@@ -80,7 +80,9 @@ A notation can bind more than one variable, either together or separately:
 
    notation(1) "∃₂" x "," P "∧" y "," Q ≔ exists₂ (x ↦ P) (y ↦ Q)
 
-When the head of the notation is a constant, its type is verified, at notation-definition time, to take function arguments with the appropriate number of arguments at the appropriate places.  (This is not possible with a constructor head, since it could typecheck at many different datatypes.)
+A variable bound by an abstraction in the meaning can be enclosed in braces to bind it implicitly, as in ``({x} y ↦ b)``, which is then given at a function-type whose first argument is implicit.  And an abstraction can be enclosed in braces instead of parentheses to make it an implicit argument of the head, as in ``f {x ↦ b}``.  These can be combined, as in ``f {{x} ↦ b}``.  In all cases the binders are written the same way when the notation is used, not in braces.
+
+When the head of the notation is a constant, its type is verified, at notation-definition time, to take function arguments with the appropriate number of arguments, with the appropriate implicitness, at the appropriate places.  (This is not possible with a constructor head, since it could typecheck at many different datatypes.)
 
 When printing terms, a binding notation with a constant head is used whether or not the appropriate arguments are actually abstractions: if they aren't, they are eta-expanded, with variables named after those in the notation (or primed versions of them, if those names are already in use).  Thus ``exists P`` and ``exists (x ↦ P x)`` both print as ``∃ x , P x``, which is reasonable since they are definitionally equal.  With a constructor head, the notation is only used if the arguments are abstractions, since an argument of that constructor in some other datatype might not be a function.
 

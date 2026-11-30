@@ -57,9 +57,22 @@ The same limit applies to error messages.
        unequal head terms:
          Type
        does not equal
-         T (T (T (T (T (T (T (T (T (T (T (T (T (T (T (T (T (T (T A)))))))))))))))))) →
-         T (T (T (T (T (T (T (T (T (T (T (T (T (T (T (T (T (T (T A))))))))))))))))))
+         ((((⋯ → ⋯ → Type) → (⋯ → ⋯ → Type) → Type) →
+           ((⋯ → ⋯ → Type) → (⋯ → ⋯ → Type) → Type)
+           → Type) →
+          (((⋯ → ⋯ → Type) → (⋯ → ⋯ → Type) → Type) →
+           ((⋯ → ⋯ → Type) → (⋯ → ⋯ → Type) → Type)
+           → Type)
+          → Type) →
+         ((((⋯ → ⋯ → Type) → (⋯ → ⋯ → Type) → Type) →
+           ((⋯ → ⋯ → Type) → (⋯ → ⋯ → Type) → Type)
+           → Type) →
+          (((⋯ → ⋯ → Type) → (⋯ → ⋯ → Type) → Type) →
+           ((⋯ → ⋯ → Type) → (⋯ → ⋯ → Type) → Type)
+           → Type)
+          → Type)
          → Type
+         (truncated: larger than display size 2000)
   
   [1]
 

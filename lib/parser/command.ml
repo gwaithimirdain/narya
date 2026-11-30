@@ -38,17 +38,6 @@ type 'a attribute = {
   wsrparen : Whitespace.t list;
 }
 
-(* An argument of the head in the definition of a notation: a variable of its pattern, or an abstraction "(x y ↦ b)" of one over others.  We remember the whitespace after each token, for reformatting. *)
-type notation_arg =
-  | Notn_arg of string * Whitespace.t list
-  | Notn_abs of {
-      wslparen : Whitespace.t list;
-      binders : (string * Whitespace.t list) list;
-      wsmapsto : Whitespace.t list;
-      body : string * Whitespace.t list;
-      wsrparen : Whitespace.t list;
-    }
-
 type def = {
   wsdef : Whitespace.t list;
   name : Trie.path;
@@ -59,6 +48,22 @@ type def = {
   wscoloneq : Whitespace.t list;
   tm : wrapped_parse;
 }
+
+(* An argument of the head in the definition of a notation can be explicit, implicit (in braces), or ascribed to a universe (in parentheses, such as "(_ : Type)"), which is allowed only for the operand of a degeneracy.  It can also be a dot, which is allowed only for the nullary instantiation of a degenerated type in arity 0, or an abstraction "(x {y} ↦ b)" of a variable of the pattern, its body, over one or more others, each explicit or implicit (in braces), which is an implicit argument if it is in braces instead of parentheses.  We remember the whitespace inside the braces or parentheses, for reformatting: after the left brace and the variable; after the left parenthesis, the variable, the colon, and the universe; and after the left parenthesis or brace, each bound variable (and inside its braces), the mapsto, and the body. *)
+type notation_binder =
+  (string * [ `Explicit | `Implicit of Whitespace.t list * Whitespace.t list ]) * Whitespace.t list
+
+type notation_arg =
+  [ `Explicit
+  | `Implicit of Whitespace.t list * Whitespace.t list
+  | `Typed of Whitespace.t list * Whitespace.t list * Whitespace.t list * string * Whitespace.t list
+  | `Dot
+  | `Abs of
+    [ `Explicit | `Implicit ]
+    * Whitespace.t list
+    * notation_binder list
+    * Whitespace.t list
+    * Whitespace.t list ]
 
 module Command = struct
   type t =
@@ -94,7 +99,8 @@ module Command = struct
         wscoloneq : Whitespace.t list;
         head : [ `Constr of string | `Constant of Trie.path ];
         wshead : Whitespace.t list;
-        args : notation_arg list;
+        (* The arguments of the head, each a variable of the pattern, or a placeholder "_", possibly in braces (implicit) or ascribed to a universe (the operand of a degeneracy), or a dot (with no name), or an abstraction (with the name of its body). *)
+        args : ((string option * notation_arg) * Whitespace.t list) list;
       }
         -> t
     | Import of {
@@ -199,9 +205,15 @@ module Parse = struct
     | None -> return (None, w)
     | Some xs -> fatal ~loc:(Range.convert loc) (Invalid_variable xs)
 
-  let parameter : type p. (unit, string, p) Perhaps.or_else -> p Parameter.t C.Basic.t =
-   fun multiple ->
-    let* wslparen = token LParen in
+  (* A group of parameters, in parentheses, or in braces if they are implicit.  A typed binder in a notation pattern is always in parentheses (see Parameter). *)
+  let parameter_in : type p.
+      Token.t ->
+      Token.t ->
+      [ `Explicit | `Implicit ] ->
+      (unit, string, p) Perhaps.or_else ->
+      p Parameter.t C.Basic.t =
+   fun ldelim rdelim implicit multiple ->
+    let* wslparen = token ldelim in
     let* varsloc, (name, names) = located (one_or_more variable) in
     let names :
         ((string option * Whitespace.t list) list, string * Whitespace.t list, p) Perhaps.or_else =
@@ -216,13 +228,13 @@ module Parse = struct
               fatal ~loc:(Range.convert varsloc) (Parse_error ("placeholder not allowed in " ^ str))
           | (Some x, ws), [] -> Else (x, ws)) in
     let* wscolon = token Colon in
-    let* modality_or_ty = C.term [ RParen; Op "|" ] in
+    let* modality_or_ty = C.term [ rdelim; Op "|" ] in
     let* modality, wsbar, ty, wsrparen =
-      (let* wsrparen = token RParen in
+      (let* wsrparen = token rdelim in
        return ([], [], modality_or_ty, wsrparen))
       </> let* wsbar = token (Op "|") in
-          let* ty = C.term [ RParen ] in
-          let* wsrparen = token RParen in
+          let* ty = C.term [ rdelim ] in
+          let* wsrparen = token rdelim in
           let (Wrap modality) = modality_or_ty in
           let modality = (get_modality Fun.id modality).value in
           return (modality, wsbar, ty, wsrparen) in
@@ -235,7 +247,15 @@ module Parse = struct
           | Wrap { loc; _ } -> fatal ?loc (Parse_error ("type in " ^ str ^ " must be a variable")))
     in
     let modality = locate_modality modality in
-    return ({ wslparen; names; wscolon; modality; wsbar; ty; wsrparen } : p Parameter.t)
+    return ({ implicit; wslparen; names; wscolon; modality; wsbar; ty; wsrparen } : p Parameter.t)
+
+  let parameter : type p. (unit, string, p) Perhaps.or_else -> p Parameter.t C.Basic.t =
+   fun multiple ->
+    match multiple with
+    | Some () ->
+        parameter_in LParen RParen `Explicit multiple
+        </> parameter_in LBrace RBrace `Implicit multiple
+    | Else _ -> parameter_in LParen RParen `Explicit multiple
 
   let attribute : type a. a StringsMap.t -> a attribute option t =
    fun values ->
@@ -485,22 +505,75 @@ module Parse = struct
         | Constr (c, []) -> Some ((`Constr c, ws), state)
         | _ -> None)
 
-  let notation_var =
+  (* An argument of the head of a notation: a variable of its pattern, or a placeholder. *)
+  let notation_var_name =
+    (let* loc, (x, ws) = located ident in
+     match x with
+     | [ x ] when Lexer.valid_var x -> return (Some x, ws)
+     | _ -> fatal ~loc:(Range.convert loc) (Invalid_variable x))
+    </> step "" (fun state _ (tok, ws) ->
+        match tok with
+        | Underscore -> Some ((None, ws), state)
+        | _ -> None)
+
+  (* A variable of the pattern bound by an abstraction in the definition of a notation, or its body. *)
+  let notation_binder_name =
     let* loc, (x, ws) = located ident in
     match x with
     | [ x ] when Lexer.valid_var x -> return (x, ws)
     | _ -> fatal ~loc:(Range.convert loc) (Invalid_variable x)
 
-  (* An argument of the head of a notation: a variable, or an abstraction "(x y ↦ b)" of a variable over others. *)
-  let notation_arg =
-    (let* x, ws = notation_var in
-     return (Notn_arg (x, ws)))
+  (* A variable bound implicitly by an abstraction, in braces. *)
+  let implicit_notation_binder : notation_binder t =
+    let* wslbrace = token LBrace in
+    let* x, wsx = notation_binder_name in
+    let* ws = token RBrace in
+    return ((x, `Implicit (wslbrace, wsx)), ws)
+
+  let notation_binder : notation_binder t =
+    (let* x, ws = notation_binder_name in
+     return ((x, `Explicit), ws))
+    </> implicit_notation_binder
+
+  (* The rest of an abstraction, after its opening delimiter and first bound variable.  The first variable is checked only once we know that this is an abstraction, since it could also be (for instance) a placeholder in braces. *)
+  let notation_abs_rest implicit wsopen (first : unit -> notation_binder) close =
+    let* binders = zero_or_more notation_binder in
+    let* wsmapsto = token Mapsto in
+    let* body, wsbody = notation_binder_name in
+    let* ws = token close in
+    let first = first () in
+    return ((Some body, `Abs (implicit, wsopen, first :: binders, wsmapsto, wsbody)), ws)
+
+  (* The first variable bound explicitly by an abstraction, parsed as a possible placeholder. *)
+  let first_binder xloc x wsx () : notation_binder =
+    match x with
+    | Some x -> ((x, `Explicit), wsx)
+    | None -> fatal ~loc:(Range.convert xloc) (Invalid_variable [ "_" ])
+
+  (* An argument in braces is an implicit argument of the head.  An argument ascribed to a universe, like "(_ : Type)", is the operand of a degeneracy, and a dot is a nullary instantiation of it.  An abstraction "(x {y} ↦ b)" binds variables of the pattern in another one, and is an implicit argument if it is in braces, "{x {y} ↦ b}". *)
+  let notation_var =
+    (let* x, ws = notation_var_name in
+     return ((x, `Explicit), ws))
+    </> (let* ws = token Dot in
+         return ((None, `Dot), ws))
+    </> (let* wslbrace = token LBrace in
+         (let* xloc, (x, wsx) = located notation_var_name in
+          (let* ws = token RBrace in
+           return ((x, `Implicit (wslbrace, wsx)), ws))
+          </> notation_abs_rest `Implicit wslbrace (first_binder xloc x wsx) RBrace)
+         </> let* b = implicit_notation_binder in
+             notation_abs_rest `Implicit wslbrace (fun () -> b) RBrace)
     </> let* wslparen = token LParen in
-        let* b, bs = one_or_more notation_var in
-        let* wsmapsto = token Mapsto in
-        let* body = notation_var in
-        let* wsrparen = token RParen in
-        return (Notn_abs { wslparen; binders = b :: bs; wsmapsto; body; wsrparen })
+        (let* xloc, (x, wsx) = located notation_var_name in
+         (let* wscolon = token Colon in
+          let* loc, (u, wsu) = located ident in
+          let* ws = token RParen in
+          match u with
+          | [ u ] -> return ((x, `Typed (wslparen, wsx, wscolon, u, wsu)), ws)
+          | _ -> fatal ~loc:(Range.convert loc) (Invalid_notation_arguments `Expected_universe))
+         </> notation_abs_rest `Explicit wslparen (first_binder xloc x wsx) RParen)
+        </> let* b = implicit_notation_binder in
+            notation_abs_rest `Explicit wslparen (fun () -> b) RParen
 
   let notation =
     let* wsnotation = token Notation in
@@ -513,7 +586,7 @@ module Parse = struct
     let Fix_pat (fixity, pattern), wsellipsis = fixity_of_pattern pattern tight in
     let* wscoloneq = token Coloneq in
     let* head, wshead = notation_head in
-    let* args = zero_or_more notation_arg in
+    let* args = zero_or_more notation_var in
     return
       (Command.Notation
          {
@@ -1104,6 +1177,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
           let (Of_raw ctx) = ctx rtm in
           (* The term is checked with internal readback, like any other term, so that the contexts of any metavariables it creates are not read back for display.  Only the results are read back for display. *)
           let ctm, ety = Check.synth Kinetic ctx { value = stm; loc = rtm.loc } in
+          (* Any unification metavariables that can be solved at the end of the command, and any postponed constraints that can be decided then, we solve now, so that we know whether we are going to print anything. *)
+          Global.settle_unifs ();
           Readback.Displaying.run ~env:true @@ fun () ->
           let names = Names.of_ctx ctx in
           (* In "echo" and "about" mode we normalize the term.  In "about" mode, a bare zero-dimensional defined constant is displayed as its stored definition, and any other neutral as its potential value if it has one. *)
@@ -1127,8 +1202,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                        | Zero -> true
                        | Pos _ -> false -> (
                     match Global.find_const name with
-                    | Definition { tm = `Defined tree; _ } ->
-                        unparse Names.empty tree No.Interval.entire No.Interval.entire
+                    | Definition { tm = `Defined tree; mode; _ } ->
+                        unparse (Names.empty mode) tree No.Interval.entire No.Interval.entire
                     | Definition { tm = `Axiom; _ } ->
                         unparse names (readback_at Kinetic ctx etm ety) No.Interval.entire
                           No.Interval.entire)
@@ -1143,7 +1218,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
             budgeted (Display.size ()) @@ fun () ->
             let bty = readback_at Kinetic ctx ety (Value.universe (Ctx.mode ctx) D.zero) in
             unparse names bty No.Interval.entire No.Interval.entire in
-          if not (moribund ()) then
+          (* If the command has already failed, or will fail at its end because of an unsolved unification metavariable, we don't print anything. *)
+          if not (moribund () || Global.unsolved_unifs ()) then
             !echo_output
               PPrint.(
                 hang 2
@@ -1161,27 +1237,86 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
       let name = "«" ^ User.Pattern.to_string pattern ^ "»" in
       let notation_name = [ "notations"; name ] in
       Scope.check_name notation_name loc;
-      let key =
-        match head with
-        | `Constr c -> `Constr (Constr.intern c, List.length args)
-        | `Constant c -> (
-            match Scope.lookup c with
-            | Some c -> `Constant c
-            | None -> fatal (Invalid_notation_head (String.concat "." c))) in
-      let val_args =
-        List.map
+      let not_typed args =
+        List.iter
           (function
-            | Notn_arg (x, _) -> User.Arg x
-            | Notn_abs { binders; body = body, _; _ } -> User.Abs (List.map fst binders, body))
+            | (_, `Typed _), _ -> fatal (Invalid_notation_arguments `Typed_not_operand)
+            | (_, `Dot), _ -> fatal (Invalid_notation_arguments `Dot_not_nullary)
+            | _ -> ())
           args in
-      (* Each variable of the pattern must be used exactly once in the definition, either as an argument (possibly the body of an abstraction) or as a variable bound by an abstraction.  First we collect all the variables used in the definition. *)
+      (* As in parsing a term, a degeneracy name takes precedence over a constant of the same name in the head of an application. *)
+      let key, deg_head =
+        match head with
+        | `Constr c ->
+            not_typed args;
+            (`Constr (Constr.intern c, List.length args), None)
+        | `Constant [ str ] when Option.is_some (deg_of_name str) -> (
+            let (Any_deg s) = Option.get (deg_of_name str) in
+            match args with
+            | [] -> fatal (Missing_argument_of_degeneracy str)
+            | ((x, operand), _) :: rest ->
+                let u =
+                  match (operand, x) with
+                  | `Typed (_, _, _, u, _), _ -> u
+                  | _, None -> fatal (Invalid_notation_arguments `Unascribed_operand)
+                  | _, Some _ ->
+                      fatal
+                        (Unimplemented
+                           "notations for degeneracies whose operand isn't ascribed to a universe")
+                in
+                if not (List.mem_assoc u (Modal.Mode.all ())) then
+                  fatal (Invalid_notation_arguments (`Not_universe u));
+                if
+                  D.length (dom_deg s) <> 1
+                  ||
+                  match D.compare_zero (cod_deg s) with
+                  | Zero -> false
+                  | Pos _ -> true
+                then fatal (Invalid_notation_arguments (`Zero_dimensional_degeneracy str));
+                (* The degenerated type must be fully instantiated, so that the notation can be displayed for exactly the instantiations it would produce.  In arity 0 that is a nullary instantiation, written with a dot (without which the notation would mean an uninstantiated 1-dimensional type). *)
+                let (Wrap arity) = Endpoints.wrapped () in
+                let arity = N.to_int (Endpoints.len arity) in
+                (match (arity, rest) with
+                | 0, [ ((_, `Dot), _) ] -> ()
+                | 0, _ -> fatal (Invalid_notation_arguments `Nullary_instantiation)
+                | _ ->
+                    not_typed rest;
+                    if List.exists (fun ((_, i), _) -> i <> `Explicit) rest then
+                      fatal (Invalid_notation_arguments `Implicit_instantiation);
+                    if List.length rest <> arity then
+                      fatal (Invalid_notation_arguments (`Instantiation_count arity)));
+                (`Deg (string_of_deg s, `Type u), Some (str, Any_deg s)))
+        | `Constant c -> (
+            not_typed args;
+            match Scope.lookup c with
+            | Some c -> (`Constant c, None)
+            | None -> fatal (Invalid_notation_head (String.concat "." c))) in
+      (* The dot of a nullary instantiation is not an argument of the notation; the processor supplies it (see User.make_user). *)
+      let val_args =
+        List.filter_map
+          (fun ((x, i), _) ->
+            match (i, x) with
+            | `Dot, _ -> None
+            | (`Typed _ | `Explicit), _ -> Some (User.Arg (x, `Explicit))
+            | `Implicit _, _ -> Some (User.Arg (x, `Implicit))
+            | `Abs (implicit, _, binders, _, _), Some body ->
+                let binder ((x, i), _) =
+                  ( x,
+                    match i with
+                    | `Explicit -> `Explicit
+                    | `Implicit _ -> `Implicit ) in
+                Some (User.Abs { binders = List.map binder binders; body; implicit })
+            | `Abs _, None -> fatal (Anomaly "abstraction without a body"))
+          args in
+      (* Each variable of the pattern must be used exactly once in the definition, either as an argument (possibly the body of an abstraction) or as a variable bound by an abstraction.  Placeholders in the definition are not variables.  First we collect all the variables used in the definition. *)
       let uses =
-        List.fold_left
-          (fun acc -> function
-            | User.Arg x -> (x, `Arg) :: acc
-            | Abs (xs, body) ->
-                (body, `Arg) :: List.fold_right (fun x acc -> (x, `Binder) :: acc) xs acc)
-          [] val_args in
+        List.concat_map
+          (function
+            | User.Arg (Some x, _) -> [ (x, `Arg) ]
+            | Arg (None, _) -> []
+            | Abs { binders; body; _ } ->
+                List.map (fun (x, _) -> (x, `Binder)) binders @ [ (body, `Arg) ])
+          val_args in
       (* Then we collect all the variables from the pattern, raising errors in case of duplicates or variables not used or used more than once. *)
       let seen =
         List.fold_left
@@ -1207,20 +1342,21 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
               if List.assoc ty uses <> `Arg then
                 fatal (Invalid_notation_binder (`Typed_type_bound ty)))
         (User.Pattern.slots pattern);
-      (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype. *)
+      (* If the head is a constant, its arguments must match a prefix of its arguments, as they would be elaborated: an explicit argument of the notation skips any implicit arguments of the constant, which would be inserted, while an implicit one must supply the next implicit argument.  Moreover, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function), whose implicitness is that with which it binds them.  We can't check a constructor this way, since its name doesn't determine its datatype. *)
       (match key with
-      | `Constant c when List.exists User.is_abs val_args ->
+      | `Constant c ->
+          let cname = String.concat "." (Scope.name_of c) in
           let (Definition { ty; mode; _ }) = Global.find_const c in
           let ctx = Ctx.empty mode in
-          (* Whether a function-type has at least k 0-dimensional arguments, and if so the modalities of the first k of them, and if not how many it has. *)
-          let rec arity k n modalities shape =
-            if n >= k then `Enough (Bwd.to_list modalities)
-            else
-              match shape with
-              | Arg_pi { modality; cod; _ } ->
-                  arity k (n + 1) (Snoc (modalities, modality)) (cod ())
-              | Arg_none -> `Only n
-              | Arg_higher -> `Higher in
+          (* Whether a function-type has a 0-dimensional argument, with the right implicitness, for each variable bound by an abstraction, and if so the modalities of those arguments, and if not how many it has or which of them has the wrong implicitness. *)
+          let rec arity binders n modalities shape =
+            match (binders, shape) with
+            | [], _ -> `Enough (List.rev modalities)
+            | (_, i) :: binders, Arg_pi { implicit; modality; cod; _ } ->
+                if implicit = i then arity binders (n + 1) (modality :: modalities) (cod ())
+                else `Implicitness (n + 1, implicit)
+            | _ :: _, Arg_none -> `Only n
+            | _ :: _, Arg_higher -> `Higher in
           (* The modality of each typed binder, which must be that of the corresponding argument. *)
           let typed_modalities =
             List.filter_map
@@ -1229,43 +1365,66 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                     Some (var, modality_strings modality.value)
                 | Plain _ -> None)
               (User.Pattern.slots pattern) in
-          let rec go shape args =
+          let check_abs (arg : User.arg) dom =
+            match arg with
+            | Arg _ -> ()
+            | Abs abs -> (
+                let fail found =
+                  fatal
+                    (Invalid_notation_binder
+                       (`Arg_arity (abs, PConstant c, List.length abs.binders, found))) in
+                match arity abs.binders 0 [] (dom ()) with
+                | `Enough modalities ->
+                    List.iter2
+                      (fun (x, _) m ->
+                        match List.assoc_opt x typed_modalities with
+                        | Some tm when not (Modality.equal_names_unloc tm m) ->
+                            fatal
+                              (Invalid_notation_binder (`Arg_modality (x, tm, abs, PConstant c, m)))
+                        | _ -> ())
+                      abs.binders modalities
+                | (`Only _ | `Higher | `Implicitness _) as found -> fail found) in
+          let rec go (shape : arg_shape) (args : User.arg list) =
             match (args, shape) with
             | [], _ | _, Arg_higher -> ()
-            | _ :: _, Arg_none ->
-                if List.exists User.is_abs args then
-                  fatal (Invalid_notation_binder (`Too_few_arguments (PConstant c)))
-            | arg :: args, Arg_pi { dom; cod; _ } ->
-                (match arg with
-                | User.Arg _ -> ()
-                | Abs (xs, body) -> (
-                    let k = List.length xs in
-                    let fail found =
-                      fatal (Invalid_notation_binder (`Arg_arity (xs, body, PConstant c, k, found)))
-                    in
-                    match arity k 0 Emp (dom ()) with
-                    | `Enough modalities ->
-                        List.iter2
-                          (fun x m ->
-                            match List.assoc_opt x typed_modalities with
-                            | Some tm when not (Modality.equal_names_unloc tm m) ->
-                                fatal
-                                  (Invalid_notation_binder
-                                     (`Arg_modality (x, tm, xs, body, PConstant c, m)))
-                            | _ -> ())
-                          xs modalities
-                    | (`Only _ | `Higher) as found -> fail found));
-                go (cod ()) args in
+            | Abs _ :: _, Arg_none ->
+                fatal (Invalid_notation_binder (`Too_few_arguments (PConstant c)))
+            | Arg (x, i) :: _, Arg_none ->
+                fatal
+                  (Invalid_notation_arguments
+                     (`No_argument_left
+                        ( cname,
+                          match i with
+                          | `Explicit -> `Explicit x
+                          | `Implicit -> `Implicit x )))
+            | arg :: rest, Arg_pi { implicit; dom; cod; _ } -> (
+                match (User.implicitness arg, implicit) with
+                | `Explicit, `Implicit -> go (cod ()) args
+                | `Explicit, `Explicit | `Implicit, `Implicit ->
+                    check_abs arg dom;
+                    go (cod ()) rest
+                | `Implicit, `Explicit ->
+                    let arg =
+                      match arg with
+                      | Arg (x, _) -> `Var x
+                      | Abs abs -> `Abs abs in
+                    fatal (Invalid_notation_arguments (`Implicit_for_explicit (cname, arg)))) in
           go (arg_shape_of_ty ctx (Norm.eval_term (Ctx.env ctx) ty)) val_args
-      | _ -> ());
-      let user = User { id = User.Id.make (); name; fixity; pattern; key; val_args } in
+      | `Constr _ | `Deg _ -> ());
+      let user = User { id = User.Id.make (); name; fixity; pattern; key; val_args; deg_head } in
       let shadow = Scope.define_notation user ?loc notation_name in
       List.iter
         (fun key ->
           let keyname =
             match key with
             | `Constr (c, _) -> Constr.to_string c ^ "."
-            | `Constant c -> String.concat "." (Scope.name_of c) in
+            | `Constant c -> String.concat "." (Scope.name_of c)
+            | `Deg (s, `Type u) ->
+                let str =
+                  match deg_head with
+                  | Some (str, _) -> str
+                  | None -> s in
+                str ^ " (_ : " ^ u ^ ")" in
           emit (Head_already_has_notation keyname))
         shadow;
       (None, fun _ -> Some (Notation_defined name))
@@ -1428,7 +1587,9 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                     locate_opt None @@ outfix ~notn:Builtins.comatch ~inner)
             | Canonical (_, Data { constrs = Snoc (Emp, (constr, Dataconstr { ty; _ })); _ }, _, _)
               ->
-                let nargs = List.length (Term.pi_names ty) in
+                (* The implicit arguments of the constructor are inserted automatically. *)
+                let nargs =
+                  List.length (List.filter (fun i -> i = `Explicit) (Term.pi_implicits ty)) in
                 unparse_spine names (`Constr constr)
                   (Bwd.init nargs (fun _ -> unparser_of_fn { unparse = (fun li ri -> hole li ri) }))
                   No.Interval.entire No.Interval.entire
@@ -1460,24 +1621,28 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                 k D.t ->
                 Variables.hints list ->
                 ?acc:unparser Bwd.t ->
-                string option list ->
+                (string option * Term.implicitness) list ->
                 unparser Bwd.t * Names.wrapped =
              fun names dim hints ?(acc = Emp) -> function
                | [] -> (acc, Wrap names)
-               | x :: args ->
+               | (x, implicit) :: args -> (
                    (* If the argument is anonymous, use any display hints from its type. *)
                    let hint, hints =
                      match hints with
                      | [] -> (Variables.no_hints, [])
                      | h :: hs -> (h, hs) in
-                   let name =
-                     match x with
-                     | Some x -> `Named x
-                     | None -> `Anon hint in
-                   let x, names = Names.add_cube dim names name in
-                   constr_args names dim hints
-                     ~acc:(Snoc (acc, unparser_of_fn { unparse = (fun _ _ -> unparse_var x) }))
-                     args in
+                   match implicit with
+                   (* An implicit argument is omitted from the pattern, so that it is bound invisibly. *)
+                   | `Implicit -> constr_args names dim hints ~acc args
+                   | `Explicit ->
+                       let name =
+                         match x with
+                         | Some x -> `Named x
+                         | None -> `Anon hint in
+                       let x, names = Names.add_cube dim names name in
+                       constr_args names dim hints
+                         ~acc:(Snoc (acc, unparser_of_fn { unparse = (fun _ _ -> unparse_var x) }))
+                         args) in
             let rec go = function
               | [] ->
                   let* higher = NameBranches.stateless (Branches.lift HigherBranch.get) in
@@ -1501,7 +1666,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                             Reporter.discard_errors ~fallback:(fun () -> Emp) @@ fun () ->
                             Domvars.constr_arg_hints ctx env ty in
                           let cargs, newnames =
-                            constr_args names dim (Bwd.to_list arg_hints) (Term.pi_names ty) in
+                            constr_args names dim (Bwd.to_list arg_hints)
+                              (List.combine (Term.pi_names ty) (Term.pi_implicits ty)) in
                           let* () = NameBranches.put newnames in
                           let first =
                             Term
@@ -1601,6 +1767,59 @@ let tightness_of_fixity : type left tight right. (left, tight, right) fixity -> 
   | Postfix tight
   | Postfixl tight -> Some (No.to_string tight)
   | Outfix -> None
+
+(* An argument of the head of a notation, in braces if it is implicit. *)
+let pp_notation_var ((x, implicit) : string option * notation_arg) : PPrint.document =
+  match implicit with
+  | `Explicit -> pp_var x
+  (* As with parentheses and braces in terms, the contents are aligned after the opening one, which matters only if there are comments inside. *)
+  | `Implicit (wslbrace, wsx) ->
+      PPrint.(
+        Token.pp LBrace
+        ^^ align (pp_ws `None wslbrace ^^ pp_var x ^^ pp_ws `None wsx)
+        ^^ Token.pp RBrace)
+  | `Dot -> Token.pp Dot
+  | `Abs (implicit, wsopen, binders, wsmapsto, wsbody) ->
+      let ldelim, rdelim =
+        match implicit with
+        | `Explicit -> (Token.LParen, Token.RParen)
+        | `Implicit -> (LBrace, RBrace) in
+      PPrint.(
+        let binder (x, i) =
+          match i with
+          | `Explicit -> utf8string x
+          | `Implicit (wslbrace, wsx) ->
+              Token.pp LBrace
+              ^^ align (pp_ws `None wslbrace ^^ utf8string x ^^ pp_ws `None wsx)
+              ^^ Token.pp RBrace in
+        let pbinders, wbinders =
+          List.fold_left
+            (fun (acc, prews) (b, ws) ->
+              (acc ^^ optional (pp_ws `Break) prews ^^ binder b, Some ws))
+            (empty, None) binders in
+        let wbinders = Option.value wbinders ~default:[] in
+        group
+          (Token.pp ldelim
+          ^^ pp_ws `None wsopen
+          ^^ group pbinders
+          ^^ pp_ws `Break wbinders
+          ^^ Token.pp Mapsto
+          ^^ pp_ws `Break wsmapsto
+          ^^ pp_var x
+          ^^ pp_ws `None wsbody
+          ^^ Token.pp rdelim))
+  | `Typed (wslparen, wsx, wscolon, u, wsu) ->
+      PPrint.(
+        Token.pp LParen
+        ^^ align
+             (pp_ws `None wslparen
+             ^^ pp_var x
+             ^^ pp_ws `Nobreak wsx
+             ^^ Token.pp Colon
+             ^^ pp_ws `Nobreak wscolon
+             ^^ utf8string u
+             ^^ pp_ws `None wsu)
+        ^^ Token.pp RParen)
 
 let rec pp_parameters : type p.
     Whitespace.t list -> p Parameter.t list -> PPrint.document * Whitespace.t list =
@@ -1737,26 +1956,7 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
           wshead;
           args;
         } ->
-        let pp_arg = function
-          | Notn_arg (x, ws) -> (utf8string x, ws)
-          | Notn_abs { wslparen; binders; wsmapsto; body = body, wsbody; wsrparen } ->
-              let pbinders, wbinders =
-                List.fold_left
-                  (fun (acc, prews) (x, ws) ->
-                    (acc ^^ optional (pp_ws `Break) prews ^^ utf8string x, Some ws))
-                  (empty, None) binders in
-              let wbinders = Option.value wbinders ~default:[] in
-              ( group
-                  (Token.pp LParen
-                  ^^ pp_ws `None wslparen
-                  ^^ group pbinders
-                  ^^ pp_ws `Break wbinders
-                  ^^ Token.pp Mapsto
-                  ^^ pp_ws `Break wsmapsto
-                  ^^ utf8string body
-                  ^^ pp_ws `None wsbody
-                  ^^ Token.pp RParen),
-                wsrparen ) in
+        let pp_arg (arg, ws) = (pp_notation_var arg, ws) in
         let pargs, rest =
           match split_last args with
           | None ->

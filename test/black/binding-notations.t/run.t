@@ -281,8 +281,8 @@ Errors when defining binding notations
   [1]
 
   $ narya prelude.ny -e "axiom K : Type" -e "notation(0) \"∀\" Q \",\" x \",\" P ≔ K Q (x ↦ P)"
-   ￫ error[E2211]
-   ￮ invalid binding in notation: K doesn't take enough arguments for this notation
+   ￫ error[E2210]
+   ￮ invalid arguments of notation head: K has no argument left for Q
   
   [1]
 
@@ -450,3 +450,123 @@ Reformatting a notation command
   def W (X : ♭ {` c1 `} ♯ | Type) : Type ≔
     let Y : ♭ {` c2 `} ♯ | Type ≔ X in
     Type
+
+Binding notations whose heads have implicit arguments
+
+  $ narya implicits.ny
+  (x : A) ⇛ B x
+    : Type
+  
+  (x : A) ⇛ B x
+    : Type
+  
+  (x : A) ⇛ B x
+    : Type
+  
+  A ⇛ C
+    : Type
+  
+  ∀ x , B x
+    : Type
+  
+  ∀ x , B x
+    : Type
+  
+  (x : A) ⇛ B x
+    : Type
+  
+  All {A} (x ↦ B x)
+    : Type
+  
+  imp x , B x ; c
+    : Type
+  
+  imp x , B x ; c
+    : Type
+  
+  imp x , B x ; c
+    : Type
+  
+  ∀ᵢ x , B x
+    : Type
+  
+  ∀ᵢ x , B x
+    : Type
+  
+  J x , y , Id A x y ; c
+    : Type
+  
+  J x , y , Id A x y ; c
+    : Type
+  
+  ∀ᵢ x , Q {x}
+    : Type
+  
+  𝕂 x , y , F {x} y ; c
+    : Type
+  
+  𝕂 x , y , H a {x} y ; c
+    : Type
+  
+  𝕂 x , y , H a {x} y ; c
+    : Type
+  
+
+The variables of an abstraction must be bound with the implicitness of the function-type it is given at, and an implicit abstraction must supply an implicit argument.
+
+  $ narya prelude.ny -e "axiom P : ({x : A} → Type) → Type" -e "notation(0) \"℘\" x \",\" Q ≔ P (x ↦ Q)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: argument (x ↦ Q) of P must have a function-type
+     with at least 1 argument,
+     but its type has argument 1 implicit, while the abstraction binds it explicitly
+  
+  [1]
+
+  $ narya prelude.ny -e "axiom P : (A → {x : A} → Type) → Type" -e "notation(0) \"℘\" x \",\" y \",\" Q ≔ P (x y ↦ Q)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: argument (x y ↦ Q) of P must have a function-type
+     with at least 2 arguments,
+     but its type has argument 2 implicit, while the abstraction binds it explicitly
+  
+  [1]
+
+  $ narya prelude.ny -e "axiom P : (A → Type) → Type" -e "notation(0) \"℘\" x \",\" Q ≔ P ({x} ↦ Q)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: argument ({x} ↦ Q) of P must have a function-type
+     with at least 1 argument,
+     but its type has argument 1 explicit, while the abstraction binds it implicitly
+  
+  [1]
+
+  $ narya prelude.ny -e "notation(0) \"℘\" x \",\" Q ≔ ex {x ↦ Q}"
+   ￫ error[E2210]
+   ￮ invalid arguments of notation head: the next argument of ex is explicit, so it can't be given by the implicit argument {x ↦ Q}
+  
+  [1]
+
+An abstraction can be reformatted alongside implicit arguments and placeholders.
+
+  $ cat >reformat-implicit.ny <<'EOS'
+  > axiom A : Type
+  > axiom All : {X : Type} → (X → Type) → Type
+  > notation(0) "∀" x "," P … ≔ All {  _  } (  x   ↦   P )
+  > axiom J : {F : {x : A} → A → Type} → Type
+  > notation(0) "J" x "," y "," P ≔ J {  {  x } y   ↦ P   }
+  > echo ∀ (x : A), A
+  > EOS
+  $ narya reformat-implicit.ny
+  ∀ x , A
+    : Type
+  
+  $ cat reformat-implicit.ny
+  axiom A : Type
+  
+  axiom All : {X : Type} → (X → Type) → Type
+  
+  notation(0) "∀" x "," P … ≔ All {_} (x ↦ P)
+  
+  axiom J : {F : {x : A} → A → Type} → Type
+  
+  notation(0) "J" x "," y "," P ≔ J {{x} y ↦ P}
+  
+  echo ∀ (x : A) , A
