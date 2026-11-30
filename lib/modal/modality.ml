@@ -320,6 +320,20 @@ let split_names cs =
     List.flatten (List.map (fun x -> List.map (locate_opt x.loc) (Unicode.split_utf8 x.value)) cs)
   else cs
 
+let split_names_unloc cs = if one_char () then List.flatten (List.map Unicode.split_utf8 cs) else cs
+
+(* Whether two modality names are the same, once split into generators. *)
+let equal_names (m1 : string located list) (m2 : string located list) : bool =
+  try
+    List.for_all2
+      (fun (x : _ located) (y : _ located) -> x.value = y.value)
+      (split_names m1) (split_names m2)
+  with Invalid_argument _ -> false
+
+let equal_names_unloc (m1 : string list) (m2 : string list) : bool =
+  try List.for_all2 (fun x y -> x = y) (split_names_unloc m1) (split_names_unloc m2)
+  with Invalid_argument _ -> false
+
 let of_name_tgt : type a.
     a Mode.t ->
     string located list ->

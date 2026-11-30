@@ -192,12 +192,6 @@ let global_processor : global_processor ref =
       binder = (fun _ -> fatal (Anomaly "global_processor not set"));
     }
 
-(* Whether two modality names are the same, once split into generators. *)
-let same_modality (m1 : string Asai.Range.located list) (m2 : string list) : bool =
-  let split ms =
-    List.map (fun (m : string Asai.Range.located) -> m.value) (Modal.Modality.split_names ms) in
-  split m1 = split (List.map (Asai.Range.locate_opt None) m2)
-
 (* Interpret what was written at a slot of a notation that is used as a binder: a plain slot must be a variable, possibly ascribed (with any modality), which ascribes the domain of the abstraction.  A typed slot can be an ascribed variable with the slot's modality, or any other term, which is then the type of an anonymous variable; either way the type is an argument rather than the domain of the abstraction. *)
 let get_binder (slot : Pattern.slot) (Wrap x : wrapped_parse) :
     string option located * (string located list located * wrapped_parse) option =
@@ -205,14 +199,7 @@ let get_binder (slot : Pattern.slot) (Wrap x : wrapped_parse) :
   | Plain _, (name, dom) -> ({ value = name; loc = x.loc }, dom)
   | Typed { modality; _ }, (name, Some (m, ty)) ->
       let modality = process_modality modality in
-      (if
-         try
-           List.exists2
-             (fun (x : _ located) (y : _ located) -> x.value <> y.value)
-             (Modality.split_names m.value)
-             (Modality.split_names modality.value)
-         with Invalid_argument _ -> true
-       then
+      (if not (Modality.equal_names m.value modality.value) then
          let mname (m : _ located) =
            if List.is_empty m.value then "identity modality"
            else "modality " ^ String.concat " " (List.map (fun (x : _ located) -> x.value) m.value)

@@ -1,6 +1,7 @@
 open Bwd
 open Bwd.Infix
 open Dim
+open Modal
 open Util
 open Perhaps
 open List_extra
@@ -1247,8 +1248,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                         List.iter2
                           (fun x m ->
                             match List.assoc_opt x typed_modalities with
-                            | Some tm
-                              when not (User.same_modality (List.map (locate_opt None) tm) m) ->
+                            | Some tm when not (Modality.equal_names_unloc tm m) ->
                                 fatal
                                   (Invalid_notation_binder
                                      (`Arg_modality (x, tm, xs, body, PConstant c, m)))

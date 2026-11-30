@@ -91,6 +91,9 @@ val of_name_src :
 
 val to_string : ('a, 'm, 'b) t -> string
 val split_names : string located list -> string located list
+val split_names_unloc : string list -> string list
+val equal_names : string located list -> string located list -> bool
+val equal_names_unloc : string list -> string list -> bool
 
 val compare_name :
   string located list ->
