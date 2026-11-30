@@ -82,7 +82,7 @@ A notation can bind more than one variable, either together or separately:
 
 When the head of the notation is a constant, its type is verified, at notation-definition time, to take function arguments with the appropriate number of arguments at the appropriate places.  (This is not possible with a constructor head, since it could typecheck at many different datatypes.)
 
-When printing terms, a binding notation is only used if the appropriate arguments are actually abstractions: they are not eta-expanded.  Thus ``exists P`` prints as itself, whereas ``exists (x ↦ P x)`` prints as ``∃ x , P x``.
+When printing terms, a binding notation with a constant head is used whether or not the appropriate arguments are actually abstractions: if they aren't, they are eta-expanded, with variables named after those in the notation (or primed versions of them, if those names are already in use).  Thus ``exists P`` and ``exists (x ↦ P x)`` both print as ``∃ x , P x``, which is reasonable since they are definitionally equal.  With a constructor head, the notation is only used if the arguments are abstractions, since an argument of that constructor in some other datatype might not be a function.
 
 In all of the above examples, the domain and codomain of the function must be fixed, for instance if ``exists : ℕ → Type``.  To allow them to vary, you can indicate them explicitly in other slots of the notation, for instance
 
