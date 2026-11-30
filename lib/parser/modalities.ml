@@ -91,11 +91,9 @@ let pp_modality =
         with Modality_whitespace -> separated ()
       else separated ()
 
-(* Build a modality term from a nonidentity modality. *)
-let unparse_modality_name : type dom f mode. (dom, f, mode) Modality.t -> observation =
- fun fm ->
-  match Modality.name fm with
-  | [] -> fatal (Anomaly "identity modality in unparse_modality_name")
+(* Build a modality term from the name of a nonidentity modality. *)
+let unparse_modality_strings : string list -> observation = function
+  | [] -> fatal (Anomaly "identity modality in unparse_modality_strings")
   | x :: xs ->
       Term
         (List.fold_left
@@ -110,3 +108,6 @@ let unparse_modality_name : type dom f mode. (dom, f, mode) Modality.t -> observ
                   }))
            (unlocated (Ident ([ x ], [])))
            xs)
+
+let unparse_modality_name : type dom f mode. (dom, f, mode) Modality.t -> observation =
+ fun fm -> unparse_modality_strings (Modality.name fm)
