@@ -369,6 +369,6 @@ Reformatting a notation command
   
   notation(1) (x :♭♯| X) "⊠" Y … ≔ T X (x ↦ Y)
   
-  notation(1) (x :♭ {` comment `} ♯| X) "⊠⊠" Y … ≔ T X (x ↦ Y)
+  notation(1) (x : ♭ {` comment `} ♯ | X) "⊠⊠" Y … ≔ T X (x ↦ Y)
   
   axiom U : (X :♭♯| Type) → (x :♭♯| X) → Type

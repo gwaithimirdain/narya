@@ -1,11 +1,13 @@
 open Bwd
 open Util
+open Perhaps
 open Dim
 open Core
 open Raw
 open Reporter
 open Asai.Range
 open Notation
+open Modalities
 open Monad.Ops (Monad.Maybe)
 module StringMap = Map.Make (String)
 
@@ -216,9 +218,9 @@ and modality_name : type lt ls rt rs. (lt, ls, rt, rs) parse located -> string l
     | App { fn; arg; _ } -> (
         match arg.value with
         | Ident ([ x ], _) -> Snoc (go fn, locate_opt arg.loc x)
-        | _ -> fatal ?loc:arg.loc (Parse_error "invalid modality"))
+        | _ -> fatal ?loc:arg.loc (Parse_error "invalid modality 3"))
     | Ident ([ x ], _) -> Snoc (Emp, locate_opt loc x)
-    | _ -> fatal ?loc (Parse_error "invalid modality") in
+    | _ -> fatal ?loc (Parse_error "invalid modality 4") in
   locate_opt m.loc (Bwd.to_list (go m))
 
 and process_apps_head : type n lt ls rt rs.
@@ -333,21 +335,11 @@ type _ processed_tel =
       ('n, 'k, 'nk) Raw.tel * (string option, 'nk) Bwv.t * (Whitespace.t list, 'k) Vec.t
       -> 'n processed_tel
 
-let locate_modality : 'a Asai.Range.located list -> 'a located list located =
- fun modality ->
-  let rec last = function
-    | [] -> None
-    | [ x ] -> Some x
-    | _ :: xs -> last xs in
-  match last modality with
-  | None -> locate_opt None []
-  | Some l -> locate_opt (Range.merge_opt (List.hd modality).loc l.loc) modality
-
-let rec process_tel : type n. (string option, n) Bwv.t -> Parameter.t list -> n processed_tel =
+let rec process_tel : type n. (string option, n) Bwv.t -> some Parameter.t list -> n processed_tel =
  fun ctx parameters ->
   match parameters with
   | [] -> Processed_tel (Emp, ctx, [])
-  | { names; modality; ty; _ } :: parameters ->
+  | { names = Some names; modality; ty = Some ty; _ } :: parameters ->
       process_vars ctx names
         (Some (locate_modality (List.map (fun x -> locate_opt x.loc (fst x.value)) modality), ty))
         parameters
@@ -357,7 +349,7 @@ and process_vars : type n.
     (string option * Whitespace.t list) list ->
     (* We only carry the modality and type if we are at the first variable in the list. *)
     (string located list located * wrapped_parse) option ->
-    Parameter.t list ->
+    some Parameter.t list ->
     n processed_tel =
  fun ctx names argty parameters ->
   match names with

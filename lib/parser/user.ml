@@ -1,50 +1,39 @@
 open Util
+open Perhaps
 open Core
 open Reporter
 open Notation
 open PPrint
 open Print
+open Modalities
 module StringMap = Map.Make (String)
 
 (* A user notation pattern is a nonempty sequence of operator symbols and variable names.  There must be at least one operator symbol, and any two variable names must be separated by at least one symbol.  It is left-closed if the first element is an operator symbol and left-open if the first element is a variable, and similarly for right-open and -closed and the last element.  The two opennesses in turn determine whether it is infix, prefix, postfix, or outfix, but not its associativity or tightness.  *)
 
 module Pattern = struct
   (* A variable position of a pattern, or "slot", is usually a single variable.  It can also be a "typed binder" "(x : A)" for a notation that binds a variable, which is a single term position in the notation, but at which the user can write either an ascribed variable "(x : A)", binding x with type A, or just a term A, binding an anonymous variable with type A, as in a pi-type.  A typed binder can also be modal, "(x :μ| A)", in which case an ascribed variable at that position must have the same modality.  For a typed binder we remember the whitespace after the left parenthesis, the variable, the colon, each name in the modality, the bar (if the modality is nonempty), and the type; that after the right parenthesis is stored along with the slot as for any other one. *)
-  type slot =
-    | Plain of string
-    | Typed of {
-        var : string;
-        ty : string;
-        wslparen : Whitespace.t list;
-        wsvar : Whitespace.t list;
-        wscolon : Whitespace.t list;
-        modality : (string * Whitespace.t list) list;
-        wsbar : Whitespace.t list;
-        wsty : Whitespace.t list;
-      }
+  type slot = Plain of string * Whitespace.t list | Typed of none Parameter.t
 
   (* The variable names introduced by a slot. *)
   let slot_names : slot -> string list = function
-    | Plain x -> [ x ]
-    | Typed { var; ty; _ } -> [ var; ty ]
+    | Plain (x, _) -> [ x ]
+    | Typed { names = Else (var, _); ty = Else (ty, _); _ } -> [ var; ty ]
 
   (* This type ensures statically that all the invariants mentioned above must hold, and is parametrized by the left- and right-openness.
      Each symbol or slot is stored along with the type of space following it, except for those that occur last. *)
   type (_, _) t =
     | Op_nil : Token.t * Whitespace.t list -> (closed, closed) t
     (* If a pattern ends with a slot, that slot must be immediately preceded by an operator symbol, so we include that in the corresponding "nil". *)
-    | Var_nil :
-        (Token.t * space * Whitespace.t list) * (slot * Whitespace.t list)
-        -> (closed, 's opn) t
+    | Var_nil : (Token.t * space * Whitespace.t list) * slot -> (closed, 's opn) t
     | Op : (Token.t * space * Whitespace.t list) * ('left, 'right) t -> (closed, 'right) t
-    | Var : (slot * space * Whitespace.t list) * (closed, 'right) t -> ('s opn, 'right) t
+    | Var : (slot * space) * (closed, 'right) t -> ('s opn, 'right) t
 
   (* List the slots of a pattern. *)
   let rec slots : type left right. (left, right) t -> slot list = function
     | Op_nil _ -> []
-    | Var_nil (_, (x, _)) -> [ x ]
+    | Var_nil (_, x) -> [ x ]
     | Op (_, pat) -> slots pat
-    | Var ((x, _, _), pat) -> x :: slots pat
+    | Var ((x, _), pat) -> x :: slots pat
 
   let inner_symbols : type left right.
       (left, right) t ->
@@ -69,8 +58,7 @@ module Pattern = struct
   type _ right_t = Right : ('left, 'right) t -> 'right right_t
 
   (* Cons a variable on the left of any pattern, raising an error if that would put two variables next to each other. *)
-  let var : type left right s.
-      slot * space * Whitespace.t list -> (left, right) t -> (s opn, right) t =
+  let var : type left right s. slot * space -> (left, right) t -> (s opn, right) t =
    fun v pat ->
     match pat with
     | Op_nil _ as pat -> Var (v, pat)
@@ -86,30 +74,10 @@ module Pattern = struct
 end
 
 (* Print a slot of a pattern the way the user would enter it. *)
-let pp_slot : Pattern.slot -> document = function
-  | Plain x -> utf8string x
-  | Typed { var; ty; wslparen; wsvar; wscolon; modality; wsbar; wsty } ->
-      Token.pp LParen
-      ^^ pp_ws `None wslparen
-      ^^ utf8string var
-      ^^ pp_ws `Break wsvar
-      ^^ Token.pp Colon
-      (* As for modal ascriptions in terms, a single modality name is printed attached to the colon and bar, as is a composite one if all generators are single characters (with its names run together, although we keep any comments between them), while otherwise a composite one is spaced out. *)
-      ^^ (match modality with
-        | [] -> pp_ws `Nobreak wscolon
-        | ([ _ ] | _) when Modal.Modality.one_char () ->
-            pp_ws `None wscolon
-            ^^ concat_map (fun (m, wsm) -> utf8string m ^^ pp_ws `None wsm) modality
-            ^^ Token.pp (Op "|")
-            ^^ pp_ws `Nobreak wsbar
-        | ms ->
-            pp_ws `Nobreak wscolon
-            ^^ concat_map (fun (m, wsm) -> utf8string m ^^ pp_ws `Break wsm) ms
-            ^^ Token.pp (Op "|")
-            ^^ pp_ws `Nobreak wsbar)
-      ^^ utf8string ty
-      ^^ pp_ws `None wsty
-      ^^ Token.pp RParen
+let pp_slot : Whitespace.t list option -> Pattern.slot -> document * Whitespace.t list =
+ fun prews -> function
+  | Plain (x, ws) -> (optional (pp_ws `Break) prews ^^ utf8string x, ws)
+  | Typed p -> Parameter.pp prews p
 
 (* Print a *pattern* the way the user would enter it in a "notation" command, with quotes around the operator symbols. *)
 let pp_pattern : type left right. (left, right) Pattern.t -> document * Whitespace.t list =
@@ -118,13 +86,13 @@ let pp_pattern : type left right. (left, right) Pattern.t -> document * Whitespa
       (left, right) Pattern.t -> Whitespace.t list option -> document * Whitespace.t list =
    fun pattern prews ->
     match pattern with
-    | Var ((x, _, ws), pat) ->
+    | Var ((x, _), pat) ->
+        let doc, ws = pp_slot prews x in
         let ppat, wpat = go pat (Some ws) in
-        (group (optional (pp_ws `Break) prews ^^ pp_slot x) ^^ ppat, wpat)
-    | Var_nil ((op, _, opws), (x, varws)) ->
-        ( group (optional (pp_ws `Break) prews ^^ dquotes (Token.pp op))
-          ^^ group (pp_ws `Break opws ^^ pp_slot x),
-          varws )
+        (group doc ^^ ppat, wpat)
+    | Var_nil ((op, _, opws), x) ->
+        let doc, varws = pp_slot (Some opws) x in
+        (group (optional (pp_ws `Break) prews ^^ dquotes (Token.pp op)) ^^ group doc, varws)
     | Op ((op, _, ws), pat) ->
         let ppat, wpat = go pat (Some ws) in
         (group (optional (pp_ws `Break) prews ^^ dquotes (Token.pp op)) ^^ ppat, wpat)
@@ -243,7 +211,7 @@ let get_binder (slot : Pattern.slot) (Wrap x : wrapped_parse) :
   | Plain _, Binder (name, dom) -> ({ value = name; loc = x.loc }, dom)
   | Plain _, Not_binder -> fatal ?loc:x.loc (Invalid_notation_binding `Not_variable)
   | Typed { modality; _ }, Binder (name, Some (m, ty)) ->
-      let modality = List.map fst modality in
+      let modality = modality_strings modality in
       if not (same_modality m.value modality) then
         fatal ?loc:x.loc (Invalid_notation_binding (`Modality modality));
       ({ value = name; loc = x.loc }, Some (m, ty))
@@ -298,10 +266,10 @@ let make_user : prenotation -> notation =
             List.fold_left2
               (fun (terms, binder_args) slot (x : wrapped_parse) ->
                 match slot with
-                | Pattern.Plain k when List.mem k binders ->
+                | Pattern.Plain (k, _) when List.mem k binders ->
                     (terms, binder_args |> StringMap.add k (get_binder slot x))
-                | Plain k -> (terms |> StringMap.add k x, binder_args)
-                | Typed { var; ty; _ } -> (
+                | Plain (k, _) -> (terms |> StringMap.add k x, binder_args)
+                | Typed { names = Else (var, _); ty = Else (ty, _); _ } -> (
                     match get_binder slot x with
                     | name, Some (_, ty') ->
                         ( terms |> StringMap.add ty ty',
@@ -386,7 +354,7 @@ let make_user : prenotation -> notation =
                 Mlist.fold_left2
                   (fun (acc : Matchpattern.t StringMap.t) slot (Wrap x : wrapped_parse) ->
                     match slot with
-                    | Pattern.Plain k -> acc |> StringMap.add k (!global_processor.pattern x)
+                    | Pattern.Plain (k, _) -> acc |> StringMap.add k (!global_processor.pattern x)
                     | Typed _ -> fatal (Anomaly "typed binder in pattern"))
                   StringMap.empty pat_slots
                   (List.filter_map
@@ -420,7 +388,7 @@ let make_user : prenotation -> notation =
                     | Notn ((New.User, _), d) -> go false pattern (args d)
                     | _ -> pp_term x in
                   (Token.pp op ^^ pp_ws opbr wsop ^^ xdoc, xws)
-              | Var ((_, br, _), pat), Term x :: obs ->
+              | Var ((_, br), pat), Term x :: obs ->
                   (* Deal with left-associativity *)
                   let xdoc, xws =
                     match (first, x.value) with

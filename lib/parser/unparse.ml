@@ -13,6 +13,7 @@ open Notation
 open Builtins
 open Reporter
 open Printable
+open Modalities
 open Range
 open Readback
 module StringMap = Map.Make (String)
@@ -39,7 +40,8 @@ let dimtok : type n. Token.t -> n D.t -> (token_ws, ss_token_ws) Either.t =
   | Pos _ -> sstok tok (string_of_dim dim)
 
 (* A variable bound by an abstraction that has been peeled off, with the name it is displayed with and whether it was anonymous. *)
-type peeled = { name : string; anon : bool }
+type peeled =
+  | Peeled : { name : string; modality : ('a, 'm, 'b) Modality.t; anon : bool } -> peeled
 
 (* Just the function part of an unparser (see below), so that one can be built with the usual values of its other fields by 'unparser_of_fn'.  It must be defined before 'unparser', so that the field name 'unparse' refers to the latter by default. *)
 type unparse_fn = {
@@ -93,40 +95,23 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
   let first =
     List.map
       (function
-        | User.Pattern.Plain k -> (
+        | User.Pattern.Plain (k, _) -> (
             match StringMap.find_opt k terms with
             | Some x -> x
             | None ->
-                let { name; anon = _ } = find k binders in
+                let (Peeled { name; _ }) = find k binders in
                 unparser_of_fn { unparse = (fun _ _ -> var name) })
-        | Typed { var = x; ty; modality; _ } -> (
+        | Typed { names = Else (x, _); ty = Else (ty, _); _ } -> (
             let ty = find ty terms in
-            (* The modality of a typed binder is displayed as the modality it names would be, in particular with its generators run together if they are all single characters. *)
-            let modality =
-              let names =
-                List.map
-                  (fun (m : string located) -> m.value)
-                  (Modality.split_names (List.map (fun (m, _) -> unlocated m) modality)) in
-              let names =
-                if Modality.one_char () && names <> [] then [ String.concat "" names ] else names
-              in
-              List.map (fun m -> (m, ())) names in
-            let colon obs =
-              match modality with
-              | [] -> obs <: mktok Colon
-              | (m, _) :: ms ->
-                  let left_ok, right_ok = (No.le_refl No.plus_omega, No.le_refl No.plus_omega) in
-                  obs
-                  <: mktok Colon
-                  <: Term
-                       (List.fold_left
-                          (fun fn (m, _) -> unlocated (App { fn; arg = var m; left_ok; right_ok }))
-                          (var m) ms)
-                  <: mktok (Op "|") in
             match find x binders with
             (* A typed binder of an anonymous variable is displayed as just its type, like the domain of a non-dependent pi-type. *)
-            | { anon = true; _ } -> ty
-            | { name; anon = false } ->
+            | Peeled { anon = true; _ } -> ty
+            | Peeled { name; anon = false; modality } ->
+                let var_colon = Emp <: Term (var name) <: mktok Colon in
+                let var_colon_modality =
+                  match Modality.compare_id modality with
+                  | Eq -> var_colon
+                  | Neq -> var_colon <: unparse_modality_name modality <: mktok (Op "|") in
                 unparser_of_fn
                   {
                     unparse =
@@ -136,7 +121,7 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
                              ~inner:
                                (Multiple
                                   ( wstok LParen,
-                                    colon (Emp <: Term (var name))
+                                    var_colon_modality
                                     <: Term (ty.unparse No.Interval.entire No.Interval.entire),
                                     wstok RParen ))));
                   }))
@@ -549,28 +534,7 @@ let unparse_field_app (x : string) (fld : string) (pbij : string list) :
       unlocated (App { fn; arg; left_ok; right_ok })
   | _ -> fatal (Anomaly "impossible interval in unparse_field_app")
 
-(* Build a modality's name as an application spine of identifiers, e.g. "♭" or a parametrized "Gel A".  An unnamed (identity) modality becomes a placeholder. *)
-let unparse_modality_name : type dom f mode.
-    (dom, f, mode) Modality.t ->
-    (No.plus_omega, No.nonstrict, No.plus_omega, No.nonstrict) parse located =
- fun fm ->
-  match Modality.name fm with
-  | [] -> unlocated (Placeholder [])
-  | x :: xs ->
-      List.fold_left
-        (fun fn y ->
-          unlocated
-            (App
-               {
-                 fn;
-                 arg = unlocated (Ident ([ y ], []));
-                 left_ok = No.le_refl No.plus_omega;
-                 right_ok = No.le_refl No.plus_omega;
-               }))
-        (unlocated (Ident ([ x ], [])))
-        xs
-
-(* Wrap an already-unparsed term in the modal variable ascription "(inner :f| _)", which annotates a modal field projection or declaration with its locking modality f. *)
+(* Wrap an already-unparsed term in the modal variable ascription "(inner :f| _)", which annotates a modal field projection or declaration with its locking modality f.  The modality must not be the identity. *)
 let unparse_modal_ascription : type dom f mode lt ls rt rs.
     (No.minus_omega, No.nonstrict, No.minus_omega, No.nonstrict) parse located ->
     (dom, f, mode) Modality.t ->
@@ -584,7 +548,7 @@ let unparse_modal_ascription : type dom f mode lt ls rt rs.
               Emp
               <: Term inner
               <: mktok Colon
-              <: Term (unparse_modality_name fm)
+              <: unparse_modality_name fm
               <: mktok (Op "|")
               <: Term (unlocated (Placeholder [])),
               Left (RParen, ([], None)) )))
@@ -640,27 +604,6 @@ let constant_name : type n. n Names.t -> string list -> string list =
         name)
       else name
   | None -> name
-
-(* The name of a modality, as a spine of identifiers, or a placeholder for the identity. *)
-let unparse_modality_name : type dom modality mode. (dom, modality, mode) Modality.t -> observation
-    =
- fun modality ->
-  Term
-    (match Modality.name modality with
-    | [] -> unlocated (Placeholder [])
-    | m :: ms ->
-        List.fold_left
-          (fun fn m ->
-            unlocated
-              (App
-                 {
-                   fn;
-                   arg = unlocated (Ident ([ m ], []));
-                   left_ok = No.le_refl No.plus_omega;
-                   right_ok = No.le_refl No.plus_omega;
-                 }))
-          (unlocated (Ident ([ m ], [])))
-          ms)
 
 (* The composite of a nest of keys applied to a term, from the source of the innermost to the target of the outermost, if their sources and targets match up as they should. *)
 type any_cell = Any_cell : ('a, 'm, 'n, 'b) Modalcell.t -> any_cell
@@ -953,16 +896,18 @@ and peel_lams : type mode n s.
   if k <= 0 then Some ([], unparser_of_term vars tm)
   else
     match tm with
-    | Lam (boundvars, n, _, body) -> (
+    | Lam (boundvars, n, filter, body) -> (
         match D.compare_zero n with
         | Zero ->
             let anon =
               match top_variable boundvars with
               | `Anon _ -> true
               | `Named _ -> false in
+            let modality = Modality.filter_modality filter in
             let Variables (_, _, x), vars = Names.add vars boundvars in
             Option.map
-              (fun (names, body) -> ({ name = NICubeOf.find_top x; anon } :: names, body))
+              (fun (names, body) ->
+                (Peeled { name = NICubeOf.find_top x; anon; modality } :: names, body))
               (peel_lams vars body (k - 1))
         | Pos _ -> None)
     | _ -> None
