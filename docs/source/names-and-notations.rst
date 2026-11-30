@@ -35,7 +35,7 @@ The general form of the ``notation`` command is therefore:
 
    notation [(TIGHTNESS)] […] PATTERN […] ≔ HEAD ARGUMENTS
 
-We require the meaning (on the right side of the ``≔``) to have a special form: it must be a *head*, which is either a defined constant or a datatype constructor (see :ref:`Inductive datatypes and matching`), followed by a list of *exactly the same variables* that appear in the pattern, though perhaps in a different order.  This requirement enables Narya to *print* applications of the head by using the notation, in addition to *parsing* uses of the notation as applications of the head.  A constant can be associated to only one notation for printing it; if additional notations are declared later, they will all remain usable for parsing, but it is unpredictable which of them will be used for printing.  A constructor can be associated to one printing notation for each number of arguments it could be applied to, since the same constructor name could be used at different datatypes with different numbers of arguments.
+We require the meaning (on the right side of the ``≔``) to have a special form: it must be a *head*, which is either a defined constant or a datatype constructor (see :ref:`Inductive datatypes and matching`), followed by a list of *exactly the same variables* that appear in the pattern, though perhaps in a different order.  (This is generalized somewhat by :ref:`Binding notations`.)  This requirement enables Narya to *print* applications of the head by using the notation, in addition to *parsing* uses of the notation as applications of the head.  A constant can be associated to only one notation for printing it; if additional notations are declared later, they will all remain usable for parsing, but it is unpredictable which of them will be used for printing.  A constructor can be associated to one printing notation for each number of arguments it could be applied to, since the same constructor name could be used at different datatypes with different numbers of arguments.
 
 Every notation is automatically also assigned a *name*, which is obtained from its pattern by replacing the variables with ``_``, concatenating them and the symbols (unquoted) separated by spaces, and surrounding it with guillemets ``«»`` so that it becomes an atomic identifier.  The notation is then associated to this name in the namespace ``notations`` (see :ref:`Importing notations`).
 
@@ -54,6 +54,57 @@ There is one exception to this: if a left-open notation (infix or postfix) is a 
 If tightness and associativity are not set correctly, this rule can give rise to surprising parses.  For instance, we expect ``- a - b`` to parse as ``(- a) - b`` -- and it does, if prefix minus binds more tightly than infix subtraction -- but if those notations mistakenly have the same tightness, then ``- a - b`` parses as ``- (a (- b))``, which presumably then fails to typecheck since ``a`` is unlikely to be a function.  Similarly, we expect ``a - b - c`` to parse as ``(a - b) - c`` -- and it does, if infix subtraction is left-associative -- but if subtraction is nonassociative, then ``a - b - c`` parses as ``a - (b (- c))``, which then presumably fails to typecheck since ``b`` is unlikely to be a function.
 
 In principle, it would be possible to also allow the dual situation of a *right*-open notation that is a prefix of one or more right-closed notations, but this would be more difficult to parse without backtracking, and I don't know of any important applications for it.
+
+Binding notations
+^^^^^^^^^^^^^^^^^
+
+It is also possible to define a notation that binds variables, such as ``(x : A) × B x`` for ``Σ A B``, or ``∃ x, P x`` for ``exists P``.  The latter form, with an un-ascribed variable, is the simpler one; to define a notation of this form, the bound variable appears like an ordinary variable in the pattern, but then in the meaning, one of the arguments is an abstraction.
+
+.. code-block:: none
+
+   notation(1) "∃" x "," P ≔ exists (x ↦ P)
+
+A use of this notation then binds the variable ``x`` in the argument ``P`` (but not in any other arguments).  The variable can also be an underscore or ascribed, in which case this carries over to the abstraction that gets inserted: ``∃ _, P`` means ``exists (_ ↦ P)``, and ``∃ (x:A), P`` means ``exists ((x:A) ↦ P)``.
+
+It is still the case that every variable in the pattern must be used exactly once in the meaning, either as a binder or as a body or standalone argument.  The scoping of bound variables is determined only by the meaning, not by the ordering; for instance we can declare
+
+.. code-block:: none
+
+   notation(1) "∫" f "𝑑" x ≔ integral (x ↦ f)
+
+A notation can bind more than one variable, either together or separately:
+
+.. code-block:: none
+
+   notation(1) "∃²" x "," y "," P ≔ exists² (x y ↦ P)
+
+   notation(1) "∃₂" x "," P "∧" y "," Q ≔ exists₂ (x ↦ P) (y ↦ Q)
+
+When the head of the notation is a constant, its type is verified, at notation-definition time, to take function arguments with the appropriate number of arguments at the appropriate places.  (This is not possible with a constructor head, since it could typecheck at many different datatypes.)
+
+When printing terms, a binding notation is only used if the appropriate arguments are actually abstractions: they are not eta-expanded.  Thus ``exists P`` prints as itself, whereas ``exists (x ↦ P x)`` prints as ``∃ x , P x``.
+
+In all of the above examples, the domain and codomain of the function must be fixed, for instance if ``exists : ℕ → Type``.  To allow them to vary, you can indicate them explicitly in other slots of the notation, for instance
+
+.. code-block:: none
+
+   notation(1) "∃" x "∈" A "," P ≔ exists A (x ↦ P)
+
+where here we presume something like ``exists : (A : Type) → (A → Type) → Type``.  You might want to be more type-theoretic and use a colon instead of ``∈``, but a user-defined notation cannot involve a colon since that character has special meaning to Narya.  However, there is a special *typed binder* syntax for defining notations with an ascribed variable:
+
+.. code-block:: none
+
+   notation(1) "∃" (x : A) "," P ≔ exists A (x ↦ P)
+
+Note that the parentheses and the colon are *not* in quotation marks.  With a notation defined thusly, you can write ``∃(x:A), P x``.  Similarly, we can define an infix notation for Σ-types:
+
+.. code-block:: none
+
+   notation(1) (x : A) "×" B ≔ Σ A (x ↦ B)
+
+This sort of notation also has an automatic non-dependent specialization: if with the above definition you write ``A × B``, where the first argument is not an ascribed variable, it is interpreted as ``(_ : A) × B``.
+
+When using :ref:`Observational higher dimensions`, only zero-dimensional binders can appear in notations.  When using :ref:`Modal type theory`, a typed binder can be given a modal annotation, which must match the modal annotation wherever it is used (see :ref:`Modal binding notations`).
 
 
 Comments and strings

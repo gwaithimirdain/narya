@@ -77,11 +77,11 @@ let pp_ws ?(space_before_starting_comment = 1) (space : space) (ws : Whitespace.
         ^^ string "`}"
         ^^ blank 1
         ^^ pp ws (any_hardlines || List.length ls > 1) in
-  match ws with
-  | [] -> pp_space space
-  | [ `Newlines n ] when n < 2 -> pp_space space
-  | `Newlines n :: ws -> repeat n hardline ^^ pp ws true
-  | _ -> blank space_before_starting_comment ^^ pp ws false
+  if Whitespace.is_trivial ws then pp_space space
+  else
+    match ws with
+    | `Newlines n :: ws -> repeat n hardline ^^ pp ws true
+    | _ -> blank space_before_starting_comment ^^ pp ws false
 
 (* Whether pp_ws will end its output with a forced newline.  This must mirror the cases of pp_ws above; it assumes the caller's space isn't `Hard, which is the only one that forces a newline on its own.  A caller that follows pp_ws by something supplying its own linebreak (such as a `Nontrivial case-tree body) has to suppress that break when this is true, since otherwise the two newlines would combine into a blank line — which, being re-parsed as a blank line, would grow by one more line on every reformatting. *)
 let ws_ends_hard (ws : Whitespace.t list) : bool =

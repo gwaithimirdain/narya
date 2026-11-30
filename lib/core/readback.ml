@@ -71,6 +71,39 @@ let sort_of_val : type mode. mode Mode.t -> (mode, kinetic) value -> [ `Type | `
   Reporter.discard_errors ~fallback:(fun () -> `Other) @@ fun () ->
   sort_of_ty (Ctx.empty mode) (view_type ty "sort_of_val")
 
+(* The shape of the arguments of a function of a given type, as far as it can be seen by descending through its pi-types (evaluating them, so that a definition that unfolds to a pi-type counts as one): for each 0-dimensional pi-type, the name of its modality and the shapes of its domain (if it is not modal) and of its codomain; a higher-dimensional pi-type, whose arguments are cubes that we don't examine; or the end of the pi-types.  This is used to check the definition of a notation against its head, and since that is only a check, if anything goes wrong we say we don't know (though internal errors are still reported).  As in sort_of_ty, we use the context only to create new variables. *)
+type arg_shape =
+  | Arg_pi of { modality : string list; dom : unit -> arg_shape; cod : unit -> arg_shape }
+  | Arg_higher
+  | Arg_none
+
+let rec arg_shape_of_ty : type mode a z. (mode, z, a) Ctx.t -> (mode, kinetic) value -> arg_shape =
+ fun ctx ty ->
+  match view_type ty "arg_shape_of_ty" with
+  | Canonical (_, Pi { x = _; filter; doms; cods }, _, tyargs) -> (
+      match
+        (D.compare_zero (BindCube.dim cods), D.compare (TubeOf.inst tyargs) (BindCube.dim cods))
+      with
+      | Pos _, _ -> Arg_higher
+      | Zero, Neq ->
+          fatal (Dimension_mismatch ("arg_shape_of_ty", TubeOf.inst tyargs, BindCube.dim cods))
+      | Zero, Eq ->
+          let modality = Modality.filter_modality filter in
+          Arg_pi
+            {
+              modality = Modality.name modality;
+              dom =
+                (fun () ->
+                  let (Locked (_, lctx)) = Ctx.lock ctx modality in
+                  arg_shape_of_ty lctx (CubeOf.find_top doms));
+              cod =
+                (fun () ->
+                  let args, newnfs = dom_vars ctx modality doms in
+                  let newctx = Ctx.invis ctx (Modality.filter_idempotent filter) newnfs in
+                  arg_shape_of_ty newctx (tyof_app cods tyargs filter args));
+            })
+  | _ -> Arg_none
+
 (* The sort of the type of a field projected from a term of a given type, for displaying a degeneracy acting on a field variable (see readback_head).  As in sort_of_val, we fall back on the generic name if anything goes wrong. *)
 let sort_of_field_val : type mode.
     mode Mode.t ->

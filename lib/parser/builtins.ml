@@ -11,6 +11,7 @@ open Reporter
 open Notation
 open Monad.Ops (Monad.Maybe)
 open Range
+open Modalities
 module StringSet = Set.Make (String)
 
 module StringsSet = Set.Make (struct
@@ -101,43 +102,6 @@ let () =
     }
 
 (* ********************
-   Modalities
- ******************** *)
-
-(* Get a modality as a sequence of identifiers, with their locations. *)
-let get_modality : type lt ls rt rs a.
-    (string * Whitespace.t list -> a) -> (lt, ls, rt, rs) parse located -> a located list located =
- fun f m ->
-  let rec go : type lt ls rt rs. (lt, ls, rt, rs) parse located -> a located Bwd.t =
-   fun { value; loc } ->
-    with_loc loc @@ fun () ->
-    match value with
-    | App { fn; arg; _ } ->
-        with_loc arg.loc @@ fun () ->
-        let x =
-          match arg.value with
-          | Ident ([ x ], wsx) -> (x, wsx)
-          | _ -> fatal (Parse_error "invalid modality") in
-        Snoc (go fn, locate_opt arg.loc (f x))
-    | Ident ([ x ], wsx) -> Snoc (Emp, locate_opt loc (f (x, wsx)))
-    | _ -> fatal (Parse_error "invalid modality") in
-  locate_modality (Bwd.to_list (go m))
-
-let pp_modality =
- fun wscolon f m wsbar ->
-  match m with
-  | [] -> pp_ws `Nobreak wscolon ^^ pp_ws `None wsbar
-  | [ (m : _ located) ] ->
-      pp_ws `None wscolon ^^ utf8string (f m.value) ^^ Token.pp (Op "|") ^^ pp_ws `Nobreak wsbar
-  | ms ->
-      group
-        (pp_ws `Nobreak wscolon
-        ^^ separate_map (break 1) (fun (x : _ located) -> utf8string (f x.value)) ms
-        ^^ break 1
-        ^^ Token.pp (Op "|")
-        ^^ pp_ws `Nobreak wsbar)
-
-(* ********************
    Ascribed variables
  ******************** *)
 
@@ -210,7 +174,7 @@ let () =
             ] ->
                 let ptm, wtm = pp_term tm in
                 let pty, wty = pp_term ty in
-                let m = (get_modality fst modality).value in
+                let m = (get_modality Fun.id modality).value in
                 ( group
                     (Token.pp ldelim
                     ^^ align
@@ -220,7 +184,7 @@ let () =
                                  (ptm
                                  ^^ pp_ws `Break wtm
                                  ^^ Token.pp Colon
-                                 ^^ pp_modality wscolon Fun.id m wsbar
+                                 ^^ pp_modality wscolon m wsbar
                                  ^^ pty))
                          ^^ pp_ws `None wty
                          ^^ Token.pp rdelim)),
@@ -254,17 +218,7 @@ type _ extended_ctx =
       * (string located list located, 'm) Bwv.t
       -> 'n extended_ctx
 
-(* Require the argument to be either a valid local variable name (to be bound, so faces of cubical variables are not allowed) or an underscore, and return a corresponding 'string option'. *)
-let get_var : type lt ls rt rs. (lt, ls, rt, rs) parse located -> string option =
- fun { value; loc } ->
-  with_loc loc @@ fun () ->
-  match value with
-  | Ident ([ x ], _) when Lexer.valid_var x -> Some x
-  | Ident (xs, _) -> fatal (Invalid_variable xs)
-  | Placeholder _ -> None
-  | _ -> fatal (Parse_error "invalid variable")
-
-(* Similarly, but could be a sequence of variables like "x y z", returned as a Bwd. *)
+(* Like get_var, but could be a sequence of variables like "x y z", returned as a Bwd. *)
 let rec get_var_list : type lt ls rt rs. (lt, ls, rt, rs) parse located -> string option Bwd.t =
  fun { value; loc } ->
   with_loc loc @@ fun () ->
@@ -825,8 +779,8 @@ let pp_abslets obs :
                   let pcolon =
                     match modality with
                     | Some (Wrap modality, wsbar) ->
-                        let m = (get_modality fst modality).value in
-                        Token.pp Colon ^^ pp_modality wscolon Fun.id m wsbar
+                        let m = (get_modality Fun.id modality).value in
+                        Token.pp Colon ^^ pp_modality wscolon m wsbar
                     | None -> Token.pp Colon ^^ pp_ws `Nobreak wscolon in
                   (group (pp_ws `Break wx ^^ pcolon ^^ pty), wty)
               | None -> (empty, wx) in
@@ -1060,7 +1014,7 @@ type pi_dom =
       wsarrow : arrow_opt;
       vars : (string option located * Whitespace.t list) list;
       tok : Token.t;
-      modality : string located list located;
+      modality : (string * Whitespace.t list) located list located;
       ty : wrapped_parse;
       wslparen : Whitespace.t list;
       wscolon : Whitespace.t list;
@@ -1116,7 +1070,7 @@ let get_pi_args : type lt ls rt rs.
               let* vars = process_var_list xs [] in
               return
                 (make_dep wsarrow vars tok ldelim wslparen wscolon
-                   ~modality:(get_modality fst modality) ~wsbar (Wrap ty) rdelim wsrparen
+                   ~modality:(get_modality Fun.id modality) ~wsbar (Wrap ty) rdelim wsrparen
                 :: accum)
           | _ -> None)
       | _ -> None in
@@ -1216,6 +1170,7 @@ let rec process_pi : type n lt ls rt rs.
       let (Pi_vars (names, ctx)) = pi_vars ctx x xs in
       let cod = process_pi ctx higher doms cod in
       let loc = Range.merge_opt loc cod.loc in
+      let modality = process_modality modality in
       match (higher, cdom.value, cod.value) with
       | `Lower, _, _ -> { value = Synth (Pi (names, modality, cdom, cod)); loc }
       | `Higher, Synth sdom, Synth scod ->
@@ -1269,6 +1224,7 @@ let rec process_higher_dom_group : type n.
         match loc with
         | Some loc -> Some loc
         | None -> xloc in
+      let modality = process_modality modality in
       match implicit with
       | `Explicit ->
           (* The primary domain ends the group, so any other variables sharing its type become further pi-types with only a primary domain. *)
@@ -1352,7 +1308,7 @@ let pp_doms : pi_dom list -> document * Whitespace.t list =
                     ^^ hang 2 pvars
                     ^^ optional (pp_ws `Break) wvars
                     ^^ Token.pp Colon
-                    ^^ pp_modality wscolon Fun.id modality.value wsbar
+                    ^^ pp_modality wscolon modality.value wsbar
                     ^^ pty
                     ^^ pp_ws `None wty
                     ^^ Token.pp (if implicit = `Implicit then RBrace else RParen)),
@@ -3273,6 +3229,7 @@ let rec process_dataconstr : type n.
                 (function
                   | Dep { vars = []; _ } -> None
                   | Dep { vars; modality; ty; implicit = `Explicit; _ } ->
+                      let modality = process_modality modality in
                       Some (var_names vars, modality, ty)
                   | Dep { implicit = `Implicit; _ } ->
                       fatal (Unimplemented "general implicit function-types")

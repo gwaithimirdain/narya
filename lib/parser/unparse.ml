@@ -13,6 +13,7 @@ open Notation
 open Builtins
 open Reporter
 open Printable
+open Modalities
 open Range
 open Readback
 module StringMap = Map.Make (String)
@@ -38,36 +39,93 @@ let dimtok : type n. Token.t -> n D.t -> (token_ws, ss_token_ws) Either.t =
   | Zero -> wstok tok
   | Pos _ -> sstok tok (string_of_dim dim)
 
-(* A "delayed" result of unparsing that needs only to know the tightness intervals to produce a result. *)
-type unparser = {
-  implicitness : [ `Explicit | `Implicit ];
+(* A variable bound by an abstraction that has been peeled off, with the name it is displayed with and whether it was anonymous. *)
+type peeled =
+  | Peeled : { name : string; modality : ('a, 'm, 'b) Modality.t; anon : bool } -> peeled
+
+(* Just the function part of an unparser (see below), so that one can be built with the usual values of its other fields by 'unparser_of_fn'.  It must be defined before 'unparser', so that the field name 'unparse' refers to the latter by default. *)
+type unparse_fn = {
   unparse :
     'lt 'ls 'rt 'rs.
     ('lt, 'ls) No.iinterval -> ('rt, 'rs) No.iinterval -> ('lt, 'ls, 'rt, 'rs) parse located;
 }
 
-(* If the head of an application spine is a constant or constructor, and it has an associated notation, and there are enough of the supplied arguments to instantiate the notation, split off that many arguments and return the notation, those arguments permuted to match the order of the pattern variables in the notation, the symbols to intersperse with them, and the remaining arguments.  The arguments split off must all be explicit. *)
+(* A "delayed" result of unparsing that needs only to know the tightness intervals to produce a result.  If it is the unparsing of a term that is an iterated abstraction, it can also peel off a given number of those abstractions, returning the variables they bind and the delayed unparsing of the body; this is used to display it as an argument of a notation that binds variables. *)
+type unparser = {
+  implicitness : [ `Explicit | `Implicit ];
+  unparse :
+    'lt 'ls 'rt 'rs.
+    ('lt, 'ls) No.iinterval -> ('rt, 'rs) No.iinterval -> ('lt, 'ls, 'rt, 'rs) parse located;
+  peel : int -> (peeled list * unparser) option;
+}
+
+let no_peel : int -> (peeled list * unparser) option = fun _ -> None
+
+(* The usual sort of unparser: an explicit argument that isn't an abstraction that can be peeled off. *)
+let unparser_of_fn ({ unparse } : unparse_fn) : unparser =
+  { implicitness = `Explicit; unparse; peel = no_peel }
+
+(* If the head of an application spine is a constant or constructor, and it has an associated notation, and there are enough of the supplied arguments to instantiate the notation, split off that many arguments and return the notation, those arguments permuted to match the order of the slots in the notation, the symbols to intersperse with them, and the remaining arguments.  The arguments split off must all be explicit.  An argument that the notation abstracts over some of its variables must be an abstraction over that many variables, whose body is the argument of the notation and whose variables are displayed at the slots of those variables; otherwise the notation doesn't apply. *)
 let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Constr.t ] -> _ -> _ =
  fun head args ->
   let open Monad.Ops (Monad.Maybe) in
-  let* { keys = _; notn; pat_vars; val_vars; inner_symbols } =
+  let* { keys = _; notn; pat_slots; val_args; inner_symbols } =
     match head with
     | `Term (Const c) -> Scope.Situation.unparse (`Constant c)
     | `Constr c -> Scope.Situation.unparse (`Constr (c, Bwd.length args))
     (* TODO: Can we associate notations to Fields too? *)
     | _ -> None in
   (* There's probably a more efficient way to do this that doesn't involve converting to and from forwards lists, but this way is more natural and easier to understand, and I think this is unlikely to be a performance bottleneck. *)
-  let rec take_labeled labels elts acc =
+  let rec take_labeled labels elts terms binders =
     match (labels, elts) with
-    | [], _ -> return (acc, elts)
+    | [], _ -> return (terms, binders, elts)
     | _ :: _, [] -> None
     (* An implicit argument, such as a strict face of a higher-dimensional argument, can't be the argument of a notation, all of whose arguments are explicit. *)
     | _ :: _, { implicitness = `Implicit; _ } :: _ -> None
-    | k :: labels, x :: elts -> take_labeled labels elts (acc |> StringMap.add k x) in
-  let* first, rest = take_labeled val_vars (Bwd.to_list args) StringMap.empty in
+    | User.Arg k :: labels, x :: elts ->
+        take_labeled labels elts (terms |> StringMap.add k x) binders
+    | Abs (xs, body) :: labels, x :: elts ->
+        let* names, bodyx = x.peel (List.length xs) in
+        let binders = List.fold_left2 (fun acc x n -> acc |> StringMap.add x n) binders xs names in
+        take_labeled labels elts (terms |> StringMap.add body bodyx) binders in
+  let* terms, binders, rest =
+    take_labeled val_args (Bwd.to_list args) StringMap.empty StringMap.empty in
+  let find k map = StringMap.find_opt k map <|> Anomaly "not found in get_notation" in
+  let var name = unlocated (Ident ([ name ], [])) in
   let first =
-    List.map (fun k -> StringMap.find_opt k first <|> Anomaly "not found in get_notation") pat_vars
-  in
+    List.map
+      (function
+        | User.Pattern.Plain (k, _) -> (
+            match StringMap.find_opt k terms with
+            | Some x -> x
+            | None ->
+                let (Peeled { name; _ }) = find k binders in
+                unparser_of_fn { unparse = (fun _ _ -> var name) })
+        | Typed { names = Else (x, _); ty = Else (ty, _); _ } -> (
+            let ty = find ty terms in
+            match find x binders with
+            (* A typed binder of an anonymous variable is displayed as just its type, like the domain of a non-dependent pi-type. *)
+            | Peeled { anon = true; _ } -> ty
+            | Peeled { name; anon = false; modality } ->
+                let var_colon = Emp <: Term (var name) <: mktok Colon in
+                let var_colon_modality =
+                  match Modality.compare_id modality with
+                  | Eq -> var_colon
+                  | Neq -> var_colon <: unparse_modality_name modality <: mktok (Op "|") in
+                unparser_of_fn
+                  {
+                    unparse =
+                      (fun _ _ ->
+                        unlocated
+                          (outfix ~notn:Postprocess.ascvar
+                             ~inner:
+                               (Multiple
+                                  ( wstok LParen,
+                                    var_colon_modality
+                                    <: Term (ty.unparse No.Interval.entire No.Interval.entire),
+                                    wstok RParen ))));
+                  }))
+      pat_slots in
   (* Constructors don't belong to a function-type, so their notation can't be applied to "more arguments" as a function.  Thus, if there are more arguments leftover, it means that the constructor is being used at a different datatype that takes a different number of arguments, and so the notation shouldn't be applied at all (just as if there were too few arguments). *)
   match (head, rest) with
   | `Constr _, _ :: _ -> None
@@ -476,28 +534,7 @@ let unparse_field_app (x : string) (fld : string) (pbij : string list) :
       unlocated (App { fn; arg; left_ok; right_ok })
   | _ -> fatal (Anomaly "impossible interval in unparse_field_app")
 
-(* Build a modality's name as an application spine of identifiers, e.g. "♭" or a parametrized "Gel A".  An unnamed (identity) modality becomes a placeholder. *)
-let unparse_modality_name : type dom f mode.
-    (dom, f, mode) Modality.t ->
-    (No.plus_omega, No.nonstrict, No.plus_omega, No.nonstrict) parse located =
- fun fm ->
-  match Modality.name fm with
-  | [] -> unlocated (Placeholder [])
-  | x :: xs ->
-      List.fold_left
-        (fun fn y ->
-          unlocated
-            (App
-               {
-                 fn;
-                 arg = unlocated (Ident ([ y ], []));
-                 left_ok = No.le_refl No.plus_omega;
-                 right_ok = No.le_refl No.plus_omega;
-               }))
-        (unlocated (Ident ([ x ], [])))
-        xs
-
-(* Wrap an already-unparsed term in the modal variable ascription "(inner :f| _)", which annotates a modal field projection or declaration with its locking modality f. *)
+(* Wrap an already-unparsed term in the modal variable ascription "(inner :f| _)", which annotates a modal field projection or declaration with its locking modality f.  The modality must not be the identity. *)
 let unparse_modal_ascription : type dom f mode lt ls rt rs.
     (No.minus_omega, No.nonstrict, No.minus_omega, No.nonstrict) parse located ->
     (dom, f, mode) Modality.t ->
@@ -511,7 +548,7 @@ let unparse_modal_ascription : type dom f mode lt ls rt rs.
               Emp
               <: Term inner
               <: mktok Colon
-              <: Term (unparse_modality_name fm)
+              <: unparse_modality_name fm
               <: mktok (Op "|")
               <: Term (unlocated (Placeholder [])),
               Left (RParen, ([], None)) )))
@@ -568,27 +605,6 @@ let constant_name : type n. n Names.t -> string list -> string list =
       else name
   | None -> name
 
-(* The name of a modality, as a spine of identifiers, or a placeholder for the identity. *)
-let unparse_modality_name : type dom modality mode. (dom, modality, mode) Modality.t -> observation
-    =
- fun modality ->
-  Term
-    (match Modality.name modality with
-    | [] -> unlocated (Placeholder [])
-    | m :: ms ->
-        List.fold_left
-          (fun fn m ->
-            unlocated
-              (App
-                 {
-                   fn;
-                   arg = unlocated (Ident ([ m ], []));
-                   left_ok = No.le_refl No.plus_omega;
-                   right_ok = No.le_refl No.plus_omega;
-                 }))
-          (unlocated (Ident ([ m ], [])))
-          ms)
-
 (* The composite of a nest of keys applied to a term, from the source of the innermost to the target of the outermost, if their sources and targets match up as they should. *)
 type any_cell = Any_cell : ('a, 'm, 'n, 'b) Modalcell.t -> any_cell
 
@@ -633,7 +649,7 @@ let rec unparse : type mode n lt ls rt rs s.
   | Var x -> unlocated (Ident (Names.lookup vars x, []))
   | Const c -> (
       match Scope.Situation.unparse (`Constant c) with
-      | Some { keys = _; notn = Wrap notn; pat_vars = []; val_vars = []; inner_symbols } ->
+      | Some { keys = _; notn = Wrap notn; pat_slots = []; val_args = []; inner_symbols } ->
           unparse_notation notn [] inner_symbols li ri
       | _ -> unlocated (Ident (constant_name vars (Scope.name_of c), [])))
   | Meta (v, _) -> (
@@ -669,18 +685,18 @@ let rec unparse : type mode n lt ls rt rs s.
   | App _ -> (
       match get_spine tm with
       | `App (fn, args) ->
-          unparse_spine vars (`Term fn) (Bwd.map (make_unparser_implicit vars) args) li ri
+          unparse_spine vars (`Term fn) (Bwd.map (unparser_of_spine_arg vars) args) li ri
       | `Field (head, fld, ins, args) ->
           unparse_spine vars
             (`Field (head, fld, ins))
-            (Bwd.map (make_unparser_implicit vars) args)
+            (Bwd.map (unparser_of_spine_arg vars) args)
             li ri)
   (* A nontrivial key is treated by get_spine as an opaque head, which routes back to here; we handle it directly rather than through get_spine (which would loop). *)
   | Key { tm = body; cell; plus_tgt = Plus_with_locks (comp, _); plus_src } ->
       unparse_key vars body cell comp plus_src li ri
   | Act (_, tm, s, sort) ->
       unparse_act ~sort vars
-        { implicitness = `Explicit; unparse = (fun li ri -> unparse vars tm li ri) }
+        (unparser_of_fn { unparse = (fun li ri -> unparse vars tm li ri) })
         s li ri
   | Let (x, Modal (modality, plus, tm), body) -> (
       let tm = unparse (Names.add_lock vars plus) tm No.Interval.entire No.Interval.entire in
@@ -828,7 +844,7 @@ let rec unparse : type mode n lt ls rt rs s.
             | `Hide ->
                 of_list_map
                   (fun (Modal (_modality, plus, x)) ->
-                    make_unparser (Names.add_lock vars plus) (CubeOf.find_top x))
+                    unparser_of_term (Names.add_lock vars plus) (CubeOf.find_top x))
                   args
             (* When displaying implicits, we print the whole boundary of each argument, with the strict faces in braces. *)
             | `Show ->
@@ -843,7 +859,7 @@ let rec unparse : type mode n lt ls rt rs s.
                               match is_id_sface fa with
                               | Some _ -> `Explicit
                               | None -> `Implicit in
-                            s := Snoc (!s, make_unparser_implicit vars (Spine_arg (Left plus, x, i))));
+                            s := Snoc (!s, unparser_of_spine_arg vars (Spine_arg (Left plus, x, i))));
                       }
                       [ x ];
                     !s)
@@ -864,9 +880,37 @@ let rec unparse : type mode n lt ls rt rs s.
   (* A subterm omitted from a term too large to display. *)
   | Overflow -> unparse_notation Postprocess.omitted [] (`Single Omitted) li ri
 
-(* The master unparsing function can easily be delayed. *)
-and make_unparser : type mode n s. n Names.t -> (mode, n, s) term -> unparser =
- fun vars tm -> { implicitness = `Explicit; unparse = (fun li ri -> unparse vars tm li ri) }
+(* The unparser of a term: the master unparsing function, delayed, which can also peel off the abstractions at the front of the term. *)
+and unparser_of_term : type mode n s. n Names.t -> (mode, n, s) term -> unparser =
+ fun vars tm ->
+  {
+    implicitness = `Explicit;
+    peel = peel_lams vars tm;
+    unparse = (fun li ri -> unparse vars tm li ri);
+  }
+
+(* Peel off a given number of 0-dimensional abstractions from a term, if it has that many. *)
+and peel_lams : type mode n s.
+    n Names.t -> (mode, n, s) term -> int -> (peeled list * unparser) option =
+ fun vars tm k ->
+  if k <= 0 then Some ([], unparser_of_term vars tm)
+  else
+    match tm with
+    | Lam (boundvars, n, filter, body) -> (
+        match D.compare_zero n with
+        | Zero ->
+            let anon =
+              match top_variable boundvars with
+              | `Anon _ -> true
+              | `Named _ -> false in
+            let modality = Modality.filter_modality filter in
+            let Variables (_, _, x), vars = Names.add vars boundvars in
+            Option.map
+              (fun (names, body) ->
+                (Peeled { name = NICubeOf.find_top x; anon; modality } :: names, body))
+              (peel_lams vars body (k - 1))
+        | Pos _ -> None)
+    | _ -> None
 
 (* The body of a let-only displayed without its clauses.  A let-only of positive dimension degenerates its body, so then we display the body acted on by the degeneracy from dimension zero, named according to the sort of its type. *)
 and unparse_letonly_body : type mode n k b s lt ls rt rs.
@@ -879,7 +923,7 @@ and unparse_letonly_body : type mode n k b s lt ls rt rs.
     (rt, rs) No.iinterval ->
     (lt, ls, rt, rs) parse located =
  fun vars bodyvars body ty tmenv li ri ->
-  let body = { implicitness = `Explicit; unparse = (fun li ri -> unparse bodyvars body li ri) } in
+  let body = unparser_of_fn { unparse = (fun li ri -> unparse bodyvars body li ri) } in
   unparse_act ~sort:(sort_of_type_term ty, `Other) vars body (deg_zero (dim_term_env tmenv)) li ri
 
 (* Unparse the clauses of a let-only, walking its body context and its environment of bound terms together, and returning also the names of the body context.  The bound terms are unparsed in the ambient context, while each type is unparsed in the body context up to its variable.  The ambient context of the bound terms to the left of a lock or key is obtained by splitting off the locks it stripped, as for a key applied to a term. *)
@@ -997,18 +1041,19 @@ and uninst_letonly_type : type mode b n. n D.t -> (mode, b, kinetic) term -> (mo
       | _ -> fatal (Anomaly "dimension mismatch in type of let-only cube variable"))
   | Pos _, _ -> fatal (Anomaly "uninstantiated type of let-only cube variable")
 
-(* A version that wraps implicit arguments in braces. *)
-and make_unparser_implicit : type n. n Names.t -> (n, kinetic) spine_arg -> unparser =
+(* The unparser of an argument in an application spine: that of its term if it is explicit, while if it is implicit it is wrapped in braces and can't be peeled. *)
+and unparser_of_spine_arg : type n. n Names.t -> (n, kinetic) spine_arg -> unparser =
  fun vars (Spine_arg (plus, tm, i)) ->
   let vars =
     match plus with
     | Left plus -> Names.add_lock vars plus
     | Right Eq -> vars in
   match i with
-  | `Explicit -> { implicitness = `Explicit; unparse = (fun li ri -> unparse vars tm li ri) }
+  | `Explicit -> unparser_of_term vars tm
   | `Implicit ->
       {
         implicitness = `Implicit;
+        peel = no_peel;
         unparse =
           (fun _ _ ->
             let tm = unparse vars tm No.Interval.entire No.Interval.entire in
@@ -1186,9 +1231,7 @@ and unparse_constr_display : type lt ls rt rs.
     (rt, rs) No.iinterval ->
     (lt, ls, rt, rs) parse located =
  fun c argunps output li ri ->
-  let head =
-    { implicitness = `Explicit; unparse = (fun _ _ -> unlocated (Constr (Constr.to_string c, []))) }
-  in
+  let head = unparser_of_fn { unparse = (fun _ _ -> unlocated (Constr (Constr.to_string c, []))) } in
   match output with
   | None -> unparse_spine Names.empty (`Unparser head) argunps li ri
   | Some output -> (
@@ -1246,22 +1289,21 @@ and unparse_dataconstr : type mode a lt ls rt rs.
             go newvars
               (Snoc
                  ( accum,
-                   {
-                     implicitness = `Explicit;
-                     unparse =
-                       (fun _ _ ->
-                         unparse_pi_dom (NICubeOf.find_top xs) (Modality.name modality)
-                           (unparse (Names.add_lock vars plus) (CubeOf.find_top doms)
-                              No.Interval.entire No.Interval.entire));
-                   } ))
+                   unparser_of_fn
+                     {
+                       unparse =
+                         (fun _ _ ->
+                           unparse_pi_dom (NICubeOf.find_top xs) (Modality.name modality)
+                             (unparse (Names.add_lock vars plus) (CubeOf.find_top doms)
+                                No.Interval.entire No.Interval.entire));
+                     } ))
               cod)
     | _ -> output vars accum tm
   and output : type b.
       b Names.t -> unparser Bwd.t -> (mode, b, kinetic) term -> (lt, ls, rt, rs) parse located =
    fun vars accum tm ->
     let output =
-      if show_output then
-        Some { implicitness = `Explicit; unparse = (fun li ri -> unparse vars tm li ri) }
+      if show_output then Some (unparser_of_fn { unparse = (fun li ri -> unparse vars tm li ri) })
       else None in
     unparse_constr_display c accum output li ri in
   go vars Emp ty
@@ -1331,7 +1373,7 @@ and unparse_match : type mode window dom n aw m lt ls rt rs.
 (* Add the pattern variables bound by one argument of a constructor in a match branch to the argument spine of the pattern.  A cube variable is a single explicit argument, while an explicit boundary is one argument for each face, with the strict faces in braces and the top face explicit, exactly as in a non-cube abstraction. *)
 and unparse_pattern_var : unparser Bwd.t -> Names.pattern_var -> unparser Bwd.t =
  fun args -> function
-  | Cube_var x -> Snoc (args, { implicitness = `Explicit; unparse = (fun _ _ -> unparse_var x) })
+  | Cube_var x -> Snoc (args, unparser_of_fn { unparse = (fun _ _ -> unparse_var x) })
   | Boundary_var (Variables (_, _, xs)) ->
       let module Fold = NICubeOf.Traverse (struct
         type 'acc t = unparser Bwd.t
@@ -1344,9 +1386,13 @@ and unparse_pattern_var : unparser Bwd.t -> Names.pattern_var -> unparser Bwd.t 
        fun s acc (NFamOf x) ->
         let arg =
           match is_id_sface s with
-          | Some _ -> { implicitness = `Explicit; unparse = (fun _ _ -> unparse_var x) }
-          | None -> { implicitness = `Implicit; unparse = (fun _ _ -> braceize (unparse_var x)) }
-        in
+          | Some _ -> unparser_of_fn { unparse = (fun _ _ -> unparse_var x) }
+          | None ->
+              {
+                implicitness = `Implicit;
+                peel = no_peel;
+                unparse = (fun _ _ -> braceize (unparse_var x));
+              } in
         (NFamOf (), Snoc (acc, arg)) in
       snd (Fold.fold_map_left { foldmap = (fun s acc x -> folder s acc x) } args xs)
 
@@ -1434,10 +1480,8 @@ and unparse_spine : type mode n lt ls rt rs s.
   | Some (Wrap notn, args, inner_symbols, (Snoc _ as rest)) ->
       unparse_spine ~more vars
         (`Unparser
-           {
-             implicitness = `Explicit;
-             unparse = (fun li ri -> unparse_notation notn args inner_symbols li ri);
-           })
+           (unparser_of_fn
+              { unparse = (fun li ri -> unparse_notation notn args inner_symbols li ri) }))
         rest li ri
   (* If not, we proceed to unparse it as an application spine, recursively. *)
   | None -> (
@@ -1622,12 +1666,12 @@ and unparse_universe : type mode n k lt ls rt rs.
       match Mode.compare mode umode with
       | Eq ->
           unparse_act ~sort:(`Type, `Canonical) vars
-            {
-              implicitness = `Explicit;
-              unparse =
-                (fun _ _ ->
-                  unlocated (outfix ~notn:universe ~inner:(Single (wstok (Ident [ name ])))));
-            }
+            (unparser_of_fn
+               {
+                 unparse =
+                   (fun _ _ ->
+                     unlocated (outfix ~notn:universe ~inner:(Single (wstok (Ident [ name ])))));
+               })
             (deg_zero n) li ri
       | Neq -> unparse_universe vars mode n uus li ri)
 
@@ -1715,11 +1759,7 @@ and unparse_numeral : type mode n lt ls rt rs.
   let one = Constr.intern "one" in
   let suc = Constr.intern "suc" in
   let make_numeral dim k =
-    let tm =
-      {
-        implicitness = `Explicit;
-        unparse = (fun _ _ -> unlocated (Ident ([ string_of_int k ], [])));
-      } in
+    let tm = unparser_of_fn { unparse = (fun _ _ -> unlocated (Ident ([ string_of_int k ], []))) } in
     Some (unparse_act ~sort:(`Other, `Other) Names.empty tm (deg_zero dim) li ri) in
   let rec getsucs : type c.
       c Names.t -> (mode, c, kinetic) term -> int -> (lt, ls, rt, rs) parse located option =
@@ -1734,14 +1774,12 @@ and unparse_numeral : type mode n lt ls rt rs.
         | Neq -> None)
     | _ -> (
         match Scope.Situation.successor () with
-        | Some { notn = Wrap notn; pat_vars; val_vars = _; inner_symbols; keys = _ }
-          when k > 0 && List.length pat_vars = 2 ->
-            let base = make_unparser vars tm in
+        | Some { notn = Wrap notn; pat_slots; val_args = _; inner_symbols; keys = _ }
+          when k > 0 && List.length pat_slots = 2 ->
+            let base = unparser_of_term vars tm in
             let count =
-              {
-                implicitness = `Explicit;
-                unparse = (fun _ _ -> unlocated (Ident ([ string_of_int k ], [])));
-              } in
+              unparser_of_fn { unparse = (fun _ _ -> unlocated (Ident ([ string_of_int k ], []))) }
+            in
             Some (unparse_notation notn [ base; count ] inner_symbols li ri)
         | _ -> None) in
   getsucs vars tm 0
@@ -1767,10 +1805,10 @@ and unparse_act : type n lt ls rt rs a b.
             if k <= 0 then tm
             else
               iterate (k - 1)
-                {
-                  implicitness = `Explicit;
-                  unparse = (fun li ri -> unparse_spine vars (`Degen str) (Snoc (Emp, tm)) li ri);
-                } in
+                (unparser_of_fn
+                   {
+                     unparse = (fun li ri -> unparse_spine vars (`Degen str) (Snoc (Emp, tm)) li ri);
+                   }) in
           (iterate k tm).unparse li ri
       | None ->
           unlocated
@@ -1819,29 +1857,28 @@ and unparse_named_inst : type mode n lt ls rt rs m k mk s.
           (* We include the argument explicitly if it is codimension-1. *)
           match is_codim1 fa with
           | Some () ->
-              s := Snoc (!s, make_unparser_implicit xvars (Spine_arg (Right Eq, x, `Explicit)))
+              s := Snoc (!s, unparser_of_spine_arg xvars (Spine_arg (Right Eq, x, `Explicit)))
           | None -> (
               (* We include it implicitly if display of implicits is on. *)
               match Display.implicits () with
               | `Show ->
-                  s := Snoc (!s, make_unparser_implicit xvars (Spine_arg (Right Eq, x, `Implicit)))
+                  s := Snoc (!s, unparser_of_spine_arg xvars (Spine_arg (Right Eq, x, `Implicit)))
               | `Hide ->
                   (* We also include it implicitly if its codimension-1 envelope is non-synthesizing *)
                   let (Tface_of fa1) = codim1_envelope fa in
                   let (Named (_, x1)) = TubeOf.find tyargs fa1 in
                   if synths x1 then ()
                   else
-                    s := Snoc (!s, make_unparser_implicit xvars (Spine_arg (Right Eq, x, `Implicit)))
+                    s := Snoc (!s, unparser_of_spine_arg xvars (Spine_arg (Right Eq, x, `Implicit)))
               ));
     }
     ~ifzero:(fun () ->
       s :=
         Snoc
           ( !s,
-            {
-              implicitness = `Explicit;
-              unparse = (fun li ri -> unparse_notation Postprocess.dot [] (`Single Dot) li ri);
-            } ))
+            unparser_of_fn
+              { unparse = (fun li ri -> unparse_notation Postprocess.dot [] (`Single Dot) li ri) }
+          ))
     [ tyargs ];
   let args = !s in
   unparse_spine vars (`Term ty) args li ri
@@ -1871,15 +1908,15 @@ and unparse_pis : type mode a lt ls rt rs.
                 | `Arrow -> `Arrow None
                 | `DblArrow -> `DblArrow in
               unparse_pis_final dim notn vars accum
-                {
-                  implicitness = `Explicit;
-                  unparse =
-                    (fun li ri ->
-                      unparse_arrow dim notn
-                        (make_unparser (Names.add_lock vars plus) (CubeOf.find_top doms))
-                        (make_unparser newvars (cod_top filter cods))
-                        li ri);
-                }
+                (unparser_of_fn
+                   {
+                     unparse =
+                       (fun li ri ->
+                         unparse_arrow dim notn
+                           (unparser_of_term (Names.add_lock vars plus) (CubeOf.find_top doms))
+                           (unparser_of_term newvars (cod_top filter cods))
+                           li ri);
+                   })
                 li ri
           | x, _ ->
               (* dependent pi-type *)
@@ -1888,27 +1925,27 @@ and unparse_pis : type mode a lt ls rt rs.
               unparse_pis dim notn newvars
                 (Snoc
                    ( accum,
-                     {
-                       implicitness = `Explicit;
-                       unparse =
-                         (fun _ _ ->
-                           unparse_pi_dom (NICubeOf.find_top x) (Modality.name modality)
-                             (unparse (Names.add_lock vars plus) (CubeOf.find_top doms)
-                                No.Interval.entire No.Interval.entire));
-                     } ))
+                     unparser_of_fn
+                       {
+                         unparse =
+                           (fun _ _ ->
+                             unparse_pi_dom (NICubeOf.find_top x) (Modality.name modality)
+                               (unparse (Names.add_lock vars plus) (CubeOf.find_top doms)
+                                  No.Interval.entire No.Interval.entire));
+                       } ))
                 (cod_top filter cods) li ri)
       | _ ->
           let dim =
             match dim with
             | `Arrow -> `Arrow None
             | `DblArrow -> `DblArrow in
-          unparse_pis_final dim notn vars accum (make_unparser vars tm) li ri)
+          unparse_pis_final dim notn vars accum (unparser_of_term vars tm) li ri)
   | _ ->
       let dim =
         match dim with
         | `Arrow -> `Arrow None
         | `DblArrow -> `DblArrow in
-      unparse_pis_final dim notn vars accum (make_unparser vars tm) li ri
+      unparse_pis_final dim notn vars accum (unparser_of_term vars tm) li ri
 
 (* The arrow in both dependent and non-dependent pi-types is (un)parsed as a binary operator.  In the dependent case, its left-hand argument looks like an "application spine" of ascribed variables.  Of course, it may have to be parenthesized. *)
 and unparse_arrow : type lt ls rt rs m.
@@ -1951,10 +1988,8 @@ and unparse_pis_final : type n lt ls rt rs m.
   | None -> tm.unparse li ri
   | Some (dom0, accum) ->
       unparse_arrow dim notn
-        {
-          implicitness = `Explicit;
-          unparse = (fun li ri -> unparse_spine vars (`Unparser dom0) accum li ri);
-        }
+        (unparser_of_fn
+           { unparse = (fun li ri -> unparse_spine vars (`Unparser dom0) accum li ri) })
         tm li ri
 
 (* Unparse a single domain of a dependent pi-type. *)
@@ -2031,12 +2066,7 @@ and unparse_higher_pi : type dom modality mode a am lt ls rt rs k n.
               dom lockedvars xargs No.Interval.entire No.Interval.entire in
           let m = Modality.name modality in
           accum :=
-            Snoc
-              ( !accum,
-                {
-                  implicitness = `Explicit;
-                  unparse = (fun _ _ -> unparse_pi_dom ~implicit x m dom);
-                } ));
+            Snoc (!accum, unparser_of_fn { unparse = (fun _ _ -> unparse_pi_dom ~implicit x m dom) }));
     }
     [ doms ];
   let accum = !accum in
@@ -2108,13 +2138,13 @@ and unparse_higher_pi : type dom modality mode a am lt ls rt rs k n.
             TubeOf.mmap { map = (fun _ [ x ] -> Names.Named (newvars, x)) } [ newtyargs ] in
           let plustyargs = TubeOf.plus_tube (TubeOf.plus newtyargs) newtyargs tyargs in
           let tm =
-            {
-              implicitness = `Explicit;
-              unparse =
-                (fun li ri ->
-                  unparse_higher_pi newvars Emp newxs newfilter newplus newdoms newcods plustyargs
-                    li ri);
-            } in
+            unparser_of_fn
+              {
+                unparse =
+                  (fun li ri ->
+                    unparse_higher_pi newvars Emp newxs newfilter newplus newdoms newcods plustyargs
+                      li ri);
+              } in
           unparse_pis_final (`Arrow (Some (CodCube.dim cods))) arrow vars accum tm li ri
       | Neq, _ ->
           fatal
@@ -2127,10 +2157,8 @@ and unparse_higher_pi : type dom modality mode a am lt ls rt rs k n.
   | cod ->
       (* When it's time to finish, we unparse the eventual codomain and instantiate it at the unparsed bodies of all the lambda tyargs. *)
       let tm =
-        {
-          implicitness = `Explicit;
-          unparse = (fun li ri -> unparse_named_inst newvars cod tyargs li ri);
-        } in
+        unparser_of_fn { unparse = (fun li ri -> unparse_named_inst newvars cod tyargs li ri) }
+      in
       unparse_pis_final (`Arrow (Some (CodCube.dim cods))) arrow vars accum tm li ri
 
 (* The exported unparsing function, which displays a term again with some names reserved if any of its bound variables would capture a constant (see Captures above). *)
