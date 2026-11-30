@@ -49,10 +49,19 @@ Binding notations
   pr
     : (p : (x : A) × B x) → A
   
-  Σ A B
+  (x : A) × B x
     : Type
   
   A × C
+    : Type
+  
+   ￫ info[I0000]
+   ￮ constant Fam defined
+  
+   ￫ info[I0001]
+   ￮ axiom r assumed
+  
+  (x : A) × r .fam x
     : Type
   
    ￫ info[I0000]
@@ -76,7 +85,16 @@ Binding notations
   ∃ 𝑥 , C
     : Type
   
-  ex B
+  ∃ x , B x
+    : Type
+  
+   ￫ info[I0001]
+   ￮ axiom P assumed
+  
+  ∃ x′ , P x x′
+    : Type
+  
+  (x′ : A) × P x x′
     : Type
   
    ￫ info[I0001]
@@ -97,6 +115,15 @@ Binding notations
   λ² x , y . x
     : A
   
+   ￫ info[I0001]
+   ￮ axiom f assumed
+  
+  λ² x , y . f x y
+    : A
+  
+  λ² z , y . f z y
+    : A
+  
    ￫ info[I0000]
    ￮ constant Tree defined
   
@@ -107,6 +134,15 @@ Binding notations
    ￮ constant t defined
   
   node x , node y , leaf.
+    : Tree
+  
+   ￫ info[I0001]
+   ￮ axiom h assumed
+  
+   ￫ info[I0000]
+   ￮ constant t′ defined
+  
+  node. h
     : Tree
   
 
@@ -261,7 +297,7 @@ Errors when defining binding notations
   ∀ x , (y ↦ Id A x y)
     : Type
   
-  G R
+  ∀ x , R x
     : Type
   
 
@@ -296,6 +332,15 @@ Modal binders
     : Type
   
   (x :♭♯| A) ⊠ B x
+    : Type
+  
+  (x :♭| A) ⊗ P x
+    : Type
+  
+  ∃ x , P x
+    : Type
+  
+  (x :♭♯| A) ⊠ Q x
     : Type
   
 
