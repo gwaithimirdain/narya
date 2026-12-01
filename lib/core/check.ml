@@ -972,7 +972,7 @@ let rec check : type mode a b s.
     | Record _, Kinetic -> kinetic_of_potential ctx tm ty "sig"
     | Data _, Kinetic -> kinetic_of_potential ctx tm ty "data"
     (* If the user left a hole, we create an eternal metavariable. *)
-    | Hole { scope = vars; loc = pos; li; ri; num }, _ ->
+    | Hole { scope = vars; loc = pos; li; ri; stops; num }, _ ->
         (* Holes aren't numbered by the file they appear in. *)
         let meta =
           Meta.make_hole (Ctx.mode ctx) (Ctx.raw_length ctx) (Ctx.tctx ctx) (energy status) in
@@ -980,7 +980,7 @@ let rec check : type mode a b s.
         (* Like the context of any metavariable, a hole's context and type are read back for internal use rather than display, since they are also used to check its eventual solution.  The printer for holes re-evaluates them and reads them back again for display. *)
         let ty = readback_val ctx ty in
         let termctx = readback_ctx ctx in
-        Global.add_hole meta pos ~vars ~termctx ~ty ~status ~li ~ri;
+        Global.add_hole meta pos ~vars ~termctx ~ty ~status ~li ~ri ~stops;
         (* The hole might be solved later with a term containing occurrences of currently-being-defined constants, so we record it as blocking any enclosing occurrence-analysis scope. *)
         Positivity.record_hole meta;
         Meta (meta, energy status)

@@ -30,6 +30,7 @@ type find_hole =
       vars : (string option, 'a) Bwv.t;
       li : No.interval;
       ri : No.interval;
+      stops : Raw.hole_stops;
       parametric : [ `Parametric | `Nonparametric ];
       beingdefined : unit Constant.Map.t;
     }
@@ -113,6 +114,7 @@ val add_hole :
   status:('mode, 'b, 's) Status.status ->
   li:No.interval ->
   ri:No.interval ->
+  stops:Raw.hole_stops ->
   unit
 
 val with_definition :

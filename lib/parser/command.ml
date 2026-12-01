@@ -288,6 +288,18 @@ module Parse = struct
     let* rest = zero_or_more (def And) in
     return (Command.Def (first :: rest))
 
+  (* Even if a term solving a hole parses in the hole's position, if that position is in an application spine, we parenthesize it for readability when its edge facing a juxtaposition is word-like, as the unparser does (see Unparse.word_like_notation).  A hole that is an application argument has left tightness interval (+ω,+ω], and one that is a head or an argument followed by another argument (or a field projection) has right tightness interval [+ω,+ω]; no other positions have these intervals. *)
+  let juxtaposition_parens (li : No.interval) (ri : No.interval) tm =
+    let left_juxt =
+      match li with
+      | No.Interval { strictness = Strict; endpoint } -> No.equalb endpoint No.plus_omega
+      | _ -> false in
+    let right_juxt =
+      match ri with
+      | No.Interval { strictness = Nonstrict; endpoint } -> No.equalb endpoint No.plus_omega
+      | _ -> false in
+    (left_juxt && word_like_notation `Left tm) || (right_juxt && word_like_notation `Right tm)
+
   let integer =
     step "" (fun state _ (tok, ws) ->
         match tok with
@@ -642,11 +654,27 @@ module Parse = struct
     let* number, wsnumber = integer in
     let* column, wscolumn = integer </> return (0, []) in
     let* wscoloneq = token Coloneq in
-    let (Found_hole { instant; _ }) = Global.find_hole number in
+    let (Found_hole { instant; li; ri; stops; _ }) = Global.find_hole number in
+    let stops =
+      match stops with
+      | Token.Stops stops -> stops
+      | _ -> fatal (Anomaly "hole has ending tokens of unknown kind") in
     let* () = set_instant instant in
-    let* tm = C.term [] in
-    return
-      (Solve { wssolve; number; wsnumber; column; wscolumn; wscoloneq; tm; parenthesized = false })
+    (* We parse the term in the position of the hole, with its tightness intervals and the tokens that would end a term there (such as the next token of an enclosing notation, which the term might otherwise contain at top level).  This way any holes in the term remember the situation they will actually be in when it is inserted in place of the hole.  To tell whether it parses there, we compare with where it would end when parsed at top level.  If it doesn't parse there, or if it should be parenthesized anyway for readability (see below), we instead parse it at top level and mark it to be parenthesized; then its holes are in the situation of the interior of parentheses, which is the same as top level except for the closing parenthesis. *)
+    let* tm, parenthesized =
+      backtrack
+        (let* toprng, _ = followed_by (located (C.term [])) "" in
+         let* rng, (Wrap tm as wtm) = located (C.term ~li ~ri stops) in
+         if
+           Fmlib_parse.Position.byte_offset (snd rng)
+           = Fmlib_parse.Position.byte_offset (snd toprng)
+           && not (juxtaposition_parens li ri tm)
+         then return (wtm, false)
+         else unexpected "")
+        ""
+      </> let* tm = C.term [] in
+          return (tm, true) in
+    return (Solve { wssolve; number; wsnumber; column; wscolumn; wscoloneq; tm; parenthesized })
 
   let split =
     let* wssplit = token Split in
@@ -992,7 +1020,7 @@ let split_match_cases : type mode a b.
         let* higher = LS.lift S.get in
         let mapsto = if higher then Token.DblMapsto else Mapsto in
         let li, ri = (No.Interval.entire, No.Interval.entire) in
-        let h = Hole { li; ri; num = ref 0; ws = []; contents = None } in
+        let h = Hole { li; ri; stops = []; num = ref 0; ws = []; contents = None } in
         return [ tok mapsto; Term (locate_opt None h) ]
     | (_, Wrap tm) :: tms -> (
         match process vars tm with
@@ -1300,8 +1328,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
       let (Found_hole { instant; parametric; _ } as found) = Global.find_hole data.number in
       Global.rewind_command ~parametric ~holes_allowed:(Ok ()) instant @@ fun () ->
       let (Global.Found_hole
-             { meta; instant = _; termctx; ty; status; vars; li; ri; parametric = _; beingdefined })
-          =
+             { meta; instant = _; termctx; ty; status; vars; parametric = _; beingdefined; _ }) =
         found in
       let (Wrap tm) = data.tm in
       let ptm = process vars tm in
@@ -1317,32 +1344,17 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
         Positivity.run_beingdefined beingdefined @@ fun () ->
         Positivity.scope @@ fun () -> Check.check status ctx ptm ety in
       Global.set_meta meta ~recursion ctm;
-      let buf = Buffer.create 20 in
-      PPrint.ToBuffer.compact buf (pp_complete_term data.tm `None);
-      let parenthesize_it () =
-        data.tm <- Wrap (parenthesize tm);
-        data.parenthesized <- true in
-      ( Reporter.discard_errors ~fallback:(fun _ -> parenthesize_it ()) @@ fun () ->
-        ignore
-          (TermParse.Term.parse ~li ~ri (`String { content = Buffer.contents buf; title = None }));
-        (* Even if the term parses in the hole's position, if that position is in an application spine, we parenthesize it for readability when its edge facing a juxtaposition is word-like, as the unparser does (see Unparse.word_like_notation).  A hole that is an application argument has left tightness interval (+ω,+ω], and one that is a head or an argument followed by another argument (or a field projection) has right tightness interval [+ω,+ω]; no other positions have these intervals. *)
-        let left_juxt =
-          match li with
-          | No.Interval { strictness = Strict; endpoint } -> No.equalb endpoint No.plus_omega
-          | _ -> false in
-        let right_juxt =
-          match ri with
-          | No.Interval { strictness = Nonstrict; endpoint } -> No.equalb endpoint No.plus_omega
-          | _ -> false in
-        if (left_juxt && word_like_notation `Left tm) || (right_juxt && word_like_notation `Right tm)
-        then parenthesize_it () );
+      (* Whether the term needs parentheses was decided when parsing it. *)
+      if data.parenthesized then data.tm <- Wrap (parenthesize tm);
       (Some offset, fun h -> Some (Code.Hole_solved h))
   | Split data ->
       let (Found_hole { instant; termctx; ty; vars; parametric; _ }) =
         Global.find_hole data.number in
       Global.rewind_command ~parametric ~holes_allowed:(Ok ()) instant @@ fun () ->
       (* We have to generate a bunch of holes, possibly in different tightness intervals. *)
-      let hole li ri = locate_opt None (Hole { li; ri; num = ref (-1); ws = []; contents = None }) in
+      let hole li ri =
+        locate_opt None (Hole { li; ri; stops = []; num = ref (-1); ws = []; contents = None })
+      in
       let ehole = hole No.Interval.entire No.Interval.entire in
       let ctx = Norm.eval_ctx termctx in
       let _, names = Names.uniquify_vars (Term.hole_vars termctx vars) in

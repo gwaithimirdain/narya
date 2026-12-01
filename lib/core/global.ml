@@ -91,6 +91,7 @@ type find_hole =
       vars : (string option, 'a) Bwv.t;
       li : No.interval;
       ri : No.interval;
+      stops : Raw.hole_stops;
       parametric : [ `Parametric | `Nonparametric ];
       beingdefined : unit Constant.Map.t;
     }
@@ -104,13 +105,13 @@ let return_hole : type mode a b s.
     find_hole option =
  fun meta def hole ->
   match (def, hole) with
-  | Ok { tm = `Undefined; termctx; ty; _ }, Some { status; vars; li; ri; parametric; beingdefined }
-    -> (
+  | ( Ok { tm = `Undefined; termctx; ty; _ },
+      Some { status; vars; li; ri; stops; parametric; beingdefined } ) -> (
       match Meta.origin meta with
       | Instant instant ->
           Some
             (Found_hole
-               { meta; instant; termctx; ty; status; vars; li; ri; parametric; beingdefined })
+               { meta; instant; termctx; ty; status; vars; li; ri; stops; parametric; beingdefined })
       | _ -> fatal (Anomaly "timeless hole"))
   | Error e, _ -> fatal e
   | _ -> None
@@ -360,7 +361,7 @@ let run f =
   f ()
 
 (* Add a new hole. *)
-let add_hole m loc ~vars ~termctx ~ty ~status ~li ~ri =
+let add_hole m loc ~vars ~termctx ~ty ~status ~li ~ri ~stops =
   match (Origin.holes_allowed (), (Speculable.get current_command).holes_allowed) with
   | Error where, _ ->
       fatal
@@ -384,6 +385,7 @@ let add_hole m loc ~vars ~termctx ~ty ~status ~li ~ri =
           vars;
           li;
           ri;
+          stops;
           parametric = get_parametric ();
           beingdefined = Positivity.beingdefined ();
         }

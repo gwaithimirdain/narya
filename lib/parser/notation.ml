@@ -167,6 +167,7 @@ and (_, _, _, _) parse =
   | Hole : {
       li : ('lt, 'ls) No.iinterval;
       ri : ('rt, 'rs) No.iinterval;
+      stops : Token.t list;
       num : int ref;
       ws : Whitespace.t list;
       contents : string option;
@@ -531,9 +532,9 @@ let rec split_ending_whitespace : type lt ls rt rs.
       | Superscript (x, s, ws) ->
           let first, rest = Whitespace.split ws in
           ({ value = Superscript (x, s, first); loc }, rest)
-      | Hole { li; ri; num; ws; contents } ->
+      | Hole { li; ri; stops; num; ws; contents } ->
           let first, rest = Whitespace.split ws in
-          ({ value = Hole { li; ri; num; ws = first; contents }; loc }, rest))
+          ({ value = Hole { li; ri; stops; num; ws = first; contents }; loc }, rest))
 
 (* Helper functions for constructing notation trees *)
 

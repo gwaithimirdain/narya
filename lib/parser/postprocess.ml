@@ -151,9 +151,21 @@ let rec process : type n lt ls rt rs.
           { value = Synth (Act (str, s, body)); loc }
       | None -> fatal ?loc:str.loc (Invalid_degeneracy str.value))
   | Superscript (None, _, _) -> fatal (Anomaly "degeneracy is head")
-  | Hole { li; ri; num; _ } ->
+  | Hole { li; ri; stops; num; _ } ->
       let hloc = loc <|> Anomaly "missing location in Hole" in
-      { value = Hole { scope = ctx; loc = hloc; li = Interval li; ri = Interval ri; num }; loc }
+      {
+        value =
+          Hole
+            {
+              scope = ctx;
+              loc = hloc;
+              li = Interval li;
+              ri = Interval ri;
+              stops = Token.Stops stops;
+              num;
+            };
+        loc;
+      }
 
 and process_spine : type n lt ls rt rs.
     (string option, n) Bwv.t ->

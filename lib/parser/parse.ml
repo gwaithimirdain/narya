@@ -37,6 +37,10 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
   let locate (loc : Asai.Range.t) (value : 'a) : 'a Asai.Range.located = { value; loc = Some loc }
   let locate_opt (loc : Asai.Range.t option) (value : 'a) : 'a Asai.Range.located = { value; loc }
 
+  (* The ending tokens in effect at a hole, which it remembers so that a term solving it can be parsed in the same situation (see Command.Parse.solve). *)
+  let stop_tokens : type rt rs. (rt, rs) tokmap -> Token.t list =
+   fun stop -> TokMap.fold (fun tok _ toks -> tok :: toks) stop []
+
   let rec tree : type tight strict.
       (tight, strict) tree ->
       Observations.partial ->
@@ -163,7 +167,15 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
                        | `Constr x -> Constr (x, w)
                        | `Placeholder -> Placeholder w
                        | `Hole (number, contents) ->
-                           Hole { li = tight; ri; ws = w; num = ref number; contents })));
+                           Hole
+                             {
+                               li = tight;
+                               ri;
+                               stops = stop_tokens stop;
+                               ws = w;
+                               num = ref number;
+                               contents;
+                             })));
             } in
     (* Then "lclosed" ends by calling "lopen" with its interval and ending ops, and also its own result (with extra argument added if necessary).  Note that we don't incorporate d.tightness here; it is only used to find the delimiter of the right-hand argument if the notation we parsed was right-open.  In particular, therefore, a right-closed notation can be followed by anything, even a left-open notation that binds tighter than it does; the only restriction is if we're inside the right-hand argument of some containing right-open notation, so we inherit a "tight" from there.  *)
     lopen tight stop res
@@ -374,6 +386,7 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
                                                         {
                                                           li = No.Interval.empty;
                                                           ri;
+                                                          stops = stop_tokens stop;
                                                           ws = w;
                                                           num = ref number;
                                                           contents;
@@ -407,7 +420,8 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
     let* tm = lclosed li tokmap in
     match tm.get ri with
     | Ok tm -> return (Wrap tm)
-    | Error e -> fatal (Anomaly ("Outer term failed: " ^ e))
+    (* This can only happen if a right tightness interval was supplied that the term doesn't fit in, as when parsing a term to solve a hole in the position of that hole. *)
+    | Error _ -> unexpected ""
 
   module Lex_and_parse =
     Parse_with_lexer.Make_utf8 (Origin) (Lexer.Token_whitespace) (Final) (SemanticError)
@@ -432,15 +446,15 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
   let bof = step (fun state _ (tok, ws) -> if tok = Bof then Some (ws, state) else None)
 
   (* TODO: Save the whitespace! *)
-  let term_only ?li ?ri () =
+  let term_only () =
     let* _ = bof in
-    term ?li ?ri []
+    term []
 end
 
 module Term = struct
   module C = Combinators (ParseTree)
 
-  let parse ?li ?ri (source : Asai.Range.source) : C.Lex_and_parse.t =
+  let parse (source : Asai.Range.source) : C.Lex_and_parse.t =
     let (env : Range.Data.t), run =
       match source with
       | `String src ->
@@ -452,8 +466,8 @@ module Term = struct
             fun p -> C.Lex_and_parse.run_on_channel ic p ) in
     Range.run ~env @@ fun () ->
     let p =
-      C.Lex_and_parse.make Lexer.Parser.start
-        (C.Basic.make (Origin.current ()) (C.term_only ?li ?ri ())) in
+      C.Lex_and_parse.make Lexer.Parser.start (C.Basic.make (Origin.current ()) (C.term_only ()))
+    in
     let p = run p in
     C.ensure_success p
 

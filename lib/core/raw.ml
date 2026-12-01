@@ -14,6 +14,9 @@ let locate_map f ({ value; loc } : 'a located) = locate_opt loc (f value)
 (* Where an ImplicitApp gets its implicit first argument: the type being checked against itself, or the argument at the given (0-based) position of the constant that type is an application of, such as P in "forall ℕ P".  This is a stopgap until we have unification. *)
 type implicit_source = [ `Goal | `Goal_arg of int ]
 
+(* The tokens that would end a term at the position of a hole, such as the next token of an enclosing notation, so that a term solving the hole can be re-parsed there to decide whether it needs parentheses.  Tokens are a notion of the parser, so Core doesn't know their type: the parser extends this type with a constructor carrying them (Parser.Token.Stops). *)
+type hole_stops = ..
+
 module rec Make : functor (I : Indices) -> sig
   module Namevec : module type of Namevec (I)
   module Patternvars : module type of Patternvars (I)
@@ -112,6 +115,7 @@ module rec Make : functor (I : Indices) -> sig
         loc : Asai.Range.t;
         li : No.interval;
         ri : No.interval;
+        stops : hole_stops;
         num : int ref;
       }
         -> 'a check
@@ -301,12 +305,13 @@ functor
       | Refute :
           ('a synth located * string located list located option) list * [ `Explicit | `Implicit ]
           -> 'a check
-      (* A hole must store the entire "state" from when it was entered, so that the user can later go back and fill it with a term that would have been valid in its original position.  This includes the variables in lexical scope, which are available only during parsing, so we store them here at that point.  During typechecking, when the actual metavariable is created, we save the lexical scope along with its other context and type data.  A hole also stores its source location so that proofgeneral can create an overlay at that place, and the notation tightnesses of the hole location. *)
+      (* A hole must store the entire "state" from when it was entered, so that the user can later go back and fill it with a term that would have been valid in its original position.  This includes the variables in lexical scope, which are available only during parsing, so we store them here at that point.  During typechecking, when the actual metavariable is created, we save the lexical scope along with its other context and type data.  A hole also stores its source location so that proofgeneral can create an overlay at that place, and the notation tightnesses of the hole location and the tokens that would end a term there (such as the next token of an enclosing notation), so that a solution can be tested for whether it must be parenthesized. *)
       | Hole : {
           scope : 'a I.scope;
           loc : Asai.Range.t;
           li : No.interval;
           ri : No.interval;
+          stops : hole_stops;
           num : int ref;
         }
           -> 'a check
@@ -606,7 +611,8 @@ module Resolve (R : Resolver) = struct
           let fields2, _ = tel ctx2 fields ad in
           Record (locate_opt xs.loc xs2, fields2, opaq, hints)
       | Refute (args, sort) -> Refute (List.map (fun (tm, w) -> (synth ctx tm, w)) args, sort)
-      | Hole { scope; loc; li; ri; num } -> Hole { scope = R.rescope ctx scope; loc; li; ri; num }
+      | Hole { scope; loc; li; ri; stops; num } ->
+          Hole { scope = R.rescope ctx scope; loc; li; ri; stops; num }
       | Realize x -> Realize (check ctx (locate_opt tm.loc x)).value
       | ImplicitApp (fn, src, args) ->
           ImplicitApp (synth ctx fn, src, List.map (fun (l, x) -> (l, check ctx x)) args)
