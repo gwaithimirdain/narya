@@ -121,9 +121,11 @@
     : ℤ
   
    ￫ error[E0201]
-   ￮ potential ambiguity (one notation is a prefix of another). Notations involved:
-       «- _»
-       «- _»
+   ￭ $TESTCASE_ROOT/subminusminus.ny
+   19 | echo - two
+      ^ potential ambiguity (one notation is a prefix of another). Notations involved:
+          «- _»
+          «- _»
   
   [1]
 
@@ -181,9 +183,11 @@
     : ℤ
   
    ￫ error[E0201]
-   ￮ potential ambiguity (one notation is a prefix of another). Notations involved:
-       «- _»
-       «- _»
+   ￭ $TESTCASE_ROOT/minussubminus.ny
+   19 | echo - two
+      ^ potential ambiguity (one notation is a prefix of another). Notations involved:
+          «- _»
+          «- _»
   
   [1]
 
@@ -226,9 +230,11 @@
     : ℤ
   
    ￫ error[E0201]
-   ￮ potential ambiguity (one notation is a prefix of another). Notations involved:
-       «- _»
-       «- _»
+   ￭ $TESTCASE_ROOT/minusminussub.ny
+   12 | echo - two
+      ^ potential ambiguity (one notation is a prefix of another). Notations involved:
+          «- _»
+          «- _»
   
   [1]
 

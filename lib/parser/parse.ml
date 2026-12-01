@@ -37,11 +37,13 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
   let locate (loc : Asai.Range.t) (value : 'a) : 'a Asai.Range.located = { value; loc = Some loc }
   let locate_opt (loc : Asai.Range.t option) (value : 'a) : 'a Asai.Range.located = { value; loc }
 
+  (* A notation tree is always entered by way of a token (or a field) that has just been parsed; we pass its location along, to report an ambiguity there. *)
   let rec tree : type tight strict.
+      Asai.Range.t ->
       (tight, strict) tree ->
       Observations.partial ->
       (Observations.partial * (tight, strict) notation_in_interval) t =
-   fun t obs ->
+   fun loc t obs ->
     match t with
     | Inner ({ term = Some e; _ } as br) -> (
         inner_nonterm br obs
@@ -54,8 +56,8 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
     | Inner ({ term = None; _ } as br) -> inner_nonterm br obs
     | Done_open (lt, n) -> return (obs, Open_in_interval (lt, n))
     | Done_closed n -> return (obs, Closed_in_interval n)
-    | Lazy (lazy t) | Tagged { subtree = (lazy t); _ } -> tree t obs
-    | Ambiguity_closed strs | Ambiguity strs -> fatal (Parsing_ambiguity strs)
+    | Lazy (lazy t) | Tagged { subtree = (lazy t); _ } -> tree loc t obs
+    | Ambiguity_closed strs | Ambiguity strs -> fatal ~loc (Parsing_ambiguity strs)
 
   (* Parse an inner branch of a tree except for the possibility of a term. *)
   and inner_nonterm : type tight strict.
@@ -74,11 +76,11 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
                  | Some br, Field (x, p) -> Some ((br, `Term (Field (x, p, w))), state)
                  | _ -> None))) in
     match x with
-    | `Token (tok, `Noss, w) -> tree br (Observations.snoc_tok obs (tok, (w, Some loc)))
+    | `Token (tok, `Noss, w) -> tree loc br (Observations.snoc_tok obs (tok, (w, Some loc)))
     | `Token (tok, `Ss, w) ->
         let* sups = supers in
-        tree br (Observations.snoc_sstok obs ((tok, (w, Some loc)), sups))
-    | `Term x -> tree br (Observations.snoc_term obs (locate loc x))
+        tree loc br (Observations.snoc_sstok obs ((tok, (w, Some loc)), sups))
+    | `Term x -> tree loc br (Observations.snoc_term obs (locate loc x))
 
   and tree_op : type tight strict.
       (tight, strict) tokmap ->
@@ -92,11 +94,11 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
              | Some (br, ss) -> Some ((br, ss, tok, w), state)
              | None -> None)) in
     match ss with
-    | `Noss -> tree optree (Observations.snoc_tok obs (tok, (w, Some loc)))
+    | `Noss -> tree loc optree (Observations.snoc_tok obs (tok, (w, Some loc)))
     | `Ss ->
         let* sups = supers in
         let _ = (tok, w, sups) in
-        tree optree (Observations.snoc_sstok obs ((tok, (w, Some loc)), sups))
+        tree loc optree (Observations.snoc_sstok obs ((tok, (w, Some loc)), sups))
 
   and entry : type tight strict.
       (tight, strict) entry -> (observations * (tight, strict) notation_in_interval) t =
