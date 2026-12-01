@@ -25,6 +25,10 @@ type (_, _, _, _) is_glue =
 
    Incorporates information appropriate to the internal syntax that is constructed during typechecking, e.g. applications and abstractions are grouped by a dimension, since this can be inferred during typechecking, from the synthesized type of a function being applied and from the pi-type the lambda is being checked against, respectively.  Similarly, we have instantiations of higher-dimensional types obtained by applying them to a tube of boundary terms. *)
 
+(* The shape of a tuple pattern in a let-binding (see Term.Let_tuple): a list of components, each with an optional field label, that are variables, blanks, or nested tuple patterns.  The names of the variables are stored in the let-bindings that bind them. *)
+type tuple_shape = (string option * tuple_shape_component) list
+and tuple_shape_component = Shape_var | Shape_blank | Shape_nested of tuple_shape
+
 module rec Term : sig
   module CodFam : sig
     type (_, _) t =
@@ -157,6 +161,11 @@ module rec Term : sig
         -> ('mode, 'ac, 's) term
     | Let :
         string option
+        * ('mode, 'modality, 'a, kinetic) modal_term
+        * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
+        -> ('mode, 'a, 's) term
+    | Let_tuple :
+        tuple_shape
         * ('mode, 'modality, 'a, kinetic) modal_term
         * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
         -> ('mode, 'a, 's) term
@@ -508,6 +517,12 @@ end = struct
         string option
         * ('mode, 'modality, 'a, kinetic) modal_term
         (* A let is also always zero-dimensional. *)
+        * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
+        -> ('mode, 'a, 's) term
+    (* A let-binding of a tuple pattern, "let (x, y) := M in N", is a let-binding of M to an anonymous variable, whose body begins with let-bindings of the variables of the pattern to projections of that variable, in textual order, followed by N.  Thus it evaluates just like a let-binding.  The shape of the pattern, which says how many of those let-bindings belong to the pattern and how to display them, is stored only for display. *)
+    | Let_tuple :
+        tuple_shape
+        * ('mode, 'modality, 'a, kinetic) modal_term
         * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
         -> ('mode, 'a, 's) term
     (* A 'let only' binds some variables, forming a context that doesn't extend the ambient one, and whose values are given by a term environment in the ambient context, of some dimension 'k.  The body lives in that context of only those variables, without their values.  Evaluation just evaluates the environment and then the body in it.  The context, and the type of the body, are stored only for display (the latter so that a body that doesn't synthesize on its own can be displayed with an ascription).  A let-only produced by typechecking is always kinetic, as are its bound terms and its body: a case tree in any of them is bound to a metavariable as usual.  But for display, readback can produce a potential let-only whose body is a stuck match (see Value.stuck); its bound terms are still kinetic. *)

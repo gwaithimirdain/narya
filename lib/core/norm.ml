@@ -487,6 +487,8 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
         Hashtbl.add pitbl (SFace_of fab) { tm; ty = Lazy.from_val ty } in
       CubeOf.iter_faces mn { it };
       Val (Hashtbl.find pitbl (SFace_of (id_sface mn))).tm
+  (* A let-binding of a tuple pattern evaluates just like a let-binding of its value. *)
+  | Let_tuple (_, v, body) -> eval env (Let (None, v, body))
   | Let (_, Modal (modality, al, v), body) ->
       (* We evaluate let-bindings lazily, on the chance they aren't actually used. *)
       let m = dim_env env in

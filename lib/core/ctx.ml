@@ -532,6 +532,17 @@ module Ordered = struct
     let b = Binding.make ?dirt None v in
     (cube_vis ctx modality x (CubeOf.singleton b), b)
 
+  (* Extend a context by an invisible let-bound variable, which the raw world can't refer to.  This is used for the value of a tuple pattern, whose visible variables are let-bound to its projections. *)
+  let ext_let_invis : type dom modality mode a b.
+      ?dirt:Positivity.recursion ->
+      (mode, a, b) t ->
+      (dom, modality, mode) Modality.t ->
+      dom normal ->
+      (mode, a, (b, (modality, D.zero) dim_entry) snoc) t =
+   fun ?dirt ctx modality v ->
+    let b = Binding.make ?dirt None v in
+    invis ctx modality (CubeOf.singleton b)
+
   (* Remove the last entry in a context.  Only works if that last entry is a fully-cube variable with no fields.  We also return the dimension and modality of that entry. *)
   type ('mode, _, _) pop =
     | Pop :
@@ -830,6 +841,9 @@ let ext (Permute { perm; level; ctx }) modality xs ty =
 let ext_let ?dirt (Permute { perm; level; ctx }) modality xs tm =
   let ctx, _ = Ordered.ext_let ?dirt ctx modality xs tm in
   Permute { perm = Insert (perm, Top); level = level + 1; ctx }
+
+let ext_let_invis ?dirt (Permute { perm; level; ctx }) modality tm =
+  Permute { perm; level = level + 1; ctx = Ordered.ext_let_invis ?dirt ctx modality tm }
 
 (* Extend a context by an alias: a raw variable whose name refers directly to a given value, without extending the checked context.  Unlike with ext_let, the value is not wrapped as a let-bound variable, since there is no variable for it to be read back as. *)
 let ext_alias ?dirt (Permute { perm; level; ctx }) modality x v =
