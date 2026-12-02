@@ -126,7 +126,7 @@ module Ordered = struct
       (dom, modality, mode, f, n, b, bb) Ctx.entry -> (dom, modality, mode, f, n, b, bb) detached =
    fun e ->
     match e.vars with
-    | Vars -> Detached ({ e with vars = Vars }, Suc (Zero, Dim (Ctx.dim_entry e, e.filter)))
+    | Vars -> Detached ({ e with vars = Vars }, Suc (Zero, Dim (Ctx.dim_entry e, e.modality)))
     | Alias -> Detached ({ e with vars = Alias }, Zero)
 
   (* Convert a context to a telescope. *)
@@ -213,19 +213,17 @@ module Ordered = struct
 
      6. go_go_bind_some acts on each entry with bind_some_entry, whose real work is done by bind_some_normal_cube that acts on a cube of variables with the binder callback and readback-eval.  Since that function is the one we define first, we now proceed to comment its definition directly. *)
 
-  let bind_some_normal_cube : type dom modality mode bindmode i a k n.
+  let bind_some_normal_cube : type dom modality mode bindmode i a k.
       level:int ->
       bindmode var_binder ->
       [ `Bindable | `Nonbindable ] ->
       oldctx:(mode, i, a) Ctx.Ordered.t ->
       newctx:(mode, i, a) Ctx.Ordered.t ->
-      (dom, modality, mode, k, n) Modality.filter_dim ->
+      (dom, modality, mode) Modality.t ->
       (k, dom Binding.t) CubeOf.t ->
       (k, dom Binding.t) CubeOf.t option =
-   fun ~level binder bindable ~oldctx ~newctx filter in_entry ->
+   fun ~level binder bindable ~oldctx ~newctx modality in_entry ->
     let i = Ctx.Ordered.length newctx in
-    let modality = Modality.filter_modality filter in
-    let filtered = Modality.filter_idempotent filter in
     (* The tricky thing we have to deal with is that in a *cube* of variables, when doing readback-eval on each variable, we should be allowed to use the *preceeding* variables in the dependency order of the cube, but not the *subsequent* ones.  Unfortunately we don't have a direct way for a context to contain only "some" of a cube of variables.  Thus, we use the ability of Binder.t to be Unknown or Delayed.  *)
     (* We start by creating two variable cubes from the given one.  In "oldentry" all the variables have the same values, but they are delayed so that we can't use them until we've gotten past them in iterating through the cube.  In "newentry" the variables all have unknown values, which we will specify later after eval-readback succeeds step by step. *)
     let [ oldentry; newentry ] =
@@ -234,8 +232,8 @@ module Ordered = struct
         [ in_entry ] (Cons (Cons Nil)) in
     (* Now we temporarily add both of those entries to the given contexts.  Since we are not using these contexts for typechecking, they might as well be invisible. *)
     let (Locked (plus, oldctx)) =
-      Ctx.Ordered.lock (Ctx.Ordered.invis oldctx filtered oldentry) modality in
-    let newctx = Ctx.Ordered.lock_to (Ctx.Ordered.invis newctx filtered newentry) modality plus in
+      Ctx.Ordered.lock (Ctx.Ordered.invis oldctx modality oldentry) modality in
+    let newctx = Ctx.Ordered.lock_to (Ctx.Ordered.invis newctx modality newentry) modality plus in
     (* The integer k counts the second component of the new level variables we are creating. *)
     let k = ref 0 in
     (* We short-circuit out of the cube iteration with an exception if any variable's readback-eval fails (returns None). *)
@@ -292,17 +290,18 @@ module Ordered = struct
       newctx:(mode, i, a) Ctx.Ordered.t ->
       (dom, modality, mode, f, n, b, bb) Ctx.entry ->
       (dom, modality, mode, f, n, b, bb) Ctx.entry option =
-   fun ~level binder ~oldctx ~newctx { filter; bindings; vis; vars } ->
+   fun ~level binder ~oldctx ~newctx { modality; bindings; vis; vars } ->
     let open Monad.Ops (Monad.Maybe) in
     let* bindings =
       match vis with
       (* The variables of an alias are all let-bound, so it doesn't matter whether they are bindable. *)
       | Vis { fplus = Zero; _ } ->
-          bind_some_normal_cube ~level binder `Bindable ~oldctx ~newctx filter bindings
+          bind_some_normal_cube ~level binder `Bindable ~oldctx ~newctx modality bindings
           (* A variable that has views of its fields can't be bound. *)
-      | Vis _ -> bind_some_normal_cube ~level binder `Nonbindable ~oldctx ~newctx filter bindings
-      | Invis -> bind_some_normal_cube ~level binder `Bindable ~oldctx ~newctx filter bindings in
-    return ({ bindings; filter; vis; vars } : _ Ctx_entry.entry)
+      | Vis _ -> bind_some_normal_cube ~level binder `Nonbindable ~oldctx ~newctx modality bindings
+      | Invis -> bind_some_normal_cube ~level binder `Bindable ~oldctx ~newctx modality bindings
+    in
+    return ({ bindings; modality; vis; vars } : _ Ctx_entry.entry)
 
   (* This seems an appropriate place to comment about the "insert" and "bplus_permute" data being returned from (go_)go_bind_some.  The issue is that in addition to a permuted context, we need to compute the permutation relating it to the original context.  In fact we need *two* permutations, one for the raw indices and one for the checked indices.
 
@@ -324,7 +323,7 @@ module Ordered = struct
       (b2, b, c, lmode) ext_insert =
    fun e fc ->
     match (e.vars, fc) with
-    | Vars, Suc (_, Zero) -> Inserted (Now (Ctx.dim_entry e, Ctx.filter_entry e))
+    | Vars, Suc (_, Zero) -> Inserted (Now (Ctx.dim_entry e, Ctx.modality_entry e))
     | Alias, Zero -> Not_inserted
 
   (* The insertion of an entry found later in a telescope, after an entry that is skipped over and stays before it. *)

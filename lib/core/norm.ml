@@ -98,14 +98,7 @@ let rec take_args : type dom window mode annotations m n k kn a b ab.
                 Modality.filter_comp window_constr_comp filter_window_n_n filter_constr_q_n in
               let Eq = Modality.filter_uniq filter_window_constr_q_n filter_window_constr_q_n' in
               let env =
-                Ext
-                  {
-                    env;
-                    plus = p_q;
-                    filter = filter_window_constr_p_m;
-                    filtered = Modality.filter_idempotent filter_window_constr_q_n;
-                    values = `Ok arg;
-                  } in
+                Ext { env; plus = p_q; filter = filter_window_constr_p_m; values = `Ok arg } in
               take_args env k_n args window_modality filter_window_k_m annotate comp))
   | _ -> fatal (Anomaly "wrong number of arguments in argument list")
 
@@ -483,12 +476,10 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
                           env = Emp (codmode, mn);
                           plus = D.plus_zero (D.plus_out k k_l);
                           filter;
-                          filtered = Modality.filter_zero modality;
                           values = `Ok doms;
                         };
                     plus = D.plus_zero mn;
                     filter = Modality.filter_id codmode mn;
-                    filtered = Modality.filter_zero (Modality.id codmode);
                     values;
                   } in
               eval_structfield_abwd pi_env mn (D.plus_zero mn) mn fields in
@@ -521,7 +512,6 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
              env;
              plus = D.plus_zero k;
              filter = fm;
-             filtered = Modality.filter_zero modality;
              values =
                `Lazy
                  (CubeOf.build k
@@ -983,15 +973,7 @@ and tyof_lower_codatafield : type amode m n mn a f g gmode ag.
   match (Modality.filter_is_trivial m mfilter, Modality.filter_is_trivial n nfilter) with
   | None, _ | _, None -> fatal (Anomaly "filtered self variable in tyof_lower_codatafield")
   | Some Eq, Some Eq ->
-      let env =
-        Value.Ext
-          {
-            env;
-            plus = mn;
-            filter = mfilter;
-            filtered = Modality.filter_idempotent nfilter;
-            values = `Ok values;
-          } in
+      let env = Value.Ext { env; plus = mn; filter = mfilter; values = `Ok values } in
       (* This type is m-dimensional, hence must be instantiated at a full m-tube. *)
       let insttm = eval_term env fldty in
       (* The type of a field projection is keyed by the adjunction counit, to put it in the ambient context (where the term being projected lives behind a lock by the left adjoint).  For ordinary fields the counit is the identity and this is a no-op. *)
@@ -1066,15 +1048,7 @@ and tyof_higher_codatafield : type mode f g gmode c n rn h s r i d ag iagx.
   match Modality.filter_is_trivial rn rnfilter with
   | None -> fatal (Anomaly "filtered self variable in tyof_higher_codatafield")
   | Some Eq ->
-      let env =
-        Value.Ext
-          {
-            env;
-            plus = D.plus_zero rn;
-            filter = rnfilter;
-            filtered = Modality.filter_zero left;
-            values = `Ok values;
-          } in
+      let env = Value.Ext { env; plus = D.plus_zero rn; filter = rnfilter; values = `Ok values } in
       (* Now we act by the inverse of the insertion, in the last n of the r+n dimensions, to get an (r+s+h, agx) env. *)
       let insdeg = plus_deg r r_n r_sh (deg_of_perm (perm_inv (perm_of_ins_plus fldins sh))) in
       let env =
@@ -1174,7 +1148,6 @@ and tyof_field : type src f mode m s i.
                 env = Value.Emp (srcmode, m);
                 plus = D.plus_zero m;
                 filter = Modality.filter_id srcmode m;
-                filtered = Modality.filter_zero (Modality.id srcmode);
                 values;
               } in
           tyof_field_giventype fm tm head Noeta env (D.plus_zero m) fields tyargs fld fldins)
@@ -1244,7 +1217,6 @@ and tyof_field_withname : type src f mode a b.
                 env = Value.Emp (srcmode, m);
                 plus = D.plus_zero m;
                 filter = Modality.filter_id srcmode m;
-                filtered = Modality.filter_zero (Modality.id srcmode);
                 values;
               } in
           tyof_field_withname_giventype fm ctx tm ty Noeta env (D.plus_zero m) fields tyargs infld
@@ -1368,7 +1340,6 @@ and apply_binder_lazy : type dom modality mode kl mn s.
             env;
             plus = kl;
             filter = filter_k_m;
-            filtered = Modality.filter_idempotent filter_l_n;
             values =
               `Lazy
                 (CubeOf.build (D.plus_out k kl)
@@ -1449,14 +1420,7 @@ and eval_env : type mode a q n qn b.
   match tmenv with
   | Emp (mode, _) -> Emp (mode, qn)
   (* another dimension here *)
-  | Ext
-      {
-        env = tmenv;
-        plus = m_k;
-        values = Modal (modality, al, xss);
-        filtered = filt_k_k;
-        filter = filt_m_n;
-      } ->
+  | Ext { env = tmenv; plus = m_k; values = Modal (modality, al, xss); filter = filt_m_n } ->
       let evalled_env : (mode, qn, _) Value.env = eval_env env q_n tmenv in
       let k = D.plus_right m_k in
       let (Has_filter filt_p_q) = Modality.filter modality q in
@@ -1475,7 +1439,6 @@ and eval_env : type mode a q n qn b.
           env = evalled_env;
           plus = pm_k;
           filter = filt_pm_qn;
-          filtered = filt_k_k;
           values =
             `Lazy
               (CubeOf.build pmk
@@ -1668,16 +1631,16 @@ and lookup_cube : type dom mu mode n a b k mk nk.
   | Permute (p, env) ->
       let (Permute_insert (v, _)) = permute_insert v p in
       lookup_cube env nk mu v op
-  | Ext { env; plus = mk; values; filter = filter_m_n; filtered = filter_k_k } -> (
+  | Ext { env; plus = mk; values; filter = filter_m_n } -> (
       let modality = Modality.filter_modality filter_m_n in
       match v with
       (* If we encounter a variable that isn't ours, we skip it and proceed. *)
       | Later v -> lookup_cube env nk mu v op
       (* Finally, when we find our variable, we decompose the accumulated operator into a strict face and degeneracy, use the face as an index lookup, and act by the degeneracy.  The forcing function is the identity if the entry is not lazy, and force_eval_term if it is lazy. *)
       | Now -> (
-          let filter = Modality.filter_plus mk nk filter_m_n filter_k_k in
           let op =
-            comp_opt_op (opt_op_of_deg (Modality.deg_of_filter (D.plus_out n nk) filter)) op in
+            comp_opt_op (opt_op_of_deg (deg_plus (Modality.deg_of_filter n filter_m_n) mk nk)) op
+          in
           (* The looked-up value lives at the modality's domain mode, where the prekey action starts as an identity. *)
           let pre = Modalcell.id2 (Modality.src mu) in
           match (values, Modality.compare modality mu) with
@@ -1699,9 +1662,9 @@ and lookup_cube_ctx : type dom mu mode a b k mk nk c.
  fun ctx nk mu v op ->
   match (ctx, v) with
   | Snoc (ctx', { vars = Vars; _ }, _), Later v -> lookup_cube (Ctx ctx') nk mu v op
-  | Snoc (ctx', { bindings; filter; vars = Vars; _ }, _), Now ->
+  | Snoc (ctx', { bindings; modality; vars = Vars; _ }, _), Now ->
       (* TODO: Factor out the Ext/Now case from lookup_cube so we don't have to go through env_ext here? *)
-      lookup_cube (env_ext (Ctx ctx') filter bindings) nk mu Now op
+      lookup_cube (env_ext (Ctx ctx') modality bindings) nk mu Now op
   | Snoc (ctx', { vars = Alias; _ }, _), _ ->
       (* An alias has no checked variables. *)
       lookup_cube (Ctx ctx') nk mu v op
@@ -2020,17 +1983,16 @@ let eval_at : type mode m b.
 let eval_bindings : type dom modality mode a b bb n bm.
     (modality, n, b, bb) vars ->
     (mode, a, b) Ctx.Ordered.t ->
-    (dom, modality, mode, n, n) Modality.filter_dim ->
+    (dom, modality, mode) Modality.t ->
     (bb, mode, modality, dom, bm) plus_lock ->
     (n, (dom, bm) binding) CubeOf.t ->
     (n, dom Ctx.Binding.t) CubeOf.t =
- fun vars ctx filter al cbs ->
+ fun vars ctx modality al cbs ->
   let i = Ctx.Ordered.length ctx in
   let vbs = CubeOf.build (CubeOf.dim cbs) { build = (fun _ -> Ctx.Binding.unknown ()) } in
-  let modality = Modality.filter_modality filter in
   let tempctx =
     match vars with
-    | Vars -> Ctx.Ordered.lock_to (Ctx.Ordered.invis ctx filter vbs) modality al
+    | Vars -> Ctx.Ordered.lock_to (Ctx.Ordered.invis ctx modality vbs) modality al
     | Alias -> Ctx.Ordered.lock_to ctx modality al in
   let argtbl = Hashtbl.create 10 in
   let j = ref 0 in
@@ -2062,11 +2024,12 @@ let eval_entry : type dom modality mode a b bb f n bm.
     (mode, a, b) Ctx.Ordered.t ->
     (dom, modality, mode, f, n, b, bb, bm) entry ->
     (dom, modality, mode, f, n, b, bb) Ctx.entry =
- fun ctx { plus_lock; filter; bindings; vis; vars } ->
-  let bindings = eval_bindings vars ctx filter plus_lock bindings in
+ fun ctx { plus_lock; bindings; vis; vars } ->
+  let modality = plus_lock_modality plus_lock in
+  let bindings = eval_bindings vars ctx modality plus_lock bindings in
   match vis with
-  | Vis v -> { filter; bindings; vis = Vis v; vars }
-  | Invis _ -> { filter; bindings; vis = Invis; vars }
+  | Vis v -> { modality; bindings; vis = Vis v; vars }
+  | Invis _ -> { modality; bindings; vis = Invis; vars }
 
 let rec eval_ordered_ctx : type mode a b. (mode, a, b) ordered_termctx -> (mode, a, b) Ctx.Ordered.t
     = function

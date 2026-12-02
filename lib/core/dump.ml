@@ -324,7 +324,7 @@ module F = struct
   and entry : type dom modality mode x n b bb.
       formatter -> (dom, modality, mode, x, n, b, bb) Ctx.entry -> unit =
    fun ppf -> function
-    | { bindings; filter; vis = Vis { dim; plusdim; hasfields = No_fields; names; _ }; _ } -> (
+    | { bindings; modality; vis = Vis { dim; plusdim; hasfields = No_fields; names; _ }; _ } -> (
         match (D.compare_zero dim, D.compare_zero (D.plus_right plusdim)) with
         | Zero, Zero ->
             let x =
@@ -332,7 +332,6 @@ module F = struct
               | `Named x -> x
               | `Anon _ -> "_" in
             let b = CubeOf.find_top bindings in
-            let modality = Modality.filter_modality filter in
             fprintf ppf "(%s%a : %a)" x
               (pp_print_option (fun ppf l ->
                    fprintf ppf "(%a)" (fun ppf lvl -> level ppf lvl (Modalcell.id modality)) l))

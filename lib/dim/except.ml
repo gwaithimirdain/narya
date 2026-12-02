@@ -63,11 +63,6 @@ let rec eq_of_except_nothing : type a b. (D.zero, a, b) except -> (a, b) Eq.t = 
       Eq
   | Except_occurs (_, _) -> .
 
-let rec except_idempotent : type e a b. (e, a, b) except -> (e, a, a) except = function
-  | Except_zero -> Except_zero
-  | Except_occurs (e, _) -> except_idempotent e
-  | Except_unoccurs (e, u) -> Except_unoccurs (except_idempotent e, u)
-
 let rec except_plus : type e a b c d ac bd.
     (a, c, ac) D.plus ->
     (b, d, bd) D.plus ->

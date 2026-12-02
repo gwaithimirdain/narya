@@ -145,8 +145,7 @@ and equal_at : type mode a b.
           let modality = Modality.filter_modality filter in
           let Eq = eq_of_ins_zero ins in
           let newargs, newnfs = dom_vars ctx modality doms in
-          let (Any_ctx newctx) =
-            Ctx.variables_vis ctx (Modality.filter_idempotent filter) name newnfs in
+          let (Any_ctx newctx) = Ctx.variables_vis ctx modality name newnfs in
           let output = tyof_app cods tyargs filter newargs in
           (* If both terms have the given pi-type, then when applied to variables of the domains, they will both have the computed output-type, so we can recurse back to eta-expanding equality at that type. *)
           equal_at newctx (apply_term x filter newargs) (apply_term y filter newargs) output
@@ -410,8 +409,7 @@ and equal_head : type mode a b.
                    [ dom1s; dom2s ];
                  (* We create variables for all the domains, in order to equality-check all the codomains.  The codomain boundary types only use some of those variables, but it doesn't hurt to have the others around. *)
                  let newargs, newnfs = dom_vars ctx modality1 dom1s in
-                 let (Any_ctx newctx) =
-                   Ctx.variables_vis ctx (Modality.filter_idempotent filter1) name newnfs in
+                 let (Any_ctx newctx) = Ctx.variables_vis ctx modality1 name newnfs in
                  (* We compare the two cubes of codomains with the binary iterator miter2, which recurses directly on the two trees.  We cannot use the generic n-ary miter [ cod1s; cod2s ] here: iterating two cubes whose element family (BindFam) is a multi-parameter GADT via the heterogeneous Tlist machinery sends type inference into a catastrophic blowup (~15s and 14GB to compile this one expression). *)
                  BindCube.miter2
                    {

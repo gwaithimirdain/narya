@@ -510,9 +510,6 @@ let eq_of_filter_id : type mode a b. (mode, mode id, mode, a, b) filter_dim -> (
   | Zero -> eq_of_except_nothing ex
   | Pos _ -> failwith "eq_of_filter_id"
 
-let filter_idempotent : type x m y a b. (x, m, y, a, b) filter_dim -> (x, m, y, a, a) filter_dim =
- fun (Filter (e, ex)) -> Filter (e, except_idempotent ex)
-
 let filter_zero : type x m y. (x, m, y) t -> (x, m, y, D.zero, D.zero) filter_dim =
  fun m ->
   let (Exists e) = Nonparametric.exists m in

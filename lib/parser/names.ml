@@ -377,7 +377,7 @@ let alias_name : type b mode x a s. b t -> (mode, x, a, s) Meta.t -> string opti
 let rec of_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> b t = function
   | Emp _ -> empty
   (* An alias has no checked variables, so it contributes nothing to the list of cubes of names.  But if it is zero-dimensional and its value is a metavariable, we record its name for that metavariable, reserving the name like that of a variable.  Otherwise its name is never displayed, so we don't reserve it, lest later variables of the same name be renamed needlessly. *)
-  | Snoc (ctx, { vis = Vis { names = xs; _ }; vars = Alias; bindings; filter }, _) -> (
+  | Snoc (ctx, { vis = Vis { names = xs; _ }; vars = Alias; bindings; modality }, _) -> (
       let names = of_ordered_ctx ctx in
       match D.compare_zero (CubeOf.dim bindings) with
       | Pos _ -> names
@@ -386,8 +386,7 @@ let rec of_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> b t = func
           match
             Reporter.discard_errors ~fallback:(fun () -> None) @@ fun () ->
             (* Its value lives in the context locked by its modality. *)
-            let (Locked (_, lctx)) =
-              Ctx.lock (Ctx.of_ordered ctx) (Modality.filter_modality filter) in
+            let (Locked (_, lctx)) = Ctx.lock (Ctx.of_ordered ctx) modality in
             meta_of_term (Readback.readback_nf lctx (Ctx.Binding.value (CubeOf.find_top bindings)))
           with
           | Some v ->

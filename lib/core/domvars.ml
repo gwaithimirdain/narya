@@ -142,7 +142,6 @@ let rec ext_pi : type dom window mode a b c ac e n.
           | Neq -> fatal (Anomaly "ext_pi domain dimension mismatch")
           | Eq ->
               let newvars, newnfs = dom_vars ctx modality doms in
-              let filter_k_k = Modality.filter_idempotent filter_k_m in
               (* If a single cube variable is anonymous, we fall back on the name of the constructor's argument. *)
               let x : (a, a1) Raw.Patternvars.arg =
                 match x with
@@ -151,13 +150,13 @@ let rec ext_pi : type dom window mode a b c ac e n.
               let newctx : (mode, a1, (e, (_, _) dim_entry) Tbwd.snoc) Ctx.t =
                 match x with
                 (* A single variable becomes a cube variable, whose boundary is accessed with face suffixes. *)
-                | Cube x -> Ctx.cube_vis ctx filter_k_k x newnfs
+                | Cube x -> Ctx.cube_vis ctx modality x newnfs
                 (* Explicit boundary variables must be exactly one for each face of the cube, the last of them being the top face. *)
                 | Boundary ns ->
                     let k = CubeOf.dim newnfs in
                     let (Vars (af, names)) =
                       vars_of_names (fun j -> Wrong_boundary_of_pattern_variable j) None k ns in
-                    Ctx.vis ctx filter_k_k D.zero (D.zero_plus k) names newnfs af in
+                    Ctx.vis ctx modality D.zero (D.zero_plus k) names newnfs af in
               let (BindFam b) = BindCube.find_top cods in
               let output = apply_binder_term b pifilter newvars in
               let (Ext_pi { ctx; values = vars; normals = nfs; annotate; comp; out }) =
@@ -168,7 +167,6 @@ let rec ext_pi : type dom window mode a b c ac e n.
                        plus = D.plus_zero (Modality.filtered m afilter);
                        values = `Ok newvars;
                        filter = afilter;
-                       filtered = Modality.filter_zero annotation;
                      })
                   xs output in
               Ext_pi
@@ -177,7 +175,7 @@ let rec ext_pi : type dom window mode a b c ac e n.
                   values = Modal (afilter, newvars) :: vars;
                   normals = Modal (filter_k_m, newnfs) :: nfs;
                   annotate = Suc (Annotate (x, filter_k_m), annotate);
-                  comp = Suc (Dim (Modality.filtered m filter_k_m, filter_k_k), comp);
+                  comp = Suc (Dim (Modality.filtered m filter_k_m, modality), comp);
                   out;
                 }))
 
@@ -211,7 +209,7 @@ let rec get_pi_vars : type mode a b.
       match (D.compare_zero (CubeOf.dim doms), cube) with
       | Zero, `Normal | Pos _, `Cube ->
           let args, newnfs = dom_vars ctx modality doms in
-          let (Any_ctx sctx) = Ctx.variables_vis ctx (Modality.filter_idempotent filter) x newnfs in
+          let (Any_ctx sctx) = Ctx.variables_vis ctx modality x newnfs in
           (* If the variable is anonymous, fill in any display hints from its type. *)
           get_pi_vars sctx cube
             (Snoc (xs, top_variable (View.fill_hints doms x)))
