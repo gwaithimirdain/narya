@@ -435,7 +435,7 @@ Higher variables and substitutions can be modal.
    ￮ constant f2 defined
   
 
-If the modality is discrete, the bound terms it annotates have the dimension of their type only, and a variable of positive dimension is not allowed.
+If the modality is discrete, the bound terms it annotates are not raised by the dimension of the let.
 
   $ cat >hdiscrete.ny <<EOF
   > def f3 (A :♭| Type) (a0 :♭| A) (C : Type) (c0 c1 : C) (c2 : Id C c0 c1) : Id C c0 c1 ≔ let⁽ᵉ⁾ only B :♭| Type ≔ A and y :♭| B ≔ a0 and D : Type ≔ Id C and z : D ≔ c2 in z
@@ -450,13 +450,48 @@ If the modality is discrete, the bound terms it annotates have the dimension of 
    ￮ constant f4 defined
   
 
-  $ narya -parametric -discrete-coreflector -e 'def f5 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : Id A a0 a1 ≔ let only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x'
-   ￫ error[E0709]
-   ￭ command-line exec string
-   1 | def f5 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : Id A a0 a1 ≔ let only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x
-     ^ invalid higher-dimensional let-only: dimension of variable is not stable under its modality
+However, a discrete modality doesn't remove the dimension of the type itself.
+
+  $ cat >hdiscrete2.ny <<EOF
+  > def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]
+  > def f5 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : Id A a0 a1 ≔ let only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x
+  > about f5
+  > def e5 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : eq (Id A a0 a1) (f5 A a0 a1 a2) a2 ≔ rfl.
+  > def f6 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : A ≔ let only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x.1
+  > def e6 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : eq A (f6 A a0 a1 a2) a1 ≔ rfl.
+  > def f7 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : Id (Id A) (refl a0) (refl a1) a2 a2 ≔ let⁽ᵉ⁾ only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x
+  > def e7 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : eq (Id (Id A) (refl a0) (refl a1) a2 a2) (f7 A a0 a1 a2) (refl a2) ≔ rfl.
+  > def e8 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : eq (Id (Id A) (refl a0) (refl a1) a2 a2) (refl f5 A a0 a1 a2) (refl a2) ≔ rfl.
+  > EOF
+
+  $ narya -v -parametric -discrete-coreflector hdiscrete2.ny
+   ￫ info[I0000]
+   ￮ constant eq defined
   
-  [1]
+   ￫ info[I0000]
+   ￮ constant f5 defined
+  
+  A a0 a1 a2 ↦ let only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x.2
+    : (A :♭| Type) (a0 :♭| A) (a1 :♭| A) (a2 :♭| Id A a0 a1) → Id A a0 a1
+  
+   ￫ info[I0000]
+   ￮ constant e5 defined
+  
+   ￫ info[I0000]
+   ￮ constant f6 defined
+  
+   ￫ info[I0000]
+   ￮ constant e6 defined
+  
+   ￫ info[I0000]
+   ￮ constant f7 defined
+  
+   ￫ info[I0000]
+   ￮ constant e7 defined
+  
+   ￫ info[I0000]
+   ￮ constant e8 defined
+  
 
 In arity zero, a cube variable has no boundary.
 

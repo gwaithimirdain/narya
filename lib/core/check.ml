@@ -1590,64 +1590,58 @@ and check_letonly_clause : type mode a b ea eb k.
  fun ctx bodyctx venv tmenv x modality rty tm ->
   match Modality.of_name_tgt (Ctx.mode ctx) modality.value with
   | Error e -> modality_fatal "checking let-only" (e :> modality_error)
-  | Ok (Wrap modality) -> (
+  | Ok (Wrap modality) ->
       if not (Modality.tangible modality) then fatal (Intangible_modality modality);
       let (Locked (plus, lbodyctx)) = Ctx.lock bodyctx modality in
       let (Letonly_type (cty, tyargs)) = check_letonly_type lbodyctx rty in
-      (* The variable is a cube whose dimension n is that of its type, which (as for a higher pi-type) must be stable under filtering by its modality. *)
+      (* The variable is a cube whose dimension n is that of its type.  Since that type is already behind the lock, n is not filtered by the modality. *)
       let n = TubeOf.out tyargs in
-      let (Has_filter nfilter) = Modality.filter modality n in
-      match D.compare (Modality.filtered n nfilter) n with
-      | Neq ->
-          fatal ?loc:rty.loc
-            (Invalid_higher_letonly "dimension of variable is not stable under its modality")
-      | Eq ->
-          let ety = eval_term (Ctx.env lbodyctx) cty in
-          let edoms =
-            TubeOf.plus_cube
-              (TubeOf.mmap { map = (fun _ [ x ] -> x.tm) } [ tyargs ])
-              (CubeOf.singleton ety) in
-          (* The bound term lives in the ambient context locked by the modality.  Its dimension is that of the variable plus that of the environment filtered by the modality, and it belongs to an instantiation of the type evaluated in the environment of the previous bound terms reduced to that filtered dimension. *)
-          let (Locked (aplus, lctx)) = Ctx.lock ctx modality in
-          let k = dim_env venv in
-          let (Has_filter kfilter) = Modality.filter modality k in
-          let m = Modality.filtered k kfilter in
-          let (Plus m_n) = D.plus n in
-          let aenv = act_env venv (opt_op_of_opt_sface (Modality.sface_of_filter k kfilter)) in
-          let vty = eval_term (lock_env aenv plus) cty in
-          let (ctm, args), dirt =
-            Positivity.scope @@ fun () -> check_letonly_term lctx (D.plus_out m m_n) tm vty in
-          (* The boundary of the bound term, together with the term itself, form the cube in the environment. *)
-          let venv : (mode, k, (eb, _) snoc) Value.env =
-            Ext
-              {
-                env = venv;
-                plus = m_n;
-                filter = kfilter;
-                values =
-                  `Lazy
-                    (TubeOf.plus_cube
-                       (TubeOf.mmap { map = (fun _ [ x ] -> ready (Val x.tm)) } [ args ])
-                       (CubeOf.singleton (lazy_eval (Ctx.env lctx) ctm)));
-              } in
-          let tmenv : (mode, b, k, (eb, _) snoc) Term.env =
-            Ext
-              {
-                env = tmenv;
-                plus = m_n;
-                filter = kfilter;
-                values =
-                  Modal
-                    ( modality,
-                      aplus,
-                      TubeOf.plus_cube
-                        (TubeOf.mmap { map = (fun _ [ x ] -> readback_nf lctx x) } [ args ])
-                        (CubeOf.singleton ctm) );
-              } in
-          let _, newnfs = dom_vars bodyctx modality edoms in
-          CubeOf.miter { it = (fun _ [ b ] -> Ctx.Binding.set_dirt b dirt) } [ newnfs ];
-          let newbodyctx = Ctx.cube_vis bodyctx modality x newnfs in
-          Checked_letonly_clauses (tmenv, venv, newbodyctx))
+      let ety = eval_term (Ctx.env lbodyctx) cty in
+      let edoms =
+        TubeOf.plus_cube
+          (TubeOf.mmap { map = (fun _ [ x ] -> x.tm) } [ tyargs ])
+          (CubeOf.singleton ety) in
+      (* The bound term lives in the ambient context locked by the modality.  Its dimension is that of the variable plus that of the environment filtered by the modality, and it belongs to an instantiation of the type evaluated in the environment of the previous bound terms reduced to that filtered dimension. *)
+      let (Locked (aplus, lctx)) = Ctx.lock ctx modality in
+      let k = dim_env venv in
+      let (Has_filter kfilter) = Modality.filter modality k in
+      let m = Modality.filtered k kfilter in
+      let (Plus m_n) = D.plus n in
+      let aenv = act_env venv (opt_op_of_opt_sface (Modality.sface_of_filter k kfilter)) in
+      let vty = eval_term (lock_env aenv plus) cty in
+      let (ctm, args), dirt =
+        Positivity.scope @@ fun () -> check_letonly_term lctx (D.plus_out m m_n) tm vty in
+      (* The boundary of the bound term, together with the term itself, form the cube in the environment. *)
+      let venv : (mode, k, (eb, _) snoc) Value.env =
+        Ext
+          {
+            env = venv;
+            plus = m_n;
+            filter = kfilter;
+            values =
+              `Lazy
+                (TubeOf.plus_cube
+                   (TubeOf.mmap { map = (fun _ [ x ] -> ready (Val x.tm)) } [ args ])
+                   (CubeOf.singleton (lazy_eval (Ctx.env lctx) ctm)));
+          } in
+      let tmenv : (mode, b, k, (eb, _) snoc) Term.env =
+        Ext
+          {
+            env = tmenv;
+            plus = m_n;
+            filter = kfilter;
+            values =
+              Modal
+                ( modality,
+                  aplus,
+                  TubeOf.plus_cube
+                    (TubeOf.mmap { map = (fun _ [ x ] -> readback_nf lctx x) } [ args ])
+                    (CubeOf.singleton ctm) );
+          } in
+      let _, newnfs = dom_vars bodyctx modality edoms in
+      CubeOf.miter { it = (fun _ [ b ] -> Ctx.Binding.set_dirt b dirt) } [ newnfs ];
+      let newbodyctx = Ctx.cube_vis bodyctx modality x newnfs in
+      Checked_letonly_clauses (tmenv, venv, newbodyctx)
 
 (* Check the type of a let-only variable.  If it synthesizes, its type can be any fully instantiated universe, of some dimension n, in which case the variable will be an n-dimensional cube; otherwise it must check against the 0-dimensional universe. *)
 and check_letonly_type : type mode a b.
