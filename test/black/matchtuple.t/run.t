@@ -1,0 +1,1442 @@
+Matching against tuple patterns
+
+  $ narya -v matchtuple.ny -e 'about swap' -e 'about Σbool' -e 'about assoc' -e 'about third' -e 'about fst' -e 'about firsts' -e 'about both' -e 'about nonvar' -e 'about synthesizing'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant List defined
+  
+   ￫ info[I0000]
+   ￮ constant Σ defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant triple defined
+  
+   ￫ info[I0000]
+   ￮ constant swap defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_tuple defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_refl defined
+  
+   ￫ info[I0000]
+   ￮ constant Σbool defined
+  
+   ￫ info[I0000]
+   ￮ constant assoc defined
+  
+   ￫ info[I0000]
+   ￮ constant assoc_tuple defined
+  
+   ￫ info[I0000]
+   ￮ constant third defined
+  
+   ￫ info[I0000]
+   ￮ constant fst defined
+  
+   ￫ info[I0000]
+   ￮ constant firsts defined
+  
+   ￫ info[I0000]
+   ￮ constant firsts_test defined
+  
+   ￫ info[I0000]
+   ￮ constant both defined
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/matchtuple.ny
+   66 | def nonvar (A B : Type) (f : A → prod A B) (x : A) : B ≔ match f x [
+      ^ match will not refine the goal or context (discriminee is not a variable);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant nonvar defined
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/matchtuple.ny
+   70 | def synthesizing (A B : Type) (u : prod A B) ≔ match u [
+      ^ match will not refine the goal or context (match in synthesizing position);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant synthesizing defined
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/matchtuple.ny
+   74 | def deepnonvar (g : bool → prod bool bool) (t : bool) : bool ≔ match g t [
+      ^ match will not refine the goal or context (discriminee is not a variable);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant deepnonvar defined
+  
+   ￫ info[I0000]
+   ￮ constant deepnonvar_test defined
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/matchtuple.ny
+   86 |   ≔ match g t [ (true., q) ↦ h q | (false., q) ↦ k q ]
+      ^ match will not refine the goal or context (discriminee is not a variable);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant deepnonvar_dep defined
+  
+   ￫ info[I0000]
+   ￮ constant nondep defined
+  
+   ￫ info[I0000]
+   ￮ constant nonvar_let defined
+  
+  A B u ↦ match u [ (a, b) ↦ (b, a) ]
+    : (A : Type) (B : Type) (u : prod A B) → prod B A
+  
+  P f u ↦ match u [ (fst, p) ↦ match fst [ false. ↦ p | true. ↦ f p ] ]
+    : (P : bool → Type) (f : P true. → P false.) (u : Σ bool P) → P false.
+  
+  A B C u ↦ match u [ (fst, c) ↦ match fst [ (a, b) ↦ (a, (b, c)) ] ]
+    : (A : Type) (B : Type) (C : Type) (u : prod (prod A B) C)
+      → prod A (prod B C)
+  
+  A B C u ↦ match u [ (one ≔ one, two ≔ two, three ≔ c) ↦ c ]
+    : (A : Type) (B : Type) (C : Type) (u : triple A B C) → C
+  
+  A B 𝑥 ↦ match 𝑥 [ (a, snd) ↦ a ]
+    : (A : Type) (B : Type) → prod A B → A
+  
+  𝑥 ↦
+  match 𝑥 [
+  | cons. x rest ↦ match x [
+    | (fst, n) ↦ match fst [
+      | suc. m ↦ cons. m (firsts rest)
+      | zero. ↦ cons. n (firsts rest)]]
+  | nil. ↦ nil.]
+    : List (prod ℕ ℕ) → List ℕ
+  
+  u b ↦
+  match u [
+  | (fst, c) ↦ match fst [
+    | false. ↦
+        let 𝑥 ≔ b in
+        false.
+    | true. ↦ match b [ false. ↦ false. | true. ↦ c ]]]
+    : (u : prod bool bool) (b : bool) → bool
+  
+  A B f x ↦ match f x [ (fst, b) ↦ b ]
+    : (A : Type) (B : Type) (f : A → prod A B) (x : A) → B
+  
+  A B u ↦ match u [ (a, b) ↦ (b, a) ]
+    : (A : Type) (B : Type) (u : prod A B) → prod B A
+  
+
+Hole contexts
+
+  $ narya -v holes.ny
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant Σ defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant triple defined
+  
+   ￫ info[I0000]
+   ￮ constant refine defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     P : bool → Type
+     Q : Σ bool P → Type
+     a : bool
+     p : P a
+     u ≔ (a, p) : Σ bool P
+     ----------------------------------------------------------------------
+     Q (a, p)
+  
+   ￫ info[I0000]
+   ￮ constant deep defined, containing 2 holes
+  
+   ￫ info[I3003]
+   ￮ hole ?1:
+     
+     P : bool → Type
+     Q : Σ bool P → Type
+     𝑥 ≔ true. : bool (not in scope)
+     p : P true.
+     u ≔ (true., p) : Σ bool P
+     ----------------------------------------------------------------------
+     Q (true., p)
+  
+   ￫ info[I3003]
+   ￮ hole ?2:
+     
+     P : bool → Type
+     Q : Σ bool P → Type
+     𝑥 ≔ false. : bool (not in scope)
+     p : P false.
+     u ≔ (false., p) : Σ bool P
+     ----------------------------------------------------------------------
+     Q (false., p)
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/holes.ny
+   17 | def nonvar (A B : Type) (f : A → prod A B) (x : A) : B ≔ match f x [
+      ^ match will not refine the goal or context (discriminee is not a variable);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant nonvar defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?3:
+     
+     A : Type
+     B : Type
+     f : A → prod A B
+     x : A
+     a : A
+     b : B
+     ----------------------------------------------------------------------
+     B
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/holes.ny
+   22 |   match v [ (a, b) ↦ ? ]
+      ^ match will not refine the goal or context (discriminee is let-bound);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant letbound defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?4:
+     
+     A : Type
+     B : Type
+     u : prod A B
+     v ≔ u : prod A B
+     a : A
+     b : B
+     ----------------------------------------------------------------------
+     B
+  
+   ￫ info[I0000]
+   ￮ constant reordered defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?5:
+     
+     A : Type
+     B : Type
+     C : Type
+     a : A
+     b : B
+     c : C
+     u ≔ (one ≔ a, two ≔ b, three ≔ c) : triple A B C
+     ----------------------------------------------------------------------
+     C
+  
+   ￫ error[E3002]
+   ￮ file holes.ny contains open holes
+  
+  [1]
+
+Errors
+
+  $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (a, true.) ↦ a | (fst ≔ a, false.) ↦ a ]'
+   ￫ error[E1306]
+   ￭ command-line exec string
+   1 | def e (u : prod bool bool) : bool ≔ match u [ (a, true.) ↦ a | (fst ≔ a, false.) ↦ a ]
+     ^ inconsistent patterns in match
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (a, b) ↦ a | true. ↦ true. ]'
+   ￫ error[E1306]
+   ￭ command-line exec string
+   1 | def e (u : prod bool bool) : bool ≔ match u [ (a, b) ↦ a | true. ↦ true. ]
+     ^ inconsistent patterns in match
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (a, b) ↦ a | (c, d) ↦ c ]'
+   ￫ error[E1307]
+   ￭ command-line exec string
+   1 | def e (u : prod bool bool) : bool ≔ match u [ (a, b) ↦ a | (c, d) ↦ c ]
+     ^ overlapping patterns in match
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (n : ℕ) : bool ≔ match n [ (a, b) ↦ a ]'
+   ￫ error[E0906]
+   ￭ command-line exec string
+   1 | def e (n : ℕ) : bool ≔ match n [ (a, b) ↦ a ]
+     ^ matching tuple pattern against non-record type ℕ
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (a, b, c) ↦ a ]'
+   ￫ error[E0908]
+   ￭ command-line exec string
+   1 | def e (u : prod bool bool) : bool ≔ match u [ (a, b, c) ↦ a ]
+     ^ too many un-labeled fields in tuple pattern
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (u : triple bool bool bool) : bool ≔ match u [ (a, b) ↦ a ]'
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (u : triple bool bool bool) : bool ≔ match u [ (a, b) ↦ a ]
+     ^ record field 'three' missing in tuple pattern
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (true., b) ↦ b ]'
+   ￫ error[E1300]
+   ￭ command-line exec string
+   1 | def e (u : prod bool bool) : bool ≔ match u [ (true., b) ↦ b ]
+     ^ missing match clause for constructor false
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (a, b) ⤇ a ]'
+   ￫ error[E0508]
+   ￭ command-line exec string
+   1 | def e (u : prod bool bool) : bool ≔ match u [ (a, b) ⤇ a ]
+     ^ cube abstraction not allowed for zero-dimensional match
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u return _ ↦ prod bool bool [ (a, b) ↦ a ]'
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def e (u : prod bool bool) : bool ≔ match u return _ ↦ prod bool bool [ (a, b) ↦ a ]
+     ^ term synthesized type
+         bool
+       but is being checked against type
+         prod bool bool
+       unequal head constants:
+         bool
+       does not equal
+         prod
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def e (u : prod bool bool) : bool ≔ match u return _ ↦ prod bool bool [ (a, b) ↦ a ]
+     ^ term synthesized type
+         prod bool bool
+       but is being checked against type
+         bool
+       unequal head constants:
+         prod
+       does not equal
+         bool
+  
+  [1]
+
+A match against a term that isn't a variable doesn't refine the goal, so the goal can't depend on the term
+
+  $ narya -v -e 'def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )' -e 'def e (A B : Type) (P : prod A B → Type) (p : (a : A) (b : B) → P (a, b)) (f : A → prod A B) (x : A) : P (f x) ≔ match f x [ (a, b) ↦ p a b ]'
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ hint[E1103]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (P : prod A B → Type) (p : (a : A) (b : B) → P (a, b)) (f : A → prod A B) (x : A) : P (f x) ≔ match f x [ (a, b) ↦ p a b ]
+     ^ match will not refine the goal or context (discriminee is not a variable);
+       to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (P : prod A B → Type) (p : (a : A) (b : B) → P (a, b)) (f : A → prod A B) (x : A) : P (f x) ≔ match f x [ (a, b) ↦ p a b ]
+     ^ term synthesized type
+         P (a, b)
+       but is being checked against type
+         P (f x)
+       unequal head variables:
+         a
+       does not equal
+         f
+  
+  [1]
+
+Labels can put the components of a tuple pattern in a different order from the fields
+
+  $ narya -v reorder.ny -e 'about rotate' -e 'about middle' -e 'about deep'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant Σ defined
+  
+   ￫ info[I0000]
+   ￮ constant triple defined
+  
+   ￫ info[I0000]
+   ￮ constant rotate defined
+  
+   ￫ info[I0000]
+   ￮ constant rotate_tuple defined
+  
+   ￫ info[I0000]
+   ￮ constant middle defined
+  
+   ￫ info[I0000]
+   ￮ constant middle_tuple defined
+  
+   ￫ info[I0000]
+   ￮ constant deep defined
+  
+  A B C u ↦ match u [ (a, b, three ≔ c) ↦ (c, a, b) ]
+    : (A : Type) (B : Type) (C : Type) (u : triple A B C) → triple C A B
+  
+  A B C u ↦ match u [ (b, a, three ≔ c) ↦ b ]
+    : (A : Type) (B : Type) (C : Type) (u : triple A B C) → A
+  
+  P f u ↦
+  match u [ (fst ≔ fst, snd ≔ p) ↦ match fst [ false. ↦ p | true. ↦ f p ] ]
+    : (P : bool → Type) (f : P true. → P false.) (u : Σ bool P) → P false.
+  
+
+Modal variables and window modalities
+
+  $ narya -v -spatial modal.ny -e 'about swap' -e "about swap'" -e 'about deep'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant swap defined
+  
+   ￫ info[I0000]
+   ￮ constant swap' defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_tuple defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant deep defined
+  
+  A B u ↦ match (u :♭| _) [ (a, b) ↦ (b, a) ]
+    : (A :♭| Type) (B :♭| Type) (u :♭| prod A B) → prod B A
+  
+  A B u ↦ match (u :♭| _) [ (a, b) ↦ (b, a) ]
+    : (A :♭| Type) (B :♭| Type) (u :♭| prod A B) → prod B A
+  
+  u ↦
+  match (u :♭| _) [
+  | (fst, b) ↦ match (fst :♭| _) [ false. ↦ false. | true. ↦ b ]]
+    : (u :♭| prod bool bool) → bool
+  
+
+  $ narya -v -spatial modalholes.ny
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant hole defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A :♭| Type
+     B :♭| Type
+     Q : (v :♭| prod A B) → Type
+     a :♭| A
+     b :♭| B
+     u ≔ (a, b) :♭| prod A B
+     ----------------------------------------------------------------------
+     Q (a, b)
+  
+   ￫ error[E3002]
+   ￮ file modalholes.ny contains open holes
+  
+  [1]
+
+  $ narya -spatial modal.ny -e 'def e (A B :♭| Type) (u :♭| prod A B) : A ≔ match (u :♯| _) [ (a, b) ↦ a ]'
+   ￫ error[E1701]
+   ￭ command-line exec string
+   1 | def e (A B :♭| Type) (u :♭| prod A B) : A ≔ match (u :♯| _) [ (a, b) ↦ a ]
+     ^ modality mismatch in checking match (♯ ≠ ♭)
+  
+  [1]
+
+  $ narya -discrete-spatial -parametric discrete.ny -e 'echo refl (h (zero., suc. zero.)) n2 .fst' -e 'echo refl (h (zero., suc. zero.)) n2 .snd'
+  refl 0
+    : N⁽ᵉ⁾ 0 0
+  
+  n2
+    : N⁽ᵉ⁾ n0 n1
+  
+
+Modal fields
+
+  $ narya -v -spatial modalfields.ny -e 'about swap' -e 'about join'
+   ￫ info[I0000]
+   ￮ constant N defined
+  
+   ￫ info[I0000]
+   ￮ constant M defined
+  
+   ￫ info[I0000]
+   ￮ constant swap defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_tuple defined
+  
+   ￫ info[I0000]
+   ￮ constant pred defined
+  
+   ￫ info[I0000]
+   ￮ constant ♯ defined
+  
+   ￫ info[I0000]
+   ￮ constant join defined
+  
+   ￫ info[I0000]
+   ￮ constant join_tuple defined
+  
+  u ↦ match u [ (a ≔ p, b ≔ q) ↦ (p, q) ]
+    : (u : M) → M
+  
+  A x ↦ match x [ (_ ≔ ♯) ↦ match (♯ :♯| _) [ (_ ≔ y) ↦ (_ ≔ y) ] ]
+    : (A :♯| Type) (x : ♯ (♯ A)) → ♯ A
+  
+
+  $ narya -v -spatial modalfieldholes.ny
+   ￫ info[I0000]
+   ￮ constant N defined
+  
+   ￫ info[I0000]
+   ￮ constant M defined
+  
+   ￫ info[I0000]
+   ￮ constant ♯ defined
+  
+   ￫ info[I0000]
+   ￮ constant fields defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     Q : M → Type
+     p :♯| N
+     q : N
+     u ≔ (p, q) : M
+     ----------------------------------------------------------------------
+     Q (p, q)
+  
+   ￫ info[I0000]
+   ￮ constant nested defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?1:
+     
+     A :♯| Type
+     y :♯♯| A
+     𝑥 ≔ (_ ≔ y) :♯| ♯ A (not in scope)
+     x ≔ (_ ≔ (_ ≔ y)) : ♯ (♯ A)
+     ----------------------------------------------------------------------
+     ♯ A
+  
+   ￫ error[E3002]
+   ￮ file modalfieldholes.ny contains open holes
+  
+  [1]
+
+Higher-dimensional record types
+
+
+  $ narya -v higherholes.ny
+   ￫ info[I0000]
+   ￮ constant Σ defined
+  
+   ￫ info[I0000]
+   ￮ constant vertex defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A : Type
+     B : A → Type
+     a : A
+     b : B a
+     u.0 ≔ (a, b) : Σ A B
+     u.1 : Σ A B
+     u.2 : Σ⁽ᵉ⁾ (Id A) (Id B) (a, b) u.1
+     ----------------------------------------------------------------------
+     Σ⁽ᵉ⁾ (Id A) (Id B) (a, b) u.1
+  
+   ￫ error[E3002]
+   ￮ file higherholes.ny contains open holes
+  
+  [1]
+
+A higher-dimensional match against a tuple pattern must use ⤇, since a tuple has no place for the boundary variables that a higher-dimensional ↦ match must name
+
+  $ narya matchtuple.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id A (u0 .fst) (u1 .fst) ≔ match u2 [ (a2, b2) ↦ a2 ]'
+   ￫ error[E0510]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id A (u0 .fst) (u1 .fst) ≔ match u2 [ (a2, b2) ↦ a2 ]
+     ^ e-dimensional match requires cube abstraction
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (A B : Type) : Id ((u : prod A B) → A) (u ↦ u .fst) (u ↦ u .fst) ≔ u ⤇ match u.2 [ (a, b) ↦ a ]'
+   ￫ error[E0510]
+   ￭ command-line exec string
+   1 | def e (A B : Type) : Id ((u : prod A B) → A) (u ↦ u .fst) (u ↦ u .fst) ≔ u ⤇ match u.2 [ (a, b) ↦ a ]
+     ^ e-dimensional match requires cube abstraction
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) ≔ match u2 return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a2, b2) ↦ a2 ]'
+   ￫ error[E0510]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) ≔ match u2 return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a2, b2) ↦ a2 ]
+     ^ e-dimensional match requires cube abstraction
+  
+  [1]
+
+Explicit motives
+
+  $ narya -v explicit.ny -e 'about ind' -e 'about nested' -e 'about higher' -e 'about higher_app' -e 'about sqswap' -e 'display implicits ≔ on' -e 'about higher'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant Σ defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant ind defined
+  
+   ￫ info[I0000]
+   ￮ constant ind_tuple defined
+  
+   ￫ info[I0000]
+   ￮ constant nested defined
+  
+   ￫ info[I0000]
+   ￮ constant ind0 defined
+  
+   ￫ info[I0000]
+   ￮ constant higher defined
+  
+   ￫ info[I0000]
+   ￮ constant higher_tuple defined
+  
+   ￫ info[I0000]
+   ￮ constant higher_app defined
+  
+   ￫ info[I0000]
+   ￮ constant swp defined
+  
+   ￫ info[I0000]
+   ￮ constant sqswap defined
+  
+   ￫ info[I0000]
+   ￮ constant sqswap_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant nested_app defined
+  
+  A B P f g t ↦ match g t return v ↦ P v [ (a, b) ↦ f a b ]
+    : (A : Type) (B : Type) (P : prod A B → Type)
+      (f : (a : A) (b : B) → P (a, b)) (g : bool → prod A B) (t : bool)
+      → P (g t)
+  
+  P Q u x y ↦
+  match u return v ↦ Q v [
+  | (fst, p) ↦ match fst [ false. ↦ y p | true. ↦ x p ]]
+    : (P : bool → Type) (Q : Σ bool P → Type) (u : Σ bool P)
+      (x : (p : P true.) → Q (true., p)) (y : (p : P false.) → Q (false., p))
+      → Q u
+  
+  A B P f u0 u1 u2 ↦
+  match u2 return v ↦ Id P v (ind0 A B P f u0) (ind0 A B P f u1) [
+  | (a, b) ⤇ ap f a.2 b.2]
+    : (A : Type) (B : Type) (P : prod A B → Type)
+      (f : (a : A) (b : B) → P (a, b)) (u0 : prod A B) (u1 : prod A B)
+      (u2 : prod⁽ᵉ⁾ (Id A) (Id B) u0 u1)
+      → Id P u2 (f (u0 .fst) (u0 .snd)) (f (u1 .fst) (u1 .snd))
+  
+  A B P f g0 g1 g2 t ↦
+  match g2 (refl t)
+      return v ↦ Id P v (ind0 A B P f (g0 t)) (ind0 A B P f (g1 t)) [
+  | (a, b) ⤇ ap f a.2 b.2]
+    : (A : Type) (B : Type) (P : prod A B → Type)
+      (f : (a : A) (b : B) → P (a, b)) (g0 : bool → prod A B)
+      (g1 : bool → prod A B)
+      (g2
+      : {𝑥₀ : bool} {𝑥₁ : bool} (𝑥₂ : bool⁽ᵉ⁾ 𝑥₀ 𝑥₁)
+        →⁽ᵉ⁾ prod⁽ᵉ⁾ (Id A) (Id B) (g0 𝑥₀) (g1 𝑥₁)) (t : bool)
+      → Id P (g2 (refl t)) (f (g0 t .fst) (g0 t .snd))
+          (f (g1 t .fst) (g1 t .snd))
+  
+  A B ↦ u ⤇
+  match u.22
+      return 𝑥 ↦
+             (prod B A)⁽ᵉ⁾⁽ᵉ⁾ (ap (swp A B) u.02) (ap (swp A B) u.12)
+               (ap (swp A B) u.20) (ap (swp A B) u.21) [
+  | (a, b) ⤇ (b.22, a.22)]
+    : (A : Type) (B : Type)
+      → {𝑥₀₀ : prod A B} {𝑥₀₁ : prod A B}
+        {𝑥₀₂ : prod⁽ᵉ⁾ (Id A) (Id B) 𝑥₀₀ 𝑥₀₁} {𝑥₁₀ : prod A B}
+        {𝑥₁₁ : prod A B} {𝑥₁₂ : prod⁽ᵉ⁾ (Id A) (Id B) 𝑥₁₀ 𝑥₁₁}
+        {𝑥₂₀ : prod⁽ᵉ⁾ (Id A) (Id B) 𝑥₀₀ 𝑥₁₀}
+        {𝑥₂₁ : prod⁽ᵉ⁾ (Id A) (Id B) 𝑥₀₁ 𝑥₁₁}
+        (𝑥₂₂ : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ 𝑥₀₂ 𝑥₁₂ 𝑥₂₀ 𝑥₂₁)
+        →⁽ᵉᵉ⁾ prod⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ (ap swp (Id A) (Id B) 𝑥₀₂)
+                (ap swp (Id A) (Id B) 𝑥₁₂) (ap swp (Id A) (Id B) 𝑥₂₀)
+                (ap swp (Id A) (Id B) 𝑥₂₁)
+  
+   ￫ info[I0101]
+   ￮ display set implicits to on
+  
+  A B P f u0 u1 u2 ↦
+  match u2 return v ↦ Id P {u0} {u1} v (ind0 A B P f u0) (ind0 A B P f u1) [
+  | (a, b) ⤇ ap f {u0 .fst} {u1 .fst} a.2 {u0 .snd} {u1 .snd} b.2]
+    : (A : Type) (B : Type) (P : prod A B → Type)
+      (f : (a : A) (b : B) → P (a, b)) (u0 : prod A B) (u1 : prod A B)
+      (u2 : prod⁽ᵉ⁾ {A} {A} (Id A) {B} {B} (Id B) u0 u1)
+      → Id P {u0} {u1} u2 (f (u0 .fst) (u0 .snd)) (f (u1 .fst) (u1 .snd))
+  
+
+Higher-dimensional splits
+
+  $ narya -v cube.ny -e 'about swap' -e 'about swapcube' -e 'about second' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom v0 : prod A B' -e 'axiom v1 : prod A B' -e 'axiom v2 : Id (prod A B) v0 v1' -e 'echo refl (swap A B) (refl v0) (refl v1) (refl v2) .fst'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant Σ defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant swap defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_tuple defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant swapcube defined
+  
+   ￫ info[I0000]
+   ￮ constant swapcube_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant second defined
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/cube.ny
+   42 |   ≔ match u2 [ (a, b) ⤇ f a.0 a.1 ]
+      ^ match will not refine the goal or context (match in synthesizing position);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant synth_cube defined
+  
+   ￫ info[I0000]
+   ￮ constant synth_cube_test defined
+  
+  A B u0 u1 u2 ↦ match u2 [ (a, b) ⤇ (b.2, a.2) ]
+    : (A : Type) (B : Type) (u0 : prod A B) (u1 : prod A B)
+      (u2 : prod⁽ᵉ⁾ (Id A) (Id B) u0 u1)
+      → prod⁽ᵉ⁾ (Id B) (Id A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst)
+  
+  A B ↦ u ⤇ match u.2 [ (a, b) ⤇ (b.2, a.2) ]
+    : (A : Type) (B : Type)
+      → {u₀ : prod A B} {u₁ : prod A B} (u₂ : prod⁽ᵉ⁾ (Id A) (Id B) u₀ u₁)
+        →⁽ᵉ⁾ prod⁽ᵉ⁾ (Id B) (Id A) (u₀ .snd, u₀ .fst) (u₁ .snd, u₁ .fst)
+  
+  u0 u1 u2 ↦
+  match u2 [ (fst, b) ⤇ match fst.2 [ false. ⤇ b.2 | true. ⤇ b.2 ] ]
+    : (u0 : prod bool bool) (u1 : prod bool bool)
+      (u2 : prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ u0 u1)
+      → bool⁽ᵉ⁾ (u0 .snd) (u1 .snd)
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+   ￫ info[I0001]
+   ￮ axiom B assumed
+  
+   ￫ info[I0001]
+   ￮ axiom v0 assumed
+  
+   ￫ info[I0001]
+   ￮ axiom v1 assumed
+  
+   ￫ info[I0001]
+   ￮ axiom v2 assumed
+  
+  refl v2 .snd
+    : B⁽ᵉᵉ⁾ (refl v0 .snd) (refl v1 .snd) (v2 .snd) (v2 .snd)
+  
+
+  $ narya -v cubeholes.ny
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant Σ defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant separate defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A : Type
+     B : Type
+     Q : (v0 : prod A B) (v1 : prod A B) → prod⁽ᵉ⁾ (Id A) (Id B) v0 v1 → Type
+     a.0 : A
+     a.1 : A
+     a.2 : Id A a.0 a.1
+     b.0 : B
+     b.1 : B
+     b.2 : Id B b.0 b.1
+     u0 ≔ (a.0, b.0) : prod A B
+     u1 ≔ (a.1, b.1) : prod A B
+     u2 ≔ (a.2, b.2) : prod⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) (a.1, b.1)
+     ----------------------------------------------------------------------
+     Q (a.0, b.0) (a.1, b.1) (a.2, b.2)
+  
+   ￫ info[I0000]
+   ￮ constant cube defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?1:
+     
+     A : Type
+     B : A → Type
+     a.0 : A
+     a.1 : A
+     a.2 : Id A a.0 a.1
+     b.0 : B a.0
+     b.1 : B a.1
+     b.2 : Id B a.2 b.0 b.1
+     u.0 ≔ (a.0, b.0) : Σ A B
+     u.1 ≔ (a.1, b.1) : Σ A B
+     u.2 ≔ (a.2, b.2) : Σ⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) (a.1, b.1)
+     ----------------------------------------------------------------------
+     Σ⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) (a.1, b.1)
+  
+   ￫ info[I0000]
+   ￮ constant nested defined, containing 2 holes
+  
+   ￫ info[I3003]
+   ￮ hole ?2:
+     
+     Q : (v0 : prod bool bool) (v1 : prod bool bool) →
+         prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ v0 v1
+         → Type
+     𝑥.0 ≔ true. : bool (not in scope)
+     𝑥.1 ≔ true. : bool (not in scope)
+     𝑥.2 ≔ true. : bool⁽ᵉ⁾ true. true. (not in scope)
+     b.0 : bool
+     b.1 : bool
+     b.2 : bool⁽ᵉ⁾ b.0 b.1
+     u0 ≔ (true., b.0) : prod bool bool
+     u1 ≔ (true., b.1) : prod bool bool
+     u2 ≔ (true., b.2) : prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ (true., b.0) (true., b.1)
+     ----------------------------------------------------------------------
+     Q (true., b.0) (true., b.1) (true., b.2)
+  
+   ￫ info[I3003]
+   ￮ hole ?3:
+     
+     Q : (v0 : prod bool bool) (v1 : prod bool bool) →
+         prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ v0 v1
+         → Type
+     𝑥.0 ≔ false. : bool (not in scope)
+     𝑥.1 ≔ false. : bool (not in scope)
+     𝑥.2 ≔ false. : bool⁽ᵉ⁾ false. false. (not in scope)
+     b.0 : bool
+     b.1 : bool
+     b.2 : bool⁽ᵉ⁾ b.0 b.1
+     u0 ≔ (false., b.0) : prod bool bool
+     u1 ≔ (false., b.1) : prod bool bool
+     u2 ≔ (false., b.2) : prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ (false., b.0) (false., b.1)
+     ----------------------------------------------------------------------
+     Q (false., b.0) (false., b.1) (false., b.2)
+  
+   ￫ info[I0000]
+   ￮ constant boundary defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?4:
+     
+     A : Type
+     B : Type
+     f : bool → prod A B
+     a.0 ≔ f true. .fst : A
+     a.1 : A
+     a.2 : Id A (f true. .fst) a.1
+     b.0 ≔ f true. .snd : B
+     b.1 : B
+     b.2 : Id B (f true. .snd) b.1
+     u1 ≔ (a.1, b.1) : prod A B
+     u2 ≔ (a.2, b.2) : prod⁽ᵉ⁾ (Id A) (Id B) (f true.) (a.1, b.1)
+     Q : prod⁽ᵉ⁾ (Id A) (Id B) (f true.) (a.1, b.1) → Type
+     ----------------------------------------------------------------------
+     Q (a.2, b.2)
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/cubeholes.ny
+   31 |   ≔ match g true. [ (a, b) ⤇ ? ]
+      ^ match will not refine the goal or context (discriminee is not a variable);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant term defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?5:
+     
+     A : Type
+     B : Type
+     u0 : prod A B
+     u1 : prod A B
+     g : bool → prod⁽ᵉ⁾ (Id A) (Id B) u0 u1
+     Q : (v0 : prod A B) (v1 : prod A B) → prod⁽ᵉ⁾ (Id A) (Id B) v0 v1 → Type
+     a.0 ≔ u0 .fst : A
+     a.1 ≔ u1 .fst : A
+     a.2 : Id A (u0 .fst) (u1 .fst)
+     b.0 ≔ u0 .snd : B
+     b.1 ≔ u1 .snd : B
+     b.2 : Id B (u0 .snd) (u1 .snd)
+     ----------------------------------------------------------------------
+     Q u0 u1 (g true.)
+  
+   ￫ info[I0000]
+   ￮ constant idf defined
+  
+   ￫ info[I0000]
+   ￮ constant subcube defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?6:
+     
+     A : Type
+     B : Type
+     a.0 : A
+     a.1 : A
+     a.2 : Id A a.0 a.1
+     b.0 : B
+     b.1 : B
+     b.2 : Id B b.0 b.1
+     u.00 ≔ (a.0, b.0) : prod A B
+     u.01 ≔ (a.1, b.1) : prod A B
+     u.02 ≔ (a.2, b.2) : prod⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) (a.1, b.1)
+     u.10 : prod A B
+     u.11 : prod A B
+     u.12 : prod⁽ᵉ⁾ (Id A) (Id B) u.10 u.11
+     u.20 : prod⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) u.10
+     u.21 : prod⁽ᵉ⁾ (Id A) (Id B) (a.1, b.1) u.11
+     u.22 : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {(a.0, b.0)} {(a.1, b.1)} (a.2, b.2) u.12 u.20
+              u.21
+     ----------------------------------------------------------------------
+     prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {(a.0, b.0)} {(a.1, b.1)} (a.2, b.2) u.12 u.20 u.21
+  
+   ￫ info[I0000]
+   ￮ constant square defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?7:
+     
+     A : Type
+     B : Type
+     a.00 : A
+     a.01 : A
+     a.02 : Id A a.00 a.01
+     a.10 : A
+     a.11 : A
+     a.12 : Id A a.10 a.11
+     a.20 : Id A a.00 a.10
+     a.21 : Id A a.01 a.11
+     a.22 : A⁽ᵉᵉ⁾ a.02 a.12 a.20 a.21
+     b.00 : B
+     b.01 : B
+     b.02 : Id B b.00 b.01
+     b.10 : B
+     b.11 : B
+     b.12 : Id B b.10 b.11
+     b.20 : Id B b.00 b.10
+     b.21 : Id B b.01 b.11
+     b.22 : B⁽ᵉᵉ⁾ b.02 b.12 b.20 b.21
+     u.00 ≔ (a.00, b.00) : prod A B
+     u.01 ≔ (a.01, b.01) : prod A B
+     u.02 ≔ (a.02, b.02) : prod⁽ᵉ⁾ (Id A) (Id B) (a.00, b.00) (a.01, b.01)
+     u.10 ≔ (a.10, b.10) : prod A B
+     u.11 ≔ (a.11, b.11) : prod A B
+     u.12 ≔ (a.12, b.12) : prod⁽ᵉ⁾ (Id A) (Id B) (a.10, b.10) (a.11, b.11)
+     u.20 ≔ (a.20, b.20) : prod⁽ᵉ⁾ (Id A) (Id B) (a.00, b.00) (a.10, b.10)
+     u.21 ≔ (a.21, b.21) : prod⁽ᵉ⁾ (Id A) (Id B) (a.01, b.01) (a.11, b.11)
+     u.22 ≔ (a.22, b.22)
+       : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {(a.00, b.00)} {(a.01, b.01)} (a.02, b.02)
+           {(a.10, b.10)} {(a.11, b.11)} (a.12, b.12) (a.20, b.20) (a.21, b.21)
+     ----------------------------------------------------------------------
+     prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {(a.00, b.00)} {(a.01, b.01)} (a.02, b.02) {(a.10, b.10)}
+       {(a.11, b.11)} (a.12, b.12) (a.20, b.20) (a.21, b.21)
+  
+   ￫ info[I0000]
+   ￮ constant motive defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?8:
+     
+     A : Type
+     B : Type
+     u0 : prod A B
+     u1 : prod A B
+     g : bool → prod⁽ᵉ⁾ (Id A) (Id B) u0 u1
+     a.0 ≔ u0 .fst : A
+     a.1 ≔ u1 .fst : A
+     a.2 : Id A (u0 .fst) (u1 .fst)
+     b.0 ≔ u0 .snd : B
+     b.1 ≔ u1 .snd : B
+     b.2 : Id B (u0 .snd) (u1 .snd)
+     ----------------------------------------------------------------------
+     Id A (u0 .fst) (u1 .fst)
+  
+   ￫ error[E3002]
+   ￮ file cubeholes.ny contains open holes
+  
+  [1]
+
+  $ narya matchtuple.ny -e 'def e (A B : Type) (u : prod A B) : A ≔ match u [ (a, b) ⤇ a ]'
+   ￫ error[E0508]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ match u [ (a, b) ⤇ a ]
+     ^ cube abstraction not allowed for zero-dimensional match
+  
+  [1]
+
+Higher-dimensional splits with window modalities and modal fields
+
+  $ narya -v -spatial cubemodal.ny -e 'about swap' -e 'about idM' -e 'def holes (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ match u2 [ (a, b) ⤇ ? ]'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant swap defined
+  
+   ￫ info[I0000]
+   ￮ constant swap' defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant M defined
+  
+   ￫ info[I0000]
+   ￮ constant idM defined
+  
+   ￫ info[I0000]
+   ￮ constant idM_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant second defined
+  
+  A B u0 u1 u2 ↦ match (u2 :♭| _) [ (a, b) ⤇ (b.2, a.2) ]
+    : (A :♭| Type) (B :♭| Type) (u0 :♭| prod A B) (u1 :♭| prod A B)
+      (u2 :♭| prod⁽ᵉ⁾ (Id A) (Id B) u0 u1)
+      → prod⁽ᵉ⁾ (Id B) (Id A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst)
+  
+  u0 u1 u2 ↦ match u2 [ (p, q) ⤇ (p.2, q.2) ]
+    : (u0 : M) (u1 : M) (u2 : M⁽ᵉ⁾ u0 u1) → M⁽ᵉ⁾ u0 u1
+  
+   ￫ info[I0000]
+   ￮ constant holes defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A :♭| Type
+     B :♭| Type
+     a.0 :♭| A
+     a.1 :♭| A
+     a.2 :♭| Id A a.0 a.1
+     b.0 :♭| B
+     b.1 :♭| B
+     b.2 :♭| Id B b.0 b.1
+     u0 ≔ (a.0, b.0) :♭| prod A B
+     u1 ≔ (a.1, b.1) :♭| prod A B
+     u2 ≔ (a.2, b.2) :♭| prod⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) (a.1, b.1)
+     ----------------------------------------------------------------------
+     prod⁽ᵉ⁾ (Id B) (Id A) (b.0, a.0) (b.1, a.1)
+  
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+  
+  [1]
+
+  $ narya -v -spatial cubemodal.ny -e 'def mholes (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (p, q) ⤇ ? ]'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant swap defined
+  
+   ￫ info[I0000]
+   ￮ constant swap' defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant M defined
+  
+   ￫ info[I0000]
+   ￮ constant idM defined
+  
+   ￫ info[I0000]
+   ￮ constant idM_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant second defined
+  
+   ￫ info[I0000]
+   ￮ constant mholes defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     p.0 :♯| bool
+     p.1 :♯| bool
+     p.2 :♯| bool⁽ᵉ⁾ p.0 p.1
+     q.0 : bool
+     q.1 : bool
+     q.2 : bool⁽ᵉ⁾ q.0 q.1
+     u0 ≔ (p.0, q.0) : M
+     u1 ≔ (p.1, q.1) : M
+     u2 ≔ (p.2, q.2) : M⁽ᵉ⁾ (p.0, q.0) (p.1, q.1)
+     ----------------------------------------------------------------------
+     M⁽ᵉ⁾ (p.0, q.0) (p.1, q.1)
+  
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+  
+  [1]
+
+A nonparametric window modality doesn't filter the dimension of the new variables
+
+  $ narya -v -discrete-spatial -parametric -direction p,rel,Br discretewindow.ny
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant eq defined
+  
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+  A B u0 u1 u2 ↦ match (u2 :♭| _) [ (a, b) ⤇ a.2 ]
+    : (A :♭| Type) (B :♭| Type) (u0 :♭| prod A B) (u1 :♭| prod A B)
+      (u2 :♭| prod⁽ᵖ⁾ (Br A) (Br B) u0 u1)
+      → Br A (u0 .fst) (u1 .fst)
+  
+   ￫ info[I0000]
+   ￮ constant f_eq defined
+  
+   ￫ info[I0000]
+   ￮ constant rel_f defined
+  
+   ￫ info[I0000]
+   ￮ constant motive defined
+  
+
+  $ narya -v -discrete-spatial -parametric -direction p,rel,Br discretewindow.ny -e 'def hole (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : Br A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ⤇ ? ]' 2>&1 | sed -n '/hole ?0/,/^$/p'
+   ￮ hole ?0:
+     
+     A :♭| Type
+     B :♭| Type
+     a.0 :♭| A
+     a.1 :♭| A
+     a.2 :♭| Br A a.0 a.1
+     b.0 :♭| B
+     b.1 :♭| B
+     b.2 :♭| Br B b.0 b.1
+     u0 ≔ (a.0, b.0) :♭| prod A B
+     u1 ≔ (a.1, b.1) :♭| prod A B
+     u2 ≔ (a.2, b.2) :♭| prod⁽ᵖ⁾ (Br A) (Br B) (a.0, b.0) (a.1, b.1)
+     ----------------------------------------------------------------------
+     Br A a.0 a.1
+  
+
+  $ narya -v -discrete-spatial -parametric -arity 0 -direction p,rel,Br discretewindow0.ny
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant eq defined
+  
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+  A B u ↦ match (u :♭| _) [ (a, b) ⤇ a.0 ]
+    : (A :♭| Type) (B :♭| Type) (u :♭| prod⁽ᵖ⁾ (Br A) (Br B) .) → Br A .
+  
+   ￫ info[I0000]
+   ￮ constant f_eq defined
+  
+   ￫ info[I0000]
+   ￮ constant rel_f defined
+  
+
+Nor does a nonparametric right adjoint of the modality of a field, although the left adjoint can still make it disappear
+
+  $ for th in ambiflector:♮ ambiflection:△□ tconn:△◇ gwpt:△◇; do
+  >   sed "s/MODALITY/${th#*:}/" rightadjoint.in >rightadjoint.ny
+  >   echo "== ${th%:*}"
+  >   narya -discrete-${th%:*} -parametric -arity 1 -direction p,rel,Br rightadjoint.ny && echo OK
+  >   narya -discrete-${th%:*} -parametric -arity 1 -direction p,rel,Br -v rightadjoint.ny -e 'def holes (u0 : M) (u1 : Br M u0) : Br M u0 ≔ match u1 [ (p, q) ⤇ ? ]' 2>&1 | grep -v '^$' | tail -n 11
+  > done
+  == ambiflector
+  OK
+   ￮ hole ?0:
+     
+     p.0 :♮| bool
+     q.0 : bool
+     q.1 : bool⁽ᵖ⁾ q.0
+     u0 ≔ (p.0, q.0) : M
+     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     ----------------------------------------------------------------------
+     M⁽ᵖ⁾ (p.0, q.0)
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+  == ambiflection
+  OK
+   ￮ hole ?0:
+     
+     p.0 :△□| bool
+     q.0 : bool
+     q.1 : bool⁽ᵖ⁾ q.0
+     u0 ≔ (p.0, q.0) : M
+     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     ----------------------------------------------------------------------
+     M⁽ᵖ⁾ (p.0, q.0)
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+  == tconn
+  OK
+   ￮ hole ?0:
+     
+     p.0 :△□| bool
+     q.0 : bool
+     q.1 : bool⁽ᵖ⁾ q.0
+     u0 ≔ (p.0, q.0) : M
+     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     ----------------------------------------------------------------------
+     M⁽ᵖ⁾ (p.0, q.0)
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+  == gwpt
+  OK
+   ￮ hole ?0:
+     
+     p.0 :∇□| bool
+     q.0 : bool
+     q.1 : bool⁽ᵖ⁾ q.0
+     u0 ≔ (p.0, q.0) : M
+     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     ----------------------------------------------------------------------
+     M⁽ᵖ⁾ (p.0, q.0)
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+
+A modal field that disappears at the dimension of a split has a cube of new variables with missing faces
+
+  $ narya -v -discrete-spatial -parametric cubediscrete.ny -e 'def holes (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (p, q) ⤇ ? ]'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant M defined
+  
+   ￫ info[I0000]
+   ￮ constant idM defined
+  
+   ￫ info[I0000]
+   ￮ constant idM_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant nested defined
+  
+   ￫ info[I0000]
+   ￮ constant nested_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant second defined
+  
+   ￫ info[I0001]
+   ￮ axiom w0 assumed
+  
+   ￫ info[I0001]
+   ￮ axiom w1 assumed
+  
+   ￫ info[I0001]
+   ￮ axiom w2 assumed
+  
+   ￫ info[I0000]
+   ￮ constant second_refl defined
+  
+   ￫ info[I0000]
+   ￮ constant idM_refl defined
+  
+   ￫ info[I0000]
+   ￮ constant holes defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     p.0 :♯| bool
+     p.1 :♯| bool
+     q.0 : bool
+     q.1 : bool
+     q.2 : bool⁽ᵉ⁾ q.0 q.1
+     u0 ≔ (p.0, q.0) : M
+     u1 ≔ (p.1, q.1) : M
+     u2 ≔ (_ ≔ q.2) : M⁽ᵉ⁾ (p.0, q.0) (p.1, q.1)
+     ----------------------------------------------------------------------
+     M⁽ᵉ⁾ (p.0, q.0) (p.1, q.1)
+  
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+  
+  [1]
+
+  $ narya -discrete-spatial -parametric cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Id M u0 u1) : Id bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ⤇ p.2 ]'
+   ￫ error[E1717]
+   ￭ command-line exec string
+   1 | def e (u0 u1 : M) (u2 : Id M u0 u1) : Id bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ⤇ p.2 ]
+     ^ variable p.2 does not exist: field a does not exist at its dimension, since its modality ♭ is discrete there
+  
+  [1]
+
+  $ narya -discrete-spatial -parametric cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]'
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]
+     ^ record field 'a' missing in tuple pattern
+  
+  [1]
+
+  $ narya -discrete-spatial -parametric cubediscrete.ny -e 'about idM' -e 'echo refl (idM w0 w1 w2)' -e 'echo refl ((true., true.) : M)'
+  u0 u1 u2 ↦ match u2 [ (p, q) ⤇ (b ≔ q.2) ]
+    : (u0 : M) (u1 : M) (u2 : M⁽ᵉ⁾ u0 u1) → M⁽ᵉ⁾ u0 u1
+  
+  ap idM (refl w0) (refl w1) (refl w2)
+    : M⁽ᵉᵉ⁾ (refl w0) (refl w1) (idM w0 w1 w2) (idM w0 w1 w2)
+  
+  (_ ≔ true.)
+    : M⁽ᵉ⁾ (true., true.) (true., true.)
+  
+
+Higher-dimensional splits of Gel-like record types
+
+  $ narya -v -parametric cubegel.ny -e 'about ungel' -e 'def holes (A B : Type) (R : A → B → Type) (a0 a1 : A) (a2 : Id A a0 a1) (b0 b1 : B) (b2 : Id B b0 b1) (g0 : Gel A B R a0 b0) (g1 : Gel A B R a1 b1) (g2 : refl (Gel A B R) a2 b2 g0 g1) : refl R a2 b2 (g0 .ungel) (g1 .ungel) ≔ match g2 [ (r,) ⤇ ? ]'
+   ￫ info[I0000]
+   ￮ constant Gel defined
+  
+   ￫ info[I0000]
+   ￮ constant ungel defined
+  
+   ￫ info[I0000]
+   ￮ constant ungel_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant ungel_motive defined
+  
+   ￫ info[I0000]
+   ￮ constant ungel_motive_eta defined
+  
+  A B R a0 a1 a2 b0 b1 b2 g0 g1 g2 ↦ match g2 [ (_ ≔ r) ⤇ r.2 ]
+    : (A : Type) (B : Type) (R : A → B → Type) (a0 : A) (a1 : A)
+      (a2 : Id A a0 a1) (b0 : B) (b1 : B) (b2 : Id B b0 b1)
+      (g0 : Gel A B R a0 b0) (g1 : Gel A B R a1 b1)
+      (g2 : Gel⁽ᵉ⁾ (Id A) (Id B) (Id R) a2 b2 g0 g1)
+      → Id R a2 b2 (g0 .ungel) (g1 .ungel)
+  
+   ￫ info[I0000]
+   ￮ constant holes defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A : Type
+     B : Type
+     R : A → B → Type
+     a0 : A
+     a1 : A
+     a2 : Id A a0 a1
+     b0 : B
+     b1 : B
+     b2 : Id B b0 b1
+     r.0 : R a0 b0
+     r.1 : R a1 b1
+     r.2 : Id R a2 b2 r.0 r.1
+     g0 ≔ (_ ≔ r.0) : Gel A B R a0 b0
+     g1 ≔ (_ ≔ r.1) : Gel A B R a1 b1
+     g2 ≔ (_ ≔ r.2) : Gel⁽ᵉ⁾ (Id A) (Id B) (Id R) a2 b2 (_ ≔ r.0) (_ ≔ r.1)
+     ----------------------------------------------------------------------
+     Id R a2 b2 r.0 r.1
+  
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+  
+  [1]
+
+A zero-dimensional element of a Gel-like record type is split with ↦
+
+  $ narya -parametric cubegel.ny -e 'def e (A B : Type) (R : A → B → Type) (a : A) (b : B) (g : Gel A B R a b) : R a b ≔ match g [ (r,) ⤇ r ]'
+   ￫ error[E0508]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (R : A → B → Type) (a : A) (b : B) (g : Gel A B R a b) : R a b ≔ match g [ (r,) ⤇ r ]
+     ^ cube abstraction not allowed for zero-dimensional match
+  
+  [1]

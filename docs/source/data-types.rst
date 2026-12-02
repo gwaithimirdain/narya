@@ -296,7 +296,7 @@ but this can be condensed to a "multiple match":
    | true.  , false. ↦ false.
    | false. , _      ↦ false. ]
 
-Here the ``_`` indicates that that value can be anything.  It can also be replaced by a variable, which is then bound to the value being matched.
+Here the ``_`` indicates that that value can be anything.  It can also be replaced by a variable, which is then bound to the value being matched.  Deep and multiple matches can also include :ref:`tuple patterns<Matching against tuple patterns>` for elements of record types.
 
 Multiple and deep matches can be combined.  In general, for a multiple match on a comma-separated list of a positive number of discriminees, the left-hand side of each branch must be a comma-separated list of the same number of *patterns*.  Each pattern is either a variable, an underscore, or a constructor applied to some number of other patterns.  Plain variable patterns are equivalent to let-bindings: ``match x [ y ↦ M ]`` is the same as ``let y ≔ x in M``.
 

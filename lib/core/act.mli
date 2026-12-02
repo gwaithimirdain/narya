@@ -14,6 +14,13 @@ val act_cube :
   ('mode, 'mu1, 'mu2, 'cod) Modalcell.t ->
   ('m, 'b) CubeOf.t
 
+val act_cube_lazy :
+  ('mode, 'cod, 'a, 'b) actor ->
+  ('n, 'a) CubeOf.t ->
+  ('m, 'n) deg ->
+  ('mode, 'mu1, 'mu2, 'cod) Modalcell.t ->
+  ('m, 'b Lazy.t) CubeOf.t
+
 val act_value :
   ('mode, 's) value -> ('m, 'n) deg -> ('mode, 'mu1, 'mu2, 'cod) Modalcell.t -> ('mode, 's) value
 

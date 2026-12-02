@@ -111,7 +111,12 @@ and ('left, 'tight, 'right) notation =
   ('left, 'tight, 'right) identity * ('left, 'tight, 'right) fixity
 
 module Matchpattern : sig
-  type t = Var : string option located -> t | Constr : Constr.t located * (arg, 'n) Vec.t -> t
+  type t =
+    | Var : string option located -> t
+    | Constr : Constr.t located * (arg, 'n) Vec.t -> t
+    (* A tuple pattern, whose components have optional labels. *)
+    | Tuple : (string option located * t) list located -> t
+
   and arg = { boundary : t list; pat : t }
 
   val explicit : t -> arg

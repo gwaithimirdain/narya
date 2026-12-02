@@ -188,7 +188,12 @@ type wrapped_identity = Wrap : ('left, 'tight, 'right) identity -> wrapped_ident
 
 (* A match pattern is either a variable name or a constructor with some number of pattern arguments.  Each argument of a constructor can also be preceded by explicit patterns, in braces, for the faces of the boundary of a higher-dimensional pattern variable; the argument pattern itself is then the top face. *)
 module Matchpattern = struct
-  type t = Var : string option located -> t | Constr : Constr.t located * (arg, 'n) Vec.t -> t
+  type t =
+    | Var : string option located -> t
+    | Constr : Constr.t located * (arg, 'n) Vec.t -> t
+    (* A tuple pattern, whose components have optional labels. *)
+    | Tuple : (string option located * t) list located -> t
+
   and arg = { boundary : t list; pat : t }
 
   let explicit (pat : t) : arg = { boundary = []; pat }
