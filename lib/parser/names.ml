@@ -276,11 +276,11 @@ let rec add_match_vars : type n mode annotations a b ab.
  fun names annotate comp ->
   match (annotate, comp) with
   | Zero _, Zero -> (names, [])
-  | Suc (Annotate (Cube name, _), annotate), Suc (Dim (m, _), comp) ->
+  | Suc (Annotate (Cube name, _, _, _), annotate), Suc (Dim (m, _), comp) ->
       let x, names = add_cube m names (Variables.binder_name_of_option name) in
       let names, xs = add_match_vars names annotate comp in
       (names, Cube_var x :: xs)
-  | Suc (Annotate (Boundary bdry, _), annotate), Suc (Dim (m, _), comp) ->
+  | Suc (Annotate (Boundary bdry, _, _, _), annotate), Suc (Dim (m, _), comp) ->
       let x, names = add_boundary m names bdry in
       let names, xs = add_match_vars names annotate comp in
       (names, Boundary_var x :: xs)

@@ -429,7 +429,7 @@ let rec find_plus_with_locks : type ac dom modality mode.
                       Some (Found_plus_with_locks (plus_with_locks_lock plus l))))
           | Proj _ -> None))
 
-(* Lists of variable-annotation modalities, at the same mode (their codomain), to be made into lists of variables by combining with a dimension. *)
+(* Lists of variable-annotation modalities, at the same mode (their codomain), to be made into lists of variables by combining with a dimension.  These are used for the variables bound by a match (or other destructuring), which are annotated by the composite of the window modality of the match with the modality annotating the corresponding argument of the constructor.  We remember both modalities, rather than only their composite, since the cube of variables replacing such an argument has only those dimensions left by filtering with the latter.  (The window modality applies to the discriminee as a whole, whose dimension is that of its type in the locked context.) *)
 
 module VarAnnote = struct
   module Obj = Mode
@@ -437,24 +437,26 @@ module VarAnnote = struct
   (* The "pattern_name" is the display name (or names) of the variable, carried so that it can be recovered when reading back/unparsing a match branch.  It is irrelevant to the type indices and to all categorical operations (src/tgt/compare). *)
   type (_, _, _) t =
     | Annote :
-        ('a, 'ab) IndexedPatternvars.arg * ('dom, 'modality, 'mode) Modality.t
-        -> ('mode, 'modality, 'mode) t
+        ('a, 'ab) IndexedPatternvars.arg
+        * ('wdom, 'window, 'mode) Modality.t
+        * ('dom, 'modality, 'wdom) Modality.t
+        -> ('mode, 'window * 'modality, 'mode) t
 
-  let src : type a m b. (a, m, b) t -> a Obj.t = fun (Annote (_, m)) -> Modality.tgt m
-  let tgt : type a m b. (a, m, b) t -> b Obj.t = fun (Annote (_, m)) -> Modality.tgt m
+  let src : type a m b. (a, m, b) t -> a Obj.t = fun (Annote (_, w, _)) -> Modality.tgt w
+  let tgt : type a m b. (a, m, b) t -> b Obj.t = fun (Annote (_, w, _)) -> Modality.tgt w
 
   let src_uniq : type a1 a2 m b1 b2. (a1, m, b1) t -> (a2, m, b2) t -> (a1, a2) Eq.t =
-   fun (Annote (_, m1)) (Annote (_, m2)) -> Modality.tgt_uniq m1 m2
+   fun (Annote (_, w1, _)) (Annote (_, w2, _)) -> Modality.tgt_uniq w1 w2
 
   let tgt_uniq : type a1 a2 m b1 b2. (a1, m, b1) t -> (a2, m, b2) t -> (b1, b2) Eq.t =
-   fun (Annote (_, m1)) (Annote (_, m2)) -> Modality.tgt_uniq m1 m2
+   fun (Annote (_, w1, _)) (Annote (_, w2, _)) -> Modality.tgt_uniq w1 w2
 
   let compare : type a1 a2 m1 m2 b1 b2.
       (a1, m1, b1) t -> (a2, m2, b2) t -> (a1 * m1 * b1, a2 * m2 * b2) Eq.compare =
-   fun (Annote (_, m1)) (Annote (_, m2)) ->
-    match Modality.compare m1 m2 with
-    | Eq -> Eq
-    | Neq -> Neq
+   fun (Annote (_, w1, m1)) (Annote (_, w2, m2)) ->
+    match (Modality.compare w1 w2, Modality.compare m1 m2) with
+    | Eq, Eq -> Eq
+    | _ -> Neq
 end
 
 module VarAnnotations = Path.Make (VarAnnote)
@@ -484,39 +486,46 @@ module VarAnnotator = struct
       | Eq _, Eq _ -> Eq
   end
 
+  (* The dimension is filtered only by the modality of the argument, while the resulting variables are annotated by its composite with the window. *)
   type (_, _, _, _, _, _, _) t =
     | Annotate :
-        ('a, 'ab) IndexedPatternvars.arg * ('dom, 'modality, 'mode, 'k, 'n) Modality.filter_dim
-        -> ('n, 'mode, 'modality, 'mode, 'mode, ('modality, 'k) dim_entry, 'mode) t
+        ('a, 'ab) IndexedPatternvars.arg
+        * ('wdom, 'window, 'mode) Modality.t
+        * ('dom, 'modality, 'wdom, 'window, 'mode, 'wm) Modality.comp
+        * ('dom, 'modality, 'wdom, 'k, 'n) Modality.filter_dim
+        -> ('n, 'mode, 'window * 'modality, 'mode, 'mode, ('wm, 'k) dim_entry, 'mode) t
 
   type (_, _, _, _) exists =
     | Exists : ('param, 'a, 'm, 'b, 'x, 'n, 'y) t -> ('param, 'a, 'm, 'b) exists
 
   let dom : type param a m b x n y. (param, a, m, b, x, n, y) t -> (a, m, b) Dom.t =
-   fun (Annotate (name, f)) -> Annote (name, Modality.filter_modality f)
+   fun (Annotate (name, w, _, f)) -> Annote (name, w, Modality.filter_modality f)
 
   let cod : type param a m b x n y. param Param.t -> (param, a, m, b, x, n, y) t -> (x, n, y) Cod.t
       =
-   fun p (Annotate (_, f)) -> Dim (Modality.filtered p f, Modality.filter_modality f)
+   fun p (Annotate (_, w, wm, f)) -> Dim (Modality.filtered p f, Modality.comp_out w wm)
 
   let src : type param a m b x n y. (param, a, m, b, x, n, y) t -> (param, a, x) Obj.t =
-   fun (Annotate (_, f)) -> Eq (Modality.tgt (Modality.filter_modality f))
+   fun (Annotate (_, w, _, _)) -> Eq (Modality.tgt w)
 
   let tgt : type param a m b x n y. (param, a, m, b, x, n, y) t -> (param, b, y) Obj.t =
-   fun (Annotate (_, f)) -> Eq (Modality.tgt (Modality.filter_modality f))
+   fun (Annotate (_, w, _, _)) -> Eq (Modality.tgt w)
 
   let exists : type param a m b. param Param.t -> (a, m, b) Dom.t -> (param, a, m, b) exists =
-   fun n (Annote (name, m)) ->
+   fun n (Annote (name, w, m)) ->
     let (Has_filter f) = Modality.filter m n in
-    Exists (Annotate (name, f))
+    let (Comp wm) = Modality.comp m in
+    Exists (Annotate (name, w, wm, f))
 
   let uniq : type param a m b x1 n1 y1 x2 n2 y2.
       (param, a, m, b, x1, n1, y1) t ->
       (param, a, m, b, x2, n2, y2) t ->
       (x1 * n1 * y1, x2 * n2 * y2) Eq.t =
-   fun (Annotate (_, f1)) (Annotate (_, f2)) ->
+   fun (Annotate (_, w1, wm1, f1)) (Annotate (_, w2, wm2, f2)) ->
+    let Eq = Modality.src_uniq w1 w2 in
     let Eq = Modality.src_uniq (Modality.filter_modality f1) (Modality.filter_modality f2) in
     let Eq = Modality.filter_uniq f1 f2 in
+    let Eq = Modality.comp_uniq wm1 wm2 in
     Eq
 end
 

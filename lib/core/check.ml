@@ -226,10 +226,9 @@ type (_, _, _) synthable_branch =
     }
       -> ('mode, 'a, 'm) synthable_branch
 
-(* Each argument of a constructor binds a cube of variables in a match, whose dimension is that of the match filtered by the composite of the window modality and the modality of the argument (as in Domvars.ext_pi).  We record the number of faces of that cube, reading it off the constructor's stored function-type. *)
-let rec pattern_faces : type dom window mode m a.
-    (dom, window, mode) Modality.t -> m D.t -> (dom, a, kinetic) term -> int list =
- fun window m ty ->
+(* Each argument of a constructor binds a cube of variables in a match, whose dimension is that of the match filtered by the modality of the argument, but not by the window modality (as in Domvars.ext_pi).  We record the number of faces of that cube, reading it off the constructor's stored function-type. *)
+let rec pattern_faces : type mode m a. m D.t -> (mode, a, kinetic) term -> int list =
+ fun m ty ->
   match ty with
   | Pi { x = _; filter; doms = Modal (annotation, _, _); cods } -> (
       match D.compare_zero (CodCube.dim cods) with
@@ -239,12 +238,10 @@ let rec pattern_faces : type dom window mode m a.
           let Eq = Modality.filter_uniq filter (Modality.filter_zero annotation) in
           let (Cod (cfilter, cod)) = CodCube.find_top cods in
           let Eq = Modality.filter_uniq cfilter (Modality.filter_zero annotation) in
-          let (Comp wx) = Modality.comp annotation in
-          let modality = Modality.comp_out window wx in
-          let (Has_filter f) = Modality.filter modality m in
+          let (Has_filter f) = Modality.filter annotation m in
           let faces = ref 0 in
           CubeOf.iter_faces (Modality.filtered m f) { it = (fun _ -> incr faces) };
-          !faces :: pattern_faces window m cod)
+          !faces :: pattern_faces m cod)
   | _ -> []
 
 (* In a higher-dimensional match with the non-cube abstraction ↦, an argument whose cube of variables has only one face (because it is modally filtered down to dimension zero) is named face by face by a single variable, so it is not a cube variable. *)
@@ -257,13 +254,12 @@ let rec single_face_boundaries : type a c ac.
   | [], _ | _, [] -> xs
 
 (* This preprocesssing step pairs each user-provided branch with the corresponding constructor information from the datatype.  Curiously, the only mode parameter that appears here is the *source* of the window modality, i.e. the mode at which the datatype and discriminee live. *)
-let merge_branches : type hmode dom window mode a m.
+let merge_branches : type hmode dom a m.
     (hmode, kinetic) head ->
-    (dom, window, mode) Modality.t ->
     (Constr.t, a branch) Abwd.t ->
     (Constr.t, (dom, m) Value.dataconstr) Abwd.t ->
     (Constr.t * (dom, a, m) checkable_branch) list =
- fun head window user_branches data_constrs ->
+ fun head user_branches data_constrs ->
   let user_branches, leftovers =
     Bwd.fold_left
       (fun ((userbrs, databrs) :
@@ -285,7 +281,7 @@ let merge_branches : type hmode dom window mode a m.
               let xs =
                 match (cube, D.compare_zero (dim_env env)) with
                 | `Normal _, Pos _ when not (is_failed ty) ->
-                    single_face_boundaries (pattern_faces window (dim_env env) ty) xs
+                    single_face_boundaries (pattern_faces (dim_env env) ty) xs
                 | _ -> xs in
               (match (cube, D.compare_zero (dim_env env)) with
               | `Normal loc, Pos _ ->
@@ -1826,7 +1822,7 @@ and check_match_branches : type dom window mode a b bm.
           if value <> needed then fatal ?loc (Wrong_number_of_arguments_to_motive needed)
       | None -> ());
       (* We start with a preprocesssing step that pairs each user-provided branch with the corresponding constructor information from the datatype. *)
-      let user_branches = merge_branches name window brs data_constrs in
+      let user_branches = merge_branches name brs data_constrs in
       (* We use the callback to get the motive and other data.  This might typecheck some of the branches, if it is a synthesizing match. *)
       let motive, branches, check_branches = callbacks.get dim user_branches tyfam in
       (* If the match is synthesizing, at this point we can already compute what its output type will be.  We do it now so that the computation has any desired side effects, notably (in the dependent case) passing it to the ?synthed callback before any matches are checked. *)
@@ -2212,7 +2208,7 @@ and check_var_match : type dom modality mode a b bm.
           (* If all of those checks succeed, we continue on the path of a variable match. *)
           let constr_vars = TubeOf.plus_cube inst_vars (CubeOf.singleton level) in
           (* We start with a preprocesssing step that pairs each user-provided branch with the corresponding constructor information from the datatype. *)
-          let user_branches = merge_branches name window brs data_constrs in
+          let user_branches = merge_branches name brs data_constrs in
           (* We now iterate through the constructors, typechecking the corresponding branches and inserting them in the match tree. *)
           let branches =
             List.fold_left
@@ -2610,10 +2606,10 @@ and is_empty : type mode. (mode, kinetic) value -> D.wrapped option =
   | _ -> None
 
 (* Find the first of a branch's new pattern variables that belongs to an empty datatype and can be refuted -- which is to say, matched against with no branches, since that is what refuting it means.  So this is both the test of whether the branch may be refuted at all and the thing its refutation refutes, which we record in the branch.  In particular, a variable behind a modality that a match could not use as a window does *not* refute the branch: eliminating such a variable is exactly what that modality forbids, and accepting it would admit a definition that is not total but gets stuck on the constructor in question.  The return value is either the empty match that refutes that variable, or an optional code that might warn the user about a variable they expected to refute not having a sufficiently transparent window. *)
-and empty_witness : type mode n a c.
+and empty_witness : type mode a c.
     (mode, a, c) Ctx.t ->
     ?errors:Reporter.Code.t Bwd.t ->
-    (n, mode) modal_binding_cube list ->
+    mode modal_binding_cube list ->
     ((mode, c, potential) term, Reporter.Code.t Bwd.t) Result.t =
  fun ctx ?(errors = Emp) -> function
   | [] -> Error errors
@@ -2622,12 +2618,12 @@ and empty_witness : type mode n a c.
       | Error e -> empty_witness ctx ~errors:(Bwd.append errors e) nfss
       | Ok _ as r -> r)
 
-and empty_witness_cube : type mode dom modality k n a c.
+and empty_witness_cube : type mode dom modality k a c.
     (mode, a, c) Ctx.t ->
-    (dom, modality, mode, k, n) Modality.filter_dim ->
+    (dom, modality, mode) Modality.t ->
     (k, dom Binding.t) CubeOf.t ->
     ((mode, c, potential) term, Reporter.Code.t list) Result.t =
- fun ctx modality nfs ->
+ fun ctx mu nfs ->
   (* First we check whether there are any empty types.  If not, there is no need to inspect the modality at all, and no hint message to report if the modality is not usable.  Note that all the terms have the same modality, so there's never any need to go past the first term with an empty type. *)
   let s = ref None in
   CubeOf.miter
@@ -2646,7 +2642,6 @@ and empty_witness_cube : type mode dom modality k n a c.
   match !s with
   | None -> Error []
   | Some (nf, Wrap dim) ->
-      let mu = Modality.filter_modality modality in
       (* Refuting a variable is matching against it with no branches, so its modality must be one a match could use as a window. *)
       if not (refuting_window mu) then Error [ Nonrefutable_modal_variable mu ]
       else

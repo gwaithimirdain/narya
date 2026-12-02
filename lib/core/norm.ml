@@ -66,40 +66,28 @@ let rec take_args : type dom window mode annotations m n k kn a b ab.
  fun env k_n dargs window_modality filter_window_k_m annotate comp ->
   match (dargs, annotate, comp) with
   | [], Zero _, Zero -> env
-  | ( Modal
-        (type mdom mmod pq)
-        ((filter_constr_pq_kn, arg) : (mdom, mmod, dom, pq, kn) Modality.filter_dim * _)
-      :: args,
-      Suc (Annotate (_, filter_window_constr_q_n), annotate),
+  | ( Modal (filter_constr_pq_kn, arg) :: args,
+      Suc (Annotate (_, window_modality', window_constr_comp, filter_constr_q_n), annotate),
       Suc (Dim _, comp) ) -> (
-      (* The value's stored filter is that of its constructor annotation mu, whose codomain is the (inner) mode of the datatype, while the context annotation is the composite of the window modality with mu, whose codomain is the outer mode.  So we compose mu with the window before comparing. *)
-      let _m = dim_env env in
-      let _k = Modality.filtered _m filter_window_k_m in
-      let n = D.plus_right k_n in
-      let (Has_filter filter_window_n_n) = Modality.filter window_modality n in
-      match D.compare (Modality.filtered n filter_window_n_n) n with
-      | Neq -> fatal (Unimplemented "filtering window modalities for higher-dimensional matches")
-      | Eq -> (
-          let constr_modality = Modality.filter_modality filter_constr_pq_kn in
-          let (Comp window_constr_comp) = Modality.comp constr_modality in
-          let window_constr_modality = Modality.comp_out window_modality window_constr_comp in
-          let window_constr_modality' = Modality.filter_modality filter_window_constr_q_n in
-          match Modality.compare window_constr_modality window_constr_modality' with
-          | Neq ->
-              fatal
-                (Modality_mismatch
-                   (`Internal, "take_args", window_constr_modality, window_constr_modality'))
-          | Eq ->
-              let (Filter_of_plus (p_q, filter_constr_p_k, filter_constr_q_n)) =
-                Modality.filter_of_plus k_n filter_constr_pq_kn in
-              let filter_window_constr_p_m =
-                Modality.filter_comp window_constr_comp filter_window_k_m filter_constr_p_k in
-              let filter_window_constr_q_n' =
-                Modality.filter_comp window_constr_comp filter_window_n_n filter_constr_q_n in
-              let Eq = Modality.filter_uniq filter_window_constr_q_n filter_window_constr_q_n' in
-              let env =
-                Ext { env; plus = p_q; filter = filter_window_constr_p_m; values = `Ok arg } in
-              take_args env k_n args window_modality filter_window_k_m annotate comp))
+      (* The new variables are annotated by the composite of the window modality with the modality mu of the constructor argument.  The argument is a cube of dimension k+n filtered by mu, where k is the dimension of the environment filtered by the window, and n is the dimension of the match.  So its dimension splits as p+q, where p is the dimension of the environment filtered by the composite, and q is n filtered by mu only. *)
+      let constr_modality = Modality.filter_modality filter_constr_pq_kn in
+      let constr_modality' = Modality.filter_modality filter_constr_q_n in
+      match
+        ( Modality.compare window_modality window_modality',
+          Modality.compare constr_modality constr_modality' )
+      with
+      | Neq, _ ->
+          fatal
+            (Modality_mismatch (`Internal, "take_args window", window_modality, window_modality'))
+      | _, Neq ->
+          fatal (Modality_mismatch (`Internal, "take_args", constr_modality, constr_modality'))
+      | Eq, Eq ->
+          let (Filter_of_plus (p_q, filter_constr_p_k, filter_constr_q_n')) =
+            Modality.filter_of_plus k_n filter_constr_pq_kn in
+          let Eq = Modality.filter_uniq filter_constr_q_n filter_constr_q_n' in
+          let filter = Modality.filter_comp window_constr_comp filter_window_k_m filter_constr_p_k in
+          let env = Ext { env; plus = p_q; filter; values = `Ok arg } in
+          take_args env k_n args window_modality filter_window_k_m annotate comp)
   | _ -> fatal (Anomaly "wrong number of arguments in argument list")
 
 (* Eval-readback callback for tyof_higher_codatafield *)
