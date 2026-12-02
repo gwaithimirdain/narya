@@ -433,7 +433,7 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
   (* Strip off the initial Bof token attached to initial comments and whitespace, and return that whitespace. *)
   let bof = step (fun state _ (tok, ws) -> if tok = Bof then Some (ws, state) else None)
 
-  (* TODO: Save the whitespace! *)
+  (* Parse a string consisting only of a term.  This discards any whitespace and comments before the term (those after it are part of the term).  That's all right because it is only used to re-parse terms that we have just printed, which never start with whitespace: any comments before a term in the user's input belong to the preceding token of the command, such as the ≔ of "solve" and "split". *)
   let term_only ?li ?ri () =
     let* _ = bof in
     term ?li ?ri []

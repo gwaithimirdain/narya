@@ -232,4 +232,102 @@ and g : A ≔ a
       (should-not (string-match-p "redefining" response))
       (should (string-match-p "there is 1 open hole" response)))))
 
+;;; Solving holes
+
+(defun narya-pg-test-solve (term)
+  "Solve the first hole in the buffer with TERM."
+  (goto-char (1+ (caar (narya-pg-test-holes))))
+  (narya-solve-hole-with (narya-get-hole-overlay (point)) term)
+  (narya-pg-test-wait))
+
+(defun narya-pg-test-holes ()
+  "Return the (START . TEXT) of each hole overlay in the current buffer, in order."
+  (sort (cl-loop for ovl in (overlays-in (point-min) (point-max))
+                 when (overlay-get ovl 'narya-hole)
+                 collect (cons (overlay-start ovl)
+                               (buffer-substring-no-properties
+                                (overlay-start ovl) (overlay-end ovl))))
+        (lambda (x y) (< (car x) (car y)))))
+
+(ert-deftest narya-pg-solve-without-reformatting ()
+  "Solving a hole without reformatting puts the new holes in the right places.
+The user's term is inserted verbatim, including any comments and
+whitespace before it, and in parentheses if necessary."
+  (dolist (reformat '(nil t))
+    (dolist (term '("f ?"
+                    "  f ?"
+                    "{` lead `} f ?"
+                    "{` ≔ long unicode → comment `} f ?"
+                    "` lead\nf ?"
+                    "\n  ` lead\n\n  f ?"))
+      (dolist (def '("def x : A ≔ ?\n" "def x : A ≔ f ?\n"))
+        (ert-info ((format "reformat %s, solving %S with %S" reformat def term))
+          (narya-pg-test-with-buffer
+              (concat "axiom A : Type\n\naxiom f : A → A\n\n" def "\naxiom b : A\n")
+            (let ((narya-reformat-commands reformat))
+              (narya-pg-test-process)
+              (should (= (length (narya-pg-test-holes)) 1))
+              (narya-pg-test-solve term)
+              (let ((holes (narya-pg-test-holes)))
+                (should (equal (mapcar #'cdr holes) '("¿ʔ")))
+                ;; Point is inside the new hole.
+                (should (= (point) (1+ (caar holes)))))
+              (unless reformat
+                (should (string-search
+                         (string-replace "?" "¿ʔ" term)
+                         (buffer-substring-no-properties (point-min) (point-max))))))))))))
+
+(ert-deftest narya-pg-solve-ending-in-line-comment ()
+  "A line comment ending a solving term doesn't comment out what follows the hole."
+  (dolist (reformat '(nil t))
+    (dolist (term '("f a ` after" "f a {` block `} ` after" "f a {` after `}"))
+      (dolist (def '("def x : A ≔ ?\n"
+                     "def x : A ≔ f ?\n"
+                     "def x : A ≔ (?)\n"
+                     "def x : A ≔ g ? a\n"
+                     "def x : A ≔ f (f ?)\n"))
+        (ert-info ((format "reformat %s, solving %S with %S" reformat def term))
+          (narya-pg-test-with-buffer
+              (concat "axiom A : Type\n\naxiom f : A → A\n\naxiom g : A → A → A\n\naxiom a : A\n\n"
+                      def "\naxiom b : A\n")
+            (let ((narya-reformat-commands reformat))
+              (narya-pg-test-process)
+              (narya-pg-test-solve term)
+              (should-not (narya-pg-test-holes))
+              (goto-char (point-min))
+              (should (search-forward "after" nil t))
+              ;; The resulting buffer is still valid, with the same commands.
+              (narya-pg-test-retract-to nil)
+              (narya-pg-test-process)
+              (should (= (length (narya-pg-test-take-sent)) 6))
+              (should-not (eq proof-shell-last-output-kind 'error))
+              (should (string-match-p "axiom b assumed" (narya-pg-test-response))))))))))
+
+(ert-deftest narya-pg-solve-no-unnecessary-newline ()
+  "A newline is only added after a line comment if something follows the hole."
+  (dolist (case '(("?" "f a ` after" "f a ` after")
+                  ("(?)" "a ` after" "(a ` after\n             )")
+                  ("(?)" "a {` after `}" "(a {` after `})")
+                  ("f ?" "f a ` after" "f (f a ` after\n              )")))
+    (narya-pg-test-with-buffer
+        (format "axiom A : Type\n\naxiom f : A → A\n\naxiom a : A\n\ndef x : A ≔ %s\n\naxiom b : A\n"
+                (nth 0 case))
+      (let ((narya-reformat-commands nil))
+        (narya-pg-test-process)
+        (narya-pg-test-solve (nth 1 case))
+        (goto-char (point-min))
+        (search-forward "def x : A ≔ ")
+        (should (equal (buffer-substring-no-properties
+                        (point) (progn (search-forward "\n\naxiom b") (match-beginning 0)))
+                       (nth 2 case)))))))
+
+(ert-deftest narya-pg-parenthesize-line-comments ()
+  "Parenthesizing a term doesn't comment out the closing parenthesis."
+  (narya-pg-test-with-buffer ""
+    (should (equal (narya-parenthesize-term "f a") "(f a)"))
+    (should (equal (narya-parenthesize-term "f a ` c") "(f a ` c\n)"))
+    (should (equal (narya-parenthesize-term "f a ` c {` d `}") "(f a ` c {` d `}\n)"))
+    (should (equal (narya-parenthesize-term "f a {` c ` d `}") "(f a {` c ` d `})"))
+    (should (equal (narya-parenthesize-term "f ` c\na") "(f ` c\na)"))))
+
 ;;; narya-pg-tests.el ends here

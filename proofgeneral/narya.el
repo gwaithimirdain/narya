@@ -839,7 +839,7 @@ Here \"empty\" means containing only whitespace; comments are nonempty."
                               ;; they may need parentheses.
                               (setq concatenated
                                     (if concatenated
-                                        (concat concatenated " "
+                                        (concat (narya-terminate-line-comment concatenated) " "
                                                 (narya-parenthesize-term term))
                                       term))
                               (list term)))
@@ -918,12 +918,21 @@ Here \"empty\" means containing only whitespace; comments are nonempty."
             ;; If we're not reformatting holes, check whether the
             ;; reformatted version would have put new parentheses
             ;; around the term, and if so put parentheses around
-            ;; the user's term.
-            (if narya-pending-parenthesized
-                (progn
-                  (insert "(" term ")")
-                  (setq shift 1))
-              (insert term)))
+            ;; the user's term.  If the term ends in a line comment,
+            ;; then anything after it has to go on a new line.
+            (let ((newline (if (narya-ends-in-line-comment-p term)
+                               ;; We're at the start of the hole.
+                               (concat "\n" (make-string (current-column) ? ))
+                             "")))
+              (if narya-pending-parenthesized
+                  (progn
+                    (insert "(" term newline ")")
+                    (setq shift 1))
+                (insert term)
+                (unless (save-excursion
+                          (goto-char (overlay-end hole-overlay))
+                          (looking-at-p "[ \t]*$"))
+                  (insert newline)))))
           (let ((insert-end (point-marker))
                 ;; The numbers of the new holes created by the term.
                 ;; We read these off before reformatting the command,
