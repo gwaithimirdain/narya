@@ -1027,6 +1027,12 @@ let echo_output : (PPrint.document -> unit) ref =
       print_newline ();
       print_newline ())
 
+(* Print the comments that came before the term in a "solve" or "split" command, which belong to the preceding ≔.  Since the printed term is meant to be inserted in place of the hole, we don't print any space or newlines before the first comment. *)
+let pp_before_term (ws : Whitespace.t list) : PPrint.document =
+  match Whitespace.normalize_no_blanks ws with
+  | [] -> PPrint.empty
+  | ws -> pp_ws ~space_before_starting_comment:0 `None ws
+
 (* Most execution of commands we can do here, but there are a couple things where we need to call out to the executable: noting when an effectual action like 'echo' is taken (for recording warnings in compiled files), and loading another file.  So this function takes a couple of callbacks as arguments. *)
 let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (cmd : Command.t) :
     int option * (int * int * int) list =
@@ -1539,7 +1545,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
       let ptm = TermParse.Term.(final (parse (`String { title = None; content }))) in
       let disp = Display.get () in
       Display.run ~init:{ disp with holes = `Without_number } @@ fun () ->
-      data.printed_term <- pp_complete_term ptm `None;
+      data.printed_term <- PPrint.(pp_before_term data.wscoloneq ^^ pp_complete_term ptm `None);
       (None, fun _ -> Some (Code.Split_term data.printed_term))
   | Show { what; _ } ->
       action_taken ();
@@ -1851,15 +1857,19 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
         ( indent,
           Token.pp Chdir ^^ pp_ws `Nobreak wschdir ^^ dquotes (utf8string dir) ^^ pp_ws `None ws,
           rest )
-    | Solve { column; tm; _ } ->
+    | Solve { column; wscoloneq; tm; _ } ->
         let (Wrap tm) = tm in
         (* We (mis)use pretty-printing of a solve *command* to actually just reformat the solving *term*.  This is appropriate since "solve" should never appear in a source file, and when it's called from ProofGeneral, PG knows that the reformatted return is the new string to insert at the hole location. *)
         let tm, rest = split_ending_whitespace tm in
         (* When called from ProofGeneral, the 'column' is the column number of the hole, so the reformatted term should "start at that indentation".  The best way I've thought of so far to mimic that effect is to reduce the margin by that amount, and then add extra indentation to each new line on the ProofGeneral end.  Also, section indents should be ignored when printing solve terms. *)
-        (0, nest column (pp_complete_term (Wrap tm) `None), rest)
+        (0, nest column (pp_before_term wscoloneq ^^ pp_complete_term (Wrap tm) `None), rest)
     | Split data ->
-        (* Same with split, except here we've already done the printing. *)
-        (0, data.printed_term, [])
+        (* Same with split, except here we've already done the printing.  If we split on the goal, then the new term replaces the placeholder, so it should be followed by any comments that followed that. *)
+        let rest =
+          match data.tms with
+          | [ (_, Wrap { value = Placeholder ws; _ }) ] -> ws
+          | _ -> [] in
+        (0, data.printed_term, rest)
     | Option _ -> .
     | Section { wssection; prefix; wsprefix; wscoloneq } ->
         let ws, rest = Whitespace.split wscoloneq in
