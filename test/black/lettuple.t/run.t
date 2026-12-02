@@ -303,3 +303,50 @@ A modal field that disappears at the dimension of the value must be omitted
      ^ field fst must be omitted at this dimension: its modality ♭ is discrete there
   
   [1]
+
+Evaluation in a higher-dimensional environment projects the degenerated value
+
+  $ narya degenerate.ny -e 'echo refl g a2 .fst' -e 'echo refl g a2 .snd' -e 'echo refl (refl g) (refl a2) .snd'
+  ap f a2 .fst
+    : Id A (f a0 .fst) (f a1 .fst)
+  
+  ap f a2 .snd .fst
+    : Id B (ap f a2 .fst) (f a0 .snd .fst) (f a1 .snd .fst)
+  
+  f⁽ᵉᵉ⁾ (refl a2) .snd .fst
+    : B⁽ᵉᵉ⁾ (f⁽ᵉᵉ⁾ (refl a2) .fst) (ap f (refl a0) .snd .fst)
+        (ap f (refl a1) .snd .fst) (ap f a2 .snd .fst) (ap f a2 .snd .fst)
+  
+
+  $ narya -spatial modaldegenerate.ny -e 'echo refl get u2 .b' -e 'echo (refl get u2 :♭| _) .a'
+  u2 .one
+    : N⁽ᵉ⁾ (u0 .one) (u1 .one)
+  
+  (u2 .two :♭| _) .a
+    : N⁽ᵉ⁾ ((u0 .two :♭| _) .a) ((u1 .two :♭| _) .a)
+  
+
+including when the modal field disappears at that dimension, at any arity
+
+  $ narya -discrete-spatial -parametric -direction p,rel,Br modaldegenerate2.ny -e 'echo rel get u2 .b'
+  u2 .one
+    : N⁽ᵖ⁾ (u0 .one) (u1 .one)
+  
+
+  $ narya -discrete-spatial -parametric -arity 0 -direction p,rel,Br modaldegenerate0.ny -e 'echo rel get u2 .b'
+  u2 .one
+    : N⁽ᵖ⁾ .
+  
+
+A let-binding of a tuple pattern can be loaded from a compiled file
+
+  $ narya -v importing.ny
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/degenerate.ny (compiled)
+  
+  x ↦ let (p, (q, _)) ≔ f x in (p, q)
+    : (x : A) → Σ A B
+  
+  f a0 .snd .fst
+    : B (f a0 .fst)
+  

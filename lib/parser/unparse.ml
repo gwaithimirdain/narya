@@ -447,7 +447,7 @@ let rec synths : type mode n s. (mode, n, s) term -> bool =
   | App (_, fn, _, _, _) -> synths fn
   | Act (_, tm, _, _) -> synths tm
   | Let (_, _, body) -> synths body
-  | Let_tuple (_, _, body) -> synths body
+  | Let_tuple { body; _ } -> synths body
   (* A key is either omitted from the display, or applied to its body as a postfix that requires the body to synthesize. *)
   | Key { tm; _ } -> synths tm
   (* These are just context-manipulating wrappers. *)
@@ -660,13 +660,8 @@ let decide_keys : type mode a mu nu cod s.
               | Neq -> `Print)
           | None -> `Print))
 
-(* The primary unparsing function.  Given the variable names, unparse a term into given tightness intervals. *)
 (* A parse tree that can be placed at any position, such as a variable or a parenthesized term. *)
 type any_parse = { parse : 'lt 'ls 'rt 'rs. unit -> ('lt, 'ls, 'rt, 'rs) parse located }
-
-(* The result of unparsing a tuple pattern (or a component of one) in a let-binding: the names extended by its variables, the rest of the body after their let-bindings, and the pattern itself. *)
-type (_, _) unparsed_tuple =
-  | Unparsed_tuple : 'n Names.t * ('mode, 'n, 's) term * any_parse -> ('mode, 's) unparsed_tuple
 
 (* Assemble a tuple (pattern) from its components, each with an optional label.  An unlabeled 1-tuple is unparsed as (_ := x), as for tuples. *)
 let tuple_of_components (comps : (string option * any_parse) list) : any_parse =
@@ -698,35 +693,34 @@ let tuple_of_components (comps : (string option * any_parse) list) : any_parse =
                     wstok RParen ))));
   }
 
-(* Unparse the shape of a tuple pattern in a let-binding (see Term.Let_tuple), consuming the let-bindings of its variables from the beginning of the body. *)
-let rec unparse_tuple_pattern : type mode n s.
-    n Names.t -> tuple_shape -> (mode, n, s) term -> (mode, s) unparsed_tuple =
- fun vars shape body ->
-  let rec components : type n.
-      n Names.t ->
-      tuple_shape ->
-      (mode, n, s) term ->
+(* Unparse a tuple pattern in a let-binding, returning also the names extended by its variables. *)
+let rec unparse_tuple_binder : type dom modality mode a b.
+    a Names.t -> (dom, modality, mode, a, b) tuple_binder -> b Names.t * any_parse =
+ fun vars binder ->
+  let rec components : type a.
+      a Names.t ->
+      (dom, modality, mode, a, b) tuple_binder ->
       (string option * any_parse) Bwd.t ->
-      (mode, s) unparsed_tuple =
-   fun vars shape body acc ->
-    match shape with
-    | [] -> Unparsed_tuple (vars, body, tuple_of_components (Bwd.to_list acc))
-    | (lbl, comp) :: shape ->
-        let (Unparsed_tuple (vars, body, comp)) = unparse_tuple_component vars comp body in
-        components vars shape body (Snoc (acc, (lbl, comp))) in
-  components vars shape body Emp
+      b Names.t * any_parse =
+   fun vars binder acc ->
+    match binder with
+    | Bind_end -> (vars, tuple_of_components (Bwd.to_list acc))
+    | Bind_field { label; component; rest; _ } ->
+        let vars, component = unparse_component_binder vars component in
+        components vars rest (Snoc (acc, (label, component))) in
+  components vars binder Emp
 
-and unparse_tuple_component : type mode n s.
-    n Names.t -> tuple_shape_component -> (mode, n, s) term -> (mode, s) unparsed_tuple =
- fun vars comp body ->
-  match (comp, body) with
-  | Shape_var, Let (x, _, body) ->
+and unparse_component_binder : type dom modality mode a b.
+    a Names.t -> (dom, modality, mode, a, b) component_binder -> b Names.t * any_parse =
+ fun vars component ->
+  match component with
+  | Bind_var x ->
       let x, vars = Names.add_cube D.zero vars (binder_name_of_option x) in
-      Unparsed_tuple (vars, body, { parse = (fun () -> unparse_var x) })
-  | Shape_blank, _ -> Unparsed_tuple (vars, body, { parse = (fun () -> unlocated (Placeholder [])) })
-  | Shape_nested shape, _ -> unparse_tuple_pattern vars shape body
-  | Shape_var, _ -> fatal (Anomaly "missing variable of tuple pattern in let-binding")
+      (vars, { parse = (fun () -> unparse_var x) })
+  | Bind_blank -> (vars, { parse = (fun () -> unlocated (Placeholder [])) })
+  | Bind_tuple binder -> unparse_tuple_binder vars binder
 
+(* The primary unparsing function.  Given the variable names, unparse a term into given tightness intervals. *)
 let rec unparse : type mode n lt ls rt rs s.
     n Names.t ->
     (mode, n, s) term ->
@@ -791,11 +785,9 @@ let rec unparse : type mode n lt ls rt rs s.
       let tm = unparse (Names.add_lock vars plus) tm No.Interval.entire No.Interval.entire in
       let x, vars = Names.add_cube D.zero vars (binder_name_of_option x) in
       unparse_let vars (Term (unparse_var x)) modality tm body ri
-  | Let_tuple (shape, Modal (modality, plus, tm), body) ->
-      let tm = unparse (Names.add_lock vars plus) tm No.Interval.entire No.Interval.entire in
-      (* The anonymous variable bound to the value is never displayed, since the body refers to it only in the let-bindings of the variables of the pattern, which are displayed as the pattern. *)
-      let _, vars = Names.add_cube D.zero vars (binder_name_of_option None) in
-      let (Unparsed_tuple (vars, body, pat)) = unparse_tuple_pattern vars shape body in
+  | Let_tuple { modality; plus_lock; tm; binder; body } ->
+      let tm = unparse (Names.add_lock vars plus_lock) tm No.Interval.entire No.Interval.entire in
+      let vars, pat = unparse_tuple_binder vars binder in
       unparse_let vars (Term (pat.parse ())) modality tm body ri
   (* If a let-only has no clauses to display, we display just its body, without its ascription, degenerated to the dimension of the let-only. *)
   | Letonly { termctx = Permute (_, ctx); env = tmenv; tm = body; ty; _ } when letonly_empty ctx ->

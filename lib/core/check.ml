@@ -358,27 +358,22 @@ type (_, _, _, _) letrec_body_ctx =
       ('mode, 'ac, 'bc) Ctx.t * (('mode, 'bc, 's) term -> ('mode, 'b, 's) term)
       -> ('mode, 'ac, 'b, 's) letrec_body_ctx
 
-(* The result of binding the variables of (part of) a tuple pattern in a let-binding (see synth_or_check_let_tuple): the real context ictx, extended by those variables; a parallel context vctx that differs from it only in that the anonymous variable bound to the value of the let-binding is visible, at raw index xix; and a function wrapping a term in the extended context in the let-bindings of those variables. *)
-type (_, _, _, _) bound_tuple =
-  | Bound_tuple : {
-      ictx : ('mode, 'c, 'bc) Ctx.t;
-      vctx : ('mode, 'cv, 'bc) Ctx.t;
-      xix : 'cv N.index;
-      wrap : ('mode, 'bc, 's) term -> ('mode, 'b, 's) term;
-    }
-      -> ('mode, 'c, 'b, 's) bound_tuple
+(* The result of binding the variables of (part of) a tuple pattern in a let-binding (see synth_or_check_let_tuple): the context extended by those variables, and the checked version of the pattern. *)
+type (_, _, _, _, _) bound_tuple =
+  | Bound_tuple :
+      ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) tuple_binder
+      -> ('dom, 'modality, 'mode, 'c, 'b) bound_tuple
 
-(* The shape of a raw tuple pattern, stored in the checked term for display. *)
-let rec shape_of_tuple_pattern : type a c. (a, c) Raw.tuple_pattern -> tuple_shape = function
-  | Tuple_end -> []
-  | Tuple_component (lbl, comp, rest) ->
-      (lbl.value, shape_of_tuple_component comp) :: shape_of_tuple_pattern rest
+type (_, _, _, _, _) bound_component =
+  | Bound_component :
+      ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) component_binder
+      -> ('dom, 'modality, 'mode, 'c, 'b) bound_component
 
-and shape_of_tuple_component : type a c. (a, c) Raw.tuple_component -> tuple_shape_component =
-  function
-  | Tuple_var _ -> Shape_var
-  | Tuple_blank _ -> Shape_blank
-  | Tuple_nested pat -> Shape_nested (shape_of_tuple_pattern pat.value)
+(* The field assigned to a component of a tuple pattern whose value is at mode 'dom: the right adjoint of its adjunction, and a function computing its name and the value of the component, which is None if the value of the whole pattern failed. *)
+type _ assigned_field =
+  | Assigned_field :
+      ('gdom, 'g, 'dom) Modality.t * (('dom, 'g, 'gdom) bound_field * (unit -> 'gdom normal)) option
+      -> 'dom assigned_field
 
 (* The labels and locations of the components of a raw tuple pattern. *)
 let rec tuple_pattern_labels : type a c.
@@ -414,14 +409,6 @@ let assign_tuple_pattern_fields (fields : string list)
         fatal ?loc:cloc (Extra_field_in_tuple_pattern None) in
   assign (List.filter (fun fld -> not (List.mem fld labeled)) fields) comps
 
-(* The raw term that projects the fields in a path, in order, out of a variable. *)
-(* A path of field projections, from a term belonging to a record type at mode 'm0, to a component of a (nested) tuple at mode 'm (see synth_path).  Each step records the field and its adjunction. *)
-type (_, _) proj_path =
-  | Here : ('m, 'm) proj_path
-  | Proj :
-      ('m0, 'm) proj_path * string * ('m, 'f, 'g, 'gm) Modalcell.adjunction
-      -> ('m0, 'gm) proj_path
-
 (* The fields of a record type that are present at substitution dimension m.  As in a tuple, a modal field whose left adjoint is nonparametric disappears at a dimension that it filters nontrivially, so it must be omitted from a tuple pattern; naming it explicitly is an error. *)
 let present_fields : type mode a n m.
     m D.t ->
@@ -443,8 +430,44 @@ let present_fields : type mode a n m.
           false)
     entries
 
-(* The adjunction of a field of a record type at some mode. *)
-type _ field_adj = Field_adj : ('m, 'f, 'g, 'gmode) Modalcell.adjunction -> 'm field_adj
+(* The component of a value for some field of its record type, as it would appear in a tuple, whose type is given by an environment and a tube of type arguments.  We return it with the name of the field.  The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction (see Norm.tuple_component).  Its type is also that of the corresponding component of a tuple, as in check_field. *)
+let assigned_field : type dom c m n mn.
+    (dom, kinetic) value ->
+    (dom, m, c) env ->
+    (m, n, mn) D.plus ->
+    (D.zero, mn, mn, dom normal) TubeOf.t ->
+    (dom * c * D.zero * n * has_eta) Term.CodatafieldAbwd.entry ->
+    string * dom assigned_field =
+ fun tm env mn tyargs (Entry (fld, Codatafield (_, adj, plus_lock, Lower fldty))) ->
+  let m = dim_env env in
+  let (Adjunction { left; right; unit; _ }) = adj in
+  let component () =
+    let ty =
+      tyof_lower_codatafield (self_values adj tm tyargs) (self_tyargs adj tyargs) fld adj plus_lock
+        fldty env m mn ~key:`Nokey in
+    let tm = field_term left (act_value tm (id_deg D.zero) unit) fld (ins_zero m) in
+    { tm; ty = Lazy.from_val ty } in
+  (Field.to_string fld, Assigned_field (right, Some (Bound_field (adj, fld, m), component)))
+
+(* Assign a field to each component of a tuple pattern matched against a value, which must belong to a record type. *)
+let assign_tuple_fields : type dom a b.
+    (dom, a, b) Ctx.t ->
+    dom normal ->
+    (string option located * Asai.Range.t option) list ->
+    Asai.Range.t option ->
+    dom assigned_field list =
+ fun ctx { tm; ty = (lazy ty) } labels loc ->
+  let nonrecord () = fatal ?loc (Tuple_pattern_at_nonrecord (PVal (ctx, ty))) in
+  match view_type ty "assign_tuple_fields" with
+  | Canonical (_, Codata { eta = Eta; env; fields; _ }, ins, tyargs) -> (
+      match is_id_ins ins with
+      | None -> nonrecord ()
+      | Some mn ->
+          let entries = present_fields (dim_env env) (Bwd.to_list fields) labels in
+          let fields = List.map (assigned_field tm env mn tyargs) entries in
+          assign_tuple_pattern_fields (List.map fst fields) labels loc
+          |> List.map (fun fld -> List.assoc fld fields))
+  | _ -> nonrecord ()
 
 (* In HOTT mode, the user isn't allowed to define gel-types, so we bail out at typechecking time if we detect one.  But in parametricity mode, and when bootstrapping the definition of glue, we set this flag to true. *)
 let gel_ok = ref false
@@ -1413,7 +1436,7 @@ and synth_or_check_let : type mode a b s p.
           (Term.Let (name, Modal (modality, plus, v), sbody), Not_none sbodyty)
       | None, _ -> fatal_or nosynth (Nonsynthesizing "let-expression without synthesizing body"))
 
-(* Synthesize or check a let-binding of a tuple pattern, "let (x, y) := M in N".  Its value M is checked exactly as for an ordinary let-binding, and bound to an anonymous variable that is invisible to the raw world (and hence not displayed in contexts).  The variables of the pattern are then let-bound to the corresponding projections of that variable (iterated, for a nested pattern), in textual order, and the body is checked in the resulting context.  Thus M is checked and evaluated only once, while the context displays each pattern variable with its value, such as "x ≔ M .fst".  We synthesize the projections as raw field projections from the anonymous variable, in a parallel context in which that variable is visible; it differs from the real context only in that visibility, so the two share their checked terms and values. *)
+(* Synthesize or check a let-binding of a tuple pattern, "let (x, y) := M in N".  Its value M is checked exactly as for an ordinary let-binding, and the variables of the pattern are then let-bound to the corresponding projections of its value (iterated, for a nested pattern), in textual order, and the body is checked in the resulting context.  Thus M is checked and evaluated only once, while the context displays each pattern variable with its value, such as "x ≔ M .fst". *)
 and synth_or_check_let_tuple : type mode a b c s p.
     ?nosynth:Code.t Asai.Diagnostic.t ->
     ?synthed:((mode, kinetic) value -> unit) ->
@@ -1428,194 +1451,99 @@ and synth_or_check_let_tuple : type mode a b c s p.
  fun ?nosynth ?synthed status ctx premod v pat body ty ->
   match Modality.of_name_tgt (Ctx.mode ctx) premod.value with
   | Error e -> modality_fatal "checking let-in" (e :> modality_error)
-  | Ok (Wrap (type dom modality) (modality : (dom, modality, mode) Modality.t)) -> (
+  | Ok (Wrap modality) -> (
       if not (Modality.tangible modality) then fatal (Intangible_modality modality);
-      let (Locked (plus, lctx)) = Ctx.lock ctx modality in
+      let (Locked (plus_lock, lctx)) = Ctx.lock ctx modality in
       let checked, dirt = check_let_value lctx None v in
-      let (Bound_tuple { ictx; vctx = _; xix = _; wrap }
-            : (mode, c, (b, (modality, D.zero) dim_entry) snoc, s) bound_tuple) =
+      let tm, nf =
         match checked with
-        | Some (_, nf) ->
-            let ictx = Ctx.ext_let_invis ~dirt ctx modality nf in
-            let vctx = Ctx.ext_let ~dirt ctx modality None nf in
-            bind_tuple_level modality ictx vctx Top Here pat
-        | None ->
-            let fty = failed_type (Modality.src modality) in
-            let nf =
-              { tm = failed (Modality.src modality) (Lazy.from_val fty); ty = Lazy.from_val fty }
-            in
-            let ictx = Ctx.ext_let_invis ctx modality nf in
-            let vctx = Ctx.ext_let ctx modality None nf in
-            bind_tuple_failed modality ictx vctx Top pat.value in
-      let v =
-        match checked with
-        | Some (v, _) -> v
-        | None -> Term.Failed Kinetic in
-      let shape = shape_of_tuple_pattern pat.value in
-      let total body = Term.Let_tuple (shape, Modal (modality, plus, v), wrap body) in
+        | Some (tm, nf) -> (tm, Some nf)
+        | None -> (Term.Failed Kinetic, None) in
+      let (Bound_tuple (type bc) ((newctx, binder) : (mode, c, bc) Ctx.t * _)) =
+        bind_tuple_pattern dirt modality ctx nf pat in
+      let total body = Term.Let_tuple { modality; plus_lock; tm; binder; body } in
       (* Now we update the status of the original constant being checked *)
-      let wrap_status : type bc. ((mode, bc, s) term -> (mode, b, s) term) -> (mode, bc, s) status =
-       fun total ->
+      let status : (mode, bc, s) status =
         match status with
         | Potential (c, args, hyp) -> Potential (c, args, fun body -> hyp (total body))
         | Kinetic -> Kinetic in
-      let status = wrap_status total in
       (* And synthesize or check the body in the extended context. *)
-      Annotate.ctx status ictx body;
+      Annotate.ctx status newctx body;
       match (ty, body) with
-      | Some ty, _ -> (total (check status ictx body ty), Not_some)
+      | Some ty, _ -> (total (check status newctx body ty), Not_some)
       | None, { value = Synth body; loc } ->
-          let sbody, sbodyty = synth ?synthed status ictx { value = body; loc } in
+          let sbody, sbodyty = synth ?synthed status newctx { value = body; loc } in
           (total sbody, Not_none sbodyty)
       | None, _ -> fatal_or nosynth (Nonsynthesizing "let-expression without synthesizing body"))
 
-(* Synthesize the component of a term along a path of fields, as it would appear in a (nested) tuple, in a context ending with the locks by the right adjoints of the fields' adjunctions.  For an ordinary field this is just the projection.  For a modal field with adjunction F ⊣ G, the component lives behind the lock by G, and is the projection with F of the term transported along the unit of the adjunction, which is a key from the identity to the locks by G and F.  We construct that key directly from the adjunction, as for a key written by the user, rather than looking for one, since it might not be the only key with its source and target.  At each step, the previous component is synthesized in the context with those locks replaced by the identity, i.e. removed. *)
-and synth_path : type m0 m a b.
-    (m, a, b) Ctx.t ->
-    a synth located ->
-    (m0, m) proj_path ->
-    (m, b, kinetic) term * (m, kinetic) value =
- fun ctx base path ->
-  match path with
-  | Here -> synth Kinetic ctx base
-  | Proj (path, fld, Adjunction { left; unit; _ }) -> (
-      let (Locked (fplus, fctx)) = Ctx.lock ctx left in
-      match find_plus_with_locks (Ctx.tctx fctx) (Modalcell.vtgt unit) with
-      | None -> fatal (Anomaly "missing locks for modal field in tuple pattern")
-      | Some (Found_plus_with_locks plus_tgt) ->
-          let (Replaced (kctx, plus_src)) =
-            Ctx.replace_locks fctx (Hidden_variable `Key) plus_tgt (Modalcell.vsrc unit) in
-          let ptm, pty = synth_path kctx base path in
-          let ktm = Term.Key { tm = ptm; cell = unit; plus_tgt; plus_src } in
-          let kty = act_value pty (deg_zero D.zero) unit in
-          let WithIns (fld, ins), fty =
-            tyof_field_withname left fctx (eval_term (Ctx.env fctx) ktm) kty (`Name (fld, [])) in
-          (Term.Field (Kinetic, Modal (left, fplus, ktm), fld, ins), fty))
-
-(* Bind the variables of one level of a tuple pattern, whose value is the projection of the anonymous variable along the given path of fields, and lives in the context locked by the given modality.  If anything goes wrong, we report it and bind all the variables of the level to failed values, so as to go on checking the body. *)
-and bind_tuple_level : type mode m0 dom modality a av b c s.
+(* Bind the variables of a tuple pattern to the components of a value, which lives in the context locked by the given modality, or is None if it failed to typecheck.  The "dirt" of all the variables is that of the value.  If the pattern doesn't match the type of the value, we report that and bind all the variables to failed values, so as to go on checking the body. *)
+and bind_tuple_pattern : type dom modality mode a b c.
+    Positivity.recursion ->
     (dom, modality, mode) Modality.t ->
     (mode, a, b) Ctx.t ->
-    (mode, av, b) Ctx.t ->
-    av N.index ->
-    (m0, dom) proj_path ->
+    dom normal option ->
     (a, c) Raw.tuple_pattern located ->
-    (mode, c, b, s) bound_tuple =
- fun modality ictx vctx xix path pat ->
-  Reporter.mortalize ~fallback:(fun () -> bind_tuple_failed modality ictx vctx xix pat.value)
-  @@ fun () ->
-  (* We synthesize the type of the value of this level, which must be a record type, to find the fields to assign to its components. *)
-  let (Locked (_, lvctx)) = Ctx.lock vctx modality in
-  let _, ty = synth_path lvctx (locate_opt None (Raw.Var (xix, None))) path in
-  let fields : (string * dom field_adj) list =
-    match view_type ty "bind_tuple_level" with
-    | Canonical (_, Codata { eta = Eta; fields; _ }, ins, _) when Option.is_some (is_id_ins ins) ->
-        List.map
-          (fun (Term.CodatafieldAbwd.Entry (fld, Codatafield (_, adj, _, _))) ->
-            (Field.to_string fld, Field_adj adj))
-          (present_fields (cod_left_ins ins) (Bwd.to_list fields) (tuple_pattern_labels pat.value))
-    | _ -> fatal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lvctx, ty))) in
-  let assigned =
-    assign_tuple_pattern_fields (List.map fst fields) (tuple_pattern_labels pat.value) pat.loc in
-  let assigned = List.map (fun fld -> (fld, List.assoc fld fields)) assigned in
-  bind_tuple_components modality ictx vctx xix path assigned pat.value
+    (dom, modality, mode, c, b) bound_tuple =
+ fun dirt modality ctx nf pat ->
+  let labels = tuple_pattern_labels pat.value in
+  let all_failed () =
+    List.map (fun _ -> Assigned_field (Modality.id (Modality.src modality), None)) labels in
+  let fields =
+    match nf with
+    | None -> all_failed ()
+    | Some nf ->
+        Reporter.mortalize ~fallback:all_failed @@ fun () ->
+        let (Locked (_, lctx)) = Ctx.lock ctx modality in
+        assign_tuple_fields lctx nf labels pat.loc in
+  bind_tuple_components dirt modality ctx fields pat.value
 
-and bind_tuple_components : type mode m0 dom modality a av b c s.
+and bind_tuple_components : type dom modality mode a b c.
+    Positivity.recursion ->
     (dom, modality, mode) Modality.t ->
     (mode, a, b) Ctx.t ->
-    (mode, av, b) Ctx.t ->
-    av N.index ->
-    (m0, dom) proj_path ->
-    (string * dom field_adj) list ->
+    dom assigned_field list ->
     (a, c) Raw.tuple_pattern ->
-    (mode, c, b, s) bound_tuple =
- fun modality ictx vctx xix path fields pat ->
+    (dom, modality, mode, c, b) bound_tuple =
+ fun dirt modality ctx fields pat ->
   match (pat, fields) with
-  | Tuple_end, [] -> Bound_tuple { ictx; vctx; xix; wrap = Fun.id }
-  | Tuple_component (_, comp, rest), (fld, Field_adj (Adjunction { right; _ } as adj)) :: fields ->
-      (* As for a component of a tuple, the component for a modal field lives behind a further lock by the right adjoint of its adjunction (see synth_path).  So its variables are let-bound with the modality composed with that right adjoint. *)
-      let (Comp wg) = Modality.comp right in
-      let fmodality = Modality.comp_out modality wg in
-      let (Bound_tuple { ictx; vctx; xix; wrap = wrap1 }) =
-        bind_tuple_component fmodality ictx vctx xix (Proj (path, fld, adj)) comp in
-      let (Bound_tuple { ictx; vctx; xix; wrap = wrap2 }) =
-        bind_tuple_components modality ictx vctx xix path fields rest in
-      Bound_tuple { ictx; vctx; xix; wrap = (fun tm -> wrap1 (wrap2 tm)) }
+  | Tuple_end, [] -> Bound_tuple (ctx, Bind_end)
+  | Tuple_component (label, comp, rest), Assigned_field (right, field) :: fields ->
+      (* Nothing needs to be computed for a blank.  Otherwise, if something goes wrong in computing the component, we bind it to a failed value. *)
+      let field, nf =
+        match (field, comp) with
+        | None, _ -> (Failed_field right, None)
+        | Some (field, _), Tuple_blank _ -> (field, None)
+        | Some (field, component), _ ->
+            Reporter.mortalize ~fallback:(fun () -> (Failed_field right, None)) @@ fun () ->
+            (field, Some (component ())) in
+      (* The variables are let-bound with the modality of the value composed with the right adjoint of the field's adjunction. *)
+      let (Comp comp_right) = Modality.comp right in
+      let cmodality = Modality.comp_out modality comp_right in
+      let (Bound_component (ctx, component)) = bind_tuple_component dirt cmodality ctx nf comp in
+      let (Bound_tuple (ctx, rest)) = bind_tuple_components dirt modality ctx fields rest in
+      Bound_tuple
+        (ctx, Bind_field { label = label.value; field; comp = comp_right; component; rest })
   | _ -> fatal (Anomaly "wrong number of fields in tuple pattern")
 
-and bind_tuple_component : type mode m0 dom modality a av b c s.
+and bind_tuple_component : type dom modality mode a b c.
+    Positivity.recursion ->
     (dom, modality, mode) Modality.t ->
     (mode, a, b) Ctx.t ->
-    (mode, av, b) Ctx.t ->
-    av N.index ->
-    (m0, dom) proj_path ->
+    dom normal option ->
     (a, c) Raw.tuple_component ->
-    (mode, c, b, s) bound_tuple =
- fun modality ictx vctx xix path comp ->
+    (dom, modality, mode, c, b) bound_component =
+ fun dirt modality ctx nf comp ->
   match comp with
-  | Tuple_blank _ -> Bound_tuple { ictx; vctx; xix; wrap = Fun.id }
-  | Tuple_nested pat -> bind_tuple_level modality ictx vctx xix path pat
+  | Tuple_blank _ -> Bound_component (ctx, Bind_blank)
+  | Tuple_nested pat ->
+      let (Bound_tuple (ctx, binder)) = bind_tuple_pattern dirt modality ctx nf pat in
+      Bound_component (ctx, Bind_tuple binder)
   | Tuple_var x ->
-      (* A variable is let-bound, with the modality of its component, to the projection along the path.  If that fails, we bind it to a failed value. *)
-      let (Locked (plus, lvctx)) = Ctx.lock vctx modality in
-      let projected =
-        Reporter.mortalize ~fallback:(fun () -> None) @@ fun () ->
-        let stm, sty = synth_path lvctx (locate_opt x.loc (Raw.Var (xix, None))) path in
-        Some (stm, { tm = eval_at (Ctx.env lvctx) stm sty; ty = Lazy.from_val sty }) in
-      let tm, ictx, vctx =
-        match projected with
-        | Some (tm, nf) ->
-            (tm, Ctx.ext_let ictx modality x.value nf, Ctx.ext_let vctx modality x.value nf)
-        | None ->
-            ( Term.Failed Kinetic,
-              Ctx.ext_failed_let ictx modality x.value,
-              Ctx.ext_failed_let vctx modality x.value ) in
-      Bound_tuple
-        {
-          ictx;
-          vctx;
-          xix = Pop xix;
-          wrap = (fun body -> Term.Let (x.value, Modal (modality, plus, tm), body));
-        }
-
-(* Bind all the variables of a tuple pattern to failed values. *)
-and bind_tuple_failed : type mode dom modality a av b c s.
-    (dom, modality, mode) Modality.t ->
-    (mode, a, b) Ctx.t ->
-    (mode, av, b) Ctx.t ->
-    av N.index ->
-    (a, c) Raw.tuple_pattern ->
-    (mode, c, b, s) bound_tuple =
- fun modality ictx vctx xix pat ->
-  match pat with
-  | Tuple_end -> Bound_tuple { ictx; vctx; xix; wrap = Fun.id }
-  | Tuple_component (_, comp, rest) ->
-      let (Bound_tuple { ictx; vctx; xix; wrap = wrap1 }) =
-        bind_tuple_failed_component modality ictx vctx xix comp in
-      let (Bound_tuple { ictx; vctx; xix; wrap = wrap2 }) =
-        bind_tuple_failed modality ictx vctx xix rest in
-      Bound_tuple { ictx; vctx; xix; wrap = (fun tm -> wrap1 (wrap2 tm)) }
-
-and bind_tuple_failed_component : type mode dom modality a av b c s.
-    (dom, modality, mode) Modality.t ->
-    (mode, a, b) Ctx.t ->
-    (mode, av, b) Ctx.t ->
-    av N.index ->
-    (a, c) Raw.tuple_component ->
-    (mode, c, b, s) bound_tuple =
- fun modality ictx vctx xix comp ->
-  match comp with
-  | Tuple_blank _ -> Bound_tuple { ictx; vctx; xix; wrap = Fun.id }
-  | Tuple_nested pat -> bind_tuple_failed modality ictx vctx xix pat.value
-  | Tuple_var x ->
-      let (Locked (plus, _)) = Ctx.lock vctx modality in
-      Bound_tuple
-        {
-          ictx = Ctx.ext_failed_let ictx modality x.value;
-          vctx = Ctx.ext_failed_let vctx modality x.value;
-          xix = Pop xix;
-          wrap = (fun body -> Term.Let (x.value, Modal (modality, plus, Term.Failed Kinetic), body));
-        }
+      let ctx =
+        match nf with
+        | Some nf -> Ctx.ext_let ~dirt ctx modality x.value nf
+        | None -> Ctx.ext_failed_let ctx modality x.value in
+      Bound_component (ctx, Bind_var x.value)
 
 (* Check the bound value of a (non-recursive) let-binding, in the context locked by its modality.  The bound value is checked in an occurrence-analysis scope, and the resulting verdict is stored as the "dirt" of the new variable's binding, so that references to the variable from datatype constructor types can detect occurrences of currently-being-defined constants hiding in its value.  If the bound value (or its ascribed type) fails to typecheck, we record it as Failed and go on to check the body.  We return the checked term and its value, or None if it failed, together with the verdict of the occurrence analysis. *)
 and check_let_value : type dom a bm.

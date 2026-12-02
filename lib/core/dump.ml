@@ -290,7 +290,7 @@ module F = struct
     | Act (_, tm, s, _) -> fprintf ppf "Act (%a, %s)" term tm (string_of_deg s)
     | Key { tm; cell; _ } -> fprintf ppf "Key (%a, %s)" term tm (Modalcell.to_string cell)
     | Let (_, _, _) -> fprintf ppf "Let ?"
-    | Let_tuple (_, _, _) -> fprintf ppf "Let_tuple ?"
+    | Let_tuple _ -> fprintf ppf "Let_tuple ?"
     | Letonly { tm; ty; _ } -> fprintf ppf "Letonly (?, ?, %a, %a)" term tm term ty
     | Stuck_meta (_, tm) -> fprintf ppf "Stuck_meta (?, %a)" term tm
     | Struct _ -> fprintf ppf "Struct ?"
