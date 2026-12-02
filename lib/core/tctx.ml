@@ -434,26 +434,28 @@ let rec find_plus_with_locks : type ac dom modality mode.
 module VarAnnote = struct
   module Obj = Mode
 
-  (* The "pattern_name" is the display name (or names) of the variable, carried so that it can be recovered when reading back/unparsing a match branch.  It is irrelevant to the type indices and to all categorical operations (src/tgt/compare). *)
+  (* The "name" is the display name (or names) of the variable, carried so that it can be recovered when reading back/unparsing a match branch.  It is irrelevant to the type indices and to all categorical operations (src/tgt/compare). *)
   type (_, _, _) t =
-    | Annote :
-        ('a, 'ab) IndexedPatternvars.arg
-        * ('wdom, 'window, 'mode) Modality.t
-        * ('dom, 'modality, 'wdom) Modality.t
+    | Annote : {
+        name : ('a, 'ab) IndexedPatternvars.arg;
+        window : ('wdom, 'window, 'mode) Modality.t;
+        modality : ('dom, 'modality, 'wdom) Modality.t;
+      }
         -> ('mode, 'window * 'modality, 'mode) t
 
-  let src : type a m b. (a, m, b) t -> a Obj.t = fun (Annote (_, w, _)) -> Modality.tgt w
-  let tgt : type a m b. (a, m, b) t -> b Obj.t = fun (Annote (_, w, _)) -> Modality.tgt w
+  let src : type a m b. (a, m, b) t -> a Obj.t = fun (Annote { window; _ }) -> Modality.tgt window
+  let tgt : type a m b. (a, m, b) t -> b Obj.t = fun (Annote { window; _ }) -> Modality.tgt window
 
   let src_uniq : type a1 a2 m b1 b2. (a1, m, b1) t -> (a2, m, b2) t -> (a1, a2) Eq.t =
-   fun (Annote (_, w1, _)) (Annote (_, w2, _)) -> Modality.tgt_uniq w1 w2
+   fun (Annote { window = w1; _ }) (Annote { window = w2; _ }) -> Modality.tgt_uniq w1 w2
 
   let tgt_uniq : type a1 a2 m b1 b2. (a1, m, b1) t -> (a2, m, b2) t -> (b1, b2) Eq.t =
-   fun (Annote (_, w1, _)) (Annote (_, w2, _)) -> Modality.tgt_uniq w1 w2
+   fun (Annote { window = w1; _ }) (Annote { window = w2; _ }) -> Modality.tgt_uniq w1 w2
 
   let compare : type a1 a2 m1 m2 b1 b2.
       (a1, m1, b1) t -> (a2, m2, b2) t -> (a1 * m1 * b1, a2 * m2 * b2) Eq.compare =
-   fun (Annote (_, w1, m1)) (Annote (_, w2, m2)) ->
+   fun (Annote { window = w1; modality = m1; name = _ })
+       (Annote { window = w2; modality = m2; name = _ }) ->
     match (Modality.compare w1 w2, Modality.compare m1 m2) with
     | Eq, Eq -> Eq
     | _ -> Neq
@@ -499,7 +501,8 @@ module VarAnnotator = struct
     | Exists : ('param, 'a, 'm, 'b, 'x, 'n, 'y) t -> ('param, 'a, 'm, 'b) exists
 
   let dom : type param a m b x n y. (param, a, m, b, x, n, y) t -> (a, m, b) Dom.t =
-   fun (Annotate (name, w, _, f)) -> Annote (name, w, Modality.filter_modality f)
+   fun (Annotate (name, window, _, f)) ->
+    Annote { name; window; modality = Modality.filter_modality f }
 
   let cod : type param a m b x n y. param Param.t -> (param, a, m, b, x, n, y) t -> (x, n, y) Cod.t
       =
@@ -512,10 +515,10 @@ module VarAnnotator = struct
    fun (Annotate (_, w, _, _)) -> Eq (Modality.tgt w)
 
   let exists : type param a m b. param Param.t -> (a, m, b) Dom.t -> (param, a, m, b) exists =
-   fun n (Annote (name, w, m)) ->
-    let (Has_filter f) = Modality.filter m n in
-    let (Comp wm) = Modality.comp m in
-    Exists (Annotate (name, w, wm, f))
+   fun n (Annote { name; window; modality }) ->
+    let (Has_filter f) = Modality.filter modality n in
+    let (Comp wm) = Modality.comp modality in
+    Exists (Annotate (name, window, wm, f))
 
   let uniq : type param a m b x1 n1 y1 x2 n2 y2.
       (param, a, m, b, x1, n1, y1) t ->
