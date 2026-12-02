@@ -47,7 +47,7 @@ let realize : type mode b s. (mode, b, s) status -> (mode, b, kinetic) term -> (
 
 let pop_status : type mode b dom n modality s.
     n D.t ->
-    (dom, modality, mode, n, n) Modality.filter_dim ->
+    (dom, modality, mode) Modality.t ->
     (mode, (b, (modality, n) dim_entry) snoc, s) status ->
     (mode, b, s) status =
  fun n f -> function

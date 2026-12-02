@@ -287,11 +287,26 @@ always be correct."
     (not (or (string-match-p narya-atomic-term-regexp term)
              (narya-delimited-term-p term)))))
 
+(defun narya-ends-in-line-comment-p (term)
+  "Whether TERM ends inside a line comment.
+If so, anything put after it on the same line would be commented out."
+  (with-temp-buffer
+    (set-syntax-table narya-mode-syntax-table-for-terms)
+    (insert term)
+    ;; Block comments are nestable, so for them this is a number.
+    (eq t (nth 4 (parse-partial-sexp (point-min) (point-max))))))
+
+(defun narya-terminate-line-comment (term)
+  "Add a newline to TERM if it ends inside a line comment."
+  (if (narya-ends-in-line-comment-p term)
+      (concat term "\n")
+    term))
+
 (defun narya-parenthesize-term (term)
   "Parenthesize TERM if necessary for it to be used as an argument."
   (let ((term (string-trim term)))
     (if (narya-term-needs-parentheses-p term)
-        (concat "(" term ")")
+        (concat "(" (narya-terminate-line-comment term) ")")
       term)))
 
 (provide 'narya-syntax)

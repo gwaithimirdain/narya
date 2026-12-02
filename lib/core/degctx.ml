@@ -19,7 +19,6 @@ module Ordered = struct
       l D.t ->
       (k, n, kn) D.plus ->
       (dom, modality, mode, k, l) Modality.filter_dim ->
-      (dom, modality, mode, n, n) Modality.filter_dim ->
       (* Whether the entry is an alias, which doesn't extend the context or the environment. *)
       (modality, n, b, bb) vars ->
       (* Because the values and types of variables in one cube can refer to other variables in the same cube, we need to be given the readback of the binding at the end of the original context (see Readback.readback_entry). *)
@@ -27,7 +26,7 @@ module Ordered = struct
       (* But we are building the degenerating environment as we go, so we don't have the extended version of that yet. *)
       (mode, l, b) env ->
       (kn, dom Binding.t) CubeOf.t * (kn, (dom, kinetic) value) CubeOf.t =
-   fun i k l k_n filter filtered vars (Readback_entry (plus, _, readbacks)) env ->
+   fun i k l k_n filter vars (Readback_entry (plus, _, readbacks)) env ->
     let kn = D.plus_out k k_n in
     let modality = Modality.filter_modality filter in
     let j = ref 0 in
@@ -51,7 +50,7 @@ module Ordered = struct
                   } in
               let env : (mode, l, bb) env =
                 match vars with
-                | Vars -> Ext { env; plus = k_n; values = `Lazy prev_vals; filter; filtered }
+                | Vars -> Ext { env; plus = k_n; values = `Lazy prev_vals; filter }
                 | Alias -> env in
               let lenv = lock_env env plus in
               let (SFace_of_plus (_, fa, fb)) = sface_of_plus k_n fab in
@@ -106,16 +105,12 @@ module Ordered = struct
         let (Degctx (kb, newctx', env)) = degenerate ctx' l in
         let mn = Ctx.dim_entry entry in
         let modality = Ctx.modality_entry entry in
-        let filter_mn = entry.filter in
         let readbacks = readback_entry ctx' entry ax in
         let (Has_filter filter_k_l) = Modality.filter modality l in
         let k = Modality.filtered l filter_k_l in
         let (Plus k_mn) = D.plus mn in
-        let filter_kmn =
-          Modality.filter_plus k_mn k_mn (Modality.filter_idempotent filter_k_l) filter_mn in
         let bindings, newval =
-          degenerate_binding (length newctx') k l k_mn filter_k_l filter_mn entry.vars readbacks env
-        in
+          degenerate_binding (length newctx') k l k_mn filter_k_l entry.vars readbacks env in
         let vis : _ Ctx_entry.visibility =
           match entry.vis with
           | Vis { hasfields = Has_fields; _ } ->
@@ -131,21 +126,12 @@ module Ordered = struct
             Degctx
               ( Suc
                   ( kb,
-                    Inject (Plus_dim (k_mn, filter_mn, filter_k_l)),
-                    Suc (Zero, Dim (D.plus_out k k_mn, filter_kmn)) ),
-                Snoc (newctx', { bindings; filter = filter_kmn; vis; vars = Vars }, ax),
-                Ext
-                  {
-                    env;
-                    plus = k_mn;
-                    filter = filter_k_l;
-                    filtered = filter_mn;
-                    values = `Ok newval;
-                  } )
+                    Inject (Plus_dim (k_mn, modality, filter_k_l)),
+                    Suc (Zero, Dim (D.plus_out k k_mn, modality)) ),
+                Snoc (newctx', { bindings; modality; vis; vars = Vars }, ax),
+                Ext { env; plus = k_mn; filter = filter_k_l; values = `Ok newval } )
         (* An alias is degenerated like a cube of variables, but it doesn't extend the context or the environment. *)
-        | Alias ->
-            Degctx
-              (kb, Snoc (newctx', { bindings; filter = filter_kmn; vis; vars = Alias }, ax), env))
+        | Alias -> Degctx (kb, Snoc (newctx', { bindings; modality; vis; vars = Alias }, ax), env))
     | Weaken (ctx, code) ->
         let (Degctx (kb, newctx, env)) = degenerate ctx l in
         Degctx (kb, Weaken (newctx, code), env)

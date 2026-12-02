@@ -46,16 +46,11 @@ let raw_entry : type dom modality mode f n b bb. (dom, modality, mode, f, n, b, 
 
 let modality_entry : type dom modality mode f n b bb.
     (dom, modality, mode, f, n, b, bb) entry -> (dom, modality, mode) Modality.t = function
-  | { filter; _ } -> Modality.filter_modality filter
+  | { modality; _ } -> modality
 
 let dim_entry : type dom modality mode f n b bb. (dom, modality, mode, f, n, b, bb) entry -> n D.t =
   function
   | { bindings; _ } -> CubeOf.dim bindings
-
-let filter_entry : type dom modality mode f n b bb.
-    (dom, modality, mode, f, n, b, bb) entry -> (dom, modality, mode, n, n) Modality.filter_dim =
-  function
-  | { filter; _ } -> filter
 
 let bindings_entry : type dom modality mode f n b bb.
     (dom, modality, mode, f, n, b, bb) entry -> (n, dom Binding.t) CubeOf.t = function
@@ -71,18 +66,32 @@ let variables_entry : type dom modality mode f n b bb.
         View.hints_of_ty (Lazy.force (Binding.value (CubeOf.find_top bindings)).ty) in
       singleton_variables (CubeOf.dim bindings) (`Anon hints)
 
+(* The variables of a context entry are annotated by a modality, but the dimension of their cube need not be filtered by that modality, since a cube of variables is just a convenient way to write a family of ordinary ones.  By contrast, the cube of variables bound by a higher-dimensional abstraction, or supplied in a higher-dimensional application, is always filtered by its modality.  Thus, an entry can only be abstracted over, or applied to, as a whole if it is also filtered.  In practice this is only done for zero-dimensional entries. *)
+let filter_entry : type dom modality mode f n b bb.
+    string ->
+    (dom, modality, mode, f, n, b, bb) entry ->
+    (dom, modality, mode, n, n) Modality.filter_dim =
+ fun where { modality; bindings; _ } ->
+  let n = CubeOf.dim bindings in
+  let (Has_filter filter) = Modality.filter modality n in
+  match D.compare (Modality.filtered n filter) n with
+  | Eq -> filter
+  | Neq -> fatal (Anomaly ("unfiltered cube of variables in " ^ where))
+
 (* Given an entry containing no let-bound variables, produce an "app" that says how to apply a function to its cube of (free) variables. *)
 let app_entry : type hmode dom modality mode f n b bb any.
     (hmode, mode, any, live, kinetic) apps ->
     (dom, modality, mode, f, n, b, bb) entry ->
     (hmode, mode, noninst, live, kinetic) apps =
- fun apps { bindings; filter; _ } ->
+ fun apps ({ bindings; _ } as entry) ->
   if all_free bindings then
     let n = CubeOf.dim bindings in
     Snoc
       ( apps,
-        Arg (filter, CubeOf.mmap { map = (fun _ [ x ] -> Binding.value x) } [ bindings ], ins_zero n)
-      )
+        Arg
+          ( filter_entry "Ctx.apps" entry,
+            CubeOf.mmap { map = (fun _ [ x ] -> Binding.value x) } [ bindings ],
+            ins_zero n ) )
   else fatal (Anomaly "let-bound variable in Ctx.apps")
 
 module Ordered = struct
@@ -90,18 +99,18 @@ module Ordered = struct
 
   let vis : type dom modality mode a b f af m n mn.
       (mode, a, b) t ->
-      (dom, modality, mode, mn, mn) Modality.filter_dim ->
+      (dom, modality, mode) Modality.t ->
       m D.t ->
       (m, n, mn) D.plus ->
       (N.zero, n, binder_name, f) NICubeOf.t ->
       (mn, dom Binding.t) CubeOf.t ->
       (a, f, af) N.plus ->
       (mode, af, (b, (modality, mn) dim_entry) snoc) t =
-   fun ctx filter dim plusdim names bindings af ->
+   fun ctx modality dim plusdim names bindings af ->
     Snoc
       ( ctx,
         {
-          filter;
+          modality;
           bindings;
           vis = Vis { dim; plusdim; names; hasfields = No_fields; fields = Emp; fplus = Zero };
           vars = Vars;
@@ -111,18 +120,18 @@ module Ordered = struct
   (* An alias is like a visible entry, but it doesn't extend the checked context, and its bindings must all be let-bound. *)
   let alias : type dom modality mode a b f af m n mn.
       (mode, a, b) t ->
-      (dom, modality, mode, mn, mn) Modality.filter_dim ->
+      (dom, modality, mode) Modality.t ->
       m D.t ->
       (m, n, mn) D.plus ->
       (N.zero, n, binder_name, f) NICubeOf.t ->
       (mn, dom Binding.t) CubeOf.t ->
       (a, f, af) N.plus ->
       (mode, af, b) t =
-   fun ctx filter dim plusdim names bindings af ->
+   fun ctx modality dim plusdim names bindings af ->
     Snoc
       ( ctx,
         {
-          filter;
+          modality;
           bindings;
           vis = Vis { dim; plusdim; names; hasfields = No_fields; fields = Emp; fplus = Zero };
           vars = Alias;
@@ -131,13 +140,15 @@ module Ordered = struct
 
   let cube_vis : type dom modality mode a b n.
       (mode, a, b) t ->
-      (dom, modality, mode, n, n) Modality.filter_dim ->
+      (dom, modality, mode) Modality.t ->
       string option ->
       (n, dom Binding.t) CubeOf.t ->
       (mode, a N.suc, (b, (modality, n) dim_entry) snoc) t =
-   fun ctx filter x vars ->
+   fun ctx modality x vars ->
     let m = CubeOf.dim vars in
-    vis ctx filter m (D.plus_zero m) (NICubeOf.singleton (binder_name_of_option x)) vars (Suc Zero)
+    vis ctx modality m (D.plus_zero m)
+      (NICubeOf.singleton (binder_name_of_option x))
+      vars (Suc Zero)
 
   let vis_fields : type mode a b f1 f2 f af n fldty.
       (mode, a, b) t ->
@@ -149,11 +160,11 @@ module Ordered = struct
       (mode, af, (b, (mode id, n) dim_entry) snoc) t =
    fun ctx names bindings fields fplus af ->
     let plusdim = D.zero_plus (CubeOf.dim bindings) in
-    let filter = Modality.filter_id (mode ctx) (CubeOf.dim bindings) in
+    let modality = Modality.id (mode ctx) in
     Snoc
       ( ctx,
         {
-          filter;
+          modality;
           bindings;
           vis = Vis { dim = D.zero; plusdim; names; hasfields = Has_fields; fields; fplus };
           vars = Vars;
@@ -162,10 +173,10 @@ module Ordered = struct
 
   let invis : type dom modality mode a b n.
       (mode, a, b) t ->
-      (dom, modality, mode, n, n) Modality.filter_dim ->
+      (dom, modality, mode) Modality.t ->
       (n, dom Binding.t) CubeOf.t ->
       (mode, a, (b, (modality, n) dim_entry) snoc) t =
-   fun ctx filter bindings -> Snoc (ctx, { bindings; filter; vis = Invis; vars = Vars }, Zero)
+   fun ctx modality bindings -> Snoc (ctx, { bindings; modality; vis = Invis; vars = Vars }, Zero)
 
   let rec raw_length : type mode a b. (mode, a, b) t -> a N.t = function
     | Emp _ -> N.zero
@@ -244,9 +255,7 @@ module Ordered = struct
         (* Whether the value of this (let-bound) variable contains occurrences of currently-being-defined constants (see Positivity); free variables are always clean. *)
         dirt : Positivity.recursion;
         insert : ('a, 'modality, 'n, 'an) insert;
-        (* The modality can be recovered from the filter, but we have it anyway, so we may as well return it. *)
         modality : ('dom, 'modality, 'cod) Modality.t;
-        filter : ('dom, 'modality, 'cod, 'n, 'n) Modality.filter_dim;
         plus : ('an, 'cod, 'm, 'mode, 'anm) plus_with_locks;
       }
         -> ('mode, 'anm, 'field) lookup
@@ -263,15 +272,15 @@ module Ordered = struct
         -> ('mode, 'bm, 'field) looked_up
 
   let pop_lookup : type dom modality mode b n field.
-      (dom, modality, mode) Modality.t ->
       n D.t ->
-      (dom, modality, mode, n, n) Modality.filter_dim ->
+      (dom, modality, mode) Modality.t ->
       (mode, b, field) lookup ->
       (mode, (b, (modality, n) dim_entry) snoc, field) lookup =
-   fun modality filter n -> function
+   fun n modality -> function
     | Lookup v -> (
         match v.plus with
-        | Plus_with_locks (Suc _, _) -> Lookup { v with plus = plus_with_locks_dim v.plus filter n }
+        | Plus_with_locks (Suc _, _) ->
+            Lookup { v with plus = plus_with_locks_dim v.plus n modality }
         | Plus_with_locks (Zero, _) ->
             Lookup
               { v with insert = Later v.insert; plus = plus_with_no_locks (Modality.tgt modality) })
@@ -287,13 +296,12 @@ module Ordered = struct
       (dom, modality, mode, f, n, b, newb) entry ->
       (mode, b, field) looked_up ->
       (mode, newb, field) looked_up =
-   fun { vars; filter; bindings; _ } found ->
-    let modality = Modality.filter_modality filter in
+   fun { vars; modality; bindings; _ } found ->
     let n = CubeOf.dim bindings in
     match (vars, found) with
     | Alias, _ -> found
-    | Vars, Found v -> Found (pop_lookup modality n filter v)
-    | Vars, Aliased v -> Aliased { v with plus = plus_with_locks_dim v.plus n filter }
+    | Vars, Found v -> Found (pop_lookup n modality v)
+    | Vars, Aliased v -> Aliased { v with plus = plus_with_locks_dim v.plus n modality }
 
   let lock_looked_up : type dom modality mode b field.
       (dom, modality, mode) Modality.gen ->
@@ -377,8 +385,7 @@ module Ordered = struct
       (a, f, af) N.plus ->
       af Raw.index ->
       (mode, newb, level * D.zero Field.t) looked_up =
-   fun ctx ({ bindings; filter; vis; vars } as e) pf k ->
-    let modality = Modality.filter_modality filter in
+   fun ctx ({ bindings; modality; vis; vars } as e) pf k ->
     match vis with
     | Vis
         (type m n f1 f2 c cm fldty)
@@ -403,7 +410,6 @@ module Ordered = struct
                            dirt = Binding.dirt b;
                            insert = Now;
                            modality;
-                           filter;
                            plus = plus_with_no_locks (mode ctx);
                          })
                 | None -> fatal (Anomaly "missing level in field view"))
@@ -420,7 +426,6 @@ module Ordered = struct
                          {
                            result = `Var (Binding.level x, fab);
                            modality;
-                           filter;
                            value = Binding.value x;
                            dirt = Binding.dirt x;
                            insert = Now;
@@ -445,8 +450,8 @@ module Ordered = struct
    fun ctx i ->
     match ctx with
     | Emp _ -> None
-    | Snoc (ctx, { bindings; filter; vars = Vars; _ }, _) ->
-        find_level_in_cube ctx bindings filter i
+    | Snoc (ctx, { bindings; modality; vars = Vars; _ }, _) ->
+        find_level_in_cube ctx bindings modality i
     (* An alias has no checked variables to find. *)
     | Snoc (ctx, { vars = Alias; _ }, _) -> find_level ctx i
     | Lock (ctx, mu) -> Option.map (lock_lookup mu) (find_level ctx i)
@@ -455,11 +460,10 @@ module Ordered = struct
   and find_level_in_cube : type dom modality mode a b n.
       (mode, a, b) t ->
       (n, dom Binding.t) CubeOf.t ->
-      (dom, modality, mode, n, n) Modality.filter_dim ->
+      (dom, modality, mode) Modality.t ->
       level ->
       (mode, (b, (modality, n) dim_entry) snoc, Empty.t) lookup option =
-   fun ctx vars filter i ->
-    let modality = Modality.filter_modality filter in
+   fun ctx vars modality i ->
     let result = ref None in
     CubeOf.miter
       {
@@ -475,14 +479,13 @@ module Ordered = struct
                        value = Binding.value x;
                        dirt = Binding.dirt x;
                        modality;
-                       filter;
                        plus = plus_with_no_locks (Modality.tgt modality);
                      }));
       }
       [ vars ];
     match !result with
     | Some v -> Some v
-    | None -> Option.map (pop_lookup modality (CubeOf.dim vars) filter) (find_level ctx i)
+    | None -> Option.map (pop_lookup (CubeOf.dim vars) modality) (find_level ctx i)
 
   (* Whether a De Bruijn level is that of a variable whose fields are visible as field variables (see vis_fields), such as the self-variable of a record type declared with field-variable syntax.  Such a variable has no name of its own for display, only its fields do. *)
   let rec level_has_fields : type mode a b. (mode, a, b) t -> level -> bool =
@@ -515,7 +518,7 @@ module Ordered = struct
    fun ctx modality x ty ->
     let n = length ctx in
     let b = Binding.make (Some (n, 0)) { tm = var modality (n, 0) ty; ty = Lazy.from_val ty } in
-    (cube_vis ctx (Modality.filter_zero modality) x (CubeOf.singleton b), b)
+    (cube_vis ctx modality x (CubeOf.singleton b), b)
 
   (* Extend a context by one new variable with an assigned value.  The optional ?dirt records whether that value contains occurrences of currently-being-defined constants. *)
   let ext_let : type dom modality mode a b.
@@ -527,21 +530,21 @@ module Ordered = struct
       (mode, a N.suc, (b, (modality, D.zero) dim_entry) snoc) t * dom Binding.t =
    fun ?dirt ctx modality x v ->
     let b = Binding.make ?dirt None v in
-    (cube_vis ctx (Modality.filter_zero modality) x (CubeOf.singleton b), b)
+    (cube_vis ctx modality x (CubeOf.singleton b), b)
 
-  (* Remove the last entry in a context.  Only works if that last entry is a fully-cube variable with no fields.  We also return the dimension and filter of that entry. *)
+  (* Remove the last entry in a context.  Only works if that last entry is a fully-cube variable with no fields.  We also return the dimension and modality of that entry. *)
   type ('mode, _, _) pop =
     | Pop :
         ('mode, 'a, 'b) t
         * ('a N.suc, 'asuc) Eq.t
         * (('b, ('modality, 'n) dim_entry) snoc, 'bn) Eq.t
         * 'n D.t
-        * ('dom, 'modality, 'mode, 'n, 'n) Modality.filter_dim
+        * ('dom, 'modality, 'mode) Modality.t
         -> ('mode, 'asuc, 'bn) pop
 
   let pop : type mode a b. (mode, a, b) t -> (mode, a, b) pop option = function
     | Snoc (ctx, ({ vars = Vars; _ } as entry), Suc Zero) ->
-        Some (Pop (ctx, Eq, Eq, dim_entry entry, filter_entry entry))
+        Some (Pop (ctx, Eq, Eq, dim_entry entry, modality_entry entry))
     | _ -> None
 
   type (_, _) remove_top = Removed : ('mode, 'a, 'b) t -> ('mode, 'b) remove_top
@@ -575,11 +578,16 @@ module Ordered = struct
     | Snoc (ctx, { vars = Alias; _ }, _) -> lam ctx tree
     | Snoc
         ( ctx,
-          { bindings; filter; vis = Vis { dim; plusdim; names; fplus = Zero; _ }; vars = Vars },
+          ({ bindings; vis = Vis { dim; plusdim; names; fplus = Zero; _ }; vars = Vars; _ } as entry),
           _ )
       when all_free bindings ->
-        lam ctx (Lam (Variables (dim, plusdim, names), D.plus_out dim plusdim, filter, tree))
-    | Snoc (ctx, { bindings; filter; vis = Invis; vars = Vars }, _) when all_free bindings ->
+        lam ctx
+          (Lam
+             ( Variables (dim, plusdim, names),
+               D.plus_out dim plusdim,
+               filter_entry "Ctx.lam" entry,
+               tree ))
+    | Snoc (ctx, ({ bindings; vis = Invis; vars = Vars; _ } as entry), _) when all_free bindings ->
         (* Invisible variables are anonymous, but we can still give them display hints from their types.  Since this only affects display, if anything goes wrong computing the type (e.g. it is a failed type) we just skip the hints (though internal errors are still reported). *)
         let hints =
           Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
@@ -588,7 +596,7 @@ module Ordered = struct
           (Lam
              ( singleton_variables (CubeOf.dim bindings) (`Anon hints),
                CubeOf.dim bindings,
-               filter,
+               filter_entry "Ctx.lam" entry,
                tree ))
     | _ -> fatal (Anomaly "let-bound variable in Ctx.lam")
 
@@ -641,7 +649,7 @@ module Ordered = struct
         | Snoc (ctx, e, _) -> (
             let (Remove_lock (ctx, plus)) = remove_lock ctx modality in
             match e.vars with
-            | Vars -> Remove_lock (ctx, plus_with_locks_dim plus (dim_entry e) (filter_entry e))
+            | Vars -> Remove_lock (ctx, plus_with_locks_dim plus (dim_entry e) (modality_entry e))
             | Alias -> Remove_lock (ctx, plus))
         | Weaken (ctx, code) ->
             (* A weakening entry isn't a lock and doesn't appear in the checked context, so we skip past it and re-add it on the way out. *)
@@ -724,13 +732,13 @@ type ('mode, 'a, 'b) t =
 
 (* Nearly all the operations on ordered contexts are lifted to either ignore the permutations or add identities on the right. *)
 
-let vis (Permute { perm; level; ctx }) filter m mn xs vars af =
+let vis (Permute { perm; level; ctx }) modality m mn xs vars af =
   let (Plus bf) = N.plus (N.plus_right af) in
   Permute
     {
       perm = N.perm_plus perm af bf;
       level = level + 1;
-      ctx = Ordered.vis ctx filter m mn xs vars bf;
+      ctx = Ordered.vis ctx modality m mn xs vars bf;
     }
 
 type (_, _) any = Any_ctx : ('mode, 'a, 'b) t -> ('mode, 'b) any
@@ -738,17 +746,17 @@ type (_, _) moded = Moded_ctx : ('mode, 'a, 'b) t -> ('a, 'b) moded
 
 let variables_vis : type dom modality mode a b mn.
     (mode, a, b) t ->
-    (dom, modality, mode, mn, mn) Modality.filter_dim ->
+    (dom, modality, mode) Modality.t ->
     mn variables ->
     (mn, dom Binding.t) CubeOf.t ->
     (mode, (b, (modality, mn) dim_entry) snoc) any =
- fun ctx filter (Variables (m, mn, xs)) vars ->
+ fun ctx modality (Variables (m, mn, xs)) vars ->
   let (Plus af) = N.plus (NICubeOf.out N.zero xs) in
-  Any_ctx (vis ctx filter m mn xs vars af)
+  Any_ctx (vis ctx modality m mn xs vars af)
 
-let cube_vis ctx filter x vars =
+let cube_vis ctx modality x vars =
   let m = CubeOf.dim vars in
-  vis ctx filter m (D.plus_zero m) (NICubeOf.singleton (binder_name_of_option x)) vars (Suc Zero)
+  vis ctx modality m (D.plus_zero m) (NICubeOf.singleton (binder_name_of_option x)) vars (Suc Zero)
 
 let vis_fields (Permute { perm; level; ctx }) xs vars fields fplus af =
   let (Plus bf) = N.plus (N.plus_right af) in
@@ -759,8 +767,8 @@ let vis_fields (Permute { perm; level; ctx }) xs vars fields fplus af =
       ctx = Ordered.vis_fields ctx xs vars fields fplus bf;
     }
 
-let invis (Permute { perm; level; ctx }) filter vars =
-  Permute { perm; level = level + 1; ctx = Ordered.invis ctx filter vars }
+let invis (Permute { perm; level; ctx }) modality vars =
+  Permute { perm; level = level + 1; ctx = Ordered.invis ctx modality vars }
 
 type (_, _, _, _, _) locked =
   | Locked :
@@ -827,7 +835,7 @@ let ext_let ?dirt (Permute { perm; level; ctx }) modality xs tm =
 let ext_alias ?dirt (Permute { perm; level; ctx }) modality x v =
   let b = Binding.make ?dirt None v in
   let ctx =
-    Ordered.alias ctx (Modality.filter_zero modality) D.zero (D.plus_zero D.zero)
+    Ordered.alias ctx modality D.zero (D.plus_zero D.zero)
       (NICubeOf.singleton (binder_name_of_option x))
       (CubeOf.singleton b) (Suc Zero) in
   Permute { perm = Insert (perm, Top); level; ctx }
@@ -838,14 +846,14 @@ let ext_failed_let ctx modality xs =
   ext_let ctx modality xs
     { tm = failed (Modality.src modality) (Lazy.from_val ty); ty = Lazy.from_val ty }
 
-(* Remove the last cube entry in a context.  This only works if it is a pure cube variable with no fields and the context has not been permuted after its addition.  We also return the dimension and filter of that entry. *)
+(* Remove the last cube entry in a context.  This only works if it is a pure cube variable with no fields and the context has not been permuted after its addition.  We also return the dimension and modality of that entry. *)
 type (_, _, _) pop =
   | Pop :
       ('mode, 'a, 'b) t
       * ('a N.suc, 'asuc) Eq.t
       * (('b, ('modality, 'n) dim_entry) snoc, 'bn) Eq.t
       * 'n D.t
-      * ('dom, 'modality, 'mode, 'n, 'n) Modality.filter_dim
+      * ('dom, 'modality, 'mode) Modality.t
       -> ('mode, 'asuc, 'bn) pop
 
 let pop : type mode a b. (mode, a, b) t -> ((mode, a, b) pop, string) Result.t =

@@ -271,7 +271,6 @@ module rec Term : sig
     | Emp : 'mode Mode.t * 'n D.t -> ('mode, 'a, 'n, 'mode emp) env
     | Ext : {
         env : ('mode, 'a, 'n, 'b) env;
-        filtered : ('dom, 'modality, 'mode, 'k, 'k) Modality.filter_dim;
         filter : ('dom, 'modality, 'mode, 'm, 'n) Modality.filter_dim;
         plus : ('m, 'k, 'mk) D.plus;
         values : ('mk, 'dom, 'modality, 'mode, 'a, kinetic) modal_term_cube;
@@ -303,7 +302,6 @@ module rec Term : sig
   (* An entry extends the checked context 'b to 'bb, as specified by its vars: either a cube of variables or, for an alias, nothing (see Tctx.vars).  The bindings live in 'bb (before locking).  Independently, the entry is either visible or invisible to the raw world. *)
   and ('dom, 'modality, 'mode, 'f, 'n, 'b, 'bb, 'bm) entry = {
     plus_lock : ('bb, 'mode, 'modality, 'dom, 'bm) plus_lock;
-    filter : ('dom, 'modality, 'mode, 'n, 'n) Modality.filter_dim;
     bindings : ('n, ('dom, 'bm) binding) CubeOf.t;
     vis : ('dom, 'modality, 'mode, 'bb, 'bm, 'f, 'n) visibility;
     vars : ('modality, 'n, 'b, 'bb) vars;
@@ -657,7 +655,6 @@ end = struct
     | Emp : 'mode Mode.t * 'n D.t -> ('mode, 'a, 'n, 'mode emp) env
     | Ext : {
         env : ('mode, 'a, 'n, 'b) env;
-        filtered : ('dom, 'modality, 'mode, 'k, 'k) Modality.filter_dim;
         filter : ('dom, 'modality, 'mode, 'm, 'n) Modality.filter_dim;
         plus : ('m, 'k, 'mk) D.plus;
         values : ('mk, 'dom, 'modality, 'mode, 'a, kinetic) modal_term_cube;
@@ -693,7 +690,6 @@ end = struct
   and ('dom, 'modality, 'mode, 'f, 'n, 'b, 'bb, 'bm) entry = {
     (* The reason for the dimension "snoc" here is so that some of the terms and types in these bindings can refer to other ones.  Of course it should really be only the *later* ones that can refer to the *earlier* ones, but we don't have a way to specify that in the type parameters. *)
     plus_lock : ('bb, 'mode, 'modality, 'dom, 'bm) plus_lock;
-    filter : ('dom, 'modality, 'mode, 'n, 'n) Modality.filter_dim;
     bindings : ('n, ('dom, 'bm) binding) CubeOf.t;
     vis : ('dom, 'modality, 'mode, 'bb, 'bm, 'f, 'n) visibility;
     vars : ('modality, 'n, 'b, 'bb) vars;
@@ -834,22 +830,22 @@ let weaken_gen : type mode mu cod a am ac s.
   | Plus_lock (Zero _, Zero), Plus_with_locks (Zero, Zero _) -> tm
   | _ -> Key { plus_src; tm; plus_tgt; cell = Modalcell.id (plus_lock_modality plus_src) }
 
-(* Weakening by one variable, of a given dimension and filter, with no lock in between. *)
+(* Weakening by one variable, of a given dimension and modality, with no lock in between. *)
 let weaken_dim : type mode b dom annote n s.
     n D.t ->
-    (dom, annote, mode, n, n) Modality.filter_dim ->
+    (dom, annote, mode) Modality.t ->
     (mode, b, s) term ->
     (mode, (b, (annote, n) dim_entry) snoc, s) term =
- fun n f tm ->
-  let mode = Modality.tgt (Modality.filter_modality f) in
-  weaken_gen (plus_no_lock mode) tm (plus_with_locks_dim (plus_with_no_locks mode) n f)
+ fun n modality tm ->
+  let mode = Modality.tgt modality in
+  weaken_gen (plus_no_lock mode) tm (plus_with_locks_dim (plus_with_no_locks mode) n modality)
 
 (* Most often, the variable is zero-dimensional with the identity modality. *)
 let weaken : type mode b s.
     mode Mode.t ->
     (mode, b, s) term ->
     (mode, (b, (mode Modality.id, D.zero) dim_entry) snoc, s) term =
- fun mode tm -> weaken_dim D.zero (Modality.filter_id mode D.zero) tm
+ fun mode tm -> weaken_dim D.zero (Modality.id mode) tm
 
 (* Lock a term environment by a modality, given the extensions of its domain and codomain by locks for that modality.  Each generator of the modality yields a Lock, whose domain extension consists of the corresponding lock in the given domain extension together with the dimension entries after it.  Any dimension entries before the innermost lock are accounted for by an identity Prekey. *)
 let rec lock_term_env : type dom mu cod a amu m b bmu.
@@ -954,18 +950,13 @@ let modality_entry : type dom modality mode bb f n bm b.
     (dom, modality, mode, f, n, b, bb, bm) entry -> (dom, modality, mode) Modality.t =
  fun e -> plus_lock_modality (plus_lock_entry e)
 
-let filter_entry : type dom modality mode bb f n bm b.
-    (dom, modality, mode, f, n, b, bb, bm) entry -> (dom, modality, mode, n, n) Modality.filter_dim
-    = function
-  | { filter; _ } -> filter
-
 module Termctx = struct
   type ('mode, 'a, 'b) ordered = ('mode, 'a, 'b) ordered_termctx
   type ('mode, 'a, 'b) t = ('mode, 'a, 'b) termctx
 
   let rec ordered_tctx : type mode a b. (mode, a, b) ordered_termctx -> (mode, b) Tctx.t = function
     | Emp mode -> Path (Suc (Zero, Proj mode), Unit)
-    | Ext (ctx, e, _) -> ext_vars (ordered_tctx ctx) e.vars (dim_entry e) e.filter
+    | Ext (ctx, e, _) -> ext_vars (ordered_tctx ctx) e.vars (dim_entry e) (modality_entry e)
     | Lock (ctx, modality) -> Tctx.suc (ordered_tctx ctx) (Lock modality)
     | Weaken (ctx, _) -> ordered_tctx ctx
 
@@ -978,12 +969,10 @@ module Termctx = struct
       (dom, bm) binding ->
       (mode, a N.suc, (b, (modality, D.zero) dim_entry) snoc) ordered_termctx =
    fun ctx x plus_lock b ->
-    let filter = Modality.filter_zero (plus_lock_modality plus_lock) in
     Ext
       ( ctx,
         {
           plus_lock;
-          filter;
           bindings = CubeOf.singleton b;
           vis =
             Vis
