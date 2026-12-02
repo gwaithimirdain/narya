@@ -111,6 +111,7 @@ module Command = struct
         wsnumber : Whitespace.t list;
         column : int;
         wscolumn : Whitespace.t list;
+        coloneqloc : Asai.Range.t;
         wscoloneq : Whitespace.t list;
         mutable tm : wrapped_parse;
         mutable parenthesized : bool;
@@ -641,12 +642,24 @@ module Parse = struct
     let* wssolve = token Solve in
     let* number, wsnumber = integer in
     let* column, wscolumn = integer </> return (0, []) in
-    let* wscoloneq = token Coloneq in
+    let* coloneqloc, wscoloneq = located (token Coloneq) in
+    let coloneqloc = Range.convert coloneqloc in
     let (Found_hole { instant; _ }) = Global.find_hole number in
     let* () = set_instant instant in
     let* tm = C.term [] in
     return
-      (Solve { wssolve; number; wsnumber; column; wscolumn; wscoloneq; tm; parenthesized = false })
+      (Solve
+         {
+           wssolve;
+           number;
+           wsnumber;
+           column;
+           wscolumn;
+           coloneqloc;
+           wscoloneq;
+           tm;
+           parenthesized = false;
+         })
 
   let split =
     let* wssplit = token Split in
@@ -1311,9 +1324,9 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
         found in
       let (Wrap tm) = data.tm in
       let ptm = process vars tm in
-      (* We set the hole location offset to the start of the *term*, so that ProofGeneral can create hole overlays in the right places when solving a hole and creating new holes. *)
+      (* We set the hole location offset to the start of the text supplied by the user, so that ProofGeneral can create hole overlays in the right places when solving a hole and creating new holes.  If it isn't reformatting, ProofGeneral inserts that text verbatim, including any whitespace and comments before the term, so the offset is not necessarily the start of the term itself.  Instead, the text starts after the single space that ProofGeneral puts after the ≔, or directly at the term if there isn't even that space. *)
       let tmloc = ptm.loc <|> Anomaly "missing location in solve" in
-      let offset = (fst (split tmloc)).offset in
+      let offset = min (end_offset data.coloneqloc + 1) (begin_offset tmloc) in
       (* Now we typecheck the supplied term, in an occurrence-analysis scope with the set of constants that were being defined when the hole was created, and record the resulting recursion verdict on the metavariable so that it can be chased by the window checks of datatypes whose constructor types contained this hole. *)
       let ctx = Norm.eval_ctx termctx in
       let ety = Norm.eval_term (Ctx.env ctx) ty in

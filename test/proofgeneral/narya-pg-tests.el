@@ -232,4 +232,54 @@ and g : A ≔ a
       (should-not (string-match-p "redefining" response))
       (should (string-match-p "there is 1 open hole" response)))))
 
+;;; Solving holes
+
+(defun narya-pg-test-solve (marker term)
+  "Solve the hole just before MARKER, whose contents should be empty, with TERM."
+  (goto-char (point-min))
+  (search-forward marker)
+  (goto-char (- (match-beginning 0) 1))
+  (let ((hole (narya-get-hole-overlay (point))))
+    (should hole)
+    (goto-char (overlay-start hole))
+    (narya-solve-hole-with hole term)))
+
+(defun narya-pg-test-holes ()
+  "Return the (START . TEXT) of each hole overlay in the current buffer, in order."
+  (sort (cl-loop for ovl in (overlays-in (point-min) (point-max))
+                 when (overlay-get ovl 'narya-hole)
+                 collect (cons (overlay-start ovl)
+                               (buffer-substring-no-properties
+                                (overlay-start ovl) (overlay-end ovl))))
+        (lambda (x y) (< (car x) (car y)))))
+
+(ert-deftest narya-pg-solve-without-reformatting ()
+  "Solving a hole without reformatting puts the new holes in the right places.
+The user's term is inserted verbatim, including any comments and
+whitespace before it, and in parentheses if necessary."
+  (dolist (reformat '(nil t))
+    (dolist (term '("f ?"
+                    "  f ?"
+                    "{` lead `} f ?"
+                    "{` ≔ long unicode → comment `} f ?"
+                    "` lead\nf ?"
+                    "\n  ` lead\n\n  f ?"))
+      (dolist (def '("def x : A ≔ ?\n" "def x : A ≔ f ?\n"))
+        (ert-info ((format "reformat %s, solving %S with %S" reformat def term))
+          (narya-pg-test-with-buffer
+              (concat "axiom A : Type\n\naxiom f : A → A\n\n" def "\naxiom b : A\n")
+            (let ((narya-reformat-commands reformat))
+              (narya-pg-test-process)
+              (should (= (length (narya-pg-test-holes)) 1))
+              (narya-pg-test-solve "\n\naxiom b" term)
+              (narya-pg-test-wait)
+              (let ((holes (narya-pg-test-holes)))
+                (should (equal (mapcar #'cdr holes) '("¿ʔ")))
+                ;; Point is inside the new hole.
+                (should (= (point) (1+ (caar holes)))))
+              (unless reformat
+                (should (string-search
+                         (string-replace "?" "¿ʔ" term)
+                         (buffer-substring-no-properties (point-min) (point-max))))))))))))
+
 ;;; narya-pg-tests.el ends here
