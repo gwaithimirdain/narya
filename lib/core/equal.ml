@@ -551,14 +551,14 @@ and equal_ordered_env : type mode a b n c d.
         lookup_cube aenv1 m_k modality Now (id_opt_op mk) in
       let (Op (fc1, fd1)) =
         op_of_opt op1 <|> Anomaly "unexpected missing endpoint 1 in equal_ordered_env" in
-      let xs1 = act_cube { act = act1 } (CubeOf.subcube fc1 xs1) fd1 pre1 in
+      let xs1 = act_cube_lazy { act = act1 } (CubeOf.subcube fc1 xs1) fd1 pre1 in
       (* 2 *)
       let aenv2 = act_env env2 (opt_op_of_opt_sface (Modality.sface_of_filter n filter)) in
       let (Looked_up { act = act2; op = op2; entry = xs2; pre = pre2 }) =
         lookup_cube aenv2 m_k modality Now (id_opt_op mk) in
       let (Op (fc2, fd2)) =
         op_of_opt op2 <|> Anomaly "unexpected missing endpoint 1 in equal_ordered_env" in
-      let xs2 = act_cube { act = act2 } (CubeOf.subcube fc2 xs2) fd2 pre2 in
+      let xs2 = act_cube_lazy { act = act2 } (CubeOf.subcube fc2 xs2) fd2 pre2 in
       (* compare *)
       let (Locked (_, lctx)) = Ctx.lock ctx modality in
       let lenv = lock_env aenv1 dplus in
@@ -572,19 +572,24 @@ and equal_ordered_env : type mode a b n c d.
               it =
                 (fun fab [ tm1; tm2 ] ->
                   let (SFace_of_plus (_, fb, fa)) = sface_of_plus m_k fab in
-                  let ty = (CubeOf.find bindings fa).ty in
-                  let ety = eval_term (act_env lenv (opt_op_of_sface fb)) ty in
-                  let ty =
-                    inst ety
-                      (TubeOf.build D.zero
-                         (D.zero_plus (dom_sface fb))
-                         {
-                           build =
-                             (fun fc ->
-                               Hashtbl.find xtytbl (SFace_of (comp_sface fb (sface_of_tface fc))));
-                         }) in
-                  Hashtbl.add xtytbl (SFace_of fb) { tm = tm1; ty = Lazy.from_val ty };
-                  check (equal_at lctx tm1 tm2 ty));
+                  match CubeOf.find bindings fa with
+                  (* A missing face of the entry has no values to compare (see Value.Binding). *)
+                  | Missing _ -> ()
+                  | Known b ->
+                      let tm1 = Lazy.force tm1 and tm2 = Lazy.force tm2 in
+                      let ety = eval_term (act_env lenv (opt_op_of_sface fb)) b.ty in
+                      let ty =
+                        inst ety
+                          (TubeOf.build D.zero
+                             (D.zero_plus (dom_sface fb))
+                             {
+                               build =
+                                 (fun fc ->
+                                   Hashtbl.find xtytbl
+                                     (SFace_of (comp_sface fb (sface_of_tface fc))));
+                             }) in
+                      Hashtbl.add xtytbl (SFace_of fb) { tm = tm1; ty = Lazy.from_val ty };
+                      check (equal_at lctx tm1 tm2 ty));
             }
             [ xs1; xs2 ])
   | Lock (envctx, g) ->

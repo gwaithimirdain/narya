@@ -70,6 +70,9 @@ module rec Value : sig
     val specify : 'mode t -> level option -> 'mode Value.normal -> unit
     val delay : 'mode t -> 'mode t
     val force : 'mode t -> unit
+    val missing : Reporter.Code.t -> 'mode t
+    val is_missing : 'mode t -> bool
+    val missing_code : 'mode t -> Reporter.Code.t option
   end
 
   module Ctx_entry : sig
@@ -338,10 +341,12 @@ end = struct
 
      A binding also carries a mutable "dirt" verdict recording whether its value contains occurrences of constants currently being defined (see Positivity).  This applies only to let-bound variables, whose values were typechecked, and to the free variables in the body of a let-only, which inherit the verdicts of their bound terms; other free variables are always clean.  It is mutable, separately from the state reference, so that letrec can pre-mark its bindings as recursive while checking their bodies and update them to the real verdict afterwards.  (Note that bind_some's "specify" installs computed values without computing their dirt; free pattern variables are clean in practice, but this could be revisited along with strict positivity.) *)
   module Binding = struct
+    (* A binding is usually known, either free (with a level) or let-bound (without one).  It can also be temporarily unknown or delayed (see Bindsome and Readback.readback_entry).  Finally, it can be missing: a face of a cube of variables that doesn't exist, such as a face of the cube of new variables for a modal field in a higher-dimensional split at which the field disappears.  A missing binding is neither free nor let-bound: it has no level, value, or dependencies, and accessing its value reports the given error. *)
     type 'mode state =
       | Known of level option * 'mode Value.normal
       | Unknown
       | Delayed of level option * 'mode Value.normal
+      | Missing of Reporter.Code.t
 
     type 'mode t = { state : 'mode state ref; mutable dirt : Positivity.recursion }
 
@@ -350,27 +355,40 @@ end = struct
     let level b =
       match !(b.state) with
       | Known (i, _) -> i
-      | Unknown | Delayed _ -> None
+      | Unknown | Delayed _ | Missing _ -> None
 
     let value b =
       match !(b.state) with
       | Known (_, x) -> x
       | Unknown | Delayed _ -> fatal (Anomaly "Undetermined context variable")
+      | Missing e -> fatal e
 
     let value_opt b =
       match !(b.state) with
       | Known (_, x) -> Some x
-      | Unknown | Delayed _ -> None
+      | Unknown | Delayed _ | Missing _ -> None
 
     let dirt b = b.dirt
     let set_dirt b d = b.dirt <- d
     let unknown () = { state = ref Unknown; dirt = `Nonrecursive }
     let specify b i x = b.state := Known (i, x)
-    let delay b = { state = ref (Delayed (level b, value b)); dirt = b.dirt }
+    let missing e = { state = ref (Missing e); dirt = `Nonrecursive }
+
+    let missing_code b =
+      match !(b.state) with
+      | Missing e -> Some e
+      | Known _ | Unknown | Delayed _ -> None
+
+    let is_missing b = Option.is_some (missing_code b)
+
+    let delay b =
+      match !(b.state) with
+      | Missing _ -> b
+      | Known _ | Unknown | Delayed _ -> { state = ref (Delayed (level b, value b)); dirt = b.dirt }
 
     let force b =
       match !(b.state) with
-      | Known _ | Unknown -> ()
+      | Known _ | Unknown | Missing _ -> ()
       | Delayed (i, x) -> b.state := Known (i, x)
   end
 

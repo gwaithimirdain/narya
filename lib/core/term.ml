@@ -52,6 +52,15 @@ and (_, _, _) bound_field =
       -> ('dom, 'g, 'gdom) bound_field
   | Failed_field : ('gdom, 'g, 'dom) Modality.t -> ('dom, 'g, 'gdom) bound_field
 
+(* The right adjoint of the adjunction of such a field, behind a lock by which the component lives. *)
+let bound_field_right : type dom g gdom. (dom, g, gdom) bound_field -> (gdom, g, dom) Modality.t =
+  function
+  | Bound_field (adj, _, _) -> Modalcell.adj_right adj
+  | Failed_field g -> g
+
+(* Such a field, when the right adjoint isn't known statically. *)
+type _ any_bound_field = Any_field : ('dom, 'g, 'gdom) bound_field -> 'dom any_bound_field
+
 (* ******************** Typechecked terms ******************** *)
 
 (* Typechecked, but unevaluated, terms.  Uses De Bruijn indices that are intrinsically well-scoped by Tctxs, but are no longer separated into synthesizing and checking; hence without type ascriptions.  Note that extending a Tctx by a dimension 'k means adding a whole cube of new variables, which are indexed by the position of that dimension together with a strict face of it.  (At user-level, those variables may all be accessed as faces of one "cube variable", or they may have independent names, but internally there is no difference.)
@@ -229,6 +238,16 @@ module rec Term : sig
         display : (('mode, 'c, 'a) termctx * ('mode, 'a, kinetic) term) option;
       }
         -> ('mode, 'a, potential) term
+    | Split : {
+        window : ('dom, 'window, 'mode) Modality.t;
+        plus_lock : ('a, 'mode, 'window, 'dom, 'aw) plus_lock;
+        tms : ('n, ('dom, 'aw, kinetic) term) CubeOf.t;
+        fields : 'dom any_bound_field list;
+        labels : string option list;
+        branch : ('mode, 'a, 'n) branch;
+        motive : ('mode, 'a, kinetic) term option;
+      }
+        -> ('mode, 'a, potential) term
     | Realize : ('mode, 'a, kinetic) term -> ('mode, 'a, potential) term
     | Canonical : ('mode, 'a) canonical -> ('mode, 'a, potential) term
     | Unshift :
@@ -331,10 +350,10 @@ module rec Term : sig
       }
         -> ('mode, 'atgt, 'n, 'b) env
 
-  and ('mode, 'b) binding = {
-    ty : ('mode, 'b, kinetic) term;
-    tm : ('mode, 'b, kinetic) term option;
-  }
+  (* A binding in a termctx is usually known, with a type and possibly a value (if it is let-bound).  It can also be missing: a face of a cube of variables that doesn't exist (see Value.Binding), with the error to report if it is accessed. *)
+  and ('mode, 'b) binding =
+    | Known of { ty : ('mode, 'b, kinetic) term; tm : ('mode, 'b, kinetic) term option }
+    | Missing of Reporter.Code.t
 
   and (_, _) has_fields =
     | No_fields : ('m, N.zero) has_fields
@@ -595,6 +614,17 @@ end = struct
         display : (('mode, 'c, 'a) termctx * ('mode, 'a, kinetic) term) option;
       }
         -> ('mode, 'a, potential) term
+    (* A match of a variable belonging to a record type against a tuple pattern, "match x [ (a, b) ↦ body ]", which splits it into its fields.  Its single branch is like that of a match against a datatype with one constructor whose arguments are the fields, binding a new variable for each field, whose type is that of the corresponding component of a tuple, and permuting the context so that x can be replaced by the tuple of those variables.  But instead of reading the values of those variables off a constructor, evaluation projects the fields, listed in the order of the bound variables, out of the discriminee, exactly as for a let-binding of a tuple pattern.  Thus a split never gets stuck.  A split of a higher-dimensional discriminee, written with ⤇, splits the discriminee together with its boundary into cubes of variables, like a match against a higher-dimensional datatype.  So we store a cube of terms, whose top is the discriminee as written by the user, while the others (if any) are the faces of its boundary that belong to the record type.  Like a match, it can have a window modality, which annotates the discriminee and the new variables, and in whose lock the discriminee lives; since a record type has η-conversion, any modality can be a window.  The labels of the components of the pattern, and an explicit motive if any, are stored only for display. *)
+    | Split : {
+        window : ('dom, 'window, 'mode) Modality.t;
+        plus_lock : ('a, 'mode, 'window, 'dom, 'aw) plus_lock;
+        tms : ('n, ('dom, 'aw, kinetic) term) CubeOf.t;
+        fields : 'dom any_bound_field list;
+        labels : string option list;
+        branch : ('mode, 'a, 'n) branch;
+        motive : ('mode, 'a, kinetic) term option;
+      }
+        -> ('mode, 'a, potential) term
     (* A potential term is "realized" by kinetic terms, or canonical types, at its leaves. *)
     | Realize : ('mode, 'a, kinetic) term -> ('mode, 'a, potential) term
     | Canonical : ('mode, 'a) canonical -> ('mode, 'a, potential) term
@@ -727,10 +757,10 @@ end = struct
         -> ('mode, 'atgt, 'n, 'b) env
 
   (* A termctx is a data structure analogous to a Ctx.t, but using terms rather than values (and thus we will not explain its structure here; see ctx.ml).  This is used to store the context of a metavariable, as the value context containing level variables is too volatile to store there.  We also store it (lazily) with a codatatype that has higher fields, so we can use it to read back the closure environment to degenerate it. *)
-  and ('mode, 'b) binding = {
-    ty : ('mode, 'b, kinetic) term;
-    tm : ('mode, 'b, kinetic) term option;
-  }
+  (* A binding in a termctx is usually known, with a type and possibly a value (if it is let-bound).  It can also be missing: a face of a cube of variables that doesn't exist (see Value.Binding), with the error to report if it is accessed. *)
+  and ('mode, 'b) binding =
+    | Known of { ty : ('mode, 'b, kinetic) term; tm : ('mode, 'b, kinetic) term option }
+    | Missing of Reporter.Code.t
 
   and (_, _) has_fields =
     | No_fields : ('m, N.zero) has_fields
@@ -1043,7 +1073,7 @@ module Termctx = struct
     Permute (Insert (p, Top), ctx)
 
   let ext (Permute (p, ctx)) al xs ty =
-    let ctx = ordered_ext_let ctx al xs { ty; tm = None } in
+    let ctx = ordered_ext_let ctx al xs (Known { ty; tm = None }) in
     Permute (Insert (p, Top), ctx)
 
   let rec ordered_mode : type mode a b. (mode, a, b) ordered_termctx -> mode Mode.t = function

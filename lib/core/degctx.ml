@@ -25,7 +25,7 @@ module Ordered = struct
       (mode, ax, bb, modality, dom, n) readback_entry ->
       (* But we are building the degenerating environment as we go, so we don't have the extended version of that yet. *)
       (mode, l, b) env ->
-      (kn, dom Binding.t) CubeOf.t * (kn, (dom, kinetic) value) CubeOf.t =
+      (kn, dom Binding.t) CubeOf.t * (kn, (dom, kinetic) lazy_eval) CubeOf.t =
    fun i k l k_n filter vars (Readback_entry (plus, _, readbacks)) env ->
     let kn = D.plus_out k k_n in
     let modality = Modality.filter_modality filter in
@@ -36,56 +36,63 @@ module Ordered = struct
         {
           build =
             (fun fab ->
-              (* At each step we need to re-build a partially extended environment containing the values for smaller faces that we have already evaluated, in order to evaluate the term for this face. *)
-              let prev_vals =
-                CubeOf.build kn
-                  {
-                    build =
-                      (fun fab' ->
-                        match Hashtbl.find_opt xstbl (SFace_of fab') with
-                        | Some x -> ready (Val x.tm)
-                        | None ->
-                            defer (fun () ->
-                                fatal (Anomaly "variable out of scope in degenerate_binding")));
-                  } in
-              let env : (mode, l, bb) env =
-                match vars with
-                | Vars -> Ext { env; plus = k_n; values = `Lazy prev_vals; filter }
-                | Alias -> env in
-              let lenv = lock_env env plus in
-              let (SFace_of_plus (_, fa, fb)) = sface_of_plus k_n fab in
-              let alenv =
-                act_env lenv
-                  (opt_op_of_opt_sface
-                     (comp_opt_sface (Modality.sface_of_filter l filter) (opt_of_sface fa))) in
-              let m = dom_sface fb in
-              let b = CubeOf.find readbacks fb in
-              let ty =
-                inst (Norm.eval_term alenv b.ty)
-                  (TubeOf.build D.zero
-                     (D.zero_plus (dom_sface fa))
-                     {
-                       build =
-                         (fun fc ->
-                           let (Plus l_m) = D.plus m in
-                           Hashtbl.find xstbl
-                             (SFace_of
-                                (sface_plus_sface (comp_sface fa (sface_of_tface fc)) k_n l_m fb)));
-                     }) in
-              let tm, level =
-                match (b.tm, vars) with
-                | None, Alias -> fatal (Anomaly "alias without a value")
-                | None, Vars ->
-                    let level = (i, !j) in
-                    (var modality level ty, Some level)
-                | Some tm, _ -> (Norm.eval_term alenv tm, None) in
-              j := !j + 1;
-              let v = { tm; ty = Lazy.from_val ty } in
-              Hashtbl.add xstbl (SFace_of fab) v;
-              Binding.make level v);
+              let (SFace_of_plus (_, _, fb)) = sface_of_plus k_n fab in
+              match CubeOf.find readbacks fb with
+              (* A degenerated version of a missing face is missing (see Value.Binding). *)
+              | Missing e -> Binding.missing e
+              | Known b ->
+                  (* At each step we need to re-build a partially extended environment containing the values for smaller faces that we have already evaluated, in order to evaluate the term for this face. *)
+                  let prev_vals =
+                    CubeOf.build kn
+                      {
+                        build =
+                          (fun fab' ->
+                            match Hashtbl.find_opt xstbl (SFace_of fab') with
+                            | Some x -> ready (Val x.tm)
+                            | None ->
+                                defer (fun () ->
+                                    fatal (Anomaly "variable out of scope in degenerate_binding")));
+                      } in
+                  let env : (mode, l, bb) env =
+                    match vars with
+                    | Vars -> Ext { env; plus = k_n; values = `Lazy prev_vals; filter }
+                    | Alias -> env in
+                  let lenv = lock_env env plus in
+                  let (SFace_of_plus (_, fa, fb)) = sface_of_plus k_n fab in
+                  let alenv =
+                    act_env lenv
+                      (opt_op_of_opt_sface
+                         (comp_opt_sface (Modality.sface_of_filter l filter) (opt_of_sface fa)))
+                  in
+                  let m = dom_sface fb in
+                  let ty =
+                    inst (Norm.eval_term alenv b.ty)
+                      (TubeOf.build D.zero
+                         (D.zero_plus (dom_sface fa))
+                         {
+                           build =
+                             (fun fc ->
+                               let (Plus l_m) = D.plus m in
+                               Hashtbl.find xstbl
+                                 (SFace_of
+                                    (sface_plus_sface
+                                       (comp_sface fa (sface_of_tface fc))
+                                       k_n l_m fb)));
+                         }) in
+                  let tm, level =
+                    match (b.tm, vars) with
+                    | None, Alias -> fatal (Anomaly "alias without a value")
+                    | None, Vars ->
+                        let level = (i, !j) in
+                        (var modality level ty, Some level)
+                    | Some tm, _ -> (Norm.eval_term alenv tm, None) in
+                  j := !j + 1;
+                  let v = { tm; ty = Lazy.from_val ty } in
+                  Hashtbl.add xstbl (SFace_of fab) v;
+                  Binding.make level v);
         } in
-    let newvals = CubeOf.mmap { map = (fun _ [ v ] -> (Binding.value v).tm) } [ newxs ] in
-    (newxs, newvals)
+    (* The values are lazy, so that those of missing faces are never forced. *)
+    (newxs, env_entry newxs)
 
   type (_, _, _, _) degctx =
     | Degctx :
@@ -129,7 +136,7 @@ module Ordered = struct
                     Inject (Plus_dim (k_mn, modality, filter_k_l)),
                     Suc (Zero, Dim (D.plus_out k k_mn, modality)) ),
                 Snoc (newctx', { bindings; modality; vis; vars = Vars }, ax),
-                Ext { env; plus = k_mn; filter = filter_k_l; values = `Ok newval } )
+                Ext { env; plus = k_mn; filter = filter_k_l; values = `Lazy newval } )
         (* An alias is degenerated like a cube of variables, but it doesn't extend the context or the environment. *)
         | Alias -> Degctx (kb, Snoc (newctx', { bindings; modality; vis; vars = Alias }, ax), env))
     | Weaken (ctx, code) ->

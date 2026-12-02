@@ -66,6 +66,15 @@ let variables_entry : type dom modality mode f n b bb.
         View.hints_of_ty (Lazy.force (Binding.value (CubeOf.find_top bindings)).ty) in
       singleton_variables (CubeOf.dim bindings) (`Anon hints)
 
+(* Test whether a cube of bindings has a missing face (see Value.Binding), and so can't be abstracted over or applied to. *)
+let any_missing : type mode n. (n, mode Binding.t) CubeOf.t -> bool =
+ fun b ->
+  let exception Missing in
+  try
+    CubeOf.miter { it = (fun _ [ x ] -> if Binding.is_missing x then raise_notrace Missing) } [ b ];
+    false
+  with Missing -> true
+
 (* The variables of a context entry are annotated by a modality, but the dimension of their cube need not be filtered by that modality, since a cube of variables is just a convenient way to write a family of ordinary ones.  By contrast, the cube of variables bound by a higher-dimensional abstraction, or supplied in a higher-dimensional application, is always filtered by its modality.  Thus, an entry can only be abstracted over, or applied to, as a whole if it is also filtered.  In practice this is only done for zero-dimensional entries. *)
 let filter_entry : type dom modality mode f n b bb.
     string ->
@@ -92,6 +101,7 @@ let app_entry : type hmode dom modality mode f n b bb any.
           ( filter_entry "Ctx.apps" entry,
             CubeOf.mmap { map = (fun _ [ x ] -> Binding.value x) } [ bindings ],
             ins_zero n ) )
+  else if any_missing bindings then fatal (Anomaly "partial cube of variables in Ctx.apps")
   else fatal (Anomaly "let-bound variable in Ctx.apps")
 
 module Ordered = struct
@@ -598,6 +608,8 @@ module Ordered = struct
                CubeOf.dim bindings,
                filter_entry "Ctx.lam" entry,
                tree ))
+    | Snoc (_, { bindings; _ }, _) when any_missing bindings ->
+        fatal (Anomaly "partial cube of variables in Ctx.lam")
     | _ -> fatal (Anomaly "let-bound variable in Ctx.lam")
 
   (* Delete some level variables from a context by making their bindings into "unknown".  This will cause readback to raise No_such_level if it encounters one of those variables, which can then be trapped as an occurs-check. *)
@@ -830,6 +842,9 @@ let ext (Permute { perm; level; ctx }) modality xs ty =
 let ext_let ?dirt (Permute { perm; level; ctx }) modality xs tm =
   let ctx, _ = Ordered.ext_let ?dirt ctx modality xs tm in
   Permute { perm = Insert (perm, Top); level = level + 1; ctx }
+
+(* Permute the raw indices of a context, before looking them up in it. *)
+let permute_raw (Permute { perm; level; ctx }) p = Permute { perm = N.perm_comp p perm; level; ctx }
 
 (* Extend a context by an alias: a raw variable whose name refers directly to a given value, without extending the checked context.  Unlike with ext_let, the value is not wrapped as a let-bound variable, since there is no variable for it to be read back as. *)
 let ext_alias ?dirt (Permute { perm; level; ctx }) modality x v =

@@ -1577,6 +1577,34 @@ let rec process_tuple : type n.
       process_tuple (Abwd.add None (locate_opt None `Normal, tm) flds) found ctx obs loc
   | _ -> invalid "tuple (process)"
 
+(* A tuple pattern in a match.  Its components are labeled or unlabeled as in a tuple.  An unlabeled component is given the location of its pattern as the location of its (missing) label, for error reporting. *)
+let rec tuple_match_pattern (found : StringSet.t)
+    (acc : (string option located * Matchpattern.t) Bwd.t) (obs : observation list)
+    (loc : Asai.Range.t option) : Matchpattern.t =
+  match obs with
+  | [ Token (RParen, _) ] -> Tuple (locate_opt loc (Bwd.to_list acc))
+  | Token (Op ",", _) :: obs -> tuple_match_pattern found acc obs loc
+  | Term { value = Notn ((Coloneq, _), n); _ } :: obs -> (
+      match args n with
+      | [ Term { value = Ident ([ fld ], _); loc = xloc }; Token (Coloneq, _); Term pat ]
+        when Lexer.valid_field fld ->
+          if StringSet.mem fld found then fatal ?loc:xloc (Duplicate_field_in_tuple fld)
+          else
+            tuple_match_pattern (StringSet.add fld found)
+              (Snoc (acc, (locate_opt xloc (Some fld), Postprocess.get_pattern pat)))
+              obs loc
+      | [ Term { value = Placeholder _; _ }; Token (Coloneq, _); Term pat ] ->
+          tuple_match_pattern found
+            (Snoc (acc, (locate_opt pat.loc None, Postprocess.get_pattern pat)))
+            obs loc
+      | [ Term x; Token (Coloneq, _); _ ] -> fatal ?loc:x.loc Invalid_field_in_tuple
+      | _ -> invalid "tuple pattern")
+  | Term pat :: obs ->
+      tuple_match_pattern found
+        (Snoc (acc, (locate_opt pat.loc None, Postprocess.get_pattern pat)))
+        obs loc
+  | _ -> invalid "tuple pattern"
+
 let rec pp_tuple_fields first prews accum obs : document * Whitespace.t list =
   let prews =
     match Display.spacing () with
@@ -1667,12 +1695,12 @@ let () =
           match parens_case obs with
           | `Tuple (_, obs) -> process_tuple Abwd.empty StringSet.empty ctx obs loc
           | `Parens (_, Wrap body, _) -> process ctx body);
-      (* Parentheses can appear in patterns and we just look through them. *)
+      (* Parentheses can appear in patterns and we just look through them, while a tuple is a tuple pattern. *)
       pattern =
         (fun obs loc ->
-          match obs with
-          | [ Token (LParen, _); Term body; Token (RParen, _) ] -> Postprocess.get_pattern body
-          | _ -> fatal ?loc (Invalid_notation_pattern ""));
+          match parens_case obs with
+          | `Parens (_, Wrap body, _) -> Postprocess.get_pattern body
+          | `Tuple (_, obs) -> tuple_match_pattern StringSet.empty Emp obs loc);
       print_term = Some pp_tuple_term;
       print_case = Some pp_tuple_case;
       (* A tuple is always printed like a case tree, even if it isn't one, because that looks best when it goes over multiple lines.  But parentheses are only printed as a case tree if the term inside is a case tree. *)
@@ -2055,7 +2083,7 @@ let process_obs_or_ix : type a.
 (* The name that a pattern gives to the variable it matches: only a variable pattern names it, while a constructor pattern (which will be matched against further) leaves it anonymous. *)
 let name_of_pattern : pattern -> string option = function
   | Var name -> name.value
-  | Constr _ -> None
+  | Constr _ | Tuple _ -> None
 
 type (_, _) has_patternvars =
   | Patternvars : ('a, 'm, 'am) Raw.Indexed.Patternvars.t -> ('a, 'm) has_patternvars
@@ -2063,6 +2091,7 @@ type (_, _) has_patternvars =
 let pattern_loc : pattern -> Asai.Range.t option = function
   | Var name -> name.loc
   | Constr (c, _) -> c.loc
+  | Tuple comps -> comps.loc
 
 (* Assemble the pattern variables bound by the arguments of a constructor pattern.  An argument with no explicit boundary binds a single (cube) variable, while one with an explicit boundary binds one variable for each face, the last being the top face, which is the argument pattern itself. *)
 let rec patternvars_of_args : type a m. (Matchpattern.arg, m) Vec.t -> (a, m) has_patternvars =
@@ -2206,7 +2235,7 @@ let rec process_branches : type a n.
             (function
               | bodyctx, (Var y :: patterns : (pattern, n) Vec.t), cube, body ->
                   (Matchscope.ext bodyctx y.value, patterns, cube, body)
-              | _, Constr _ :: _, _, _ -> fatal Overlapping_patterns)
+              | _, (Constr _ | Tuple _) :: _, _, _ -> fatal Overlapping_patterns)
             branches in
         Reporter.try_with
           (fun () ->
@@ -2227,7 +2256,7 @@ let rec process_branches : type a n.
               (function
                 | bodyctx, (Var y :: patterns : (pattern, n) Vec.t), cube, body ->
                     (Matchscope.give_name v.num y.value bodyctx, patterns, cube, body)
-                | _, Constr _ :: _, _, _ -> fatal Overlapping_patterns)
+                | _, (Constr _ | Tuple _) :: _, _, _ -> fatal Overlapping_patterns)
               branches in
           let seen = Snoc (seen, v) in
           process_branches xctx xs seen branches loc sort
@@ -2236,6 +2265,67 @@ let rec process_branches : type a n.
           let_bind ~window (fst (process_obs_or_ix xctx x))
       | Left { value = { tm = Wrap tm; window = None; ty = _ }; loc = _ } ->
           let_bind (process_synth (Matchscope.names xctx) tm "discriminee of match"))
+  (* If the first pattern of the first branch is a tuple, the same must be true of all the other branches, with the same labels on their components.  Like the arguments of a constructor, the components become new discriminees, which we add to the scope as unnamed variables, and the whole is compiled to a split of the discriminee into those variables. *)
+  | (_, Tuple { value = comps; loc = tloc } :: _, _, _) :: _ as branches ->
+      let labels = List.map fst comps in
+      (* The pattern variables are named after the components of the first branch that are variables. *)
+      let (Wrap first) = Vec.of_list (List.map snd comps) in
+      let (Patternvars xs_names) = patternvars_of_args (Vec.map Matchpattern.explicit first) in
+      let (Bplus_to ab) = Raw.Indexed.Patternvars.bplus xs_names in
+      let k = Raw.Indexed.bplus_right ab in
+      let brs =
+        List.map
+          (function
+            | bodyctx, (Tuple tcomps :: patterns : (pattern, n) Vec.t), cube, body -> (
+                if
+                  List.map (fun ((l : string option located), _) -> l.value) tcomps.value
+                  <> List.map (fun (l : string option located) -> l.value) labels
+                then fatal ?loc:tcomps.loc Inconsistent_patterns;
+                match Vec.of_list_length k (List.map snd tcomps.value) with
+                | Some tpats -> (bodyctx, tpats, patterns, cube, body)
+                | None -> fatal ?loc:tcomps.loc Inconsistent_patterns)
+            | _, Var x :: _, _, _ -> fatal ?loc:x.loc Overlapping_patterns
+            | _, Constr (c, _) :: _, _, _ -> fatal ?loc:c.loc Inconsistent_patterns)
+          branches in
+      let (Plus bn) = Fwn.plus (Raw.Indexed.bplus_right ab) in
+      let newxctx, newnums = Matchscope.exts ab xctx in
+      let (x :: xs) = xs in
+      let newxs = Vec.append bn (Vec.map (fun n -> Either.Right (disc_var n)) newnums) xs in
+      let newbrs =
+        List.map
+          (fun (bodyctx, tpats, pats, cube, body) ->
+            (fst (Matchscope.exts ab bodyctx), Vec.append bn tpats pats, cube, body))
+          brs in
+      let cube =
+        match brs with
+        | (_, _, _, cube, _) :: _ -> cube
+        | [] -> fatal (Anomaly "empty list of branches for tuple pattern") in
+      let rest, highers =
+        Reporter.try_with ~fatal:(fun d ->
+            match d.message with
+            | No_remaining_patterns -> fatal ?loc:tloc Overlapping_patterns
+            | _ -> fatal_diagnostic d)
+        @@ fun () -> process_branches newxctx newxs seen newbrs loc `Implicit in
+      let tm, window = process_obs_or_ix xctx x in
+      let sort =
+        match (x, sort) with
+        | Right { generated = true; _ }, `Implicit -> `Nondep
+        | _, `Implicit -> `Implicit
+        | _, `Nondep _ -> `Nondep
+        | _, `Explicit (Wrap motive) -> `Explicit (process (Matchscope.names xctx) motive) in
+      ( locate
+          (Synth
+             (Split
+                {
+                  tm;
+                  window;
+                  labels;
+                  branch = Raw.Branch (locate_opt tloc xs_names, cube, rest);
+                  sort;
+                  highers = [];
+                }))
+          loc,
+        highers )
   (* If the first pattern of the first branch is a constructor, the same must be true of all the other branches, and we can sort them by constructor.  We require that each constructor always appear with the same number of arguments. *)
   | (xctx, Constr _ :: _, _, _) :: _ as branches ->
       let cbranches =
@@ -2252,7 +2342,8 @@ let rec process_branches : type a n.
                       | Neq -> fatal Inconsistent_patterns
                       | Eq ->
                           Some (CBranches (c', Snoc (cbrs, (bodyctx, pats, patterns, cube, body))))))
-            | _, Var x :: _, _, _ -> fatal ?loc:x.loc Overlapping_patterns)
+            | _, Var x :: _, _, _ -> fatal ?loc:x.loc Overlapping_patterns
+            | _, Tuple comps :: _, _, _ -> fatal ?loc:comps.loc Inconsistent_patterns)
           Abwd.empty branches in
       let (x :: xs) = xs in
       let [ branches; highers ] =
@@ -2566,6 +2657,8 @@ let () =
                     (match (mtch.value, highers) with
                     | Synth (Match data), _ ->
                         locate_opt mtch.loc (Synth (Match { data with highers }))
+                    | Synth (Split data), _ ->
+                        locate_opt mtch.loc (Synth (Split { data with highers }))
                     | _, [] -> mtch
                     | _, _ :: _ -> fatal (Anomaly "process_branches didn't produce a match")))
           | _ -> invalid "implicit_match");
@@ -2605,6 +2698,7 @@ let () =
             in
             match (mtch.value, highers) with
             | Synth (Match data), _ -> locate_opt mtch.loc (Synth (Match { data with highers }))
+            | Synth (Split data), _ -> locate_opt mtch.loc (Synth (Split { data with highers }))
             | _, [] -> mtch
             | _, _ :: _ -> fatal (Anomaly "process_branches didn't produce a match") in
           match strip_gen_attributes obs with
@@ -2666,6 +2760,8 @@ let () =
                     match (mtch.value, highers) with
                     | Synth (Match data), _ ->
                         locate_opt mtch.loc (Synth (Match { data with highers }))
+                    | Synth (Split data), _ ->
+                        locate_opt mtch.loc (Synth (Split { data with highers }))
                     | _, [] -> mtch
                     | _, _ :: _ -> fatal (Anomaly "process_branches didn't produce a match") in
                   (* NB: Raw.lams produces only explicit lambdas.  Pattern-matching lambdas can't be used for implicit ones. *)

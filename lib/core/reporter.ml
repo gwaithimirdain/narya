@@ -217,6 +217,7 @@ module Code = struct
     | Duplicate_constructor_in_data : Constr.t -> t
     | Matching_on_nondatatype : printable -> t
     | Matching_wont_refine : string * printable option -> t
+    | Split_wont_refine : string -> t
     | Dimension_mismatch : string * 'a D.t * 'b D.t -> t
     | Mode_mismatch :
         [ `User | `Internal ]
@@ -297,6 +298,7 @@ module Code = struct
     (* A modal field whose modality is nonparametric "disappears" at a dimension it filters nontrivially: it cannot be projected there, nor supplied in a tuple/comatch at that dimension. *)
     | Modal_field_filtered_away : string * ('dom, 'mu, 'cod) Modality.t -> t
     | Extra_filtered_field_in_tuple : string * ('dom, 'mu, 'cod) Modality.t -> t
+    | Missing_face_of_filtered_field : string * string * ('dom, 'mu, 'cod) Modality.t -> t
     | Hole : string * printable -> t
     | No_open_holes : t
     | Open_holes : int -> t
@@ -436,6 +438,7 @@ module Code = struct
     | Duplicate_constructor_in_data _ -> Error
     | Matching_on_nondatatype _ -> Error
     | Matching_wont_refine _ -> Hint
+    | Split_wont_refine _ -> Hint
     | Nonrefutable_modal_variable _ -> Hint
     | Dimension_mismatch _ -> Bug (* Sometimes Error? *)
     | Mode_mismatch (`Internal, _, _, _, _) -> Bug
@@ -490,6 +493,7 @@ module Code = struct
     | Wrong_locking_modality _ -> Error
     | Modal_field_filtered_away _ -> Error
     | Extra_filtered_field_in_tuple _ -> Error
+    | Missing_face_of_filtered_field _ -> Error
     | Hole _ -> Info
     | No_open_holes -> Info
     | Open_holes _ -> Warning
@@ -639,6 +643,7 @@ module Code = struct
     (* - Match variable *)
     | Unnamed_variable_in_match -> "E1100"
     | Matching_wont_refine _ -> "E1101"
+    | Split_wont_refine _ -> "E1103"
     | Nonrefutable_modal_variable _ -> "E1102"
     (* - Match type *)
     | Matching_on_nondatatype _ -> "E1200"
@@ -692,6 +697,7 @@ module Code = struct
     | Wrong_locking_modality _ -> "E1712"
     | Modal_field_filtered_away _ -> "E1713"
     | Extra_filtered_field_in_tuple _ -> "E1714"
+    | Missing_face_of_filtered_field _ -> "E1717"
     | Invalid_mode_theory _ -> "E1710"
     | Intangible_modality _ -> "E1709"
     | Nontransparent_window_modality _ -> "E1715"
@@ -1040,6 +1046,10 @@ module Code = struct
             (print d)
       | Matching_wont_refine (msg, None) ->
           textf "match will not refine the goal or context (%s)" msg
+      | Split_wont_refine msg ->
+          textf
+            "@[<hv 0>match will not refine the goal or context (%s);@ to bind the pattern variables to the fields of the discriminee, use 'let' instead@]"
+            msg
       | Dimension_mismatch (op, a, b) ->
           textf "dimension mismatch in %s (%s ≠ %s)" op (string_of_dim0 a) (string_of_dim0 b)
       | Mode_mismatch (_, op, a, why, b) ->
@@ -1113,6 +1123,10 @@ module Code = struct
       | Modal_field_filtered_away (field, m) ->
           textf "field %s does not exist at this dimension: its modality %s is discrete there" field
             (Modality.to_string m)
+      | Missing_face_of_filtered_field (face, field, m) ->
+          textf
+            "variable %s does not exist: field %s does not exist at its dimension, since its modality %s is discrete there"
+            face field (Modality.to_string m)
       | Extra_filtered_field_in_tuple (field, m) ->
           textf "field %s must be omitted at this dimension: its modality %s is discrete there"
             field (Modality.to_string m)

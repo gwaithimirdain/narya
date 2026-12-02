@@ -75,6 +75,14 @@ let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, 
           branches = Constr.Map.map (branch f) branches;
           display = Option.map (fun (tc, ty) -> (termctx f tc, term f ty)) display;
         }
+  | Split s ->
+      Split
+        {
+          s with
+          tms = CubeOf.mmap { map = (fun _ [ x ] -> term f x) } [ s.tms ];
+          branch = branch f s.branch;
+          motive = Option.map (term f) s.motive;
+        }
   | Realize tm -> Realize (term f tm)
   | Canonical can -> Canonical (canonical f can)
   | Unshift (n, plusmap, tm) -> Unshift (n, plusmap, term f tm)
@@ -201,7 +209,9 @@ and entry : type dom modality mode bb bm f mn b.
       {
         map =
           (fun _ [ (b : (dom, bm) binding) ] : (dom, bm) binding ->
-            { ty = term f b.ty; tm = Option.map (term f) b.tm });
+            match b with
+            | Known { ty; tm } -> Known { ty = term f ty; tm = Option.map (term f) tm }
+            | Missing e -> Missing e);
       }
       [ e.bindings ] in
   { e with bindings }
