@@ -74,7 +74,7 @@ module rec Value : sig
 
   module Ctx_entry : sig
     type ('dom, 'modality, 'mode, 'f, 'mn, 'b, 'bb) entry = {
-      filter : ('dom, 'modality, 'mode, 'mn, 'mn) Modality.filter_dim;
+      modality : ('dom, 'modality, 'mode) Modality.t;
       bindings : ('mn, 'dom Binding.t) CubeOf.t;
       vis : ('dom, 'modality, 'mode, 'f, 'mn) visibility;
       vars : ('modality, 'mn, 'b, 'bb) vars;
@@ -264,7 +264,6 @@ module rec Value : sig
         env : ('mode, 'n, 'b) env;
         plus : ('m, 'k, 'mk) D.plus;
         filter : ('dom, 'modality, 'mode, 'm, 'n) Modality.filter_dim;
-        filtered : ('dom, 'modality, 'mode, 'k, 'k) Modality.filter_dim;
         values : ('mk, 'dom) env_binding;
       }
         -> ('mode, 'n, ('b, ('modality, 'k) dim_entry) snoc) env
@@ -378,7 +377,7 @@ end = struct
   module Ctx_entry = struct
     (* A context is a list of "entries".  An (f,n) entry contains f raw variables and an n-dimensional cube of checked variables.  It has two independent aspects.  Its "vars" says how it extends the checked context from 'b to 'bb: either by one cube of variables, or not at all for an alias.  An alias is a cube of let-bound values whose names refer directly to those values, so that a context containing aliases is a substitution from the checked context to the raw one that is not just a weakening.  And its "vis" says whether it is visible to the raw world, with a cube of names (and possibly fields), or invisible.  We allow the "field type" of a visible entry to be anything, so it could be either the terms if they are present, or trivial if not. *)
     type ('dom, 'modality, 'mode, 'f, 'mn, 'b, 'bb) entry = {
-      filter : ('dom, 'modality, 'mode, 'mn, 'mn) Modality.filter_dim;
+      modality : ('dom, 'modality, 'mode) Modality.t;
       bindings : ('mn, 'dom Binding.t) CubeOf.t;
       vis : ('dom, 'modality, 'mode, 'f, 'mn) visibility;
       vars : ('modality, 'mn, 'b, 'bb) vars;
@@ -618,7 +617,6 @@ end = struct
         env : ('mode, 'n, 'b) env;
         plus : ('m, 'k, 'mk) D.plus;
         filter : ('dom, 'modality, 'mode, 'm, 'n) Modality.filter_dim;
-        filtered : ('dom, 'modality, 'mode, 'k, 'k) Modality.filter_dim;
         (* We have two kinds of variable bindings in an environment: lazy and non-lazy.   We also allow Error binding in an environment, indicating that that variable is not actually usable, usually due to an earlier error in typechecking that we've continued on from anyway.  (There's no need for errors in the lazy case, since the lazy thunk can just raise an error directly when forced.) *)
         values : ('mk, 'dom) env_binding;
       }
@@ -686,16 +684,15 @@ let env_entry : type mode n. (n, mode Binding.t) CubeOf.t -> (n, (mode, kinetic)
 (* Extend an identity environment of a context to that of the context extended by a cube of variables. *)
 let env_ext : type dom modality mode b n.
     (mode, D.zero, b) env ->
-    (dom, modality, mode, n, n) Modality.filter_dim ->
+    (dom, modality, mode) Modality.t ->
     (n, dom Binding.t) CubeOf.t ->
     (mode, D.zero, (b, (modality, n) dim_entry) snoc) env =
- fun env filter bindings ->
+ fun env modality bindings ->
   Ext
     {
       env;
       plus = D.zero_plus (CubeOf.dim bindings);
-      filtered = filter;
-      filter = Modality.filter_zero (Modality.filter_modality filter);
+      filter = Modality.filter_zero modality;
       values = `Lazy (env_entry bindings);
     }
 
@@ -710,7 +707,7 @@ module Ordered_ctx = struct
 
   let rec checked_length : type mode a b. (mode, a, b) t -> (mode, b) Tctx.t = function
     | Emp m -> Tctx.emp m
-    | Snoc (ctx, e, _) -> ext_vars (checked_length ctx) e.vars (CubeOf.dim e.bindings) e.filter
+    | Snoc (ctx, e, _) -> ext_vars (checked_length ctx) e.vars (CubeOf.dim e.bindings) e.modality
     | Lock (ctx, g) -> Tctx.suc (checked_length ctx) (Lock g)
     | Weaken (ctx, _) -> checked_length ctx
 end
@@ -755,7 +752,8 @@ let rec mode_env : type mode n b. (mode, n, b) env -> mode Mode.t = function
 (* The length of an environment is a tctx. *)
 let rec length_env : type mode n b. (mode, n, b) env -> (mode, b) Tctx.t = function
   | Emp (mode, _) -> Tctx.emp mode
-  | Ext { env; plus; filtered; _ } -> Tctx.suc (length_env env) (Dim (D.plus_right plus, filtered))
+  | Ext { env; plus; filter; _ } ->
+      Tctx.suc (length_env env) (Dim (D.plus_right plus, Modality.filter_modality filter))
   | Act (env, _) -> length_env env
   | Lock (env, g) -> Tctx.suc (length_env env) (Lock g)
   | Prekey (env, _) -> length_env env

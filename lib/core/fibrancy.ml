@@ -131,11 +131,7 @@ module Codata = struct
         | Eq -> (
             let Eq = plus_lock_id fld_plus_lock in
             (* x is the index-zero variable. *)
-            let x =
-              Var
-                (Index
-                   (Now, id_sface D.zero, Modality.filter_id mode D.zero, plus_with_no_locks mode))
-            in
+            let x = Var (Index (Now, id_sface D.zero, Modality.id mode, plus_with_no_locks mode)) in
             let ins = zero_ins Hott.dim in
             (* Compute terms that project each fibrancy field out of the codatatype and apply it to the index-zero variable 'x'. *)
             let idm = Modality.id mode in
@@ -270,14 +266,10 @@ module Codata = struct
           | Zero ->
               let hlength = Plusmap.cod Hott.dim plusmap in
               let hlength00 =
-                Plusmap.Dom.suc
-                  (Plusmap.Dom.suc hlength (Dim (D.zero, Modality.filter_zero idm)))
-                  (Dim (D.zero, Modality.filter_zero idm)) in
-              let makeidx v =
-                Var
-                  (Index
-                     (v, id_sface D.zero, Modality.filter_id mode D.zero, plus_with_no_locks mode))
+                Plusmap.Dom.suc (Plusmap.Dom.suc hlength (Dim (D.zero, idm))) (Dim (D.zero, idm))
               in
+              let makeidx v =
+                Var (Index (v, id_sface D.zero, Modality.id mode, plus_with_no_locks mode)) in
               let x0 = makeidx (Later (Later Now)) in
               let x1 = makeidx (Later Now) in
               let x2 = makeidx Now in

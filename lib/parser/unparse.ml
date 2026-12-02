@@ -1009,7 +1009,7 @@ and unparse_letonly_clauses_pending : type mode n i k b.
   (* An alias has no checked variables, so it isn't substituted for.  (It was already substituted at typechecking time.) *)
   | Ext (ctx, { vars = Alias; _ }, _), _ ->
       unparse_letonly_clauses_pending ~names_only vars ctx tmenv
-  | ( Ext (ctx, { bindings; plus_lock; filter = _; vis; vars = Vars }, _),
+  | ( Ext (ctx, { bindings; plus_lock; vis; vars = Vars }, _),
       Ext { env; values = Modal (modality, plus, tms); _ } ) ->
       let top = CubeOf.find_top bindings in
       (* The clauses to the left are followed by any pending lock clause, except that with only names, locks are omitted. *)
@@ -2088,7 +2088,6 @@ and unparse_higher_pi : type dom modality mode a am lt ls rt rs k n.
  fun vars accum xs filter plus doms cods tyargs li ri ->
   let modality = Modality.filter_modality filter in
   let n = CodCube.dim cods in
-  let kfilter = Modality.filter_idempotent filter in
   (* Make all the variables ordinary ones by suffixing them with face names *without* a separating ".", and making sure that they all have some name. *)
   let xs, newvars = Names.add_full vars xs in
   let (Has_plus_lock xsplus) = plus_lock modality in
@@ -2110,7 +2109,7 @@ and unparse_higher_pi : type dom modality mode a am lt ls rt rs k n.
                       (Index
                          ( Now,
                            comp_sface s (sface_of_tface fa),
-                           kfilter,
+                           modality,
                            plus_with_locks_of_plus_lock xsplus )));
               } in
           let implicit = Option.is_none (is_id_sface s) in
@@ -2158,16 +2157,15 @@ and unparse_higher_pi : type dom modality mode a am lt ls rt rs k n.
           | nonlam ->
               (* This case happens when we are recursively working with the domains of another higher pi-type. *)
               let (Has_plus_lock plusm) = plus_lock modality in
-              let sfilter' = Modality.filter_idempotent sfilter in
               let iplusm = plus_with_locks_of_plus_lock plusm in
               let lamargs =
                 CubeOf.build (dom_sface fb)
-                  { build = (fun fa -> Var (Index (Now, fa, sfilter', iplusm))) } in
+                  { build = (fun fa -> Var (Index (Now, fa, modality, iplusm))) } in
               Named
                 ( lamvars,
                   App
                     ( Kinetic,
-                      weaken_dim (dom_sface fb) sfilter' nonlam,
+                      weaken_dim (dom_sface fb) modality nonlam,
                       dom_tface s,
                       sfilter,
                       Modal (modality, plusm, lamargs) ) )) in
@@ -2272,7 +2270,7 @@ let rec unparse_ctx : type dom modality mode a b.
             } ) )
   | Ext
       (type edom emod a' x b' bm n)
-      ((ctx, { plus_lock; bindings; filter = _; vis; vars = evars }, af) :
+      ((ctx, { plus_lock; bindings; vis; vars = evars }, af) :
         (mode, a', b') ordered_termctx
         * (edom, emod, mode, x, n, b', b, bm) Term.entry
         * (a', x, a) N.plus) -> (

@@ -915,7 +915,6 @@ val except_uniq : ('e, 'a1, 'b) except -> ('e, 'a2, 'b) except -> ('a1, 'a2) Eq.
 val except_zero : ('e, D.zero, D.zero) except
 val except_nothing : 'a D.t -> (D.zero, 'a, 'a) except
 val eq_of_except_nothing : (D.zero, 'a, 'b) except -> ('a, 'b) Eq.t
-val except_idempotent : ('e, 'a, 'b) except -> ('e, 'a, 'a) except
 
 val except_plus :
   ('a, 'c, 'ac) D.plus ->

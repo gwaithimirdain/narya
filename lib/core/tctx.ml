@@ -29,18 +29,18 @@ module TEntry = struct
 
   type (_, _, _) t =
     | Dim :
-        'a D.t * ('dom, 'modality, 'mode, 'a, 'a) Modality.filter_dim
+        'a D.t * ('dom, 'modality, 'mode) Modality.t
         -> ('mode, ('modality, 'a) dim_entry, 'mode) t
     | Lock : ('dom, 'mu, 'cod) Modality.gen -> ('dom, 'mu lock_entry, 'cod) t
     | Proj : 'mode Mode.t -> ('mode, 'mode proj, unit) t
 
   let src : type src m tgt. (src, m, tgt) t -> src Obj.t = function
-    | Dim (_, f) -> Mode (Modality.tgt (Modality.filter_modality f))
+    | Dim (_, m) -> Mode (Modality.tgt m)
     | Lock m -> Mode (Modality.Gen.src m)
     | Proj m -> Mode m
 
   let tgt : type src m tgt. (src, m, tgt) t -> tgt Obj.t = function
-    | Dim (_, f) -> Mode (Modality.tgt (Modality.filter_modality f))
+    | Dim (_, m) -> Mode (Modality.tgt m)
     | Lock m -> Mode (Modality.Gen.tgt m)
     | Proj _ -> Unit
 
@@ -48,8 +48,7 @@ module TEntry = struct
       (src1, m, tgt1) t -> (src2, m, tgt2) t -> (src1, src2) Eq.t =
    fun m1 m2 ->
     match (m1, m2) with
-    | Dim (_, f1), Dim (_, f2) ->
-        Modality.tgt_uniq (Modality.filter_modality f1) (Modality.filter_modality f2)
+    | Dim (_, m1), Dim (_, m2) -> Modality.tgt_uniq m1 m2
     | Lock m1, Lock m2 -> Modality.Gen.src_uniq m1 m2
     | Proj _, Proj _ -> Eq
 
@@ -57,8 +56,7 @@ module TEntry = struct
       (src1, m, tgt1) t -> (src2, m, tgt2) t -> (tgt1, tgt2) Eq.t =
    fun m1 m2 ->
     match (m1, m2) with
-    | Dim (_, f1), Dim (_, f2) ->
-        Modality.tgt_uniq (Modality.filter_modality f1) (Modality.filter_modality f2)
+    | Dim (_, m1), Dim (_, m2) -> Modality.tgt_uniq m1 m2
     | Lock m1, Lock m2 -> Modality.Gen.tgt_uniq m1 m2
     | Proj _, Proj _ -> Eq
 
@@ -66,11 +64,8 @@ module TEntry = struct
       (d1, g1, c1) t -> (d2, g2, c2) t -> (d1 * g1 * c1, d2 * g2 * c2) Eq.compare =
    fun x y ->
     match (x, y) with
-    | Dim (a, f1), Dim (b, f2) -> (
-        match
-          ( Modality.compare (Modality.filter_modality f1) (Modality.filter_modality f2),
-            D.compare a b )
-        with
+    | Dim (a, m1), Dim (b, m2) -> (
+        match (Modality.compare m1 m2, D.compare a b) with
         | Eq, Eq -> Eq
         | _ -> Neq)
     | Lock x, Lock y -> (
@@ -127,32 +122,32 @@ module Locksmap = struct
 
   type (_, _, _, _, _, _) t =
     | Locks_dim :
-        'a D.t * ('dom, 'annote, 'mode, 'a, 'a) Modality.filter_dim
+        'a D.t * ('dom, 'annote, 'mode) Modality.t
         -> ('mode, ('annote, 'a) dim_entry, 'mode, 'mode, 'mode Modality.id, 'mode) t
     | Locks_lock :
         ('x, 'm, 'y) Modality.gen
         -> ('x, 'm lock_entry, 'y, 'x, ('y Modality.id, 'm) snoc, 'y) t
 
   let dom : type a m b x n y. (a, m, b, x, n, y) t -> (a, m, b) Dom.t = function
-    | Locks_dim (a, f) -> Dim (a, f)
+    | Locks_dim (a, m) -> Dim (a, m)
     | Locks_lock m -> Lock m
 
   let cod : type a m b x n y. (a, m, b, x, n, y) t -> (x, n, y) Cod.t = function
-    | Locks_dim (_, f) -> Modality.id (Modality.tgt (Modality.filter_modality f))
+    | Locks_dim (_, m) -> Modality.id (Modality.tgt m)
     | Locks_lock m -> Modality.of_gen m
 
   let src : type a m b x n y. (a, m, b, x, n, y) t -> (a, x) Obj.t = function
-    | Locks_dim (_, f) -> Eq (Modality.tgt (Modality.filter_modality f))
+    | Locks_dim (_, m) -> Eq (Modality.tgt m)
     | Locks_lock m -> Eq (Modality.Gen.src m)
 
   let tgt : type a m b x n y. (a, m, b, x, n, y) t -> (b, y) Obj.t = function
-    | Locks_dim (_, f) -> Eq (Modality.tgt (Modality.filter_modality f))
+    | Locks_dim (_, m) -> Eq (Modality.tgt m)
     | Locks_lock m -> Eq (Modality.Gen.tgt m)
 
   type (_, _, _) exists = Exists : ('a, 'm, 'b, 'x, 'n, 'y) t -> ('a, 'm, 'b) exists
 
   let exists : type a m b. (a, m, b) Dom.t -> (a, m, b) exists = function
-    | Dim (a, f) -> Exists (Locks_dim (a, f))
+    | Dim (a, m) -> Exists (Locks_dim (a, m))
     | Lock m -> Exists (Locks_lock m)
     | Proj _ -> raise (Failure "Locksmap.exists on Proj")
 
@@ -240,11 +235,11 @@ let ext_vars : type dom modality mode n b bb.
     (mode, b) Tctx.t ->
     (modality, n, b, bb) vars ->
     n D.t ->
-    (dom, modality, mode, n, n) Modality.filter_dim ->
+    (dom, modality, mode) Modality.t ->
     (mode, bb) Tctx.t =
- fun ctx vars n filter ->
+ fun ctx vars n modality ->
   match vars with
-  | Vars -> Tctx.suc ctx (Dim (n, filter))
+  | Vars -> Tctx.suc ctx (Dim (n, modality))
   | Alias -> ctx
 
 type _ ends_without_lock =
@@ -334,10 +329,10 @@ let plus_with_locks_lock : type a cod modality mode gen dom ac.
 let plus_with_locks_dim : type a cod modality mode dom ac annote n.
     (a, cod, modality, mode, ac) plus_with_locks ->
     n D.t ->
-    (dom, annote, mode, n, n) Modality.filter_dim ->
+    (dom, annote, mode) Modality.t ->
     (a, cod, modality, mode, (ac, (annote, n) dim_entry) suc) plus_with_locks =
- fun (Plus_with_locks (c, l)) n f ->
-  Plus_with_locks (Suc (c, Dim (n, f)), Suc (l, Locks_dim (n, f), Zero))
+ fun (Plus_with_locks (c, l)) n m ->
+  Plus_with_locks (Suc (c, Dim (n, m)), Suc (l, Locks_dim (n, m), Zero))
 
 let plus_with_locks_modality : type ctx mode modality dom newctx.
     (ctx, mode, modality, dom, newctx) plus_with_locks -> (dom, modality, mode) Modality.t =
@@ -346,16 +341,16 @@ let plus_with_locks_modality : type ctx mode modality dom newctx.
 (* The context extension consisting of one dimension entry followed by the locks of a plus_lock, as when weakening by one variable that lies behind those locks. *)
 let rec plus_with_locks_of_dim_plus_lock : type a cod modality mode dom ac annote n.
     n D.t ->
-    (dom, annote, cod, n, n) Modality.filter_dim ->
+    (dom, annote, cod) Modality.t ->
     ((a, (annote, n) dim_entry) snoc, cod, modality, mode, ac) plus_lock ->
     (a, cod, modality, mode, ac) plus_with_locks =
- fun n f (Plus_lock (lock, comp)) ->
+ fun n m (Plus_lock (lock, comp)) ->
   match (lock, comp) with
-  | Zero (Eq cod), Zero -> plus_with_locks_dim (plus_with_no_locks cod) n f
+  | Zero (Eq cod), Zero -> plus_with_locks_dim (plus_with_no_locks cod) n m
   | Suc (lock, Inject (Lock_lock g), Suc (Zero, Lock _)), Suc (comp, Lock g') ->
       let Eq = Modality.Gen.src_uniq g g' in
       let Eq = Modality.Gen.tgt_uniq g g' in
-      plus_with_locks_lock (plus_with_locks_of_dim_plus_lock n f (Plus_lock (lock, comp))) g
+      plus_with_locks_lock (plus_with_locks_of_dim_plus_lock n m (Plus_lock (lock, comp))) g
 
 (* A plus_with_locks with existentially quantified composite modality. *)
 type (_, _, _, _) wrapped_plus_with_locks =
@@ -385,9 +380,9 @@ let rec split_lock : type a cod mu g dom amu.
     (a, cod, (mu, g) snoc, dom, amu) plus_with_locks -> (a, cod, mu, g, dom, amu) split_lock =
  fun (Plus_with_locks (comp, locks)) ->
   match (comp, locks) with
-  | Suc (comp, Dim (n, f)), Suc (locks, Locks_dim _, Zero) ->
+  | Suc (comp, Dim (n, m)), Suc (locks, Locks_dim _, Zero) ->
       let (Split_lock (rest, g, last)) = split_lock (Plus_with_locks (comp, locks)) in
-      Split_lock (rest, g, plus_with_locks_dim last n f)
+      Split_lock (rest, g, plus_with_locks_dim last n m)
   | Suc (comp, Lock g), Suc (locks, Locks_lock g', Suc (Zero, _)) ->
       let Eq = Modality.Gen.src_uniq g g' in
       let Eq = Modality.Gen.tgt_uniq g g' in
@@ -417,11 +412,11 @@ let rec find_plus_with_locks : type ac dom modality mode.
       | Path (Zero, _) -> raise (Failure "find_plus_with_locks: empty Tctx")
       | Path (Suc (ctx_rest, entry), unit_obj) -> (
           match entry with
-          | Dim (n, f) -> (
+          | Dim (n, m) -> (
               match find_plus_with_locks (Path (ctx_rest, unit_obj)) modality with
               | None -> None
               | Some (Found_plus_with_locks plus) ->
-                  Some (Found_plus_with_locks (plus_with_locks_dim plus n f)))
+                  Some (Found_plus_with_locks (plus_with_locks_dim plus n m)))
           | Lock l -> (
               match Modality.Gen.compare gen l with
               | Neq -> None
@@ -434,32 +429,36 @@ let rec find_plus_with_locks : type ac dom modality mode.
                       Some (Found_plus_with_locks (plus_with_locks_lock plus l))))
           | Proj _ -> None))
 
-(* Lists of variable-annotation modalities, at the same mode (their codomain), to be made into lists of variables by combining with a dimension. *)
+(* Lists of variable-annotation modalities, at the same mode (their target), to be made into lists of variables by combining with a dimension.  These are used for the variables bound by a match (or other destructuring), which are annotated by the composite of the window modality of the match with the modality annotating the corresponding argument of the constructor.  We remember both modalities, rather than only their composite, since the cube of variables replacing such an argument has only those dimensions left by filtering with the latter.  (The window modality applies to the discriminee as a whole, whose dimension is that of its type in the locked context.)  Thus the generators in these paths are *pairs* of composable modalities, each treated as an endomorphism of the target of the composite. *)
 
 module VarAnnote = struct
   module Obj = Mode
 
-  (* The "pattern_name" is the display name (or names) of the variable, carried so that it can be recovered when reading back/unparsing a match branch.  It is irrelevant to the type indices and to all categorical operations (src/tgt/compare). *)
+  (* The "name" is the display name (or names) of the variable, carried so that it can be recovered when reading back/unparsing a match branch.  It is irrelevant to the type indices and to all categorical operations (src/tgt/compare). *)
   type (_, _, _) t =
-    | Annote :
-        ('a, 'ab) IndexedPatternvars.arg * ('dom, 'modality, 'mode) Modality.t
-        -> ('mode, 'modality, 'mode) t
+    | Annote : {
+        name : ('a, 'ab) IndexedPatternvars.arg;
+        window : ('wdom, 'window, 'mode) Modality.t;
+        modality : ('dom, 'modality, 'wdom) Modality.t;
+      }
+        -> ('mode, 'window * 'modality, 'mode) t
 
-  let src : type a m b. (a, m, b) t -> a Obj.t = fun (Annote (_, m)) -> Modality.tgt m
-  let tgt : type a m b. (a, m, b) t -> b Obj.t = fun (Annote (_, m)) -> Modality.tgt m
+  let src : type a m b. (a, m, b) t -> a Obj.t = fun (Annote { window; _ }) -> Modality.tgt window
+  let tgt : type a m b. (a, m, b) t -> b Obj.t = fun (Annote { window; _ }) -> Modality.tgt window
 
   let src_uniq : type a1 a2 m b1 b2. (a1, m, b1) t -> (a2, m, b2) t -> (a1, a2) Eq.t =
-   fun (Annote (_, m1)) (Annote (_, m2)) -> Modality.tgt_uniq m1 m2
+   fun (Annote { window = w1; _ }) (Annote { window = w2; _ }) -> Modality.tgt_uniq w1 w2
 
   let tgt_uniq : type a1 a2 m b1 b2. (a1, m, b1) t -> (a2, m, b2) t -> (b1, b2) Eq.t =
-   fun (Annote (_, m1)) (Annote (_, m2)) -> Modality.tgt_uniq m1 m2
+   fun (Annote { window = w1; _ }) (Annote { window = w2; _ }) -> Modality.tgt_uniq w1 w2
 
   let compare : type a1 a2 m1 m2 b1 b2.
       (a1, m1, b1) t -> (a2, m2, b2) t -> (a1 * m1 * b1, a2 * m2 * b2) Eq.compare =
-   fun (Annote (_, m1)) (Annote (_, m2)) ->
-    match Modality.compare m1 m2 with
-    | Eq -> Eq
-    | Neq -> Neq
+   fun (Annote { window = w1; modality = m1; name = _ })
+       (Annote { window = w2; modality = m2; name = _ }) ->
+    match (Modality.compare w1 w2, Modality.compare m1 m2) with
+    | Eq, Eq -> Eq
+    | _ -> Neq
 end
 
 module VarAnnotations = Path.Make (VarAnnote)
@@ -489,39 +488,47 @@ module VarAnnotator = struct
       | Eq _, Eq _ -> Eq
   end
 
+  (* The dimension is filtered only by the modality of the argument, while the resulting variables are annotated by its composite with the window. *)
   type (_, _, _, _, _, _, _) t =
     | Annotate :
-        ('a, 'ab) IndexedPatternvars.arg * ('dom, 'modality, 'mode, 'k, 'n) Modality.filter_dim
-        -> ('n, 'mode, 'modality, 'mode, 'mode, ('modality, 'k) dim_entry, 'mode) t
+        ('a, 'ab) IndexedPatternvars.arg
+        * ('wdom, 'window, 'mode) Modality.t
+        * ('dom, 'modality, 'wdom, 'window, 'mode, 'wm) Modality.comp
+        * ('dom, 'modality, 'wdom, 'k, 'n) Modality.filter_dim
+        -> ('n, 'mode, 'window * 'modality, 'mode, 'mode, ('wm, 'k) dim_entry, 'mode) t
 
   type (_, _, _, _) exists =
     | Exists : ('param, 'a, 'm, 'b, 'x, 'n, 'y) t -> ('param, 'a, 'm, 'b) exists
 
   let dom : type param a m b x n y. (param, a, m, b, x, n, y) t -> (a, m, b) Dom.t =
-   fun (Annotate (name, f)) -> Annote (name, Modality.filter_modality f)
+   fun (Annotate (name, window, _, f)) ->
+    Annote { name; window; modality = Modality.filter_modality f }
 
   let cod : type param a m b x n y. param Param.t -> (param, a, m, b, x, n, y) t -> (x, n, y) Cod.t
       =
-   fun p (Annotate (_, f)) -> Dim (Modality.filtered p f, Modality.filter_idempotent f)
+   fun p (Annotate (_, w, wm, f)) -> Dim (Modality.filtered p f, Modality.comp_out w wm)
 
   let src : type param a m b x n y. (param, a, m, b, x, n, y) t -> (param, a, x) Obj.t =
-   fun (Annotate (_, f)) -> Eq (Modality.tgt (Modality.filter_modality f))
+   fun (Annotate (_, w, _, _)) -> Eq (Modality.tgt w)
 
   let tgt : type param a m b x n y. (param, a, m, b, x, n, y) t -> (param, b, y) Obj.t =
-   fun (Annotate (_, f)) -> Eq (Modality.tgt (Modality.filter_modality f))
+   fun (Annotate (_, w, _, _)) -> Eq (Modality.tgt w)
 
   let exists : type param a m b. param Param.t -> (a, m, b) Dom.t -> (param, a, m, b) exists =
-   fun n (Annote (name, m)) ->
-    let (Has_filter f) = Modality.filter m n in
-    Exists (Annotate (name, f))
+   fun n (Annote { name; window; modality }) ->
+    let (Has_filter f) = Modality.filter modality n in
+    let (Comp wm) = Modality.comp modality in
+    Exists (Annotate (name, window, wm, f))
 
   let uniq : type param a m b x1 n1 y1 x2 n2 y2.
       (param, a, m, b, x1, n1, y1) t ->
       (param, a, m, b, x2, n2, y2) t ->
       (x1 * n1 * y1, x2 * n2 * y2) Eq.t =
-   fun (Annotate (_, f1)) (Annotate (_, f2)) ->
+   fun (Annotate (_, w1, wm1, f1)) (Annotate (_, w2, wm2, f2)) ->
+    let Eq = Modality.src_uniq w1 w2 in
     let Eq = Modality.src_uniq (Modality.filter_modality f1) (Modality.filter_modality f2) in
     let Eq = Modality.filter_uniq f1 f2 in
+    let Eq = Modality.comp_uniq wm1 wm2 in
     Eq
 end
 
@@ -543,22 +550,20 @@ let rec insert_dom : type a x n b mode. (a, x, n, b) insert -> (mode, b) Tctx.t 
       let (Path (Suc (a, Dim _), mode)) = b in
       Path (a, mode)
   | Later i ->
-      let (Path (Suc (b, Dim (n, f)), mode)) = b in
+      let (Path (Suc (b, Dim (n, m)), mode)) = b in
       let a = insert_dom i (Path (b, mode)) in
-      Tctx.suc a (Dim (n, f))
+      Tctx.suc a (Dim (n, m))
 
 type (_, _, _) inserted =
-  | Inserted :
-      'n D.t * ('dom, 'modality, 'mode, 'n, 'n) Modality.filter_dim
-      -> ('modality, 'mode, 'n) inserted
+  | Inserted : 'n D.t * ('dom, 'modality, 'mode) Modality.t -> ('modality, 'mode, 'n) inserted
 
 let rec inserted : type a modality n b mode.
     (a, modality, n, b) insert -> (mode, b) Tctx.t -> (modality, mode, n) inserted =
  fun i b ->
   match i with
   | Now ->
-      let (Path (Suc (_, Dim (n, f)), _)) = b in
-      Inserted (n, f)
+      let (Path (Suc (_, Dim (n, m)), _)) = b in
+      Inserted (n, m)
   | Later i ->
       let (Path (Suc (b, Dim _), mode)) = b in
       inserted i (Path (b, mode))
@@ -572,34 +577,34 @@ type (_, _, _, _, _, _, _, _) insert_from_comp =
 
 let rec insert_from_comp : type b m n a ab ac w x y z.
     n D.t ->
-    (w, m, x, n, n) Modality.filter_dim ->
+    (w, m, x) Modality.t ->
     (ab, m, n, ac) insert ->
     (x, b, y, a, z, ab) Tctx.comp ->
     (x, y, a, z, ac, b, m, n) insert_from_comp option =
- fun n f i ab ->
+ fun n m i ab ->
   let open Monad.Ops (Monad.Maybe) in
   match i with
-  | Now -> return (Insert_from_comp (Suc (ab, Dim (n, f)), Now))
+  | Now -> return (Insert_from_comp (Suc (ab, Dim (n, m)), Now))
   | Later i -> (
       match ab with
-      | Suc (ab, Dim (k, f2)) ->
-          let* (Insert_from_comp (ac, j)) = insert_from_comp n f i ab in
-          return (Insert_from_comp (Suc (ac, Dim (k, f2)), Later j))
+      | Suc (ab, Dim (k, m2)) ->
+          let* (Insert_from_comp (ac, j)) = insert_from_comp n m i ab in
+          return (Insert_from_comp (Suc (ac, Dim (k, m2)), Later j))
       | Zero -> None)
 
 (* Inserting doesn't change the total locks *)
 
 let rec insert_locks : type a p n b w x y m.
     n D.t ->
-    (w, p, x, n, n) Modality.filter_dim ->
+    (w, p, x) Modality.t ->
     (a, p, n, b) insert ->
     (x, a, y, x, m, y) Locks.t ->
     (x, b, y, x, m, y) Locks.t =
- fun n f i l ->
+ fun n m i l ->
   match (i, l) with
-  | Now, _ -> Suc (l, Locks_dim (n, f), Zero)
-  | Later i, Suc (l, Locks_dim (n', f'), Zero) ->
-      Suc (insert_locks n f i l, Locks_dim (n', f'), Zero)
+  | Now, _ -> Suc (l, Locks_dim (n, m), Zero)
+  | Later i, Suc (l, Locks_dim (n', m'), Zero) ->
+      Suc (insert_locks n m i l, Locks_dim (n', m'), Zero)
 
 (* Two successive insertions can be performed in the other order. *)
 type (_, _, _, _, _, _) comp_insert =
@@ -638,8 +643,8 @@ let rec perm_dom : type mode a b. (a, b) permute -> (mode, b) Tctx.t -> (mode, a
   | Insert (p, i) ->
       let c = insert_dom i b in
       let a = perm_dom p c in
-      let (Inserted (n, f)) = inserted i b in
-      Tctx.suc a (Dim (n, f))
+      let (Inserted (n, m)) = inserted i b in
+      Tctx.suc a (Dim (n, m))
   | Lock p ->
       let (Path (Suc (b, Lock l), mode)) = b in
       Tctx.suc (perm_dom p (Path (b, mode))) (Lock l)
@@ -766,7 +771,7 @@ let rec inv_perm : type a b. (a, b) permute -> (b, a) permute = function
 
 type (_, _, _, _, _) fwd_insert =
   | Now :
-      'n D.t * ('u, 'x, 'mode, 'n, 'n) Modality.filter_dim
+      'n D.t * ('u, 'x, 'mode) Modality.t
       -> ('a, 'x, 'n, (('x, 'n) dim_entry, 'a) cons, 'mode) fwd_insert
   | Later :
       ('u, 'y, 'mode) Modality.t * ('a, 'x, 'n, 'b, 'mode) fwd_insert
@@ -776,10 +781,10 @@ let rec fwd_insert_cod : type u v a x n b.
     (a, x, n, b, v) fwd_insert -> (u, a, v) fwd -> (u, b, v) fwd =
  fun i a ->
   match i with
-  | Now (n, f) -> Cons (Dim (n, f), a)
+  | Now (n, m) -> Cons (Dim (n, m), a)
   | Later (_, i) ->
-      let (Cons (Dim (n, f), a)) = a in
-      Cons (Dim (n, f), fwd_insert_cod i a)
+      let (Cons (Dim (n, m), a)) = a in
+      Cons (Dim (n, m), fwd_insert_cod i a)
 
 type (_, _, _, _, _, _) bcomp_fwd_inserted =
   | Bcomp_fwd_inserted :
@@ -793,13 +798,13 @@ let rec bcomp_fwd_inserted : type x y z a b c cb d m n.
     (x, d, y, a, z, cb) bcomp_fwd_inserted =
  fun cb bins fins ->
   match fins with
-  | Now (n, f) ->
+  | Now (n, m) ->
       let (Bcomp ad) = bcomp (bcomp_right cb) in
-      Bcomp_fwd_inserted (Suc (Dim (n, f), ad), perm_bcomp ad cb (Insert (Id, bins)))
+      Bcomp_fwd_inserted (Suc (Dim (n, m), ad), perm_bcomp ad cb (Insert (Id, bins)))
   | Later (_, fins) ->
-      let (Suc (Dim (n, f), cb)) = cb in
+      let (Suc (Dim (n, m), cb)) = cb in
       let (Bcomp_fwd_inserted (ad, p)) = bcomp_fwd_inserted cb (Later bins) fins in
-      Bcomp_fwd_inserted (Suc (Dim (n, f), ad), p)
+      Bcomp_fwd_inserted (Suc (Dim (n, m), ad), p)
 
 (* ('x, 'b, 'y, 'a, 'z, 'ab) bcomp_permute says that the backwards 'ab : 'x -> 'z is obtained from the backwards 'a : 'y -> 'z by composing with a permutation of the forwards 'b : 'x -> 'y. *)
 type (_, _, _, _, _, _) bcomp_permute =
@@ -892,10 +897,10 @@ let rec unpermute_plus_locks : type a c ac bd mode mu dom p.
   match (p, ac, lc) with
   | _, Zero, Zero x -> return (Unpermute (p, Zero, Zero x))
   | Id, _, _ -> return (Unpermute (Id, ac, lc))
-  | Insert (p, i), Suc (ac, Dim (k, f)), Suc (lc, Locks_dim _, Zero) ->
+  | Insert (p, i), Suc (ac, Dim (k, mu)), Suc (lc, Locks_dim _, Zero) ->
       let* (Unpermute (p, bd, ld)) = unpermute_plus_locks p ac lc in
-      let* (Insert_from_comp (bd, j)) = insert_from_comp k f i bd in
-      let ld = insert_locks k f j ld in
+      let* (Insert_from_comp (bd, j)) = insert_from_comp k mu i bd in
+      let ld = insert_locks k mu j ld in
       return (Unpermute (p, bd, ld))
   | Lock p, Suc (ac, Lock g), Suc (lc, Locks_lock g', Suc (Zero, _)) ->
       let Eq = Modality.Gen.tgt_uniq g g' in
@@ -910,17 +915,17 @@ type (_, _) index =
   | Index :
       ('a, 'modality, 'n, 'an) insert
       * ('k, 'n) sface
-      * ('dom, 'modality, 'mode, 'n, 'n) Modality.filter_dim
+      * ('dom, 'modality, 'mode) Modality.t
       * ('an, 'mode, 'modality, 'dom, 'anm) plus_with_locks
       -> ('dom, 'anm) index
 
 let permute_index : type anm bnm mode.
     (anm, bnm) permute -> (mode, anm) index -> (mode, bnm) index option =
- fun permlock (Index (ia, fa, filt, Plus_with_locks (comp, locks))) ->
+ fun permlock (Index (ia, fa, mu, Plus_with_locks (comp, locks))) ->
   let open Monad.Ops (Monad.Maybe) in
   let* (Unpermute (perm, comp, locks)) = unpermute_plus_locks permlock comp locks in
   let (Permute_insert (ib, _)) = permute_insert ia perm in
-  return (Index (ib, fa, filt, Plus_with_locks (comp, locks)))
+  return (Index (ib, fa, mu, Plus_with_locks (comp, locks)))
 
 (* Add the same dimension on the left of all the dimensions in a type-level context. *)
 
@@ -952,7 +957,7 @@ module Anyplus = struct
   type (_, _, _, _, _, _, _) t =
     | Plus_dim :
         ('q, 'n, 'qn) D.plus
-        * ('dom, 'modality, 'mode, 'n, 'n) Modality.filter_dim
+        * ('dom, 'modality, 'mode) Modality.t
         * ('dom, 'modality, 'mode, 'q, 'p) Modality.filter_dim
         -> ('p, 'mode, ('modality, 'n) dim_entry, 'mode, 'mode, ('modality, 'qn) dim_entry, 'mode) t
     | Plus_lock :
@@ -961,26 +966,26 @@ module Anyplus = struct
     | Plus_proj : 'mode Mode.t -> ('p, 'mode, 'mode proj, unit, 'mode, 'mode proj, unit) t
 
   let dom : type param a m b x n y. (param, a, m, b, x, n, y) t -> (a, m, b) Dom.t = function
-    | Plus_dim (a, fn, _) -> Dim (D.plus_right a, fn)
+    | Plus_dim (a, mu, _) -> Dim (D.plus_right a, mu)
     | Plus_lock m -> Lock m
     | Plus_proj x -> Proj x
 
   let cod : type param a m b x n y. param Param.t -> (param, a, m, b, x, n, y) t -> (x, n, y) Cod.t
       =
    fun p -> function
-    | Plus_dim (a, fn, fq) ->
+    | Plus_dim (a, mu, fq) ->
         let q = Modality.filtered p fq in
-        Dim (D.plus_out q a, Modality.filter_plus a a (Modality.filter_idempotent fq) fn)
+        Dim (D.plus_out q a, mu)
     | Plus_lock m -> Lock m
     | Plus_proj x -> Proj x
 
   let src : type param a m b x n y. (param, a, m, b, x, n, y) t -> (param, a, x) Obj.t = function
-    | Plus_dim (_, f, _) -> Eq (Mode (Modality.tgt (Modality.filter_modality f)))
+    | Plus_dim (_, mu, _) -> Eq (Mode (Modality.tgt mu))
     | Plus_lock m -> Eq (Mode (Modality.Gen.src m))
     | Plus_proj x -> Eq (Mode x)
 
   let tgt : type param a m b x n y. (param, a, m, b, x, n, y) t -> (param, b, y) Obj.t = function
-    | Plus_dim (_, f, _) -> Eq (Mode (Modality.tgt (Modality.filter_modality f)))
+    | Plus_dim (_, mu, _) -> Eq (Mode (Modality.tgt mu))
     | Plus_lock m -> Eq (Mode (Modality.Gen.tgt m))
     | Plus_proj _ -> Eq Unit
 
@@ -989,10 +994,10 @@ module Anyplus = struct
 
   let exists : type param a m b. param Param.t -> (a, m, b) Dom.t -> (param, a, m, b) exists =
    fun p -> function
-    | Dim (a, fn) ->
-        let (Has_filter fq) = Modality.filter (Modality.filter_modality fn) p in
+    | Dim (a, mu) ->
+        let (Has_filter fq) = Modality.filter mu p in
         let (Plus qa) = D.plus a in
-        Exists (Plus_dim (qa, fn, fq))
+        Exists (Plus_dim (qa, mu, fq))
     | Lock m -> Exists (Plus_lock m)
     | Proj x -> Exists (Plus_proj x)
 
@@ -1002,9 +1007,8 @@ module Anyplus = struct
       (x1 * n1 * y1, x2 * n2 * y2) Eq.t =
    fun f1 f2 ->
     match (f1, f2) with
-    | Plus_dim (n1, fn1, fq1), Plus_dim (n2, fn2, fq2) ->
-        let Eq = Modality.src_uniq (Modality.filter_modality fn1) (Modality.filter_modality fn2) in
-        let Eq = Modality.filter_uniq fn1 fn2 in
+    | Plus_dim (n1, mu1, fq1), Plus_dim (n2, mu2, fq2) ->
+        let Eq = Modality.src_uniq mu1 mu2 in
         let Eq = Modality.filter_uniq fq1 fq2 in
         let Eq = D.plus_uniq n1 n2 in
         Eq
@@ -1062,17 +1066,16 @@ module Plusmap = struct
 
   let rec zerol : type x bs y. (x, bs, y) Dom.t -> (D.zero, x, bs, y, x, bs, y) t = function
     | Path (Zero, mode) -> Zero (Eq mode)
-    | Path (Suc (bs, Dim (b, f)), mode) ->
+    | Path (Suc (bs, Dim (b, mu)), mode) ->
         Suc
           ( zerol (Path (bs, mode)),
-            Inject (Plus_dim (D.zero_plus b, f, Modality.filter_zero (Modality.filter_modality f))),
-            Suc (Zero, Dim (b, f)) )
+            Inject (Plus_dim (D.zero_plus b, mu, Modality.filter_zero mu)),
+            Suc (Zero, Dim (b, mu)) )
     | Path (Suc (bs, Lock m), mode) ->
         Suc (zerol (Path (bs, mode)), Inject (Plus_lock m), Suc (Zero, Lock m))
     | Path (Suc (Zero, Proj x), _) -> Suc (Zero (Eq Unit), Inject (Plus_proj x), Suc (Zero, Proj x))
     (* Again, we have some manually-proven impossible cases *)
-    | Path (Suc (Suc (_, Dim (_, filter)), Proj _), _) ->
-        Mode.not_unit (Modality.tgt (Modality.filter_modality filter)) Eq
+    | Path (Suc (Suc (_, Dim (_, modality)), Proj _), _) -> Mode.not_unit (Modality.tgt modality) Eq
     | Path (Suc (Suc (_, Lock modality), Proj _), _) -> Mode.not_unit (Modality.Gen.src modality) Eq
     | Path (Suc (Suc (_, Proj mode), Proj _), _) -> Mode.not_unit mode Eq
 
@@ -1089,10 +1092,9 @@ module Plusmap = struct
    fun n n_b ll_b ->
     match (n_b, ll_b) with
     | Zero _, Zero m -> Zero m
-    | Suc (n_b, Inject (Plus_dim (qm, fm, fq)), Suc (Zero, _)), Suc (ll_b, Locks_dim _, Zero) ->
+    | Suc (n_b, Inject (Plus_dim (qm, mu, fq)), Suc (Zero, _)), Suc (ll_b, Locks_dim _, Zero) ->
         let q = Modality.filtered n fq in
-        let fqm = Modality.filter_plus qm qm (Modality.filter_idempotent fq) fm in
-        Suc (locks n n_b ll_b, Locks_dim (D.plus_out q qm, fqm), Zero)
+        Suc (locks n n_b ll_b, Locks_dim (D.plus_out q qm, mu), Zero)
     | Suc (n_b, Inject (Plus_lock mu), Suc (Zero, _)), Suc (ll_b, Locks_lock mu', Suc (Zero, _)) ->
         let Eq = Modality.Gen.tgt_uniq mu mu' in
         Suc (locks n n_b ll_b, Locks_lock mu, Suc (Zero, mu))
@@ -1103,8 +1105,8 @@ module Plusmap = struct
    fun n_b ll_nb ->
     match (n_b, ll_nb) with
     | Zero _, Zero m -> Zero m
-    | Suc (n_b, Inject (Plus_dim (qm, fm, _)), Suc (Zero, _)), Suc (ll_nb, Locks_dim _, Zero) ->
-        Suc (unlocks n_b ll_nb, Locks_dim (D.plus_right qm, fm), Zero)
+    | Suc (n_b, Inject (Plus_dim (qm, mu, _)), Suc (Zero, _)), Suc (ll_nb, Locks_dim _, Zero) ->
+        Suc (unlocks n_b ll_nb, Locks_dim (D.plus_right qm, mu), Zero)
     | Suc (n_b, Inject (Plus_lock mu), Suc (Zero, _)), Suc (ll_nb, Locks_lock mu', Suc (Zero, _)) ->
         let Eq = Modality.Gen.tgt_uniq mu mu' in
         Suc (unlocks n_b ll_nb, Locks_lock mu, Suc (Zero, mu))
@@ -1128,10 +1130,9 @@ module Plusmap = struct
    fun i pxs ->
     match (pxs, i) with
     | Suc (pxs, Inject (Plus_dim (qx, _, fq)), Suc (Zero, _)), Now -> Uninsert (qx, fq, Now, pxs)
-    | Suc (pxs, Inject (Plus_dim (px, filtern, filterq)), Suc (Zero, yy)), Later i ->
+    | Suc (pxs, Inject (Plus_dim (px, mu, filterq)), Suc (Zero, yy)), Later i ->
         let (Uninsert (u, f, fi, pxs)) = uninsert i pxs in
-        Uninsert
-          (u, f, Later fi, Suc (pxs, Inject (Plus_dim (px, filtern, filterq)), Suc (Zero, yy)))
+        Uninsert (u, f, Later fi, Suc (pxs, Inject (Plus_dim (px, mu, filterq)), Suc (Zero, yy)))
     | Suc (_, Inject (Plus_lock _), Suc (Zero, _)), _ -> .
     | Suc (_, Inject (Plus_proj _), Suc (Zero, _)), _ -> .
     | Zero _, _ -> .
@@ -1152,10 +1153,9 @@ module Plusmap = struct
         let (Suc (pxs, Inject (Plus_dim (qx, _, fq)), Suc (Zero, _))) = pxs in
         Uncoinsert (qx, fq, Now, pxs)
     | Later i ->
-        let (Suc (pxs, Inject (Plus_dim (px, filtern, filterq)), Suc (Zero, yy))) = pxs in
+        let (Suc (pxs, Inject (Plus_dim (px, mu, filterq)), Suc (Zero, yy))) = pxs in
         let (Uncoinsert (px', f, fi, pxs)) = uncoinsert i pxs in
-        Uncoinsert
-          (px', f, Later fi, Suc (pxs, Inject (Plus_dim (px, filtern, filterq)), Suc (Zero, yy)))
+        Uncoinsert (px', f, Later fi, Suc (pxs, Inject (Plus_dim (px, mu, filterq)), Suc (Zero, yy)))
 end
 
 (* Helper functions for commuting plus_lock with Plusmap.  Suggestions of better names for them are welcome. *)

@@ -44,8 +44,7 @@ let rec typefam : type mode a b. (mode, a, b) Ctx.t -> (mode, kinetic) value -> 
       | Eq, Eq ->
           let newargs, newnfs = dom_vars ctx modality doms in
           let output = tyof_app cods tyargs filter newargs in
-          let (Any_ctx newctx) =
-            Ctx.variables_vis ctx (Modality.filter_idempotent filter) x newnfs in
+          let (Any_ctx newctx) = Ctx.variables_vis ctx modality x newnfs in
           typefam newctx output + 1
       | Neq, _ -> fatal (Dimension_mismatch ("typefam", TubeOf.inst tyargs, CubeOf.dim doms))
       | _, Neq ->
@@ -135,7 +134,7 @@ let rec motive_of_family : type dom window mode a b.
       | `Anon _ -> `Anon (View.hints_of_ty (Lazy.force (Binding.value v).ty)) in
     let (Any_ctx newctx) =
       (* TODO: In the case of a cube variable, should we be annotating the variable names by their face somehow?  *)
-      Ctx.variables_vis ctx filter (singleton_variables D.zero name) (CubeOf.singleton v) in
+      Ctx.variables_vis ctx window (singleton_variables D.zero name) (CubeOf.singleton v) in
     Fwrap (Ftm (plus_window, cv), Any_ctx newctx) in
   (* We start by inspecting the type of the family passed. *)
   match view_type ty "motive_of_family" with
@@ -227,10 +226,9 @@ type (_, _, _) synthable_branch =
     }
       -> ('mode, 'a, 'm) synthable_branch
 
-(* Each argument of a constructor binds a cube of variables in a match, whose dimension is that of the match filtered by the composite of the window modality and the modality of the argument (as in Domvars.ext_pi).  We record the number of faces of that cube, reading it off the constructor's stored function-type. *)
-let rec pattern_faces : type dom window mode m a.
-    (dom, window, mode) Modality.t -> m D.t -> (dom, a, kinetic) term -> int list =
- fun window m ty ->
+(* Each argument of a constructor binds a cube of variables in a match, whose dimension is that of the match filtered by the modality of the argument, but not by the window modality (as in Domvars.ext_pi).  We record the number of faces of that cube, reading it off the constructor's stored function-type. *)
+let rec pattern_faces : type mode m a. m D.t -> (mode, a, kinetic) term -> int list =
+ fun m ty ->
   match ty with
   | Pi { x = _; filter; doms = Modal (annotation, _, _); cods } -> (
       match D.compare_zero (CodCube.dim cods) with
@@ -240,12 +238,10 @@ let rec pattern_faces : type dom window mode m a.
           let Eq = Modality.filter_uniq filter (Modality.filter_zero annotation) in
           let (Cod (cfilter, cod)) = CodCube.find_top cods in
           let Eq = Modality.filter_uniq cfilter (Modality.filter_zero annotation) in
-          let (Comp wx) = Modality.comp annotation in
-          let modality = Modality.comp_out window wx in
-          let (Has_filter f) = Modality.filter modality m in
+          let (Has_filter f) = Modality.filter annotation m in
           let faces = ref 0 in
           CubeOf.iter_faces (Modality.filtered m f) { it = (fun _ -> incr faces) };
-          !faces :: pattern_faces window m cod)
+          !faces :: pattern_faces m cod)
   | _ -> []
 
 (* In a higher-dimensional match with the non-cube abstraction ↦, an argument whose cube of variables has only one face (because it is modally filtered down to dimension zero) is named face by face by a single variable, so it is not a cube variable. *)
@@ -258,13 +254,12 @@ let rec single_face_boundaries : type a c ac.
   | [], _ | _, [] -> xs
 
 (* This preprocesssing step pairs each user-provided branch with the corresponding constructor information from the datatype.  Curiously, the only mode parameter that appears here is the *source* of the window modality, i.e. the mode at which the datatype and discriminee live. *)
-let merge_branches : type hmode dom window mode a m.
+let merge_branches : type hmode dom a m.
     (hmode, kinetic) head ->
-    (dom, window, mode) Modality.t ->
     (Constr.t, a branch) Abwd.t ->
     (Constr.t, (dom, m) Value.dataconstr) Abwd.t ->
     (Constr.t * (dom, a, m) checkable_branch) list =
- fun head window user_branches data_constrs ->
+ fun head user_branches data_constrs ->
   let user_branches, leftovers =
     Bwd.fold_left
       (fun ((userbrs, databrs) :
@@ -286,7 +281,7 @@ let merge_branches : type hmode dom window mode a m.
               let xs =
                 match (cube, D.compare_zero (dim_env env)) with
                 | `Normal _, Pos _ when not (is_failed ty) ->
-                    single_face_boundaries (pattern_faces window (dim_env env) ty) xs
+                    single_face_boundaries (pattern_faces (dim_env env) ty) xs
                 | _ -> xs in
               (match (cube, D.compare_zero (dim_env env)) with
               | `Normal loc, Pos _ ->
@@ -805,10 +800,7 @@ let rec check : type mode a b s.
                 with
                 | Wrap (names, Ok (af, body)) ->
                     let xs = Variables (D.zero, D.zero_plus k, names) in
-                    let ctx =
-                      Ctx.vis ctx
-                        (Modality.filter_idempotent filter)
-                        D.zero (D.zero_plus k) names newnfs af in
+                    let ctx = Ctx.vis ctx modality D.zero (D.zero_plus k) names newnfs af in
                     Lam (xs, m, filter, check (mkstatus xs status) ctx body output)
                 | Wrap (_, Missing j) -> fatal ?loc:cube.loc (Not_enough_lambdas j))
             | `Cube absdim -> (
@@ -837,7 +829,7 @@ let rec check : type mode a b s.
                       singleton_variables k
                         (View.hinted x (Lazy.force (Ctx.Binding.value (CubeOf.find_top newnfs)).ty))
                     in
-                    let ctx = Ctx.cube_vis ctx (Modality.filter_idempotent filter) x newnfs in
+                    let ctx = Ctx.cube_vis ctx modality x newnfs in
                     Lam (xs, m, filter, check (mkstatus xs status) ctx body output)))
         | _ -> fatal (Checking_lambda_at_nonfunction (PVal (ctx, ty))))
     | Struct (Noeta, tms), Potential _ -> (
@@ -1513,7 +1505,7 @@ and letrec_body_ctx : type mode a b c ac b' s.
       let ty = eval_term env ty in
       let newctx =
         Ctx.ext_let ~dirt:(dirt_of_meta meta) ctx modality name { tm; ty = Lazy.from_val ty } in
-      let newplus = plus_with_locks_dim plus D.zero (Modality.filter_zero modality) in
+      let newplus = plus_with_locks_dim plus D.zero modality in
       let (Letrec_body_ctx (bodyctx, wrap)) = letrec_body_ctx env newctx ac newplus metas in
       let v = weaken_gen (plus_no_lock mode) (Meta (meta, Kinetic)) plus in
       Letrec_body_ctx
@@ -1598,66 +1590,58 @@ and check_letonly_clause : type mode a b ea eb k.
  fun ctx bodyctx venv tmenv x modality rty tm ->
   match Modality.of_name_tgt (Ctx.mode ctx) modality.value with
   | Error e -> modality_fatal "checking let-only" (e :> modality_error)
-  | Ok (Wrap modality) -> (
+  | Ok (Wrap modality) ->
       if not (Modality.tangible modality) then fatal (Intangible_modality modality);
       let (Locked (plus, lbodyctx)) = Ctx.lock bodyctx modality in
       let (Letonly_type (cty, tyargs)) = check_letonly_type lbodyctx rty in
-      (* The variable is a cube whose dimension n is that of its type, which (as for a higher pi-type) must be stable under filtering by its modality. *)
+      (* The variable is a cube whose dimension n is that of its type.  Since that type is already behind the lock, n is not filtered by the modality. *)
       let n = TubeOf.out tyargs in
-      let (Has_filter nfilter) = Modality.filter modality n in
-      match D.compare (Modality.filtered n nfilter) n with
-      | Neq ->
-          fatal ?loc:rty.loc
-            (Invalid_higher_letonly "dimension of variable is not stable under its modality")
-      | Eq ->
-          let ety = eval_term (Ctx.env lbodyctx) cty in
-          let edoms =
-            TubeOf.plus_cube
-              (TubeOf.mmap { map = (fun _ [ x ] -> x.tm) } [ tyargs ])
-              (CubeOf.singleton ety) in
-          (* The bound term lives in the ambient context locked by the modality.  Its dimension is that of the variable plus that of the environment filtered by the modality, and it belongs to an instantiation of the type evaluated in the environment of the previous bound terms reduced to that filtered dimension. *)
-          let (Locked (aplus, lctx)) = Ctx.lock ctx modality in
-          let k = dim_env venv in
-          let (Has_filter kfilter) = Modality.filter modality k in
-          let m = Modality.filtered k kfilter in
-          let (Plus m_n) = D.plus n in
-          let aenv = act_env venv (opt_op_of_opt_sface (Modality.sface_of_filter k kfilter)) in
-          let vty = eval_term (lock_env aenv plus) cty in
-          let (ctm, args), dirt =
-            Positivity.scope @@ fun () -> check_letonly_term lctx (D.plus_out m m_n) tm vty in
-          (* The boundary of the bound term, together with the term itself, form the cube in the environment. *)
-          let venv : (mode, k, (eb, _) snoc) Value.env =
-            Ext
-              {
-                env = venv;
-                plus = m_n;
-                filter = kfilter;
-                filtered = nfilter;
-                values =
-                  `Lazy
-                    (TubeOf.plus_cube
-                       (TubeOf.mmap { map = (fun _ [ x ] -> ready (Val x.tm)) } [ args ])
-                       (CubeOf.singleton (lazy_eval (Ctx.env lctx) ctm)));
-              } in
-          let tmenv : (mode, b, k, (eb, _) snoc) Term.env =
-            Ext
-              {
-                env = tmenv;
-                plus = m_n;
-                filter = kfilter;
-                filtered = nfilter;
-                values =
-                  Modal
-                    ( modality,
-                      aplus,
-                      TubeOf.plus_cube
-                        (TubeOf.mmap { map = (fun _ [ x ] -> readback_nf lctx x) } [ args ])
-                        (CubeOf.singleton ctm) );
-              } in
-          let _, newnfs = dom_vars bodyctx modality edoms in
-          CubeOf.miter { it = (fun _ [ b ] -> Ctx.Binding.set_dirt b dirt) } [ newnfs ];
-          let newbodyctx = Ctx.cube_vis bodyctx nfilter x newnfs in
-          Checked_letonly_clauses (tmenv, venv, newbodyctx))
+      let ety = eval_term (Ctx.env lbodyctx) cty in
+      let edoms =
+        TubeOf.plus_cube
+          (TubeOf.mmap { map = (fun _ [ x ] -> x.tm) } [ tyargs ])
+          (CubeOf.singleton ety) in
+      (* The bound term lives in the ambient context locked by the modality.  Its dimension is that of the variable plus that of the environment filtered by the modality, and it belongs to an instantiation of the type evaluated in the environment of the previous bound terms reduced to that filtered dimension. *)
+      let (Locked (aplus, lctx)) = Ctx.lock ctx modality in
+      let k = dim_env venv in
+      let (Has_filter kfilter) = Modality.filter modality k in
+      let m = Modality.filtered k kfilter in
+      let (Plus m_n) = D.plus n in
+      let aenv = act_env venv (opt_op_of_opt_sface (Modality.sface_of_filter k kfilter)) in
+      let vty = eval_term (lock_env aenv plus) cty in
+      let (ctm, args), dirt =
+        Positivity.scope @@ fun () -> check_letonly_term lctx (D.plus_out m m_n) tm vty in
+      (* The boundary of the bound term, together with the term itself, form the cube in the environment. *)
+      let venv : (mode, k, (eb, _) snoc) Value.env =
+        Ext
+          {
+            env = venv;
+            plus = m_n;
+            filter = kfilter;
+            values =
+              `Lazy
+                (TubeOf.plus_cube
+                   (TubeOf.mmap { map = (fun _ [ x ] -> ready (Val x.tm)) } [ args ])
+                   (CubeOf.singleton (lazy_eval (Ctx.env lctx) ctm)));
+          } in
+      let tmenv : (mode, b, k, (eb, _) snoc) Term.env =
+        Ext
+          {
+            env = tmenv;
+            plus = m_n;
+            filter = kfilter;
+            values =
+              Modal
+                ( modality,
+                  aplus,
+                  TubeOf.plus_cube
+                    (TubeOf.mmap { map = (fun _ [ x ] -> readback_nf lctx x) } [ args ])
+                    (CubeOf.singleton ctm) );
+          } in
+      let _, newnfs = dom_vars bodyctx modality edoms in
+      CubeOf.miter { it = (fun _ [ b ] -> Ctx.Binding.set_dirt b dirt) } [ newnfs ];
+      let newbodyctx = Ctx.cube_vis bodyctx modality x newnfs in
+      Checked_letonly_clauses (tmenv, venv, newbodyctx)
 
 (* Check the type of a let-only variable.  If it synthesizes, its type can be any fully instantiated universe, of some dimension n, in which case the variable will be an n-dimensional cube; otherwise it must check against the 0-dimensional universe. *)
 and check_letonly_type : type mode a b.
@@ -1749,9 +1733,7 @@ and check_implicit_match : type mode a b.
       match Ctx.lookup ctx ix with
       (* An alias isn't a variable, so it can't be matched against. *)
       | Aliased _ -> plain_fallback ()
-      | Found
-          (Lookup { result; value = { tm = _; ty = varty }; dirt; modality; filter; insert; plus })
-        -> (
+      | Found (Lookup { result; value = { tm = _; ty = varty }; dirt; modality; insert; plus }) -> (
           (* This is a use of the variable, so we record its dirt for any active occurrence-analysis scope. *)
           Positivity.record dirt;
           let (Plus_with_locks (comp, locks)) = plus in
@@ -1780,10 +1762,10 @@ and check_implicit_match : type mode a b.
               | `Field (_, field) -> fallback "discriminee is record field" (PField field)
               | `Var (None, fa) ->
                   fallback "discriminee is let-bound"
-                    (PTerm (lctx, Var (Index (insert, fa, filter, iplus))))
+                    (PTerm (lctx, Var (Index (insert, fa, modality, iplus))))
               | `Var (Some level, fa) ->
                   (* In this case we do have a valid variable match. *)
-                  let index = Index (insert, fa, filter, iplus) in
+                  let index = Index (insert, fa, modality, iplus) in
                   with_loc loc (fun () ->
                       Annotate.ctx status ctx (locate_opt loc (Synth (Var ix)));
                       Annotate.ty lctx (Lazy.force varty);
@@ -1834,7 +1816,7 @@ and check_match_branches : type dom window mode a b bm.
           if value <> needed then fatal ?loc (Wrong_number_of_arguments_to_motive needed)
       | None -> ());
       (* We start with a preprocesssing step that pairs each user-provided branch with the corresponding constructor information from the datatype. *)
-      let user_branches = merge_branches name window brs data_constrs in
+      let user_branches = merge_branches name brs data_constrs in
       (* We use the callback to get the motive and other data.  This might typecheck some of the branches, if it is a synthesizing match. *)
       let motive, branches, check_branches = callbacks.get dim user_branches tyfam in
       (* If the match is synthesizing, at this point we can already compute what its output type will be.  We do it now so that the computation has any desired side effects, notably (in the dependent case) passing it to the ?synthed callback before any matches are checked. *)
@@ -2220,7 +2202,7 @@ and check_var_match : type dom modality mode a b bm.
           (* If all of those checks succeed, we continue on the path of a variable match. *)
           let constr_vars = TubeOf.plus_cube inst_vars (CubeOf.singleton level) in
           (* We start with a preprocesssing step that pairs each user-provided branch with the corresponding constructor information from the datatype. *)
-          let user_branches = merge_branches name window brs data_constrs in
+          let user_branches = merge_branches name brs data_constrs in
           (* We now iterate through the constructors, typechecking the corresponding branches and inserting them in the match tree. *)
           let branches =
             List.fold_left
@@ -2575,9 +2557,7 @@ and check_empty_match_lam : type mode a b.
           }
           (Ok (None, Zero, None)) in
       let xs = Variables (D.zero, D.zero_plus dim, names) in
-      let newctx =
-        Ctx.vis ctx (Modality.filter_idempotent filter) D.zero (D.zero_plus dim) names newnfs af
-      in
+      let newctx = Ctx.vis ctx modality D.zero (D.zero_plus dim) names newnfs af in
       (* Locking newctx by the domain's own modality gives a context at the domain mode in which the just-bound variable(s) can be referred to without any explicit key, since the lock exactly matches their own annotating modality; we use this both to check emptiness of the discriminee below and to report errors about the domain type. *)
       let (Locked (plus_lock, wctx)) = Ctx.lock newctx modality in
       match (fa, first) with
@@ -2590,13 +2570,7 @@ and check_empty_match_lam : type mode a b.
                 {
                   window = modality;
                   plus_lock;
-                  tm =
-                    Var
-                      (Index
-                         ( Now,
-                           fa,
-                           Modality.filter_idempotent filter,
-                           plus_with_locks_of_plus_lock plus_lock ));
+                  tm = Var (Index (Now, fa, modality, plus_with_locks_of_plus_lock plus_lock));
                   dim;
                   motive = `Nondep;
                   branches = Constr.Map.empty;
@@ -2626,10 +2600,10 @@ and is_empty : type mode. (mode, kinetic) value -> D.wrapped option =
   | _ -> None
 
 (* Find the first of a branch's new pattern variables that belongs to an empty datatype and can be refuted -- which is to say, matched against with no branches, since that is what refuting it means.  So this is both the test of whether the branch may be refuted at all and the thing its refutation refutes, which we record in the branch.  In particular, a variable behind a modality that a match could not use as a window does *not* refute the branch: eliminating such a variable is exactly what that modality forbids, and accepting it would admit a definition that is not total but gets stuck on the constructor in question.  The return value is either the empty match that refutes that variable, or an optional code that might warn the user about a variable they expected to refute not having a sufficiently transparent window. *)
-and empty_witness : type mode n a c.
+and empty_witness : type mode a c.
     (mode, a, c) Ctx.t ->
     ?errors:Reporter.Code.t Bwd.t ->
-    (n, mode) modal_binding_cube list ->
+    mode modal_binding_cube list ->
     ((mode, c, potential) term, Reporter.Code.t Bwd.t) Result.t =
  fun ctx ?(errors = Emp) -> function
   | [] -> Error errors
@@ -2638,12 +2612,12 @@ and empty_witness : type mode n a c.
       | Error e -> empty_witness ctx ~errors:(Bwd.append errors e) nfss
       | Ok _ as r -> r)
 
-and empty_witness_cube : type mode dom modality k n a c.
+and empty_witness_cube : type mode dom modality k a c.
     (mode, a, c) Ctx.t ->
-    (dom, modality, mode, k, n) Modality.filter_dim ->
+    (dom, modality, mode) Modality.t ->
     (k, dom Binding.t) CubeOf.t ->
     ((mode, c, potential) term, Reporter.Code.t list) Result.t =
- fun ctx modality nfs ->
+ fun ctx mu nfs ->
   (* First we check whether there are any empty types.  If not, there is no need to inspect the modality at all, and no hint message to report if the modality is not usable.  Note that all the terms have the same modality, so there's never any need to go past the first term with an empty type. *)
   let s = ref None in
   CubeOf.miter
@@ -2662,7 +2636,6 @@ and empty_witness_cube : type mode dom modality k n a c.
   match !s with
   | None -> Error []
   | Some (nf, Wrap dim) ->
-      let mu = Modality.filter_modality modality in
       (* Refuting a variable is matching against it with no branches, so its modality must be one a match could use as a window. *)
       if not (refuting_window mu) then Error [ Nonrefutable_modal_variable mu ]
       else
@@ -3023,9 +2996,7 @@ and check_codata : type mode a b n et.
                         (Unimplemented
                            "nonparametric modal fields of higher-dimensional codatatypes")
                   | Some Eq ->
-                      let newctx =
-                        Ctx.cube_vis lctx (Modality.filter_idempotent left_filter) x (self adj)
-                      in
+                      let newctx = Ctx.cube_vis lctx left x (self adj) in
                       (* Note the type of each field is checked *kinetically*: it's not part of the case tree. *)
                       let cty = check Kinetic newctx rty (universe (Modality.src right) D.zero) in
                       let entry =
@@ -3043,7 +3014,7 @@ and check_codata : type mode a b n et.
            fun adj ->
             let (Adjunction { left; right; _ }) = adj in
             let (Locked (plus_lock, lctx)) = Ctx.lock ctx right in
-            let newctx = Ctx.cube_vis lctx (Modality.filter_zero left) x (self adj) in
+            let newctx = Ctx.cube_vis lctx left x (self adj) in
             let (Degctx (plusmap, _, _)) = degctx newctx (Field.dim fld) in
             let fldty = singleton_fieldtype (Field.dim fld) plusmap (Term.Failed Kinetic) in
             Snoc
@@ -3073,7 +3044,7 @@ and check_codata : type mode a b n et.
                   | Some Eq, Some Eq ->
                       (* Exactly as for a lower field, we lock the context by the right adjoint and extend it by the self variable, annotated by the left adjoint (whose type "self" transports there along the adjunction unit).  We save the readback of the *locked* context, since checking this field at a nontrivial partial bijection requires eval-readbacking the field type's closure environment, which lives over it: the self variable is supplied to the field type after that degeneration rather than carried through it. *)
                       let (Locked (plus_lock, lctx)) = Ctx.lock ctx right in
-                      let newctx = Ctx.cube_vis lctx (Modality.filter_zero left) x (self adj) in
+                      let newctx = Ctx.cube_vis lctx left x (self adj) in
                       let fldtermctx = readback_ctx lctx in
                       (* Only then do we degenerate the whole thing by the field's intrinsic dimension, which makes the self variable into an i-dimensional cube along with the rest of the context. *)
                       let (Degctx (plusmap, degctx, _)) = degctx newctx i in
@@ -3735,7 +3706,7 @@ and synth : type mode a b s.
                 ( realize status (Term.Key { tm; cell; plus_tgt; plus_src }),
                   act_value (Lazy.force value.ty) (id_deg D.zero) cell )
             | Neq, None -> fatal (Missing_key (modality, lock)))
-        | Found (Lookup { result; value; dirt; modality; filter; insert; plus = plus_tgt }) -> (
+        | Found (Lookup { result; value; dirt; modality; insert; plus = plus_tgt }) -> (
             (* If this is a let-bound variable whose value contains occurrences of currently-being-defined constants, record that for any active occurrence-analysis scope. *)
             Positivity.record dirt;
             (* We extract the composite locking modality. *)
@@ -3747,7 +3718,7 @@ and synth : type mode a b s.
             let tm, ty =
               match result with
               | `Var (_, fa) ->
-                  ( Term.Var (Index (insert, fa, filter, plus_with_locks_of_plus_lock plus_src)),
+                  ( Term.Var (Index (insert, fa, modality, plus_with_locks_of_plus_lock plus_src)),
                     value.ty )
               | `Field (_, field) ->
                   (* TODO: Double-check that this zero is correct *)
@@ -3761,7 +3732,7 @@ and synth : type mode a b s.
                         modal_id dmode
                           (Var
                              (Index
-                                (insert, id_sface n, filter, plus_with_locks_of_plus_lock plus_src))),
+                                (insert, id_sface n, modality, plus_with_locks_of_plus_lock plus_src))),
                         field,
                         ins ),
                     Lazy.from_val
@@ -3865,9 +3836,7 @@ and synth : type mode a b s.
               | x :: xs ->
                   let newctx = Ctx.ext ctx modality x.value edom in
                   let (Locked (newplus, _)) = Ctx.lock newctx modality in
-                  let plus_tgt =
-                    plus_with_locks_of_dim_plus_lock D.zero (Modality.filter_zero modality) newplus
-                  in
+                  let plus_tgt = plus_with_locks_of_dim_plus_lock D.zero modality newplus in
                   let newcdom = weaken_gen plus_src cdom plus_tgt in
                   pi
                     (singleton_variables D.zero (View.hinted x.value edom))
@@ -3913,9 +3882,9 @@ and synth : type mode a b s.
                       | [] -> synth Kinetic ctx cod
                       | { value = x; loc = _ } :: xs -> (
                           let _, binds = dom_vars ctx modality edoms in
-                          let newctx = Ctx.cube_vis ctx kfilter x binds in
+                          let newctx = Ctx.cube_vis ctx modality x binds in
                           let (Locked (newplus, _)) = Ctx.lock newctx modality in
-                          let plus_tgt = plus_with_locks_of_dim_plus_lock k kfilter newplus in
+                          let plus_tgt = plus_with_locks_of_dim_plus_lock k modality newplus in
                           let newcdoms =
                             CubeOf.mmap
                               { map = (fun _ [ tm ] -> weaken_gen plus tm plus_tgt) }
@@ -3953,9 +3922,8 @@ and synth : type mode a b s.
                                           let (Filter_sface (fb, sfilter)) =
                                             Modality.filter_sface nfilter s in
                                           let sctx =
-                                            Ctx.cube_vis ctx
-                                              (Modality.filter_idempotent sfilter)
-                                              x (CubeOf.subcube fb binds) in
+                                            Ctx.cube_vis ctx modality x (CubeOf.subcube fb binds)
+                                          in
                                           (* As for the domains of an instantiated higher function-type, No_such_level indicates that some boundary of the codomain used an unavailable variable. *)
                                           let cod =
                                             Reporter.try_with ~fatal:(fun d ->
@@ -4043,7 +4011,6 @@ and synth : type mode a b s.
                 =
               Modality.filter modality n in
             let k = Modality.filtered n nfilter in
-            let kfilter = Modality.filter_idempotent nfilter in
             (* We check one group of domains, ending with a primary domain, which may be shared by some further variables (extras), each of which forms another group with only that domain.  The previous evaluated domain is supplied when the group starts with a domain that shares it. *)
             let rec group : type a b r ar c arc.
                 (mode, a, b) Ctx.t ->
@@ -4163,7 +4130,7 @@ and synth : type mode a b s.
                       (CubeOf.mmap { map = (fun _ [ x ] -> eval_term (Ctx.env lctx) x) } [ cdoms ])
                   in
                   let xsv = Variables (D.zero, D.zero_plus k, xs) in
-                  let newctx = Ctx.vis ctx kfilter D.zero (D.zero_plus k) xs binds af in
+                  let newctx = Ctx.vis ctx modality D.zero (D.zero_plus k) xs binds af in
                   let ccod =
                     match extras with
                     (* We likewise check the codomain against universe 0. *)
@@ -4220,9 +4187,7 @@ and synth : type mode a b s.
                           let (Filter_sface (fb, sfilter)) = Modality.filter_sface nfilter s in
                           let codxs = sub_variables fb xsv in
                           let (Any_ctx codctx) =
-                            Ctx.variables_vis ctx
-                              (Modality.filter_idempotent sfilter)
-                              codxs (CubeOf.subcube fb binds) in
+                            Ctx.variables_vis ctx modality codxs (CubeOf.subcube fb binds) in
                           let body = readback_at Kinetic codctx tm (Lazy.force ty) in
                           [ cod; Term.Lam (codxs, dom_sface s, sfilter, body) ] in
                         TubeOf.pmap { map } [ tyargs ] (Cons (Cons Nil)) in
@@ -4235,9 +4200,8 @@ and synth : type mode a b s.
                           | `Proper t -> (
                               let (Filter_sface (fb, sfilter)) = Modality.filter_sface nfilter s in
                               let (Any_ctx codctx) =
-                                Ctx.variables_vis ctx
-                                  (Modality.filter_idempotent sfilter)
-                                  (sub_variables fb xsv) (CubeOf.subcube fb binds) in
+                                Ctx.variables_vis ctx modality (sub_variables fb xsv)
+                                  (CubeOf.subcube fb binds) in
                               match TubeOf.find ecods t with
                               | `Neu (Head_apps (head, Any args)) ->
                                   Cod (sfilter, readback_neu codctx head args)
@@ -5128,13 +5092,12 @@ and check_tel_ext : type mode a b c ac.
     (mode, a, b, c Fwn.suc, ac) checked_tel =
  fun ctx (Tel_prev (modality, plus, cty, ety)) x tys ->
   let _, newnfs = dom_vars ctx modality (CubeOf.singleton ety) in
-  let newctx = Ctx.cube_vis ctx (Modality.filter_zero modality) x newnfs in
+  let newctx = Ctx.cube_vis ctx modality x newnfs in
   let next =
     match tys with
     | Same _ ->
         let (Locked (newplus, _)) = Ctx.lock newctx modality in
-        let plus_tgt =
-          plus_with_locks_of_dim_plus_lock D.zero (Modality.filter_zero modality) newplus in
+        let plus_tgt = plus_with_locks_of_dim_plus_lock D.zero modality newplus in
         Some (Tel_prev (modality, newplus, weaken_gen plus cty plus_tgt, ety))
     | _ -> None in
   let (Checked_tel (ctys, ctx)) = check_tel newctx ?prev:next tys in

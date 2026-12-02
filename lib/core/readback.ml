@@ -58,8 +58,9 @@ let rec sort_of_ty : type mode a z.
       match D.compare (TubeOf.inst tyargs) (BindCube.dim cods) with
       | Neq -> fatal (Dimension_mismatch ("sort_of_ty", TubeOf.inst tyargs, CubeOf.dim doms))
       | Eq ->
-          let args, newnfs = dom_vars ctx (Modality.filter_modality filter) doms in
-          let newctx = Ctx.invis ctx (Modality.filter_idempotent filter) newnfs in
+          let modality = Modality.filter_modality filter in
+          let args, newnfs = dom_vars ctx modality doms in
+          let newctx = Ctx.invis ctx modality newnfs in
           let output = tyof_app cods tyargs filter args in
           sort_of_ty ~isfunc:true newctx (view_type output "sort_of_ty"))
   | _ -> if isfunc then `Function else `Other
@@ -99,7 +100,7 @@ let rec arg_shape_of_ty : type mode a z. (mode, z, a) Ctx.t -> (mode, kinetic) v
               cod =
                 (fun () ->
                   let args, newnfs = dom_vars ctx modality doms in
-                  let newctx = Ctx.invis ctx (Modality.filter_idempotent filter) newnfs in
+                  let newctx = Ctx.invis ctx modality newnfs in
                   arg_shape_of_ty newctx (tyof_app cods tyargs filter args));
             })
   | _ -> Arg_none
@@ -260,7 +261,7 @@ type (_, _, _) meta_readback =
   | Let_var :
       (('a, ('modality, 'k) dim_entry) snoc, 'xmode, 'mu, 'mode, 'b) plus_with_locks
       * ('m, 'k) sface
-      * ('dom, 'modality, 'xmode, 'k, 'k) Modality.filter_dim
+      * ('dom, 'modality, 'xmode) Modality.t
       -> ('mode, 'd, 'b) meta_readback
 
 (* Test whether a zero-dimensional environment for a metavariable's context is the identity on that context weakened by some entries of the given ordered context, each of which may lie behind locks matching ones in the metavariable's context.  This is the same search as in find_meta_readback below, except that we don't look for variables let-bound to the metavariable. *)
@@ -347,20 +348,20 @@ let rec find_meta_readback : type mode a b c d x s mmode cfull dfull.
       | Snoc (rest, { vars = Alias; _ }, _), _ -> find_meta_readback meta fullctx rest env envctx
       | Snoc (rest, ({ vars = Vars; _ } as entry), _), _ -> (
           let k = Ctx.dim_entry entry in
-          let filter = Ctx.filter_entry entry in
+          let modality = Ctx.modality_entry entry in
           match
             match meta with
             | Meta_subject meta -> let_var_of_meta meta fullctx rest entry env envctx
             | Term_subject _ -> None
           with
-          | Some (SFace_of fa) -> Some (Let_var (plus_with_no_locks mode, fa, filter))
+          | Some (SFace_of fa) -> Some (Let_var (plus_with_no_locks mode, fa, modality))
           | None -> (
               (* If not, we remove it from the context and try again, weakening the result if successful. *)
               match find_meta_readback meta fullctx rest env envctx with
               | Some (Weakened_meta (plus, newplus)) ->
-                  Some (Weakened_meta (plus, plus_with_locks_dim newplus k filter))
-              | Some (Let_var (newplus, fa, f)) ->
-                  Some (Let_var (plus_with_locks_dim newplus k filter, fa, f))
+                  Some (Weakened_meta (plus, plus_with_locks_dim newplus k modality))
+              | Some (Let_var (newplus, fa, m)) ->
+                  Some (Let_var (plus_with_locks_dim newplus k modality, fa, m))
               | None -> None))
       | Weaken (rest, _), _ -> find_meta_readback meta fullctx rest env envctx
       | Lock _, Weaken (envctx, _) -> find_meta_readback meta fullctx ctx env envctx
@@ -378,8 +379,8 @@ let rec find_meta_readback : type mode a b c d x s mmode cfull dfull.
                 match find_meta_readback meta fullctx ctx env envctx with
                 | Some (Weakened_meta (plus, newplus)) ->
                     Some (Weakened_meta (plus_lock_suc plus g, plus_with_locks_lock newplus g))
-                | Some (Let_var (newplus, fa, filter)) ->
-                    Some (Let_var (plus_with_locks_lock newplus g, fa, filter))
+                | Some (Let_var (newplus, fa, modality)) ->
+                    Some (Let_var (plus_with_locks_lock newplus g, fa, modality))
                 | None -> None
               else None)
       | _ -> None)
@@ -403,14 +404,12 @@ let readback_at_idenv : type mode a x b n c d e.
           | Meta_subject meta -> Meta (meta, Kinetic)
           | Term_subject tm -> tm in
         Some (weaken_gen plus tm newplus)
-    | Some (Let_var (newplus, fa, filter)) -> (
+    | Some (Let_var (newplus, fa, modality)) -> (
         match subject with
         | Meta_subject _ -> (
             (* The variable can be referred to without a key only if the composite of the locks behind which it lies is its modal annotation. *)
-            match
-              Modality.compare (Modality.filter_modality filter) (plus_with_locks_modality newplus)
-            with
-            | Eq -> Some (Var (Index (Now, fa, filter, newplus)))
+            match Modality.compare modality (plus_with_locks_modality newplus) with
+            | Eq -> Some (Var (Index (Now, fa, modality, newplus)))
             | Neq -> None)
         (* Only a metavariable can be let-bound to a variable. *)
         | Term_subject _ -> None)
@@ -638,7 +637,7 @@ and readback_at_type : type mode a z s.
           let (Variables (m, mn, xs) as x) = View.fill_hints doms x in
           let args, newnfs = dom_vars ctx modality doms in
           let (Plus af) = N.plus (NICubeOf.out N.zero xs) in
-          let newctx = Ctx.vis ctx (Modality.filter_idempotent filter) m mn xs newnfs af in
+          let newctx = Ctx.vis ctx modality m mn xs newnfs af in
           let output = tyof_app cods tyargs filter args in
           at_same_depth ();
           let body =
@@ -652,7 +651,7 @@ and readback_at_type : type mode a z s.
       let Eq = eq_of_ins_zero ins in
       let name = View.fill_hints doms name in
       let newargs, newnfs = dom_vars ctx modality doms in
-      let (Any_ctx newctx) = Ctx.variables_vis ctx (Modality.filter_idempotent filter) name newnfs in
+      let (Any_ctx newctx) = Ctx.variables_vis ctx modality name newnfs in
       let output = tyof_app cods tyargs filter newargs in
       (* We carry through the eta-expansion flag so that iterated pi-types will eta-expand fully. *)
       Term.Lam
@@ -1045,8 +1044,7 @@ and readback_head : type mode s c z.
       (* The source of the key is supposed to be the modal annotation of the variable, while its target is supposed to be the composite of all the locks in the context to its right (including any added by the degeneracy).  So we remove its target from the context. *)
       let (Remove_lock (ctx, plus_tgt)) = Ctx.remove_lock ctx (Modalcell.vtgt key) in
       (* Now we look for the level variable in the remaining context. *)
-      let (Lookup
-             { result; value; dirt = _; modality; filter; insert; plus = Plus_with_locks (c, _) }) =
+      let (Lookup { result; value; dirt = _; modality; insert; plus = Plus_with_locks (c, _) }) =
         Ctx.find_level ctx level <|> No_such_level (PLevel level) in
       (* We check that (1) the modality annotating that variable is the source of the key, and (2) there are no more locks remaining to its right in the context. *)
       match (Modality.compare (Modalcell.vsrc key) modality, result, c) with
@@ -1055,7 +1053,7 @@ and readback_head : type mode s c z.
           let (Has_plus_lock plus_src) = plus_lock modality in
           (* If there's a nontrivial degeneracy, we act by it; otherwise we leave it off. *)
           let iplus = plus_with_locks_of_plus_lock plus_src in
-          let var = Term.Var (Index (insert, fa, filter, iplus)) in
+          let var = Term.Var (Index (insert, fa, modality, iplus)) in
           (* If we are reading back a projection of a field from a variable whose fields are displayed as field variables, the projection goes directly on the variable, inside any degeneracy and key.  This is the term that the elaborator produces for the field variable with that degeneracy and key, so it is displayed as such in field-variable syntax ("Id X", "X #η"), while in self-variable syntax they are displayed on the projection ("Id (x .X)", "x .X #η"). *)
           let var =
             match field with
@@ -1157,9 +1155,7 @@ and readback_pi : type c z dom modality mode k n.
    fun fa ->
     let (Filter_sface (fb, kfilter)) = Modality.filter_sface filter fa in
     let (Any_ctx sctx) =
-      Ctx.variables_vis ctx
-        (Modality.filter_idempotent kfilter)
-        (sub_variables fb x) (CubeOf.subcube fb newnfs) in
+      Ctx.variables_vis ctx modality (sub_variables fb x) (CubeOf.subcube fb newnfs) in
     let sargs = CubeOf.subcube fb args in
     let (BindFam b) = BindCube.find cods fa in
     at_same_depth ();
@@ -1228,8 +1224,7 @@ and readback_ordered_env : type mode n a b c d.
   (* Weakening and alias entries contribute nothing to the environment, so we skip them. *)
   | Weaken (envctx, _) -> readback_ordered_env ctx env envctx
   | Ext (envctx, { vars = Alias; _ }, _) -> readback_ordered_env ctx env envctx
-  | Ext (envctx, ({ plus_lock = dplus; bindings; filter = filtered; vars = Vars; _ } as entry), _)
-    ->
+  | Ext (envctx, ({ plus_lock = dplus; bindings; vars = Vars; _ } as entry), _) ->
       let modality = plus_lock_modality dplus in
       (* The dimension n of the environment gets filtered to m. *)
       let n = dim_env env in
@@ -1284,7 +1279,7 @@ and readback_ordered_env : type mode n a b c d.
           [ xs ] in
       (* For the recursive call, we remove the entry we found. *)
       let tmenv = readback_ordered_env ctx (remove_top env) envctx in
-      Ext { env = tmenv; plus = m_k; values = Term.Modal (modality, bplus, tmxs); filter; filtered }
+      Ext { env = tmenv; plus = m_k; values = Term.Modal (modality, bplus, tmxs); filter }
   | Lock (envctx, g) ->
       (* We strip off the corresponding Lock from the environment being read back, along with any prekeys on top of it. *)
       let (Restrict_keys (env, pre)) =
@@ -1314,8 +1309,7 @@ and readback_entry : type mode a x ax b bb dom modality n.
     (dom, modality, mode, x, n, b, bb) Ctx.entry ->
     (a, x, ax) N.plus ->
     (mode, ax, bb, modality, dom, n) readback_entry =
- fun rest ({ bindings; filter; _ } as e) ax ->
-  let modality = Modality.filter_modality filter in
+ fun rest ({ bindings; modality; _ } as e) ax ->
   let delayed = CubeOf.mmap { map = (fun _ [ b ] -> Binding.delay b) } [ bindings ] in
   let ctx = Ctx.of_ordered (Snoc (rest, { e with bindings = delayed }, ax)) in
   let (Locked (plus_lock, lctx)) = Ctx.lock ctx modality in
@@ -1339,7 +1333,7 @@ and readback_entry : type mode a x ax b bb dom modality n.
 and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a, b) ordered_termctx
     = function
   | Emp mode -> Emp mode
-  | Snoc (rest, ({ bindings; filter; vis; vars } as entry), af) -> (
+  | Snoc (rest, ({ bindings; modality = _; vis; vars } as entry), af) -> (
       let top = Binding.value (CubeOf.find_top bindings) in
       let (Readback_entry (plus_lock, lctx, bindings)) = readback_entry rest entry af in
       let rest = readback_ordered_ctx rest in
@@ -1355,13 +1349,13 @@ and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a
                 (f, x, fldty))
               fields in
           let vis = Vis { dim; plusdim; names; hasfields; fields; fplus } in
-          Ext (rest, { plus_lock; bindings; filter; vis; vars }, af)
+          Ext (rest, { plus_lock; bindings; vis; vars }, af)
       | Invis ->
           (* Invisible variables are anonymous, but we can still record display hints from their types, since after readback the types are terms and the hints can no longer be computed on demand.  Since this only affects display, if anything goes wrong computing the type we just skip the hints (though internal errors are still reported). *)
           let hints =
             Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
             View.hints_of_ty (Lazy.force top.ty) in
-          Ext (rest, { plus_lock; bindings; filter; vis = Invis { hints }; vars }, af))
+          Ext (rest, { plus_lock; bindings; vis = Invis { hints }; vars }, af))
   | Lock (ctx, lock) -> Lock (readback_ordered_ctx ctx, lock)
   | Weaken (ctx, code) -> Weaken (readback_ordered_ctx ctx, code)
 
@@ -1451,8 +1445,7 @@ and readback_constr_function : type mode lev e n.
           let modality = Modality.filter_modality filter in
           let name = View.fill_hints doms x in
           let newargs, newnfs = dom_vars ctx modality doms in
-          let (Any_ctx newctx) =
-            Ctx.variables_vis ctx (Modality.filter_idempotent filter) name newnfs in
+          let (Any_ctx newctx) = Ctx.variables_vis ctx modality name newnfs in
           let output = tyof_app cods tyargs filter newargs in
           let body =
             readback_constr_function newctx n c (Snoc (args, Modal (filter, newargs))) output in
@@ -1573,7 +1566,7 @@ and readback_codatafield : type mode a b cm cn ca cet iu ii iout.
                 }
                 [ insargs ])
              freshself in
-         let sctx = Ctx.cube_vis lctx (Modality.filter_idempotent lfilter) None selfbindings in
+         let sctx = Ctx.cube_vis lctx (Modality.filter_modality lfilter) None selfbindings in
          let selfnfs = CubeOf.mmap { map = (fun _ [ b ] -> Ctx.Binding.value b) } [ selfbindings ] in
          match cf with
          (* We display the type as it was *declared*: evaluated over the codatatype's own environment, keyed behind the right-adjoint lock and left there un-keyed (~key:`Nokey), exactly as check_codata checked it.  Hence we call tyof_lower_codatafield directly, supplying that environment and the self cube, rather than going through tyof_field, which recovers both from the *type* of an ambient term being projected; here there is no ambient term, only the self variable of the context we are displaying in. *)
