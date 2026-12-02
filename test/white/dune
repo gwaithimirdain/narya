@@ -40,7 +40,6 @@
  (action
   (diff modal_closure.expected modal_closure.output)))
 
-
 (env
  (_
   (flags
