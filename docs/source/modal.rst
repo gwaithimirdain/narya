@@ -17,13 +17,13 @@ Although Narya supports arbitrary mode theories, at present there is no way for 
 
 Fortunately, AI coding agents are quite good at implementing new mode theories, given a description of the 2-category and using the existing ones as templates.  So if you want a mode theory that Narya doesn't supply yet, just ask, and you may get it quickly.  (Although if your mode theory is complicated, you may need to do some work specifying an algorithm for computing with the 2-cells; AI can't always figure out such an algorithm itself.)
 
-The currently available mode theories are summarized in the :ref:`List of mode theories`, below.  A mode theory is selected by an ``option modal`` command at the beginning of a file, such as
+The currently available mode theories are summarized in the :ref:`List of mode theories`, below.  A mode theory is selected by an :ref:`option` command at the beginning of a file such as
 
 .. code-block:: none
 
    option modal ≔ composable functors
 
-This command can also be given a parenthesized, comma-separated list of clauses that customize the mode theory, as described below and under :ref:`Option`.  Like all :ref:`type theory options<Agreement of options>`, it must appear in every file that uses that mode theory; a file without one uses the default mode theory, called ``trivial``, which has one mode and no nonidentity modalities.
+This command can also be given a parenthesized, comma-separated list of clauses that customize the mode theory, as described below.  Like all option commands, it must appear in *every* file that uses that mode theory.  A file without an ``option modal`` command defaults to the ``trivial`` mode theory, which has one mode and only the identity modality and modal cell.
 
 For illustration purposes, in the rest of this section we will use the following example mode theories:
 
@@ -76,7 +76,7 @@ In addition, a mode theory can mark some modalities as having further properties
 * A *tangible* modality can appear in the domain of :ref:`Modal function-types` and the arguments of constructors of :ref:`Modal datatypes`.
 * Every modality has a *transparency*, which determines the datatypes for which it can appear as the window in :ref:`Windowed matches`.
 * A *sinister* modality must be a left adjoint in the mode theory, and can appear on the self variable of :ref:`Modal records and codata`.
-* A *discrete* modality trivializes parametricity on its image; see :ref:`Discrete modalities`.
+* A *discrete* modality trivializes parametricity on its image; see :ref:`Modal parametric discreteness`.
 * A *locker* modality, which must be discrete, guards the application of parametricity; see :ref:`Modally guarded parametricity`.
 
 
@@ -85,7 +85,7 @@ Modal cells
 
 The 2-cells in the mode theory are also specified by generators.  For instance, in the ``adjunction`` mode theory there are generating cells ``η : 1 ⇒ □△`` and ``ε : △□ ⇒ 1``.  "Horizontal" composites of these 2-cells (that is, composites along 0-cells, i.e. along modes), in applicative order (same order as modality composition) are named by combining them with a dot ``.``, so for instance ``η.η : 1 ⇒ □△□△``.  Horizontal composites with identity cells, a.k.a. "whiskering", are notated by combining generating cells with modality names, so for instance ``□△.η : □△ ⇒ □△□△``.
 
-Accordingly, cell names inhabit the same domain as modality names, and cannot conflict with them; and if all modalities are single characters, cell names cannot be concatenations of modality names.  Each mode theory gives names to all its generators; those that are "important" and can be renamed appear in the :ref:`List of mode theories`, and can be renamed with a ``modalcells`` clause in the ``option modal`` command.  (Locally posetal mode theories have no renameable cells.)
+Accordingly, cell names inhabit the same domain as modality names, and cannot conflict with them; and if all modalities are single characters, cell names cannot be concatenations of modality names.  Each mode theory gives names to all its generators; those that are "important" and can be renamed appear in the :ref:`List of mode theories`, and can be renamed with a ``modalcells`` clause in the ``option modal`` command.
 
 There is no syntax for notating "vertical" composites (composites along 1-cells, i.e. along modalities), because the only place that 2-cell names appear in code is as *key* operations on terms, and keying by a vertical composite is the same as keying by each cell individually.  See :ref:`Keys`.
 
@@ -280,9 +280,9 @@ In principle, a window modality can be applied to *any* match: the datatype does
 
 * ``singleton``: The modality can be a window for a match on any *non-recursive single-constructor* datatype.  This is the minimum necessary to ensure we can prove functoriality of modal operators, as above.  All the modalities in the standard mode theories have at least this transparency (though some in :ref:`discrete mode theories <Modal parametric discreteness>` do not).
 
-* ``nonrecursive``: The modality can be a window for a match on any *non-recursive* datatype, including those with zero constructors.  This means that the modal operator preserves finite colimits (or, at least, finite coproducts; other finite colimits must wait for :ref:`Higher inductive types`).  Since left adjoints preserve colimits, all the left adjoints in the standard mode theories have at least this transparency, such as ``△`` in most theories that have it.  This is also the transparency required of the modality annotating a pattern variable of empty type in order for it to refute an omitted branch of a match.
+* ``nonrecursive``: The modality can be a window for a match on any *non-recursive* datatype, including those with zero constructors.  This means that the modal operator preserves finite colimits (or, at least, finite coproducts, including the initial object; other finite colimits must wait for :ref:`Higher inductive types`).  Since left adjoints preserve colimits, all the left adjoints in the standard mode theories have at least this transparency, such as ``△`` in most theories that have it.  This is also the minimum transparency required of the modality annotating a pattern variable of empty type in order for it to refute an omitted branch of a match.
 
-* ``finitary``: The modality can be a window for a match on any non-recursive datatype, and also on a recursive one all of whose recursive occurrences are *direct*, meaning that the type of some constructor argument is exactly an instance of the datatype (or family of datatypes, possibly mutual) being defined.  Thus each constructor has some fixed finite number of recursive arguments.  For instance, the natural numbers ``data [ zero. | suc. (_ : ℕ) ]`` are allowed, as are lists and binary trees, but a W-type ``data [ sup. (a : A) (f : B a → W) ]`` is not, since the argument ``f`` consists of a whole ``B a``-indexed family of recursive arguments.  Similarly, an occurrence of the datatype inside some other datatype, or in an index, is not direct, and neither (at present) is any recursive occurrence in a datatype defined by ``let rec``.  No modality in the standard mode theories has this transparency by default.
+* ``finitary``: The modality can be a window for a match on any non-recursive datatype, and also on a recursive one all of whose recursive occurrences are *direct*, meaning that the type of some constructor argument is exactly an instance of the datatype (or family of datatypes, possibly mutual) being defined.  Thus each constructor has some fixed finite number of recursive arguments.  For instance, the natural numbers ``data [ zero. | suc. (_ : ℕ) ]`` are allowed, as are lists and binary trees, but a W-type ``data [ sup. (a : A) (f : B a → W) ]`` is not, since the argument ``f`` is not direct, consisting of a whole ``B a``-indexed family of recursive arguments.  Similarly, an occurrence of the datatype inside some other datatype, or in an index, is not direct, and neither (at present) is any recursive occurrence in a datatype defined by ``let rec``.  No modality in the standard mode theories has this transparency by default.  However, inverse images of geometric morphisms do preserve initial algebras of finitary algebraic theories, including the natural numbers object, so it is sensible to give this transparency to any left adjoint modality with that intended semantics.
 
 * ``any``: The modality can be a window for any match at all.  This is a very strong property: it implies that the modal operator preserves all recursive datatypes.  The only nonidentity modality in the standard mode theories with this transparency by default is ``△`` in ``tconn``; this is semantically justified because it is the inverse image of a locally connected geometric morphism, so it preserves both colimits and function-types, out of which inductive types are constructed (at least in Grothendieck topoi) by transfinite iteration.  (Some additional modalities have this transparency in :ref:`discrete mode theories <Modal parametric discreteness>`.)
 

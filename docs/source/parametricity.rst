@@ -6,21 +6,15 @@ Narya's support for parametricity builds on the primitives discussed in :ref:`Ob
 Names for parametricity
 -----------------------
 
-Parametricity mode is activated by starting a file with a command of the form
+Parametricity mode is activated by starting a file with an :ref:`option` command of the form
 
 .. code-block:: none
 
    option parametric LETTER (NAMES) ≔ ARITY
 
-(See :ref:`Option` for the general behavior of such commands.)  This also chooses the notation for the direction of parametricity, replacing the primitives ``refl``, ``Id``, and ``ap``, as well as the superscript letter ``e``, of the HOTT notation that we used in :ref:`Observational higher dimensions`.  The ``LETTER``, which is required, must be a single lowercase letter, and is used in generic degeneracies.  The ``NAMES`` are a comma-separated list of formally-synonymous prefix names for the basic degeneracy.  The first name, corresponding to ``refl``, is used as the default for 1-dimensional degeneracies.  If there is a second name, corresponding to ``Id``, it is used for 1-dimensional degeneracies of types and type families.  And if there is a third name, corresponding to ``ap``, it is used for 1-dimensional degeneracies of other functions.  If the parenthesized list is omitted, there are no such names, and only generic degeneracies can be used.  (The name of ``sym`` cannot be changed or removed, and likewise for the digits used in generic degeneracies to indicate permuted dimensions.)
+This also chooses the notation for the direction of parametricity, replacing the primitives ``refl``, ``Id``, and ``ap``, as well as the superscript letter ``e``, of the HOTT notation that we used in :ref:`Observational higher dimensions`.  The ``LETTER``, which is required, must be a single lowercase letter, and is used in generic degeneracies.  The ``NAMES``, which are optional, are a comma-separated list of formally-synonymous prefix names for the basic degeneracy.  The first name, corresponding to ``refl``, is used as the default for 1-dimensional degeneracies.  If there is a second name, corresponding to ``Id``, it is used for 1-dimensional degeneracies of types and type families.  And if there is a third name, corresponding to ``ap``, it is used for 1-dimensional degeneracies of other functions.  If the parenthesized list is omitted, there are no such names, and only generic degeneracies can be used.  (The name of ``sym`` cannot be changed or removed, and likewise for the digits used in generic degeneracies to indicate permuted dimensions.)
 
-Finally, the ``ARITY``, which is also required, is the number of endpoints of a bridge.  This is usually 2, and we will assume so until :ref:`Varying the arity of parametricity`.  Thus, to use parametricity with the notation of HOTT, you can write
-
-.. code-block:: none
-
-   option parametric e (refl, Id, ap) ≔ 2
-
-In the rest of our discussion of parametricity we will assume the option
+Finally, the ``ARITY``, which is also required, is the number of endpoints of a bridge.  This is usually 2, and we will assume so until :ref:`Varying the arity of parametricity`.  Until then, will assume the command
 
 .. code-block:: none
 
@@ -28,7 +22,7 @@ In the rest of our discussion of parametricity we will assume the option
 
 where ``p`` stands for *parametricity*, ``rel`` for *relation* or *relatedness*, and ``Br`` for *bridge* types.  In this notation, we now restate the defining feature of parametricity: a higher-dimensional type such as ``A₂ : Br Type A₀ A₁`` is completely characterized by its instantiations ``A₂ a₀ a₁``, so that ``Br Type A₀ A₁`` is equivalent to the type ``A₀ → A₁ → Type`` of correspondences.
 
-Remember that this command must appear in *every* file of a development that uses parametricity, since files can only import other files that use the same type theory (see :ref:`Agreement of options`).
+Remember that this command must appear in *every* file of a development that uses parametricity, since files can only import other files that use the same type theory.
 
 
 Bridge types of the universe

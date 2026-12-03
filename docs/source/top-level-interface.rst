@@ -33,24 +33,15 @@ Formatting output
 Type theory flags (deprecated)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The type theory that Narya implements should be chosen with :ref:`option commands<Option>` in source files, not on the command line.  The following older flags still work, but Narya emits a deprecation warning if any of them are given.
+Narya's type theory admits a number of variations, which are selected with the :ref:`option command<Option>`.  These variations used to be selected with the following command-line flags, which are now deprecated.  They should be changed to use ``option`` commands as follows:
 
-- ``-parametric``: Parametricity rather than higher observational type theory
-- ``-direction X,Y,Z``: Set the letter and names of the direction of parametricity
-- ``-arity N``: Set the arity of parametricity to ``N`` (0 ≤ N ≤ 9)
-- ``-internal`` and ``-external``: Set whether parametricity is internal or external
-- ``-THEORY``: Select a mode theory, with the words of its name joined by hyphens, e.g. ``-spatial`` or ``-composable-functors``.  The discrete version of a mode theory is selected by a separate flag such as ``-discrete-spatial``.
-- ``-modes X,Y,Z``, ``-modalities X,Y,Z``, and ``-modalcells X,Y,Z``: Rename the modes, modalities, and modal cells
-- ``-dtt``: Equivalent to ``-parametric -arity 1 -direction d -external -discrete-tconn``
-
-For instance, instead of ``-parametric -direction p,rel,Br -arity 1 -discrete-spatial`` you should write
-
-.. code-block:: none
-
-   option parametric p (rel, Br) ≔ 1
-   option modal ≔ spatial (discrete ≔ p)
-
-There are no flags for setting the :ref:`transparency<Windowed matches>` of a modality; this can only be done with an ``option`` command.  If you do use these flags, then they must not conflict with the ``option`` commands in any file, as described under :ref:`Agreement of options`.
+- ``-parametric``: use ``option parametric``.
+- ``-direction X,Y,Z`` and ``-arity N``: use ``option parametric X (Y,Z) ≔ N``.
+- ``-internal`` and ``-external``: suffix ``(internal)`` or ``(external)`` to ``option parametric``.
+- individual mode theory flags such as ``-adjunction``: use ``option modal ≔ adjunction``, etc.
+- discrete mode theory flags such as ``-discrete-adjunction``: use ``option modal ≔ adjunction (discrete ≔ X)`` where ``X`` is the parametricity letter.
+- ``-modes X,Y,Z``, ``-modalities X,Y,Z``, and ``-modalcells X,Y,Z``: use the ``modes ≔ X,Y,Z``, ``modalities ≔ X,Y,Z``, and ``modalcells ≔ X,Y,Z`` parameters of ``option modal``.
+- ``-dtt``: use ``option dtt``.
 
 Execution
 ---------
@@ -70,65 +61,16 @@ Option
 
 .. code-block:: none
 
-   option parametric LETTER [(NAME, NAME, NAME)] ≔ ARITY [(internal)]
-   option parametric LETTER [(NAME, NAME, NAME)] ≔ ARITY (external)
+   option parametric LETTER [(NAME, NAME, NAME)] ≔ ARITY [(internal)|(external)]?
    option modal ≔ THEORY [(CLAUSE, CLAUSE, …)]
    option dtt
 
-Choose the type theory that Narya implements.  Such commands must come at the beginning of a file, before any other commands (but comments can precede them), since the type theory can't change partway through a run.
+Choose the type theory that Narya implements.  For details, see :ref:`Parametricity`, :ref:`Modal type theory`, :ref:`Modal parametric discreteness`, :ref:`External parametricity`, and :ref:`Displayed type theory`.  Not all combinations of options are compatible; compatibility is checked together once all ``option`` commands have been read.  The absence of any ``option parametric`` indicates :ref:`Higher Observational Type Theory`, while the absence of any ``option modal`` indicates the trivial mode theory.
 
-- ``option parametric`` selects :ref:`Parametricity`, instead of the default :ref:`Higher Observational Type Theory`.  The ``LETTER`` and ``NAME`` s are discussed under :ref:`Names for parametricity`, the ``ARITY`` under :ref:`Varying the arity of parametricity`, and ``external`` under :ref:`External parametricity`; ``internal`` is the default.
+There can be only one type theory in a single run of Narya; to change the type theory you must restart it.  Thus, option commands must come at the beginning of a file, before any other commands (although they can be preceded by comments), and :ref:`imported <File imports>` files must contain the same option commands.  Options are not inherited by imports; each file must specify them explicitly.  (In the future, it may be possible to translate between theories, for instance to import a file from the trivial mode theory to a nontrivial one.)
 
-- ``option modal`` selects one of the mode theories in the :ref:`List of mode theories`, instead of the default trivial one.  The name of a theory can consist of several words, such as ``composable functors``.  Each ``CLAUSE`` is one of the following.  (The transparency clause can be repeated for different modalities.)
+By contrast, command-line ``-e`` strings, standard input (``-``), and interactive mode (including Proof General) accept whatever options are already in force from other files or strings that may already have been executed.  If there are no such, they may specify option commands before any other commands.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command other than ``option``, ``chdir``, ``display``, ``show``, or ``undo`` is executed.  Thus, if several ``-e`` strings are given, all the options must be in the first one.  In interactive mode, you can ``undo`` an ``option`` command and give a different one as long as the type theory has not been fixed yet; after that, if you undo back past it you can only give the same one again (or else restart Narya).
 
-  - ``discrete ≔ LETTER``: use the :ref:`discrete version<Modal parametric discreteness>` of the theory, relative to the direction of parametricity denoted by ``LETTER``.
-  - ``modes ≔ NAME NAME …``: rename the :ref:`modes<Modes>`.
-  - ``modalities ≔ NAME NAME …``: rename the :ref:`modalities<Modalities>`.
-  - ``modalcells ≔ NAME NAME …``: rename the :ref:`modal cells<Modal cells>`.
-  - ``transparent MODALITY ≔ TRANSPARENCY``: set the :ref:`transparency<Windowed matches>` of a generating modality, which is one of ``none``, ``singleton``, ``nonrecursive``, ``finitary``, or ``any``.
-
-- ``option dtt`` selects :ref:`Displayed type theory`.  It is an abbreviation for
-
-  .. code-block:: none
-
-     option parametric d ≔ 1 (external)
-     option modal ≔ tconn (discrete ≔ d)
-
-For instance, a file could begin with
-
-.. code-block:: none
-
-   option parametric p (rel, Br) ≔ 2
-   option modal ≔ adjunction (discrete ≔ p, modalities ≔ disc pts, transparent pts ≔ nonrecursive)
-
-Not all combinations of options are compatible: for instance, some mode theories restrict the arity, or don't allow external parametricity.  All the options are checked together once they have all been read, so the order of the ``option`` commands doesn't matter.
-
-The ``option`` commands choose the type theory, and are unrelated to the :ref:`display settings<Display>`, which affect only how output is printed and can be changed at any time.
-
-Agreement of options
-""""""""""""""""""""
-
-There can be only one type theory in a single run of Narya, so everything loaded in that run must agree about it.  What this means depends on where the options are specified:
-
-- A *file* always specifies the type theory *completely*.  That is, a file with no ``option parametric`` command asserts that it uses higher observational type theory, and a file with no ``option modal`` command asserts that it uses the trivial mode theory.  Thus the meaning of a file doesn't depend on how Narya was invoked, and a file can only be imported by files that specify exactly the same options.  In particular, ``option`` commands are not inherited through ``import``: every file of a development must contain them.
-
-- Command-line ``-e`` strings, standard input (``-``), and commands entered in interactive mode specify only the options that they mention, and accept whatever is already in force for the others.  So after loading a file you don't need to repeat its options:
-
-  .. code-block:: none
-
-     narya file.ny -e 'echo foo'
-
-  while if there is no file, you can put the options at the beginning of the first string:
-
-  .. code-block:: none
-
-     narya -e 'option parametric p (rel, Br) ≔ 2 axiom A : Type echo Br A'
-
-  or, in interactive mode with no files or strings loaded, enter them before any other command.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command that depends on it is executed (that is, any command other than ``option``, ``chdir``, ``display``, ``show``, and ``undo``), with all options that have not been mentioned taking their default values.  In particular, if you use several ``-e`` strings, all the options must be in the first one.  In interactive mode, you can ``undo`` an ``option`` command and give a different one as long as the type theory has not been fixed yet; after that, if you undo back past it you can only give the same one again, and you must restart Narya to change it.
-
-- The deprecated :ref:`command-line flags<Type theory flags (deprecated)>` likewise specify only the options that they mention.  But since a file specifies all the options, flags can only agree or conflict with it, not add to it.
-
-If any of these disagree, Narya reports an error listing the options that differ.
 
 Def
 ^^^
@@ -278,7 +220,7 @@ Display
 
    display NAME ≔ VALUE
 
-Set one of the display settings (that are also set by command-line flags).  These affect only how terms are displayed; to choose the type theory, see :ref:`Option`.  The possible display settings are:
+Set one of the display settings (that are also set by command-line flags).  The possible display settings are:
    
 .. code-block:: none
 

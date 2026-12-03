@@ -25,7 +25,7 @@ let fake_interacts : string Bwd.t ref = ref Emp
 (* Undocumented flag used for testing: always display ANSI colors even if the terminal doesn't support them. *)
 let use_ansi = ref false
 
-(* The mode theory selection flags, generated from the registry in Modal.Theories.  That registry records each theory's compatibility requirements (whether it needs parametricity, whether it permits externality, whether it restricts the arity) as data, so that they can all be checked at once by Options.validate rather than by replaying mutable references in the order the flags happened to be written. *)
+(* The mode theory selection flags, generated from the registry in Modal.Theories.  That registry records each theory's compatibility requirements (whether it needs parametricity, whether it permits externality, whether it restricts the arity) as data, so that they can all be checked at once by Options.validate. *)
 let theory_flags =
   List.concat_map
     (fun (e : Modal.Theories.entry) ->
