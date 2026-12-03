@@ -14,8 +14,21 @@ module Trie = Yuujinchou.Trie
 let __COMPILE_VERSION__ =
   Option.value ~default:(-1) (int_of_string_opt ("0x" ^ [%blob "version.txt"]))
 
-(* The modification time of a file.  We follow symlinks, since a file loaded through a symlink is modified when its target is.  (The tests in FileUtil.test, such as Is_older_than, compare against the modification time of a symlink itself.) *)
-let mtime file = (FileUtil.stat ~dereference:true file).modification_time
+(* We decide whether a compiled file, or a file already loaded in this run, is up to date by comparing digests of the contents of source files, rather than their modification times, which can be misleading: files can be copied or unpacked with their modification times preserved, and a filesystem may record them too coarsely to distinguish a compilation from an edit made just after it.  Reading a file follows symlinks, so a file loaded through a symlink is modified when its target is.
+
+   To avoid hashing a file again every time it's imported, we cache the digests during each outermost load (see load_file).  A file is very unlikely to change during that time, and if it does, the digest we record is the one we saw first, so the change will be noticed later. *)
+let digests : (FilePath.filename, Digest.t) Hashtbl.t = Hashtbl.create 20
+
+(* The digest of a source file, or None if it can't be read. *)
+let source_digest file =
+  match Hashtbl.find_opt digests file with
+  | Some d -> Some d
+  | None -> (
+      match Digest.file file with
+      | d ->
+          Hashtbl.replace digests file d;
+          Some d
+      | exception Sys_error _ -> None)
 
 (* Sets of filenames, used to add each file only once to the transitive imports of a file. *)
 module Filenames = Set.Make (String)
@@ -100,21 +113,21 @@ module Loaded = struct
   }
 
   type _ Effect.t +=
-    | Add_to_files : FilePath.filename * data -> unit Effect.t
-    | Get_file : FilePath.filename -> (data * float) option Effect.t
+    | Add_to_files : FilePath.filename * data * Digest.t option -> unit Effect.t
+    | Get_file : FilePath.filename -> (data * Digest.t option) option Effect.t
     | Add_to_scope : Scope.trie -> unit Effect.t
     | Get_scope : Scope.trie Effect.t
 
   open Effect.Deep
 
   let run f =
-    (* All the files that have been loaded so far in this run of the program, along with their export namespaces, file identifiers, files that *they* import transitively, modification time when they were loaded, and whether they were explicitly invoked on the command line. *)
-    let loaded_files : (FilePath.filename, data * float) Hashtbl.t = Hashtbl.create 20 in
+    (* All the files that have been loaded so far in this run of the program, along with their export namespaces, file identifiers, files that *they* import transitively, digest of the source that was loaded, and whether they were explicitly invoked on the command line. *)
+    let loaded_files : (FilePath.filename, data * Digest.t option) Hashtbl.t = Hashtbl.create 20 in
     (* The complete merged namespace of all the files explicitly given on the command line so far.  Imported into -e and -i.  We compute it lazily because if there is no -e or -i we don't need it.  (And also so that we won't try to read the flags before they're set.)  It starts as the "current" namespace, which should be the top-level one. *)
     let loaded_contents : Scope.trie Lazy.t ref = ref (Lazy.from_val (Scope.get_visible ())) in
     try f () with
-    | effect Add_to_files (file, data), k ->
-        Hashtbl.add loaded_files file (data, mtime file);
+    | effect Add_to_files (file, data, digest), k ->
+        Hashtbl.add loaded_files file (data, digest);
         continue k ()
     | effect Get_file file, k -> continue k (Hashtbl.find_opt loaded_files file)
     | effect Add_to_scope trie, k ->
@@ -128,8 +141,8 @@ module Loaded = struct
   let get_scope () = Effect.perform Get_scope
   let get_file file = Effect.perform (Get_file file)
 
-  let add_to_files filename trie globals file old_imports explicit =
-    Effect.perform (Add_to_files (filename, { trie; globals; file; old_imports; explicit }))
+  let add_to_files filename trie globals file old_imports explicit digest =
+    Effect.perform (Add_to_files (filename, { trie; globals; file; old_imports; explicit }, digest))
 end
 
 (* Written after all the marshaled values in a compiled file, so that we can tell whether a compiled file is complete before we start loading it. *)
@@ -149,18 +162,28 @@ let open_temp_file ofile =
         if n < 100 && Sys.file_exists tmpfile then go (n + 1) else raise e in
   go 0
 
-(* Save all the definitions from a given loaded file to a compiled disk file, along with other data such as the command-line type theory flags, the imported files, and the (supplied) export namespace.  We write to a temporary file and then rename it onto the compiled file, so that another run never sees a partially written compiled file, and an interrupted run doesn't leave one behind. *)
-let marshal (file : File.t) (filename : FilePath.filename) (trie : Scope.trie) =
+(* Save all the definitions from a given loaded file to a compiled disk file, along with other data such as the command-line type theory flags, the digest of the source that was executed, the imported files and the digests of their sources, and the (supplied) export namespace.  We write to a temporary file and then rename it onto the compiled file, so that another run never sees a partially written compiled file, and an interrupted run doesn't leave one behind. *)
+let marshal (file : File.t) (filename : FilePath.filename) (digest : Digest.t) (trie : Scope.trie) =
   if __COMPILE_VERSION__ > 0 && not (Flags.read ()).no_write_compiled then
     let ofile = FilePath.replace_extension filename "nyo" in
+    let imports = (Loading.get ()).imports in
+    let import_digests =
+      Bwd.map
+        (fun (_, ifile) ->
+          match Loaded.get_file ifile with
+          | Some (_, d) -> d
+          | None -> fatal (Anomaly "import not loaded in marshal"))
+        imports in
     try
       let tmpfile, chan = open_temp_file ofile in
       try
         (try
            Marshal.to_channel chan __COMPILE_VERSION__ [];
            (Flags.read ()).marshal chan;
+           Marshal.to_channel chan digest [];
            Marshal.to_channel chan file [];
-           Marshal.to_channel chan (Loading.get ()).imports [];
+           Marshal.to_channel chan imports [];
+           Marshal.to_channel chan import_digests [];
            Global.to_channel_origin chan (File file) [];
            Parser.Scope.to_channel chan trie [];
            Marshal.to_channel chan (Loading.get ()).actions [];
@@ -181,9 +204,8 @@ let marshal (file : File.t) (filename : FilePath.filename) (trie : Scope.trie) =
 let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
     (filename : FilePath.filename) =
   let ofile = FilePath.replace_extension filename "nyo" in
-  (* To load a compiled file, first of all both the compiled file and its source file must exist, and the compiled file must be not older than the source.  (If the source was reformatted at the time of compiling, they could be exactly the same age.) *)
-  if FileUtil.test Is_file filename && FileUtil.test Is_file ofile && mtime ofile >= mtime filename
-  then
+  (* To load a compiled file, first of all both the compiled file and its source file must exist. *)
+  if FileUtil.test Is_file filename && FileUtil.test Is_file ofile then
     (* We read the whole compiled file into memory, and check that it is complete (it could have been truncated, e.g. by an older version of Narya that didn't write compiled files atomically), before unmarshaling anything from it.  Otherwise we could fail partway through after having already modified the global state.  If it isn't complete, we treat it like an outdated compiled file and load the source instead. *)
     match
       Option.bind
@@ -198,43 +220,47 @@ let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
           (* We also check it was compiled with the same type theory flags as us. *)
           match (Flags.read ()).unmarshal chan with
           | Ok () ->
-              let old_file = (Istream.unmarshal chan : File.t) in
-              (* Now we make sure none of the files *it* imports (transitively) have been modified more recently than the compilation, and that they have all been compiled. *)
-              let old_imports = (Istream.unmarshal chan : (File.t * FilePath.filename) Bwd.t) in
-              let omtime = mtime ofile in
-              if
-                Bwd.for_all
-                  (fun (_, ifile) ->
-                    let oifile = FilePath.replace_extension ifile "nyo" in
-                    FileUtil.test Is_file oifile
-                    && mtime oifile >= mtime ifile
-                    && mtime ifile <= omtime)
-                  old_imports
-              then (
-                (* If so, we load all those files (from their compiled versions, or make sure that they were already loaded) right away.  We don't need their returned namespaces, since we aren't typechecking our compiled file.  Since the list is transitive and we load every file in it, a file that was already loaded only needs to check its own modification time, not those of its imports. *)
-                Mbwd.miter
-                  (fun [ (_, ifile) ] ->
-                    let _ = load_file ~check_imports:false ifile false in
-                    ())
-                  [ old_imports ];
-                (* We create a hashtable mapping the old files to new ones. *)
-                let table = Hashtbl.create 20 in
-                Mbwd.miter
-                  (fun [ (i, ifile) ] -> Hashtbl.add table i (lookup ifile))
-                  [ old_imports ];
-                Hashtbl.add table old_file file;
-                let find_in_table x =
-                  Hashtbl.find_opt table x
-                  <|> Anomaly "missing file identifier while unmarshaling compiled file" in
-                (* Now we load the definitions from the compiled file, replacing all the old files by the new ones. *)
-                let unit_entry = Global.from_istream_origin find_in_table chan (File file) in
-                let trie = Parser.Scope.from_istream chan find_in_table in
-                (* We check whether the compiled file had any actions, and issue a warning if so *)
-                if (Istream.unmarshal chan : bool) then emit (Actions_in_compiled_file ofile);
-                (* We return the imports with their *new* file identifiers, since they will be stored with this file and copied into the imports of any file that imports it, hence also into its compiled file.  The old identifiers are only meaningful relative to the run that compiled this file, and in the current run they could belong to different files. *)
-                Some
-                  (trie, unit_entry, Bwd.map (fun (_, ifile) -> (lookup ifile, ifile)) old_imports))
-              else None
+              (* And that it was compiled from the source as it is now. *)
+              let digest = (Istream.unmarshal chan : Digest.t) in
+              if source_digest filename <> Some digest then None
+              else
+                let old_file = (Istream.unmarshal chan : File.t) in
+                (* Now we make sure none of the files *it* imports (transitively) have been modified since the compilation, and that they have all been compiled. *)
+                let old_imports = (Istream.unmarshal chan : (File.t * FilePath.filename) Bwd.t) in
+                let import_digests = (Istream.unmarshal chan : Digest.t option Bwd.t) in
+                if
+                  Bwd.length import_digests = Bwd.length old_imports
+                  && Bwd.for_all2
+                       (fun (_, ifile) idigest ->
+                         FileUtil.test Is_file (FilePath.replace_extension ifile "nyo")
+                         && idigest <> None
+                         && source_digest ifile = idigest)
+                       old_imports import_digests
+                then (
+                  (* If so, we load all those files (from their compiled versions, or make sure that they were already loaded) right away.  We don't need their returned namespaces, since we aren't typechecking our compiled file.  Since the list is transitive and we load every file in it, a file that was already loaded only needs to check itself for modifications, not its imports. *)
+                  Mbwd.miter
+                    (fun [ (_, ifile) ] ->
+                      let _ = load_file ~check_imports:false ifile false in
+                      ())
+                    [ old_imports ];
+                  (* We create a hashtable mapping the old files to new ones. *)
+                  let table = Hashtbl.create 20 in
+                  Mbwd.miter
+                    (fun [ (i, ifile) ] -> Hashtbl.add table i (lookup ifile))
+                    [ old_imports ];
+                  Hashtbl.add table old_file file;
+                  let find_in_table x =
+                    Hashtbl.find_opt table x
+                    <|> Anomaly "missing file identifier while unmarshaling compiled file" in
+                  (* Now we load the definitions from the compiled file, replacing all the old files by the new ones. *)
+                  let unit_entry = Global.from_istream_origin find_in_table chan (File file) in
+                  let trie = Parser.Scope.from_istream chan find_in_table in
+                  (* We check whether the compiled file had any actions, and issue a warning if so *)
+                  if (Istream.unmarshal chan : bool) then emit (Actions_in_compiled_file ofile);
+                  (* We return the imports with their *new* file identifiers, since they will be stored with this file and copied into the imports of any file that imports it, hence also into its compiled file.  The old identifiers are only meaningful relative to the run that compiled this file, and in the current run they could belong to different files. *)
+                  Some
+                    (trie, unit_entry, Bwd.map (fun (_, ifile) -> (lookup ifile, ifile)) old_imports))
+                else None
           | Error flags ->
               emit (Incompatible_flags (filename, flags));
               None)
@@ -245,15 +271,17 @@ let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
 and load_file ?(check_imports = true) filename top =
   if not (FilePath.check_extension filename "ny") then fatal (Invalid_filename filename);
   let filename = normalize_filename (Loading.get ()).cwd filename in
+  (* An outermost load starts with a fresh cache of digests, so that it notices files modified since earlier ones. *)
+  if Bwd.is_empty (Loading.get ()).parents then Hashtbl.reset digests;
   match Loaded.get_file filename with
-  | Some ({ trie; globals; file; old_imports; explicit = top' }, loaded_mtime) ->
-      (* If we already loaded that file, first we check that neither it nor any of its imports have been modified more recently that when they were loaded.  Each file is compared against its own loading time; an import is quite normally newer than the file that imports it. *)
-      if mtime filename > loaded_mtime then fatal (Library_modified filename);
+  | Some ({ trie; globals; file; old_imports; explicit = top' }, loaded_digest) ->
+      (* If we already loaded that file, first we check that neither it nor any of its imports have been modified since they were loaded. *)
+      if source_digest filename <> loaded_digest then fatal (Library_modified filename);
       if check_imports then
         Bwd.iter
           (fun (_, f) ->
             match Loaded.get_file f with
-            | Some (_, fmtime) -> if mtime f > fmtime then fatal (Library_modified f)
+            | Some (_, fdigest) -> if source_digest f <> fdigest then fatal (Library_modified f)
             | None -> ())
           old_imports;
       (* We add it back into Global, and to the 'all' namespace if it wasn't already there. *)
@@ -261,7 +289,7 @@ and load_file ?(check_imports = true) filename top =
       if top && not top' then (
         Loaded.add_to_scope trie;
         (* Ensure that it's marked as having been loaded explicitly. *)
-        Loaded.add_to_files filename trie globals file old_imports true);
+        Loaded.add_to_files filename trie globals file old_imports true loaded_digest);
       (* We also add it, and the files it imports, to the list of things imported by the current ambient file, since that list is supposed to be transitive.  (The other branch appends the same thing, in the same order, after loading the file.)  TODO: Should that go in execute_command Import? *)
       Loading.add_imports (Snoc (Emp, (file, filename)));
       Loading.add_imports old_imports;
@@ -290,13 +318,14 @@ and load_file ?(check_imports = true) filename top =
             }
         @@ fun () ->
         (* If there's a compiled version, and we aren't in source-only mode, and this file wasn't specified explicitly on the command-line, we try loading the compiled version. *)
-        let trie, globals, old_imports, which =
+        let trie, globals, old_imports, which, digest =
           let flags = Flags.read () in
           match
             if flags.source_only || List.mem filename flags.top_files then None
             else unmarshal file rename filename
           with
-          | Some (trie, globals, old_imports) -> (trie, globals, old_imports, `Compiled)
+          | Some (trie, globals, old_imports) ->
+              (trie, globals, old_imports, `Compiled, source_digest filename)
           | None ->
               (* If we are in source-only mode, or this file was specified explicitly on the command-line, or if unmarshal failed (e.g. the compiled file is outdated), we load it from source. *)
               if not top then emit (Loading_file filename);
@@ -306,39 +335,52 @@ and load_file ?(check_imports = true) filename top =
                   Some (Buffer.create 100)
                 else None in
               let renderer = Option.map (PPrint.ToBuffer.pretty 1.0 (Display.columns ())) buf in
+              (* The digest of the source that we execute. *)
+              let digest = source_digest filename in
               (* Parse and execute the file and save its exported trie and global definitions *)
               let exported, unsolved, failed =
                 execute_source ~holes_allowed:top file ?renderer (`File filename) in
               (* We don't reformat a file that had errors, since the errors might be displayed later, referring to locations in the file as it is now. *)
-              (match buf with
-              | Some buf when not failed -> (
-                  (* If the reformatted version didn't change, do nothing. *)
-                  let infile = open_in_bin filename in
-                  let oldstr =
-                    Fun.protect ~finally:(fun () -> close_in infile) @@ fun () ->
-                    really_input_string infile (in_channel_length infile) in
-                  if oldstr <> Buffer.contents buf then
-                    try
-                      (* Back up the original file to a new backup file name. *)
-                      let bakfile, n = (filename ^ ".bak.", ref 0) in
-                      while FileUtil.test Is_file (bakfile ^ string_of_int !n) do
-                        n := !n + 1
-                      done;
-                      let bakfile = bakfile ^ string_of_int !n in
-                      FileUtil.cp [ filename ] bakfile;
-                      (* Overwrite the file with its reformatted version. *)
-                      let outfile = open_out filename in
-                      Fun.protect ~finally:(fun () -> close_out outfile) @@ fun () ->
-                      output_string outfile (Buffer.contents buf)
-                      (* Ignore file errors (e.g. read-only source file) *)
-                    with Sys_error _ -> ())
+              (* If we reformat the file, then afterwards its source is the reformatted one. *)
+              let digest =
+                match buf with
+                | Some buf when not failed ->
+                    (* If the reformatted version didn't change, do nothing. *)
+                    let infile = open_in_bin filename in
+                    let oldstr =
+                      Fun.protect ~finally:(fun () -> close_in infile) @@ fun () ->
+                      really_input_string infile (in_channel_length infile) in
+                    if oldstr <> Buffer.contents buf then
+                      try
+                        let newstr = Buffer.contents buf in
+                        (* Back up the original file to a new backup file name. *)
+                        let bakfile, n = (filename ^ ".bak.", ref 0) in
+                        while FileUtil.test Is_file (bakfile ^ string_of_int !n) do
+                          n := !n + 1
+                        done;
+                        let bakfile = bakfile ^ string_of_int !n in
+                        FileUtil.cp [ filename ] bakfile;
+                        (* Overwrite the file with its reformatted version. *)
+                        let outfile = open_out filename in
+                        ( Fun.protect ~finally:(fun () -> close_out outfile) @@ fun () ->
+                          output_string outfile newstr );
+                        let digest = Digest.string newstr in
+                        Hashtbl.replace digests filename digest;
+                        Some digest
+                        (* Ignore file errors (e.g. read-only source file) *)
+                      with Sys_error _ -> digest
+                    else digest
+                | _ -> digest in
+              (* Save the compiled version, if it contains no holes (holes contain a functional value) and no errors.  We check (bypassing the cache) that the source didn't change while we were executing it, since then we don't know which version we executed. *)
+              (match digest with
+              | Some d when unsolved = 0 && not failed ->
+                  if (try Some (Digest.file filename) with Sys_error _ -> None) = digest then
+                    marshal file filename d exported
               | _ -> ());
-              (* Save the compiled version, if it contains no holes (holes contain a functional value) and no errors. *)
-              if unsolved = 0 && not failed then marshal file filename exported;
-              (exported, Global.find_file file, (Loading.get ()).imports, `Source) in
+              (exported, Global.find_file file, (Loading.get ()).imports, `Source, digest) in
         (* Then we add it to the table of loaded files and (possibly) the content of top-level files. *)
         if not top then emit (File_loaded (filename, which));
-        Loaded.add_to_files filename trie globals file old_imports top;
+        Loaded.add_to_files filename trie globals file old_imports top digest;
         if top then Loaded.add_to_scope trie;
         (trie, (Loading.get ()).imports) in
       (* We add the files that it imports to those of the current file, since the imports list is supposed to be transitive. *)

@@ -19,9 +19,24 @@ Import compiled files
    ￮ axiom a0 assumed
   
 
-Modified files are recompiled
+Merely touching a file doesn't make it be recompiled, since what matters is its contents
 
   $ touch one.ny
+
+  $ narya -v two.ny
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/one.ny (compiled)
+  
+   ￫ info[I0001]
+   ￮ axiom a0 assumed
+  
+
+Modified files are recompiled, even if their modification time is older than that of the
+compiled file
+
+  $ echo '` a comment' >> one.ny
+
+  $ touch -t 202001010000 one.ny
 
   $ narya -v two.ny
    ￫ info[I0003]
@@ -93,7 +108,7 @@ Requiring a file multiple times
 
 Files are recompiled if their dependencies need to be
 
-  $ touch one.ny
+  $ echo '` another comment' >> one.ny
 
   $ narya -v four.ny
    ￫ info[I0003]
@@ -125,6 +140,49 @@ Files are recompiled if their dependencies need to be
   
    ￫ info[I0001]
    ￮ axiom a2 assumed
+  
+
+A file is recompiled if a file it imports has changed since it was compiled, even if that import
+has been recompiled since then by another file
+
+  $ echo '` yet another comment' >> one.ny
+
+  $ narya three.ny
+
+  $ narya -v four.ny
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/one.ny (compiled)
+  
+   ￫ info[I0003]
+   ￮ loading file: $TESTCASE_ROOT/two.ny
+  
+   ￫ info[I0001]
+   ￮ axiom a0 assumed
+  
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/two.ny (source)
+  
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/three.ny (compiled)
+  
+   ￫ info[I0001]
+   ￮ axiom a2 assumed
+  
+
+A file that was reformatted when it was compiled isn't recompiled because of that
+
+  $ cat >unformatted.ny <<EOF
+  > axiom   B :Type
+  > EOF
+
+  $ narya unformatted.ny
+
+  $ cat unformatted.ny
+  axiom B : Type
+
+  $ narya -v -e 'import "unformatted"'
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/unformatted.ny (compiled)
   
 
 A file is loaded from source if a file it imports has no compiled version at all: whether an
