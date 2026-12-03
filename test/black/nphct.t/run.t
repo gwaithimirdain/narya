@@ -30,12 +30,15 @@ directly, and its instances construct and project as expected.
   a
     : A
   
-   ￫ error[E0203]
-   ￭ $TESTCASE_ROOT/nphct.ny
-   28 | def ♭√√ (A : ♭| Type) : Type ≔ codata [ x .rroot.ee : A ]
-      ^ invalid field name: .rroot.e.e
+   ￫ info[I0000]
+   ￮ constant ♭√√ defined
   
-  [1]
+   ￫ info[I0000]
+   ￮ constant √√a defined
+  
+  a
+    : A
+  
 
 Without the modality, an ordinary parameter IS degenerated in the higher field's
 context, so the same field type fails to check: the parameter A becomes a square
@@ -157,7 +160,8 @@ of type Type⁽ᵉ⁾ A.0 A.1, which is not a Type.
             (√_ext (Γhat Γ A B) (Ahat Γ A B) (Bhat Γ A B) (x0, x1, x2, u0, u1)
                (x0, x1, x2, u0, u1) rfl.
                (id_√_iso Γ A B x0 x1 x2 u0 u1
-                .fro (id_√_iso Γ A B x0 x1 x2 u0 u1 .to a)) a _comatch.F0.0{…}))
+                .fro (id_√_iso Γ A B x0 x1 x2 u0 u1 .to a)) a
+               [ #(gen) .fst.p ↦ rfl. | .snd ↦ rfl. ]))
          (id_√_iso Γ A B x0 x1 x2 u0 u1
           .to_fro (id_√_iso Γ A B x0 x1 x2 u0 u1 .to a))
   

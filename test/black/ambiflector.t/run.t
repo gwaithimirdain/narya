@@ -39,7 +39,7 @@
    ￮ constant roundtrip_good_ok defined
   
    ￫ info[I0000]
-   ￮ constant Neg defined
+   ￮ constant ♮ defined
   
    ￫ info[I0000]
    ￮ constant mk defined
@@ -154,3 +154,91 @@ Under arity 1, using a ♮-locked argument filters out the parametric dimension,
     : Br B (f x₀ (a x₀))
   
 
+
+The zero key is displayed, since elaboration would insert the identity rather than zero; but an identity key isn't.
+
+  $ narya -e "option modal ≔ ambiflector axiom A : Type" -e "def z (b : A) : A ≔ b #ø" -e "about z" -e "def i (b : A) : A ≔ b" -e "about i"
+  b ↦ b #ø
+    : (b : A) → A
+  
+  b ↦ b
+    : (b : A) → A
+  
+
+A field variable used behind a lock is displayed with the key of its
+self-variable outside it, including in an unequal-heads message where the
+heads are compared at the head end of a spine that crosses a modal field.
+
+  $ narya field_var_key.ny
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/field_var_key.ny
+   7 | def T : Type ≔ sig ( x : C, p : Id N ((x :♮| _) .fld) ((x :♮| _) .fld), q : Id N ((d .y :♮| _) .fld) ((d .y :♮| _) .fld), r : Id (Id N ((x :♮| _) .fld) ((x :♮| _) .fld)) p q )
+     ^ term synthesized type
+         N⁽ᵉ⁾ ((d .y :♮| _) .fld) ((d .y :♮| _) .fld)
+       but is being checked against type
+         N⁽ᵉ⁾ ((x :♮| _) .fld) ((x :♮| _) .fld)
+       unequal head terms:
+         d
+       does not equal
+         x
+  
+  [1]
+
+  $ narya -show-unique-keys field_var_key.ny
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/field_var_key.ny
+   7 | def T : Type ≔ sig ( x : C, p : Id N ((x :♮| _) .fld) ((x :♮| _) .fld), q : Id N ((d .y :♮| _) .fld) ((d .y :♮| _) .fld), r : Id (Id N ((x :♮| _) .fld) ((x :♮| _) .fld)) p q )
+     ^ term synthesized type
+         N⁽ᵉ⁾ ((d .y :♮| _) .fld) ((d .y :♮| _) .fld)
+       but is being checked against type
+         N⁽ᵉ⁾ ((x #η :♮| _) .fld) ((x #η :♮| _) .fld)
+       unequal head terms:
+         d
+       does not equal
+         x #η
+  
+  [1]
+
+A degenerated field variable with a key is read back with the projection
+inside the degeneracy and key, as the elaborator produces it.  So in
+self-variable syntax (here because a field name clashes with a parameter)
+they are displayed on the projection.
+
+  $ narya -show-implicits -show-unique-keys field_var_key_deg.ny -e "about T" -e "about T'"
+  sig (
+    x : C,
+    p : N⁽ᵉᵉᵉ⁾ {(x #η :♮| _) .fld} {(x #η :♮| _) .fld}
+          {(refl x #η :♮| _) .fld} {(x #η :♮| _) .fld} {(x #η :♮| _) .fld}
+          {(refl x #η :♮| _) .fld} {(refl x #η :♮| _) .fld}
+          {(refl x #η :♮| _) .fld} ((refl (refl (x #η)) :♮| _) .fld)
+          {(x #η :♮| _) .fld} {(x #η :♮| _) .fld} {(refl x #η :♮| _) .fld}
+          {(x #η :♮| _) .fld} {(x #η :♮| _) .fld} {(refl x #η :♮| _) .fld}
+          {(refl x #η :♮| _) .fld} {(refl x #η :♮| _) .fld}
+          ((refl (refl (x #η)) :♮| _) .fld) {(refl x #η :♮| _) .fld}
+          {(refl x #η :♮| _) .fld} ((refl (refl (x #η)) :♮| _) .fld)
+          {(refl x #η :♮| _) .fld} {(refl x #η :♮| _) .fld}
+          ((refl (refl (x #η)) :♮| _) .fld) ((refl (refl (x #η)) :♮| _) .fld)
+          ((refl (refl (x #η)) :♮| _) .fld) )
+    : Type
+  
+  x ↦
+  sig (
+    𝑥 .x : C,
+    𝑥 .p : N⁽ᵉᵉᵉ⁾ {(𝑥 .x #η :♮| _) .fld} {(𝑥 .x #η :♮| _) .fld}
+             {(refl (𝑥 .x) #η :♮| _) .fld} {(𝑥 .x #η :♮| _) .fld}
+             {(𝑥 .x #η :♮| _) .fld} {(refl (𝑥 .x) #η :♮| _) .fld}
+             {(refl (𝑥 .x) #η :♮| _) .fld} {(refl (𝑥 .x) #η :♮| _) .fld}
+             ((refl (refl (𝑥 .x #η)) :♮| _) .fld) {(𝑥 .x #η :♮| _) .fld}
+             {(𝑥 .x #η :♮| _) .fld} {(refl (𝑥 .x) #η :♮| _) .fld}
+             {(𝑥 .x #η :♮| _) .fld} {(𝑥 .x #η :♮| _) .fld}
+             {(refl (𝑥 .x) #η :♮| _) .fld} {(refl (𝑥 .x) #η :♮| _) .fld}
+             {(refl (𝑥 .x) #η :♮| _) .fld}
+             ((refl (refl (𝑥 .x #η)) :♮| _) .fld)
+             {(refl (𝑥 .x) #η :♮| _) .fld} {(refl (𝑥 .x) #η :♮| _) .fld}
+             ((refl (refl (𝑥 .x #η)) :♮| _) .fld)
+             {(refl (𝑥 .x) #η :♮| _) .fld} {(refl (𝑥 .x) #η :♮| _) .fld}
+             ((refl (refl (𝑥 .x #η)) :♮| _) .fld)
+             ((refl (refl (𝑥 .x #η)) :♮| _) .fld)
+             ((refl (refl (𝑥 .x #η)) :♮| _) .fld) )
+    : (x : N) → Type
+  

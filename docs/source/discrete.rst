@@ -118,9 +118,18 @@ we have ``circle. : (_ :△| A) → △ A``, and therefore for the bridge type w
 
 In other words, ``Br (△ A)`` is a datatype indexed by two copies of ``△ A`` with one constructor of this type.  Using this, it's easy to prove that indeed ``Br (△ A) u₀ u₁`` is equivalent to ``eq (△ A) u₀ u₁``, in other words ``△ A`` is discrete as defined above.
 
-Discrete modalities can also be pellucid, transparent, or translucent.  However, a discrete modality cannot currently be used as a window modality for a match against a higher-dimensional datatype.  This is not a semantic restriction, but a limitation of the structure of contexts in Narya; it would be possible to work around but we haven't done it yet.
+Discrete modalities can also be pellucid, transparent, or translucent.  A discrete modality can also be used as a :ref:`window modality <Windowed matches>` for a match against a higher-dimensional datatype.  In this case the window modality annotates all the pattern variables, but it does not remove any of their boundaries, since the discriminee was already higher-dimensional behind the window.  For instance, in ``-discrete-spatial`` with ``-parametric`` we can write
 
-In particular, the preferred replacement for the deprecated :ref:`strictly discrete datatypes <Strictly discrete datatypes (experimental and deprecated)>` is now to use a two-mode theory with discreteness and work with ordinary datatypes at the ``Disc`` mode, under the discrete window ``△`` when working at the ``Type`` mode.  Thus, for instance, we can prove things at ``Type`` by induction over the ``Disc``-natural-numbers ``ℕ`` using a ``△`` window, and no higher-dimensional versions of ``ℕ`` appear even when recursing into higher dimensions.
+.. code-block:: none
+
+   def prod (A B : Type) : Type ≔ data [ pair. (a : A) (b : B) ]
+
+   def bfst (A B :♭| Type) (u₀ u₁ :♭| prod A B) (u₂ :♭| Br (prod A B) u₀ u₁) : prod A A
+     ≔ match u₂ [ pair. a b ⤇ pair. a.0 a.1 ]
+
+where the variables in the branch are ``a.0 :♭| A`` and ``a.1 :♭| A`` and ``a.2 :♭| Br A a.0 a.1``, and similarly for ``b``.  By contrast, if an argument of a constructor is itself annotated by a discrete modality, then the higher-dimensional versions of that constructor have only one such argument, as above, and hence so do the patterns that match them.
+
+In particular, a good way to work with discrete datatypes is to use a two-mode theory with discreteness and work with ordinary datatypes at the ``Disc`` mode, under the discrete window ``△`` when working at the ``Type`` mode.  Thus, for instance, we can prove things at ``Type`` by induction over the ``Disc``-natural-numbers ``ℕ`` using a ``△`` window, and no higher-dimensional versions of ``ℕ`` appear even when recursing into higher dimensions.
 
 
 Codiscrete records and codata

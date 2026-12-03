@@ -27,15 +27,15 @@ let note_deprecated_flag f =
   if not (Bwd.exists (fun x -> x = f) !deprecated_flags) then
     deprecated_flags := Snoc (!deprecated_flags, f)
 
-(* The deprecated strict parametric discreteness is not one of the type theory options proper (see Core.Options): it is set only from the command line and is not subject to the agreement check, so that a library can still be loaded both with and without it while old code is ported. *)
-let discreteness = ref false
 let source_only = ref false
+let no_write_compiled = ref false
 let number_metas = ref true
 let parenthesize_arguments = ref false
 let extra_spaces = ref true
-let show_function_boundaries = ref false
-let show_type_boundaries = ref false
+let show_implicits = ref false
+let display_size = ref Display.default.size
 let show_unique_keys = ref false
+let show_notations = ref true
 let variables = ref None
 
 (* Helpers for the command-line flags that set individual type theory options. *)
@@ -170,7 +170,6 @@ let install_options ~install_hott (opts : Options.t) =
   check_names opts.modes opts.modalities opts.modalcells opts.transparencies;
   (* The universe notations are named after the modes, so they can only be installed once the mode theory is. *)
   Parser.Builtins.install_universes ();
-  Core.Discrete.set !discreteness;
   Options.set_installed opts;
   if opts.hott then install_hott () else Check.gel_ok := true
 
@@ -184,6 +183,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
   (* Only the builtins that don't depend on the mode theory can be installed now; the universe notations wait until the options are fixed. *)
   Parser.Builtins.install ();
   Parser.Scope.Mod.run @@ fun () ->
+  Unparse.MetaDefs.run_empty @@ fun () ->
   Display.run
     ~init:
       {
@@ -191,9 +191,12 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
         metas = (if !number_metas then `Numbered else `Anonymous);
         argstyle = (if !parenthesize_arguments then `Parens else `Spaces);
         spacing = (if !extra_spaces then `Wide else `Narrow);
-        function_boundaries = (if !show_function_boundaries then `Show else `Hide);
-        type_boundaries = (if !show_type_boundaries then `Show else `Hide);
+        implicits = (if !show_implicits then `Show else `Hide);
         unique_keys = (if !show_unique_keys then `Show else `Hide);
+        notations = (if !show_notations then `Show else `Hide);
+        degeneracy_names = Display.default.degeneracy_names;
+        lets = Display.default.lets;
+        size = !display_size;
         holes = `Without_number;
         variables =
           (match !variables with
@@ -204,12 +207,14 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
   Annotate.run @@ fun () ->
   Readback.Displaying.run ~env:false @@ fun () ->
   Core.Positivity.run @@ fun () ->
+  Core.Meta.run_owner @@ fun () ->
   (* A temporary Reporter.run to report these errors *)
   ( Reporter.run
       ~emit:(fun d ->
         if !verbose || d.severity = Error || d.severity = Warning then
           Reporter.display ?use_ansi ~output:stderr d)
-      ~fatal:(fun d ->
+      ~mortal:(Reporter.display ?use_ansi ~output:stderr)
+      ~fatal:(fun _ d ->
         Reporter.display ?use_ansi ~output:stderr d;
         raise Exit)
   @@ fun () ->
@@ -227,7 +232,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
     | Some str ->
         List.iter
           (fun x ->
-            Reporter.try_with ~fatal:(fun _ -> Reporter.fatal (Invalid_variable [ x ])) @@ fun () ->
+            Reporter.try_with ~fatal:(fun _ -> fatal (Invalid_variable [ x ])) @@ fun () ->
             match Lexer.single x with
             (* We require y = x so that names with surrounding whitespace, which the lexer would skip over, are also rejected, since the raw string is what gets stored in the Display state. *)
             | Some (Ident [ y ]) when y = x && Lexer.valid_var y -> ()
@@ -239,7 +244,8 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
     ~emit:(fun d ->
       if !verbose || d.severity = Error || d.severity = Warning then
         Reporter.display ?use_ansi ~output:stderr d)
-    ~fatal:(fun d ->
+    ~mortal:(Reporter.display ?use_ansi ~output:stderr)
+    ~fatal:(fun _ d ->
       Reporter.display ?use_ansi ~output:stderr d;
       raise Exit)
   @@ fun () ->
@@ -251,7 +257,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
       Bwd.fold_right
         (fun input acc ->
           match input with
-          | `File file -> FilePath.make_absolute (Sys.getcwd ()) file :: acc
+          | `File file -> Execute.normalize_filename (Sys.getcwd ()) file :: acc
           | _ -> acc)
         !inputs [] in
     Subtype.run @@ fun () ->
@@ -261,6 +267,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
           cmdline = !cmdline_options;
           install = install_options ~install_hott;
           source_only = !source_only;
+          no_write_compiled = !no_write_compiled;
           top_files;
           reformat = !reformat;
         }
@@ -272,6 +279,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
           cwd = Sys.getcwd ();
           parents = Emp;
           imports = Emp;
+          imported = Execute.Filenames.empty;
           actions = false;
           source = "the command line";
           options = Options.empty;
@@ -298,6 +306,8 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
                 Execute.load_string ~init_visible:(Execute.Loaded.get_scope ())
                   "command-line exec string" content in
               `String in
+        (* Within an input, we go on after a failing command, but if an input had any errors we stop, since later inputs may depend on it. *)
+        if Reporter.moribund () then Reporter.fatal (Fatalize "input");
         if Global.unsolved_holes () > 0 then Reporter.fatal (Open_holes_remaining source))
       [ !inputs ];
     (* If no input has fixed the type theory yet and we aren't about to enter an interactive loop -- during the higher observational bootstrap, say -- then the command-line flags determine it, and this is where they are validated.  When we *are* entering an interactive loop we leave the options open, so that an "option" block at the top of the buffer being processed can still fix them; see Execute.interactive_options. *)

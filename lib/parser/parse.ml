@@ -37,11 +37,17 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
   let locate (loc : Asai.Range.t) (value : 'a) : 'a Asai.Range.located = { value; loc = Some loc }
   let locate_opt (loc : Asai.Range.t option) (value : 'a) : 'a Asai.Range.located = { value; loc }
 
+  (* The ending tokens in effect at a hole, which it remembers so that a term solving it can be parsed in the same situation (see Command.Parse.solve). *)
+  let stop_tokens : type rt rs. (rt, rs) tokmap -> Token.t list =
+   fun stop -> TokMap.fold (fun tok _ toks -> tok :: toks) stop []
+
+  (* A notation tree is always entered by way of a token (or a field) that has just been parsed; we pass its location along, to report an ambiguity there. *)
   let rec tree : type tight strict.
+      Asai.Range.t ->
       (tight, strict) tree ->
       Observations.partial ->
       (Observations.partial * (tight, strict) notation_in_interval) t =
-   fun t obs ->
+   fun loc t obs ->
     match t with
     | Inner ({ term = Some e; _ } as br) -> (
         inner_nonterm br obs
@@ -54,8 +60,8 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
     | Inner ({ term = None; _ } as br) -> inner_nonterm br obs
     | Done_open (lt, n) -> return (obs, Open_in_interval (lt, n))
     | Done_closed n -> return (obs, Closed_in_interval n)
-    | Lazy (lazy t) -> tree t obs
-    | Ambiguity_closed strs | Ambiguity strs -> fatal (Parsing_ambiguity strs)
+    | Lazy (lazy t) | Tagged { subtree = (lazy t); _ } -> tree loc t obs
+    | Ambiguity_closed strs | Ambiguity strs -> fatal ~loc (Parsing_ambiguity strs)
 
   (* Parse an inner branch of a tree except for the possibility of a term. *)
   and inner_nonterm : type tight strict.
@@ -74,11 +80,11 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
                  | Some br, Field (x, p) -> Some ((br, `Term (Field (x, p, w))), state)
                  | _ -> None))) in
     match x with
-    | `Token (tok, `Noss, w) -> tree br (Observations.snoc_tok obs (tok, (w, Some loc)))
+    | `Token (tok, `Noss, w) -> tree loc br (Observations.snoc_tok obs (tok, (w, Some loc)))
     | `Token (tok, `Ss, w) ->
         let* sups = supers in
-        tree br (Observations.snoc_sstok obs ((tok, (w, Some loc)), sups))
-    | `Term x -> tree br (Observations.snoc_term obs (locate loc x))
+        tree loc br (Observations.snoc_sstok obs ((tok, (w, Some loc)), sups))
+    | `Term x -> tree loc br (Observations.snoc_term obs (locate loc x))
 
   and tree_op : type tight strict.
       (tight, strict) tokmap ->
@@ -92,11 +98,11 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
              | Some (br, ss) -> Some ((br, ss, tok, w), state)
              | None -> None)) in
     match ss with
-    | `Noss -> tree optree (Observations.snoc_tok obs (tok, (w, Some loc)))
+    | `Noss -> tree loc optree (Observations.snoc_tok obs (tok, (w, Some loc)))
     | `Ss ->
         let* sups = supers in
         let _ = (tok, w, sups) in
-        tree optree (Observations.snoc_sstok obs ((tok, (w, Some loc)), sups))
+        tree loc optree (Observations.snoc_sstok obs ((tok, (w, Some loc)), sups))
 
   and entry : type tight strict.
       (tight, strict) entry -> (observations * (tight, strict) notation_in_interval) t =
@@ -163,7 +169,15 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
                        | `Constr x -> Constr (x, w)
                        | `Placeholder -> Placeholder w
                        | `Hole (number, contents) ->
-                           Hole { li = tight; ri; ws = w; num = ref number; contents })));
+                           Hole
+                             {
+                               li = tight;
+                               ri;
+                               stops = stop_tokens stop;
+                               ws = w;
+                               num = ref number;
+                               contents;
+                             })));
             } in
     (* Then "lclosed" ends by calling "lopen" with its interval and ending ops, and also its own result (with extra argument added if necessary).  Note that we don't incorporate d.tightness here; it is only used to find the delimiter of the right-hand argument if the notation we parsed was right-open.  In particular, therefore, a right-closed notation can be followed by anything, even a left-open notation that binds tighter than it does; the only restriction is if we're inside the right-hand argument of some containing right-open notation, so we inherit a "tight" from there.  *)
     lopen tight stop res
@@ -374,6 +388,7 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
                                                         {
                                                           li = No.Interval.empty;
                                                           ri;
+                                                          stops = stop_tokens stop;
                                                           ws = w;
                                                           num = ref number;
                                                           contents;
@@ -407,7 +422,8 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
     let* tm = lclosed li tokmap in
     match tm.get ri with
     | Ok tm -> return (Wrap tm)
-    | Error e -> fatal (Anomaly ("Outer term failed: " ^ e))
+    (* This can only happen if a right tightness interval was supplied that the term doesn't fit in, as when parsing a term to solve a hole in the position of that hole. *)
+    | Error _ -> unexpected ""
 
   module Lex_and_parse =
     Parse_with_lexer.Make_utf8 (Origin) (Lexer.Token_whitespace) (Final) (SemanticError)
@@ -431,7 +447,7 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
   (* Strip off the initial Bof token attached to initial comments and whitespace, and return that whitespace. *)
   let bof = step (fun state _ (tok, ws) -> if tok = Bof then Some (ws, state) else None)
 
-  (* TODO: Save the whitespace! *)
+  (* Parse a string consisting only of a term.  This discards any whitespace and comments before the term (those after it are part of the term).  That's all right because it is only used to re-parse terms that we have just printed, which never start with whitespace: any comments before a term in the user's input belong to the preceding token of the command, such as the ≔ of "solve" and "split". *)
   let term_only ?li ?ri () =
     let* _ = bof in
     term ?li ?ri []
@@ -440,7 +456,7 @@ end
 module Term = struct
   module C = Combinators (ParseTree)
 
-  let parse ?li ?ri (source : Asai.Range.source) : C.Lex_and_parse.t =
+  let parse (source : Asai.Range.source) : C.Lex_and_parse.t =
     let (env : Range.Data.t), run =
       match source with
       | `String src ->
@@ -452,8 +468,8 @@ module Term = struct
             fun p -> C.Lex_and_parse.run_on_channel ic p ) in
     Range.run ~env @@ fun () ->
     let p =
-      C.Lex_and_parse.make Lexer.Parser.start
-        (C.Basic.make (Origin.current ()) (C.term_only ?li ?ri ())) in
+      C.Lex_and_parse.make Lexer.Parser.start (C.Basic.make (Origin.current ()) (C.term_only ()))
+    in
     let p = run p in
     C.ensure_success p
 

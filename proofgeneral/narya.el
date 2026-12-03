@@ -1,18 +1,41 @@
-;;;narya.el --- Proof General instance for Narya
+;;; narya.el --- Proof General instance for Narya  -*- lexical-binding: t -*-
+
+;; URL: https://github.com/gwaithimirdain/narya
+;; Version: 0.1
+;; Package-Requires: ((emacs "29.1") (proof-general "4.5"))
+;; Keywords: languages
+
+;;; Commentary:
+
+;; This is a Proof General mode for the proof assistant Narya.  It lives
+;; outside the Proof General directory: rather than being listed in
+;; `proof-assistant-table-default', it registers itself when loaded, and the
+;; autoloads below make visiting a .ny file load it.
+
+;;; Code:
+
+;;;###autoload (autoload 'narya-mode "narya" "Major mode for Narya proof scripts." t)
+;;;###autoload (add-to-list 'auto-mode-alist '("\\.ny\\'" . narya-mode))
+;;;###autoload (add-to-list 'completion-ignored-extensions ".nyo")
 
 (eval-and-compile
   (require 'proof-site)
+  ;; Proof General's built-in instances are registered in
+  ;; `proof-assistant-table-default'; since we aren't, add ourselves here.
+  (add-to-list 'proof-assistant-table '(narya "Narya" "ny" nil (".nyo")))
+  ;; This must precede loading `pg-custom', which defines the per-assistant
+  ;; settings (like `narya-toolbar-entries') for the assistant configured here.
+  (proof-ready-for-assistant 'narya "Narya")
   (require 'pg-custom)
   (require 'proof)
   (require 'proof-config)
-  (require 'proof-easy-config)
-  (proof-ready-for-assistant 'narya))        ;; compilation for narya
+  (require 'proof-easy-config))
 
 (require 'narya-syntax)
 (require 'font-lock)
 (require 'ansi-color)
 
-(defun narya-script-preprocess (file start end cmd)
+(defun narya-script-preprocess (_file _start _end cmd)
   "Add a formfeed at the end of a command, as a delimiter."
   (list (concat cmd "\n\x0C\n")))
 
@@ -21,7 +44,7 @@
   
 (defun narya-delete-all-holes ()
   "Delete all hole overlays and reset `narya-hole-overlays' to nil."
-  (mapc #'delete-overlay narya-hole-overlays)
+  (mapc #'narya-delete-hole-overlay narya-hole-overlays)
   (setq narya-hole-overlays nil))
 
 (add-hook 'proof-shell-kill-function-hooks #'narya-delete-all-holes)
@@ -41,8 +64,9 @@
   "Temporary storage for parenthesization of hole-filling term.")
 
 (defun narya-create-hole-overlays (start-position relative-positions)
-  "Create overlays for holes given a starting position and a list of relative positions.
-Each entry in RELATIVE-POSITIONS should be a list of the form (START-OFFSET END-OFFSET HOLE-ID).
+  "Create overlays for holes at START-POSITION plus RELATIVE-POSITIONS.
+Each entry in RELATIVE-POSITIONS should be a list of the form
+\(START-OFFSET END-OFFSET HOLE-ID), with offsets in bytes.
 Also replaces single ? holes with ¿ʔ.
 Return the number of such overlays created."
   (let ((positions
@@ -71,6 +95,72 @@ Return the number of such overlays created."
       (setq count (+ count 1)))
     count))
 
+(defface narya-hole-delimiter-face
+  '((t (:inherit font-lock-warning-face)))
+  "Face used for the ¿, ʔ, and ! delimiters of a hole.
+Applied with an overlay rather than by font-lock, since font-lock only
+sets text properties, which are invisible underneath the overlay face of
+Proof General's processed region."
+  :group 'narya)
+
+(defvar narya-hole-delimiter-priority 100
+  "Priority of the overlays highlighting hole delimiters.
+It must be greater than that of Proof General's locked-region overlay,
+so that the delimiters remain visible inside the processed region.")
+
+(defun narya-make-hole-delimiter-overlay (beg end)
+  "Create an overlay highlighting a hole delimiter from BEG to END."
+  (let ((ovl (make-overlay beg end nil
+                           ;; Text typed next to a delimiter belongs to
+                           ;; the hole contents, not to the delimiter.
+                           t nil)))
+    (overlay-put ovl 'narya-hole-delimiter t)
+    (overlay-put ovl 'face 'narya-hole-delimiter-face)
+    (overlay-put ovl 'priority narya-hole-delimiter-priority)
+    ;; If the delimiter is deleted, so is its overlay.
+    (overlay-put ovl 'evaporate t)
+    ovl))
+
+(defun narya-mark-hole-delimiters (ovl)
+  "Create overlays highlighting the delimiters of the hole overlay OVL.
+These are its opening ¿, its closing ʔ, and any ! that subdivides it at
+top level (those subdividing a nested hole belong to that hole instead).
+Any previously created such overlays are deleted first, so this can also
+be used to update them after the contents of the hole have been edited."
+  (mapc #'delete-overlay (overlay-get ovl 'narya-hole-delimiters))
+  (overlay-put ovl 'narya-hole-delimiters nil)
+  (let ((start (overlay-start ovl))
+        (end (overlay-end ovl))
+        (delimiters nil))
+    (when (and start end (< start end))
+      (save-excursion
+        ;; The opening ¿.
+        (push (narya-make-hole-delimiter-overlay start (1+ start)) delimiters)
+        ;; The top-level !s.  Stopping short of the last character means
+        ;; that the closing ʔ is not found, so the loop terminates there.
+        (goto-char (1+ start))
+        (let (data)
+          (while (and (setq data (narya-next-hole-subdivision (1- end)))
+                      (nth 0 data))
+            (push (narya-make-hole-delimiter-overlay (nth 1 data) (nth 2 data))
+                  delimiters)))
+        ;; The closing ʔ.
+        (push (narya-make-hole-delimiter-overlay (1- end) end) delimiters)))
+    (overlay-put ovl 'narya-hole-delimiters delimiters)))
+
+(defun narya-update-hole-delimiters (start end _length)
+  "Update the delimiter overlays of any hole touched by an edit.
+For `after-change-functions' in Narya-mode buffers."
+  (dolist (ovl (overlays-in (max (point-min) (1- start))
+                            (min (point-max) (1+ end))))
+    (when (overlay-get ovl 'narya-hole)
+      (narya-mark-hole-delimiters ovl))))
+
+(defun narya-delete-hole-overlay (ovl)
+  "Delete the hole overlay OVL, along with its delimiter overlays."
+  (mapc #'delete-overlay (overlay-get ovl 'narya-hole-delimiters))
+  (delete-overlay ovl))
+
 (defun narya-create-hole-overlay (char-start char-end hole-id)
   "Create a single hole overlay.
 The start and end regions should include the already-inserted ¿ and ʔ."
@@ -81,6 +171,7 @@ The start and end regions should include the already-inserted ¿ and ʔ."
                              t nil)))
       (overlay-put ovl 'narya-hole hole-id)
       (overlay-put ovl 'face '(:extend t :inherit highlight))
+      (narya-mark-hole-delimiters ovl)
       (push ovl narya-hole-overlays)
       ovl)))
 
@@ -103,8 +194,9 @@ Return the number of such overlays created."
     count))
 
 (defun narya-get-hole-overlay (pos)
-  "Find the hole overlay that strictly contains the given position, if any.
-Does *not* find overlays that we are at the beginning or end of (outside the markers)."
+  "Find the hole overlay that strictly contains POS, if any.
+Does *not* find overlays that POS is at the beginning or end of (outside
+the markers)."
   ;; `overlays-at' finds overlays we're at the beginning of, but not
   ;; those we're at the end of.  So we filter out the beginning ones.
   (cl-find-if
@@ -113,17 +205,24 @@ Does *not* find overlays that we are at the beginning or end of (outside the mar
           (< (overlay-start ovl) pos (overlay-end ovl))))
    (overlays-at pos)))
 
+(defvar font-lock-beg)
+(defvar font-lock-end)
+
 (defun narya-extend-font-lock-region ()
   "Extend the font-lock region so it includes any processed hole.
-For unprocessed holes, you're on your own."
+For unprocessed holes, you're on your own.
+For `font-lock-extend-region-functions'; returns non-nil if the region
+was changed."
   (let ((beg-ovl (narya-get-hole-overlay font-lock-beg))
-        (end-ovl (narya-get-hole-overlay font-lock-beg)))
-    (or (and beg-ovl
-             (< (overlay-start beg-ovl) font-lock-beg)
-             (setq font-lock-beg (overlay-start beg-ovl)))
-        (and end-ovl
-             (> (overlay-end end-ovl) font-lock-end)
-             (setq font-lock-end (overlay-end end-ovl))))))
+        (end-ovl (narya-get-hole-overlay font-lock-end))
+        (changed nil))
+    (when (and beg-ovl (< (overlay-start beg-ovl) font-lock-beg))
+      (setq font-lock-beg (overlay-start beg-ovl)
+            changed t))
+    (when (and end-ovl (> (overlay-end end-ovl) font-lock-end))
+      (setq font-lock-end (overlay-end end-ovl)
+            changed t))
+    changed))
 
 (defun narya-skip-comments-backwards ()
   "Skip backwards to the last non-whitespace, non-comment character."
@@ -158,9 +257,17 @@ Based on `proof-script-generic-parse-cmdstart'."
     (when (looking-at proof-script-command-start-regexp)
       ;; We've got at least the beginnings of a command, skip past it
       (goto-char (match-end 0))
-      ;; Find next command start or end of buffer
-      (when (or (and (re-search-forward proof-script-command-start-regexp nil 'movetolimit)
-                     (goto-char (match-beginning 0)))
+      ;; Find next command start or end of buffer, skipping over
+      ;; command keywords that occur inside comments or strings (such
+      ;; as a comment in the middle of a mutual definition that
+      ;; contains the word "about" or "end").
+      (when (or (let (found)
+                  (while (and (setq found
+                                    (and (re-search-forward proof-script-command-start-regexp nil 'movetolimit)
+                                         (goto-char (match-beginning 0))))
+                              (proof-buffer-syntactic-context))
+                    (forward-char 1))
+                  found)
                 (eq (point) (point-max)))
         ;; If we're in an unclosed comment, back out of it
 	(when (proof-looking-at-syntactic-context)
@@ -253,7 +360,7 @@ Some code copied from Coq."
 (defvar narya-current-error-start nil)
 
 (define-advice proof-shell-error-or-interrupt-action
-    (:before (err-or-int) narya-save-start)
+    (:before (_err-or-int) narya-save-start)
   (save-excursion
     (proof-with-script-buffer
      ;; For an invisible command, there is no overlay, and no error highlighting.
@@ -301,14 +408,13 @@ For `after-change-functions' in Narya-mode buffers."
 (defun narya-clear-error-highlights-on-visible-cmd ()
   "Clear error highlights whenever a non-invisible command is executed."
   (unless (member 'invisible (nth 3 (car proof-action-list)))
-    (narya-clear-error-highlights)
-    (setq narya-pre-change-unprocessed-begin nil)))
+    (narya-clear-error-highlights)))
 
 (add-hook 'proof-state-change-hook #'narya-clear-error-highlights-on-visible-cmd)
   
-(defun narya-handle-output (cmd string)
-  "Parse and handle Narya's output.
-If called with an invisible command (such as 'solve'), store hole data
+(defun narya-handle-output (_cmd string)
+  "Parse and handle Narya's output STRING.
+If called with an invisible command (such as `solve'), store hole data
 in a global variable instead of creating overlays immediately.
 Otherwise, create overlays for new holes.
 
@@ -440,12 +546,13 @@ handling in Proof General."
           ;; In May 2025, pg-goals-display added a third argument.  For now, we stay backwards-compatible.
           (if (= (car (func-arity 'pg-goals-display)) 3)
               (pg-goals-display proof-shell-last-goals-output t nil)
-            (pg-goals-display proof-shell-last-goals-output t))))
+            (with-suppressed-warnings ((callargs pg-goals-display))
+              (pg-goals-display proof-shell-last-goals-output t)))))
       ;; Update output kind to avoid redundant handling by `proof-shell-handle-delayed-output`
       (setq proof-shell-last-output-kind 'goals))
     ;; Optionally handle proof tree output
     (when proof-tree-external-display
-      (proof-tree-handle-delayed-output old-proof-marker cmd flags span))
+      (proof-tree-handle-delayed-output proof-shell-old-proof-marker-position cmd flags span))
     (run-hooks 'proof-shell-handle-delayed-output-hook)))
 
 (defun narya-delete-undone-holes ()
@@ -457,7 +564,7 @@ handling in Proof General."
 	   (lambda (ovl)
 	     (if (and (overlay-start ovl) (< (overlay-start ovl) pend))
 		 t
-	       (delete-overlay ovl)
+	       (narya-delete-hole-overlay ovl)
 	       nil))
 	   narya-hole-overlays))))
 
@@ -467,9 +574,13 @@ handling in Proof General."
     (apply 'insert args)
     (ansi-color-apply-on-region start (point))))
 
+;; Proof General doesn't declare these, although `proof-easy-config' uses them.
+(defvar proof-goals-syntax-table-entries)
+(defvar proof-response-syntax-table-entries)
+
 ;; Easy configuration
 (proof-easy-config
- ;; The two names below should be the same as in proof-site.el
+ ;; The two names below should be the same as in `proof-assistant-table' above
  'narya "Narya"      
  proof-prog-name                       "narya"
  narya-prog-args                       `("-proofgeneral")
@@ -499,8 +610,7 @@ handling in Proof General."
  proof-script-parse-function           'narya-parse-cmdstart
 
  ;; Undo
- proof-non-undoables-regexp            "undo"
- proof-ignore-for-undo-count           "echo\\|synth\\|show\\|undo"
+ proof-ignore-for-undo-count           narya-ignore-for-undo-count
  proof-undo-n-times-cmd                "undo %s\n\x0C" ;; has to end with a formfeed to terminate a PG-mode command
  proof-state-preserving-p              'narya-state-preserving-p
  ;; The difference between proof-count-undos-fn and proof-find-and-forget-fn seems to be that the former is called iff staying inside a single proof.  However, as far as I can see, for Narya the default value of the former also works for the latter.
@@ -523,7 +633,7 @@ handling in Proof General."
  proof-shell-handle-output-system-specific 'narya-handle-output
  ;; We don't have "save" commands yet, so silence the warning about their absence.
  proof-save-command-regexp             ""
- proof-really-save-command-p           (lambda (span cmd) nil)
+ proof-really-save-command-p           (lambda (_span _cmd) nil)
 
  ;; Silencing unnecessary output (TODO)
                                         ;proof-shell-start-silent-cmd          ""
@@ -543,7 +653,7 @@ handling in Proof General."
                                         ;proof-shell-end-goals-regexp          ""
 
  ;; Settings for generic user-level commands
- proof-assistant-home-page             "https://github.com/mikeshulman/narya/"
+ proof-assistant-home-page             "https://github.com/gwaithimirdain/narya/"
  )
 
 ;; The Emacs comment functions are a bit weird and inconsistent.
@@ -599,7 +709,8 @@ handling in Proof General."
   (setq font-lock-multiline t)
   (add-to-list 'font-lock-extend-region-functions 'narya-extend-font-lock-region)
   (add-hook 'proof-activate-scripting-hook 'narya-chdir-to-current-file)
-  (add-hook 'after-change-functions 'narya-clear-error-highlights-on-edit nil t))
+  (add-hook 'after-change-functions 'narya-clear-error-highlights-on-edit nil t)
+  (add-hook 'after-change-functions 'narya-update-hole-delimiters nil t))
 
 (add-hook 'narya-mode-hook 'narya-mode-extra-config)
 
@@ -666,7 +777,7 @@ handling in Proof General."
   "Get the contents of the current subdivision of the current hole."
   (let ((ovl (narya-get-hole-overlay (point)))
         (pos (point))
-        start
+        start data
         (result nil))
     (when ovl
       (save-excursion
@@ -683,7 +794,7 @@ handling in Proof General."
   "Parse and return the non-empty subdivisions in a hole overlay, if any.
 Here \"empty\" means containing only whitespace; comments are nonempty."
   (let ((subdivisions nil)
-        data str)
+        start data str)
     (save-excursion
       (goto-char (+ (overlay-start ovl) 1))
       (setq start (point))
@@ -723,9 +834,13 @@ Here \"empty\" means containing only whitespace; comments are nonempty."
                                 (insert term))
                               (insert "\n")
                               (setq n (+ n 1))
+                              ;; Terms after the first are being
+                              ;; applied as arguments to the first, so
+                              ;; they may need parentheses.
                               (setq concatenated
                                     (if concatenated
-                                        (concat concatenated " " term)
+                                        (concat (narya-terminate-line-comment concatenated) " "
+                                                (narya-parenthesize-term term))
                                       term))
                               (list term)))
                           terms))
@@ -803,44 +918,55 @@ Here \"empty\" means containing only whitespace; comments are nonempty."
             ;; If we're not reformatting holes, check whether the
             ;; reformatted version would have put new parentheses
             ;; around the term, and if so put parentheses around
-            ;; the user's term.
-            (if narya-pending-parenthesized
-                (progn
-                  (insert "(" term ")")
-                  (setq shift 1))
-              (insert term)))
+            ;; the user's term.  If the term ends in a line comment,
+            ;; then anything after it has to go on a new line.
+            (let ((newline (if (narya-ends-in-line-comment-p term)
+                               ;; We're at the start of the hole.
+                               (concat "\n" (make-string (current-column) ? ))
+                             "")))
+              (if narya-pending-parenthesized
+                  (progn
+                    (insert "(" term newline ")")
+                    (setq shift 1))
+                (insert term)
+                (unless (save-excursion
+                          (goto-char (overlay-end hole-overlay))
+                          (looking-at-p "[ \t]*$"))
+                  (insert newline)))))
           (let ((insert-end (point-marker))
-                (new-holes 0))
+                ;; The numbers of the new holes created by the term.
+                ;; We read these off before reformatting the command,
+                ;; since that overwrites narya-pending-hole-positions.
+                (new-holes (mapcar (lambda (pos) (nth 2 pos))
+                                   narya-pending-hole-positions)))
             (delete-region (point) (overlay-end hole-overlay))
             ;; Delete the overlay for the solved hole and update the hole list.
-            (delete-overlay hole-overlay)
+            (narya-delete-hole-overlay hole-overlay)
             (setq narya-hole-overlays (delq hole-overlay narya-hole-overlays))
             ;; Create new overlays from holes in the new term.
             (if narya-reformat-commands
                 ;; If the new term was reformatted, then its holes
-                ;; were printed using the ⁇0? syntax, so we can use
-                ;; narya-create-marked-hole-overlays.
-                ;; (narya-create-marked-hole-overlays insert-start insert-end)
-                (narya-reformat-command cmd-span)
+                ;; were printed using the ⁇0? syntax, so they will be
+                ;; found when we reformat the whole command, which
+                ;; also places the cursor for us.
+                (narya-reformat-command cmd-span (copy-marker insert-start) new-holes)
               ;; Otherwise, we get the hole position information
               ;; from the [data] block.
-              (let ((new-holes (narya-create-hole-overlays (+ byte-insert-start shift)
-                                                           narya-pending-hole-positions)))
-                (setq narya-pending-hole-positions nil)
-                ;; The rest is done by narya-reformat-command when we
-                ;; call that, but here we have to do it ourselves.
-                ;;
-                ;; First we add an Emacs undo action so that if the
-                ;; "solve" command is undone in Emacs, PG will rewind
-                ;; past the command containing the hole.  This is the
-                ;; only sensible course of action, since the Narya
-                ;; "solve" command can't be undone.
-                (narya-add-command-undo cmd-span)
-                ;; Then if any new holes were created, we position the
-                ;; cursor in the first of them.
-                (when (> new-holes 0)
-                  (goto-char insert-start)
-                  (narya-next-hole))))
+              (narya-create-hole-overlays (+ byte-insert-start shift)
+                                          narya-pending-hole-positions)
+              (setq narya-pending-hole-positions nil)
+              ;; The rest is done by narya-reformat-command when we
+              ;; call that, but here we have to do it ourselves.
+              ;;
+              ;; First we add an Emacs undo action so that if the
+              ;; "solve" command is undone in Emacs, PG will rewind
+              ;; past the command containing the hole.  This is the
+              ;; only sensible course of action, since the Narya
+              ;; "solve" command can't be undone.
+              (narya-add-command-undo cmd-span)
+              ;; Then we position the cursor in the first new hole,
+              ;; or at the start of the new term if there are none.
+              (narya-goto-new-hole insert-start insert-end new-holes))
             (message "Hole solved.")))))))
 
 (defun narya-split-hole ()
@@ -884,6 +1010,12 @@ If cursor is over a hole, the term is interpreted in the context of that hole."
   (interactive)
   (narya-echo-or-synth "synth" "Term to synthesize: "))
 
+(defun narya-about ()
+  "Display the definition of a term, if possible.
+If cursor is over a hole, the term is interpreted in the context of that hole."
+  (interactive)
+  (narya-echo-or-synth "about" "Term to explicate: "))
+
 (defun narya-insert-hole-numbers (start end)
   "Insert hole-number labels ⁇n in front of hole overlays from START to END."
   (save-excursion
@@ -893,9 +1025,25 @@ If cursor is over a hole, the term is interpreted in the context of that hole."
           (goto-char (overlay-start ovl))
           (insert "⁇" (number-to-string n)))))))
 
-(defun narya-reformat-command (&optional ovl)
+(defun narya-goto-new-hole (start end new-holes)
+  "Move point into the first hole from START to END numbered in NEW-HOLES.
+If there is no such hole, move point to START instead."
+  (let ((pos (cl-loop for ovl in (overlays-in start end)
+                      for n = (overlay-get ovl 'narya-hole)
+                      when (and n (memq n new-holes))
+                      minimize (overlay-start ovl))))
+    ;; Go to the beginning of that hole's interior.
+    (goto-char (if pos (1+ pos) start))))
+
+(defun narya-reformat-command (&optional ovl focus focus-holes)
   "Reformat the command with overlay OVL in the processed region.
-Defaults to the command containing point."
+Defaults to the command containing point.
+
+If FOCUS is a position in the command, then afterwards point is
+placed in the first hole after the reformatted location of FOCUS
+whose number is in FOCUS-HOLES, or if there is no such hole,
+at the reformatted location of FOCUS itself.  Otherwise, point is placed in the
+first hole of the command, if any."
   (interactive)
   ;; Find the current PG 'cmd overlay
   (let ((ovl (or ovl
@@ -918,6 +1066,15 @@ Defaults to the command containing point."
                           (insert "\n\n"))
                         (point-marker)))
                (end (copy-marker (overlay-end ovl) t))
+               ;; Reformatting only changes whitespace (outside of
+               ;; the hole numbers, which are inserted below and
+               ;; removed again afterwards), so we can locate FOCUS
+               ;; afterwards by counting non-whitespace characters.
+               ;; (The exception is ASCII versus Unicode spellings of
+               ;; tokens like → if "display chars" was changed since
+               ;; the command was processed, in which case FOCUS may
+               ;; end up slightly misplaced.)
+               (focus-count (and focus (how-many "[^ \t\n\r\f]" start focus)))
                (cmd (progn
                       (narya-insert-hole-numbers start end)
                       (buffer-substring-no-properties start end)))
@@ -926,12 +1083,15 @@ Defaults to the command containing point."
           (proof-shell-invisible-command
            (format "fmt %d := %s" (overlay-get ovl 'instant) cmd) t)
           (if (eq proof-shell-last-output-kind 'error)
-              (message "Reformatter failed!")
+              (progn
+                (message "Reformatter failed!")
+                (when focus
+                  (narya-goto-new-hole focus end focus-holes)))
             ;; Delete the existing hole overlays in the region
             (atomic-change-group
               (dolist (h (overlays-in start end))
                 (when (overlay-get h 'narya-hole)
-                  (delete-overlay h)
+                  (narya-delete-hole-overlay h)
                   (setq narya-hole-overlays (delq h narya-hole-overlays))))
               ;; Insert the reformatted version in place of the old version
               (goto-char start)
@@ -945,8 +1105,14 @@ Defaults to the command containing point."
               ;; Add an undo action to retract to here
               (narya-add-command-undo ovl)
               (goto-char start)
-              (when (> new-holes 0)
-                (narya-next-hole)))))
+              (if focus
+                  (progn
+                    (when (> focus-count 0)
+                      (re-search-forward "[^ \t\n\r\f]" end t focus-count))
+                    (skip-chars-forward " \t\n\r\f" end)
+                    (narya-goto-new-hole (point) end focus-holes))
+                (when (> new-holes 0)
+                  (narya-next-hole))))))
       (message "No current processed command found."))))
 
 (defun narya-display-chars (arg)
@@ -962,31 +1128,42 @@ With a negative prefix argument, set display to ASCII."
          "display chars := ascii")
      "display chars := toggle")))
 
-(defun narya-display-function-boundaries (arg)
-  "Set, unset, or toggle display of function boundaries.
-With no prefix argument, toggle display of function boundaries.
-With a positive prefix argument, set display of function boundaries on.
-With a negative prefix argument,set display of function boundaries off."
+(defun narya-display-implicits (arg)
+  "Set, unset, or toggle display of implicit arguments.
+With no prefix argument, toggle display of implicit arguments.
+With a positive prefix argument, set display of implicit arguments on.
+With a negative prefix argument,set display of implicit arguments off."
   (interactive "P")
   (proof-shell-invisible-command
    (if arg
        (if (> (prefix-numeric-value arg) 0)
-           "display function boundaries := on"
-         "display function boundaries := off")
-     "display function boundaries := toggle")))
+           "display implicits := on"
+         "display implicits := off")
+     "display implicits := toggle")))
 
-(defun narya-display-type-boundaries (arg)
-  "Set, unset, or toggle display of type boundaries.
-With no prefix argument, toggle display of type boundaries.
-With a positive prefix argument, set display of type boundaries on.
-With a negative prefix argument,set display of type boundaries off."
+(defun narya-display-notations (arg)
+  "Set, unset, or toggle display of user notations.
+With no prefix argument, toggle display of user notations.
+With a positive prefix argument, set display of user notations on.
+With a negative prefix argument, set display of user notations off."
   (interactive "P")
   (proof-shell-invisible-command
    (if arg
        (if (> (prefix-numeric-value arg) 0)
-           "display type boundaries := on"
-         "display type boundaries := off")
-     "display type boundaries := toggle")))
+           "display notations := on"
+         "display notations := off")
+     "display notations := toggle")))
+
+(defun narya-display-boundaries-deprecated (arg)
+  "Deprecated alias for `narya-display-implicits'.
+The separate commands for function and type boundaries have been
+merged into a single command for all implicit arguments, bound to
+\\[narya-display-implicits]."
+  (interactive "P")
+  (display-warning
+   'narya
+   "C-c C-d C-f and C-c C-d C-t are deprecated; use C-c C-d C-i instead")
+  (narya-display-implicits arg))
 
 (defun narya-display-unique-keys (arg)
   "Set, unset, or toggle display of unique keys.
@@ -1001,11 +1178,30 @@ With a negative prefix argument, set display of unique keys off."
          "display unique keys := off")
      "display unique keys := toggle")))
 
+(defun narya-display-let (arg)
+  "Cycle or set the display of local definitions and holes.
+With no prefix argument, cycle between displaying them by name, with
+their environments, and as their definitions.  With a prefix argument,
+prompt for which of these to set."
+  (interactive "P")
+  (proof-shell-invisible-command
+   (concat "display let := "
+           (if arg
+               (completing-read "Display let: "
+                                '("names" "environments" "definitions") nil t)
+             "cycle"))))
+
+(defun narya-display-degeneracy-names (num)
+  "Set the dimension up to which degeneracies are displayed with names.
+NUM is the largest dimension of an iterated reflexivity that is
+displayed with iterated names, such as \"refl (refl x)\", rather
+than with a superscript."
+  (interactive (list (read-number "Maximum dimension: " 1)))
+  (proof-shell-invisible-command
+   (format "display degeneracy names := %d" num)))
+
 (defun narya-display-variables (vars)
-  "Set, unset, or toggle display of type boundaries.
-With no prefix argument, toggle display of type boundaries.
-With a positive prefix argument, set display of type boundaries on.
-With a negative prefix argument,set display of type boundaries off."
+  "Set the default variable names used when displaying terms."
   (interactive "MDefault variables: ")
   (proof-shell-invisible-command
    (concat "display variables := " vars)))
@@ -1013,16 +1209,20 @@ With a negative prefix argument,set display of type boundaries off."
 (defvar narya-minibuffer-commands
   '("echo"
     "synth"
+    "about"
     "show hole"
     "show holes"
     "display chars ≔ unicode"
     "display chars ≔ ascii"
-    "display function boundaries ≔ on"
-    "display function boundaries ≔ off"
-    "display type boundaries ≔ on"
-    "display type boundaries ≔ off"
+    "display implicits ≔ on"
+    "display implicits ≔ off"
+    "display notations ≔ on"
+    "display notations ≔ off"
     "display unique keys ≔ on"
-    "display unique keys ≔ off"))
+    "display unique keys ≔ off"
+    "display let ≔ names"
+    "display let ≔ environments"
+    "display let ≔ definitions"))
 
 (defun narya-minibuffer-cmd (cmd)
   "Wrapper around `proof-minibuffer-cmd' with completion for Narya commands."
@@ -1116,6 +1316,9 @@ With a negative prefix argument,set display of type boundaries off."
 ;; C-c C-t show goal type
 ;; C-c C-w why in scope
 
+;; Defined by `proof-easy-config' above.
+(defvar narya-mode-map)
+
 (keymap-set narya-mode-map "C-c C-SPC" 'narya-solve-hole)
 (keymap-set narya-mode-map "C-c C-y" 'narya-split-hole)
 (keymap-set narya-mode-map "C-c C-," 'narya-show-hole)
@@ -1126,12 +1329,17 @@ With a negative prefix argument,set display of type boundaries off."
 (keymap-set narya-mode-map "C-c C-;" 'narya-echo)
 (keymap-set narya-mode-map "C-c :" 'narya-synth)
 (keymap-set narya-mode-map "C-c C-:" 'narya-synth)
+(keymap-set narya-mode-map "C-c C-a" 'narya-about)
 (keymap-set narya-mode-map "C-c C-v" 'narya-minibuffer-cmd)
 (keymap-set narya-mode-map "C-c C-d C-u" 'narya-display-chars)
-(keymap-set narya-mode-map "C-c C-d C-f" 'narya-display-function-boundaries)
-(keymap-set narya-mode-map "C-c C-d C-t" 'narya-display-type-boundaries)
+(keymap-set narya-mode-map "C-c C-d C-i" 'narya-display-implicits)
+(keymap-set narya-mode-map "C-c C-d C-f" 'narya-display-boundaries-deprecated)
+(keymap-set narya-mode-map "C-c C-d C-t" 'narya-display-boundaries-deprecated)
 (keymap-set narya-mode-map "C-c C-d C-k" 'narya-display-unique-keys)
+(keymap-set narya-mode-map "C-c C-d C-n" 'narya-display-notations)
+(keymap-set narya-mode-map "C-c C-d C-l" 'narya-display-let)
 (keymap-set narya-mode-map "C-c C-d C-v" 'narya-display-variables)
+(keymap-set narya-mode-map "C-c C-d C-d" 'narya-display-degeneracy-names)
 (keymap-set narya-mode-map "C-M-q" 'narya-reformat-command)
 
 (provide 'narya)

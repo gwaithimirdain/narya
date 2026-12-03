@@ -175,7 +175,7 @@ let merge (p1 : partial) (p2 : partial) : (partial, string list) result =
   | ds -> Error ds
 
 (* Check that a complete specification is internally consistent.  These are the checks that were previously performed by replaying the mutable references set by the command-line flag handlers, which made the resulting error messages depend on the order in which the flags happened to be written.  Here the whole specification is checked at once. *)
-let validate ~(discreteness : bool) (t : t) : (unit, string list) result =
+let validate (t : t) : (unit, string list) result =
   let errors = ref [] in
   let err fmt = Printf.ksprintf (fun s -> errors := s :: !errors) fmt in
   let entry =
@@ -187,10 +187,8 @@ let validate ~(discreteness : bool) (t : t) : (unit, string list) result =
   if t.arity < 0 || t.arity > 9 then err "arity %d is outside the supported range [0,9]" t.arity;
   if t.hott then begin
     if t.arity <> 2 then err "higher observational type theory requires arity 2";
-    if not t.internal then err "external parametricity requires 'option parametric'";
-    if discreteness then err "-deprecated-discreteness requires 'option parametric'"
+    if not t.internal then err "external parametricity requires 'option parametric'"
   end;
-  if discreteness && t.arity > 1 then err "discreteness with arity > 1 is not implemented";
   Option.iter
     (fun (e : Theories.entry) ->
       if e.requires_parametric && t.hott then
@@ -242,11 +240,9 @@ let to_string (t : t) =
             ^ ")");
        ])
 
-(* Note that the deprecated strict parametric discreteness is deliberately *not* one of these options.  It is set only by the command-line flag -deprecated-discreteness, and doesn't participate in the agreement check, so that a library can still be loaded both with and without it while old code is being ported.  It is recorded separately in compiled files; see Execute.marshal. *)
-
 (* Marshaling, for recording in compiled files which options they were compiled under.  Unlike the previous version of this fingerprint, the mode theory is included: a file compiled under one mode theory contains marshaled modalities whose representation is specific to that theory, so loading it under another one would be unsound. *)
 let marshal chan (t : t) = Marshal.to_channel chan t []
-let unmarshal chan = (Marshal.from_channel chan : t)
+let unmarshal chan = (Util.Istream.unmarshal chan : t)
 
 (* The options in force for the current run, or None if they haven't been fixed yet.  They are fixed just before the first command that isn't an "option" command. *)
 let current : t option ref = ref None

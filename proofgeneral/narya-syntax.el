@@ -1,12 +1,20 @@
-;; narya-syntax.el --- Proof General instance for Narya - syntax file
+;;; narya-syntax.el --- Proof General instance for Narya - syntax file  -*- lexical-binding: t -*-
+
+;;; Code:
+
+(require 'subr-x)
 
 ;; We omit "display", "solve", "split", "show", "undo", and "chdir" because these should NOT appear in source files.
 (defconst narya-commands
-  "\\_<\\(axiom\\|def\\|echo\\|synth\\|notation\\|import\\|export\\|quit\\|section\\|option\\|end\\)\\_>")
+  "\\_<\\(axiom\\|def\\|echo\\|synth\\|about\\|notation\\|import\\|export\\|quit\\|section\\|option\\|end\\)\\_>")
 
 ;; As noted in the PG source, the default function proof-generic-state-preserving-p is not really correct; it thinks that things like "def" are state-preserving.  These are the commands that it makes sense for PG to issue directly to the prover without their being in the file.
 (defun narya-state-preserving-p (cmd)
-  (string-match "^echo\\|synth\\|show\\|display" cmd))
+  (string-match "\\`[ \t\n]*\\(echo\\|synth\\|about\\|show\\|display\\)\\_>" cmd))
+
+;; The commands that can appear in a source file but don't create anything that "undo" would remove, so PG mustn't count them when computing how many commands to undo.  (Commands like "undo" and "show" can't appear in a source file, since they aren't in `narya-commands'.)  This is matched against the whole text of a command, so it must be anchored to the command's first word; otherwise a command containing e.g. the word "about" in a comment would be ignored.
+(defconst narya-ignore-for-undo-count
+  "\\`[ \t\n]*\\(echo\\|synth\\|about\\)\\_>")
 
 ;; TODO: Do this for everything else too.
 (defun narya-highlight-abstractions (limit)
@@ -105,7 +113,7 @@ subdivisions."
      (3 'font-lock-warning-face nil t))
 
     (,narya-commands . 'font-lock-keyword-face)
-    ("\\_<\\(Type\\|let\\|rec\\|in\\|and\\|match\\|return\\|sig\\|data\\|codata\\|Id\\|refl\\|sym\\)\\_>" 1 'font-lock-builtin-face)
+    ("\\_<\\(Type\\|let\\|rec\\|only\\|lock\\|key\\|in\\|and\\|match\\|return\\|sig\\|data\\|codata\\|Id\\|refl\\|sym\\)\\_>" 1 'font-lock-builtin-face)
 
     ;; Constants being defined.
     ("\\_<\\(axiom\\|def\\|and\\)[[:space:]\n]+\\([[:word:]_.']+\\)\\_>" 2 'font-lock-function-name-face)
@@ -123,7 +131,7 @@ subdivisions."
     ("\\_<\\([[:digit:]][[:digit:].]+[[:digit:]]\\)\\_>" . 'font-lock-number-face) ; decimal numbers
 
     ;; Variables bound by let-bindings
-    ("\\_<\\(let[[:space:]\n]+rec\\|let\\|and\\)[[:space:]\n]+\\([[:word:]_']+\\)\\_>" 2 'font-lock-variable-name-face)
+    ("\\_<\\(let[[:space:]\n]+rec\\|let\\(?:⁽[^⁾]*⁾\\|\\^\\^([^)]*)\\)?[[:space:]\n]+only\\|let\\|and\\)[[:space:]\n]+\\([[:word:]_']+\\)\\_>" 2 'font-lock-variable-name-face)
     ;; Variables bound by abstractions
     (narya-highlight-abstractions 1 'font-lock-variable-name-face)
     ;; Self variables in codata declarations.
@@ -163,10 +171,10 @@ subdivisions."
    '(?_ "_")
    '(?' "_")
    ;; Parentheses
-   '(?( "(")
-   '(?[ "(")
-   '(?) ")")
-   '(?] ")")
+   '(?\( "(")
+   '(?\[ "(")
+   '(?\) ")")
+   '(?\] ")")
    ;; Hole delimiters are treated as parenthesis-like
    '(?¿ "(")
    '(?ʔ ")")
@@ -205,7 +213,105 @@ subdivisions."
    '(?⁇ ".")
    ))
 
+(defvar narya-mode-syntax-table-for-terms
+  (let ((table (make-syntax-table))
+        (entries narya-mode-syntax-table-entries))
+    (while entries
+      (modify-syntax-entry (pop entries) (pop entries) table))
+    table)
+  "A syntax table built from `narya-mode-syntax-table-entries'.
+Used for examining Narya terms in temporary buffers, which are not in
+Narya mode and hence don't have its syntax table.")
+
+(defconst narya-superscript-regexp
+  (concat
+   "\\(?:"
+   ;; A unicode superscript: superscript letters, digits, and minus
+   ;; signs between superscript parentheses.
+   "⁽[⁰¹²³⁴⁵⁶⁷⁸⁹ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖ𐞥ʳˢᵗᵘᵛʷˣʸᶻ⁻]+⁾"
+   "\\|"
+   ;; An ASCII superscript: the same, un-superscripted, between
+   ;; ordinary parentheses after a double caret.
+   "\\^\\^([0-9a-z-]+)"
+   "\\)")
+  "Regexp matching one superscript degeneracy operator.")
+
+(defconst narya-atomic-term-regexp
+  (concat
+   ;; An identifier is a maximal run of characters that are not
+   ;; whitespace, comment-starters, hole characters, ASCII symbols, or
+   ;; single-character operators (including the superscript
+   ;; parentheses).  Dots are allowed, since they only separate the
+   ;; pieces of an identifier (or mark a constructor or a field).
+   "\\`[^][(){}~!@#$%&*/=+|,<>:;^`?⁇¿ʔ↦⤇→⇒≔⩴⩲…⁽⁾ \t\n\r"
+   ;; Unicode tag characters are special too.
+   (string #xE0020) "-" (string #xE007F)
+   "-]+"
+   ;; The identifier can be followed by superscript degeneracies, which
+   ;; bind tighter than application.
+   narya-superscript-regexp "*"
+   "\\'")
+  "Regexp matching a Narya term that consists of a single identifier.
+The identifier can be decorated with superscript degeneracies, which
+bind tighter than application.  Such a term never needs to be
+parenthesized to be used as an argument.  This is an approximation of the
+Narya lexer, which is what decides where one identifier ends and the next
+token begins.")
+
+(defconst narya-superscripts-regexp
+  (concat "\\`" narya-superscript-regexp "*\\'")
+  "Regexp matching a possibly-empty string of superscript degeneracies.")
+
+(defun narya-delimited-term-p (term)
+  "Whether TERM is entirely enclosed in one matching pair of brackets.
+The brackets can be parentheses, square brackets, or curly braces, and
+can be followed by superscript degeneracies."
+  (and (string-match-p "\\`[[({]" term)
+       (with-temp-buffer
+         (set-syntax-table narya-mode-syntax-table-for-terms)
+         (insert term)
+         (let ((end (ignore-errors (scan-sexps (point-min) 1))))
+           (and end
+                ;; Buffer positions are one more than string indices.
+                (string-match-p narya-superscripts-regexp
+                                (substring term (1- end))))))))
+
+(defun narya-term-needs-parentheses-p (term)
+  "Whether TERM must be parenthesized to be used as an argument.
+This is a pure-elisp approximation of what Narya itself would say: we
+answer no if TERM is a single identifier, or if it is already enclosed in
+a matching pair of parentheses, brackets, or braces, and yes otherwise.
+Thus we may parenthesize a term unnecessarily, but the result should
+always be correct."
+  (let ((term (string-trim term)))
+    (not (or (string-match-p narya-atomic-term-regexp term)
+             (narya-delimited-term-p term)))))
+
+(defun narya-ends-in-line-comment-p (term)
+  "Whether TERM ends inside a line comment.
+If so, anything put after it on the same line would be commented out."
+  (with-temp-buffer
+    (set-syntax-table narya-mode-syntax-table-for-terms)
+    (insert term)
+    ;; Block comments are nestable, so for them this is a number.
+    (eq t (nth 4 (parse-partial-sexp (point-min) (point-max))))))
+
+(defun narya-terminate-line-comment (term)
+  "Add a newline to TERM if it ends inside a line comment."
+  (if (narya-ends-in-line-comment-p term)
+      (concat term "\n")
+    term))
+
+(defun narya-parenthesize-term (term)
+  "Parenthesize TERM if necessary for it to be used as an argument."
+  (let ((term (string-trim term)))
+    (if (narya-term-needs-parentheses-p term)
+        (concat "(" (narya-terminate-line-comment term) ")")
+      term)))
+
 (provide 'narya-syntax)
+
+;;; narya-syntax.el ends here
 
 ;; Local Variables:
 ;; indent-tabs-mode: nil

@@ -11,6 +11,6 @@ def ⊤ : DomType ≔ sig ()
 
 def ⊤eq⊥ : Br DomType ⊤ ⊥ ≔ Gel ⊤ ⊥ [ ]
 
-def ○ (A :○| DomType) : CodType ≔ data [ circ. (_ :○| A) ]
+def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ]
 
-def foo : ((_ :○| ⊤eq⊥) ⇒ rel (○ DomType)) (x ↦ circ. DomType) (x ↦ circ. DomType) ≔ [ ]
+def foo : ((_ :○| ⊤eq⊥) ⇒ rel (○ DomType)) (x ↦ ○. DomType) (x ↦ ○. DomType) ≔ [ ]

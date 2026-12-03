@@ -25,6 +25,6 @@ echo rel √a .root.1
 
 ` A two-dimensional higher field behaves the same way: the ♭ parameter is not
 ` degenerated even by the 2-dimensional degeneracy of the field context.
-def ♭√√ (A : ♭| Type) : Type ≔ codata [ x .rroot.ee : A ]
-def √√a : ♭√√ A ≔ [ .rroot.ee ↦ a ]
+def ♭√√ (A : ♭| Type) : Type ≔ codata [ x .rroot.pp : A ]
+def √√a : ♭√√ A ≔ [ .rroot.pp ↦ a ]
 echo rel (rel √√a) .rroot.12

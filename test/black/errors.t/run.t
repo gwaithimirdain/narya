@@ -127,69 +127,73 @@
          Type
   
   [1]
-  $ narya errors.ny -e "echo (refl f {a})"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo (rel f {a})"
+   ￫ error[E0502]
    ￭ command-line exec string
-   1 | echo (refl f {a})
-     ^ unbound variable: refl
+   1 | echo (rel f {a})
+     ^ not enough arguments for a higher-dimensional function application
   
   [1]
 
-  $ narya errors.ny -e "echo (refl f {a} {a})"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo (rel f {a} {a})"
+   ￫ error[E0502]
    ￭ command-line exec string
-   1 | echo (refl f {a} {a})
-     ^ unbound variable: refl
+   1 | echo (rel f {a} {a})
+     ^ not enough arguments for a higher-dimensional function application
   
   [1]
-  $ narya errors.ny -e "echo (refl f (refl a) a)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo (rel f (rel a) a)"
+   ￫ error[E0701]
    ￭ command-line exec string
-   1 | echo (refl f (refl a) a)
-     ^ unbound variable: refl
+   1 | echo (rel f (rel a) a)
+     ^ attempt to apply/instantiate
+         rel f (rel a)
+       of type
+         Br A (f a) (f a)
+       which is not a function-type or universe
   
   [1]
 
-  $ narya errors.ny -e "echo (Id A a)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo (Br A a)"
+   ￫ error[E0503]
    ￭ command-line exec string
-   1 | echo (Id A a)
-     ^ unbound variable: Id
+   1 | echo (Br A a)
+     ^ not enough arguments to instantiate a higher-dimensional type
   
   [1]
-  $ narya errors.ny -e "echo ((x |-> x) : Id (A -> A) f f)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo ((x |-> x) : Br (A -> A) f f)"
+   ￫ error[E0702]
    ￭ command-line exec string
-   1 | echo ((x |-> x) : Id (A -> A) f f)
-     ^ unbound variable: Id
+   1 | echo ((x |-> x) : Br (A -> A) f f)
+     ^ unexpected explicit abstraction: expecting implicit variable
   
   [1]
-  $ narya errors.ny -e "echo (({x} {y} |-> x) : Id (A -> A) f f)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo (({x} {y} |-> x) : Br (A -> A) f f)"
+   ￫ error[E0501]
    ￭ command-line exec string
-   1 | echo (({x} {y} |-> x) : Id (A -> A) f f)
-     ^ unbound variable: Id
+   1 | echo (({x} {y} |-> x) : Br (A -> A) f f)
+     ^ not enough non-cube variables for higher-dimensional abstraction: need 1 more
   
   [1]
-  $ narya errors.ny -e "echo (({x0} {x1} x2 x3 ↦ refl f x0 x1 x2) : Id (A -> A) f f)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo (({x0} {x1} x2 x3 ↦ rel f x0 x1 x2) : Br (A -> A) f f)"
+   ￫ error[E0700]
    ￭ command-line exec string
-   1 | echo (({x0} {x1} x2 x3 ↦ refl f x0 x1 x2) : Id (A -> A) f f)
-     ^ unbound variable: refl
+   1 | echo (({x0} {x1} x2 x3 ↦ rel f x0 x1 x2) : Br (A -> A) f f)
+     ^ checking abstraction against non-function type Br A (f x0) (f x1)
   
   [1]
-  $ narya errors.ny -e "echo (refl (x |-> x))"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo (rel (x |-> x))"
+   ￫ error[E0400]
    ￭ command-line exec string
-   1 | echo (refl (x |-> x))
-     ^ unbound variable: refl
+   1 | echo (rel (x |-> x))
+     ^ non-synthesizing term in synthesizing position (argument of degeneracy)
   
   [1]
-  $ narya errors.ny -e "echo refl"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo rel"
+   ￫ error[E0600]
    ￭ command-line exec string
-   1 | echo refl
-     ^ unbound variable: refl
+   1 | echo rel
+     ^ missing argument for degeneracy rel
   
   [1]
   $ narya errors.ny -e "echo (sym f)"
@@ -215,25 +219,46 @@
      ^ unbound variable: g
   
   [1]
-  $ narya errors.ny -e "echo (a : Id A)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo (a : Br A)"
+   ￫ error[E0401]
    ￭ command-line exec string
-   1 | echo (a : Id A)
-     ^ unbound variable: Id
+   1 | echo (a : Br A)
+     ^ term synthesized type
+         Type⁽ᵖ⁾ A A
+       but is being checked against type
+         Type
+       unequal head terms:
+         Type⁽ᵖ⁾
+       does not equal
+         Type
   
   [1]
-  $ narya errors.ny -e "echo (a : Id (Id A) (refl a) (refl a))"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo (a : Br (Br A) (rel a) (rel a))"
+   ￫ error[E0401]
    ￭ command-line exec string
-   1 | echo (a : Id (Id A) (refl a) (refl a))
-     ^ unbound variable: Id
+   1 | echo (a : Br (Br A) (rel a) (rel a))
+     ^ term synthesized type
+         Type⁽ᵖ⁾ (Br A a a) (Br A a a)
+       but is being checked against type
+         Type
+       unequal head terms:
+         Type⁽ᵖ⁾
+       does not equal
+         Type
   
   [1]
-  $ narya errors.ny -e "def q := Id Type A (Id A)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "def q := Br Type A (Br A)"
+   ￫ error[E0401]
    ￭ command-line exec string
-   1 | def q := Id Type A (Id A)
-     ^ unbound variable: Id
+   1 | def q := Br Type A (Br A)
+     ^ term synthesized type
+         Type⁽ᵖ⁾ A A
+       but is being checked against type
+         Type
+       unequal head terms:
+         Type⁽ᵖ⁾
+       does not equal
+         Type
   
   [1]
   $ narya errors.ny -e "f (x"
@@ -271,6 +296,9 @@
    1 | echo (x |-> f 0.1.2 x)
      ^ invalid numeral: 0.1.2
   
+   ￫ error[E0400]
+   ￮ non-synthesizing term in synthesizing position (argument of echo)
+  
   [1]
   $ narya errors.ny -e "echo (let x.y ≔ z in w)"
    ￫ error[E0202]
@@ -291,6 +319,62 @@
    ￭ command-line exec string
    1 | echo (a x.y b ↦ z)
      ^ invalid local variable name: x.y
+  
+  [1]
+  $ narya errors.ny -e "echo (_x ↦ Type)"
+   ￫ error[E0202]
+   ￭ command-line exec string
+   1 | echo (_x ↦ Type)
+     ^ invalid local variable name: _x
+  
+  [1]
+  $ narya errors.ny -e "echo (let _x ≔ Type in _x)"
+   ￫ error[E0202]
+   ￭ command-line exec string
+   1 | echo (let _x ≔ Type in _x)
+     ^ invalid local variable name: _x
+  
+  [1]
+  $ narya errors.ny -e "echo (_x : Type) → Type"
+   ￫ error[E0202]
+   ￭ command-line exec string
+   1 | echo (_x : Type) → Type
+     ^ invalid local variable name: _x
+  
+  [1]
+  $ narya errors.ny -e "echo (X ↦ match X [ _y ↦ _y ]) : Type → Type"
+   ￫ error[E0202]
+   ￭ command-line exec string
+   1 | echo (X ↦ match X [ _y ↦ _y ]) : Type → Type
+     ^ invalid local variable name: _y
+  
+  [1]
+  $ narya errors.ny -e "def f (_x : Type) : Type ≔ _x"
+   ￫ error[E0202]
+   ￭ command-line exec string
+   1 | def f (_x : Type) : Type ≔ _x
+     ^ invalid local variable name: _x
+  
+  [1]
+  $ narya errors.ny -e "axiom _x : Type"
+   ￫ error[E2101]
+   ￭ command-line exec string
+   1 | axiom _x : Type
+     ^ invalid constant name: _x
+  
+  [1]
+  $ narya errors.ny -e "axiom a._b : Type"
+   ￫ error[E2101]
+   ￭ command-line exec string
+   1 | axiom a._b : Type
+     ^ invalid constant name: a._b
+  
+  [1]
+  $ narya errors.ny -e "section _s ≔"
+   ￫ error[E2601]
+   ￭ command-line exec string
+   1 | section _s ≔
+     ^ invalid section name: _s
   
   [1]
   $ narya errors.ny -e "echo (↦ z)"
@@ -429,46 +513,60 @@
      ^ cube abstraction not allowed for zero-dimensional function
   
   [1]
-  $ narya errors.ny -e "echo ((x ↦ x) : Id (A→A) f f)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo ((x ↦ x) : Br (A→A) f f)"
+   ￫ error[E0702]
    ￭ command-line exec string
-   1 | echo ((x ↦ x) : Id (A→A) f f)
-     ^ unbound variable: Id
+   1 | echo ((x ↦ x) : Br (A→A) f f)
+     ^ unexpected explicit abstraction: expecting implicit variable
   
   [1]
-  $ narya errors.ny -e "echo ((a x ⤇ refl f {x.0} {x.1} x.2) : A → Id (A→A) f f)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo ((a x ⤇ rel f {x.0} {x.1} x.2) : A → Br (A→A) f f)"
+   ￫ error[E0508]
    ￭ command-line exec string
-   1 | echo ((a x ⤇ refl f {x.0} {x.1} x.2) : A → Id (A→A) f f)
-     ^ unbound variable: refl
+   1 | echo ((a x ⤇ rel f {x.0} {x.1} x.2) : A → Br (A→A) f f)
+     ^ cube abstraction not allowed for zero-dimensional function
+  
+   ￫ error[E0509]
+   ￭ command-line exec string
+   1 | echo ((a x ⤇ rel f {x.0} {x.1} x.2) : A → Br (A→A) f f)
+     ^ previous variable
+     ^ can't combine cube abstractions of different dimensions: 0 ≠ p
   
   [1]
-  $ narya errors.ny -e "echo ((x ↦ x ⤇ x) : A → Id (A→A) f f)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo ((x ↦ x ⤇ x) : A → Br (A→A) f f)"
+   ￫ error[E0401]
    ￭ command-line exec string
-   1 | echo ((x ↦ x ⤇ x) : A → Id (A→A) f f)
-     ^ unbound variable: Id
+   1 | echo ((x ↦ x ⤇ x) : A → Br (A→A) f f)
+     ^ term synthesized type
+         Br A x′.0 x′.1
+       but is being checked against type
+         Br A (f x′.0) (f x′.1)
+       unequal head terms:
+         x′.0
+       does not equal
+         f
   
   [1]
-  $ narya errors.ny -e "echo ((a x ⤇ refl af {a.0} {a.1} a.2 {x.00} {x.01} {x.02} {x.10} {x.11} {x.12} {x.20} {x.21} x.22) : Id (A → Id (A→A) f f) af af)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo ((a x ⤇ rel af {a.0} {a.1} a.2 {x.00} {x.01} {x.02} {x.10} {x.11} {x.12} {x.20} {x.21} x.22) : Br (A → Br (A→A) f f) af af)"
+   ￫ error[E0509]
    ￭ command-line exec string
-   1 | echo ((a x ⤇ refl af {a.0} {a.1} a.2 {x.00} {x.01} {x.02} {x.10} {x.11} {x.12} {x.20} {x.21} x.22) : Id (A → Id (A→A) f f) af af)
-     ^ unbound variable: refl
+   1 | echo ((a x ⤇ rel af {a.0} {a.1} a.2 {x.00} {x.01} {x.02} {x.10} {x.11} {x.12} {x.20} {x.21} x.22) : Br (A → Br (A→A) f f) af af)
+     ^ previous variable
+     ^ can't combine cube abstractions of different dimensions: p ≠ pp
   
   [1]
-  $ narya errors.ny -e "echo ((n0 n1 n2 ↦ match n2 [ zero. ↦ zero. | suc. n ↦ suc. n.2 ]) : (n0 n1 : ℕ) → Id ℕ n0 n1 → Id ℕ n0 n1)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo ((n0 n1 n2 ↦ match n2 [ zero. ↦ zero. | suc. n ↦ suc. n.2 ]) : (n0 n1 : ℕ) → Br ℕ n0 n1 → Br ℕ n0 n1)"
+   ￫ error[E0510]
    ￭ command-line exec string
-   1 | echo ((n0 n1 n2 ↦ match n2 [ zero. ↦ zero. | suc. n ↦ suc. n.2 ]) : (n0 n1 : ℕ) → Id ℕ n0 n1 → Id ℕ n0 n1)
-     ^ unbound variable: Id
+   1 | echo ((n0 n1 n2 ↦ match n2 [ zero. ↦ zero. | suc. n ↦ suc. n.2 ]) : (n0 n1 : ℕ) → Br ℕ n0 n1 → Br ℕ n0 n1)
+     ^ p-dimensional match requires cube abstraction
   
   [1]
-  $ narya errors.ny -e "echo ((n0 n1 n2 ↦ match n2 [ zero. ⤇ zero. | suc. n ↦ suc. n.2 ]) : (n0 n1 : ℕ) → Id ℕ n0 n1 → Id ℕ n0 n1)"
-   ￫ error[E0300]
+  $ narya errors.ny -e "echo ((n0 n1 n2 ↦ match n2 [ zero. ⤇ zero. | suc. n ↦ suc. n.2 ]) : (n0 n1 : ℕ) → Br ℕ n0 n1 → Br ℕ n0 n1)"
+   ￫ error[E0510]
    ￭ command-line exec string
-   1 | echo ((n0 n1 n2 ↦ match n2 [ zero. ⤇ zero. | suc. n ↦ suc. n.2 ]) : (n0 n1 : ℕ) → Id ℕ n0 n1 → Id ℕ n0 n1)
-     ^ unbound variable: Id
+   1 | echo ((n0 n1 n2 ↦ match n2 [ zero. ⤇ zero. | suc. n ↦ suc. n.2 ]) : (n0 n1 : ℕ) → Br ℕ n0 n1 → Br ℕ n0 n1)
+     ^ p-dimensional match requires cube abstraction
   
   [1]
   $ narya errors.ny -e "echo ([ .head ⤇ 0 | .tail ↦ zeros ] : Stream ℕ)"

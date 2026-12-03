@@ -69,6 +69,11 @@ module Cube : (F : Signatures.Fam3) -> sig
         -> ('n, 'mode, 'a, 'b) t
 end
 
+(* The ways of writing a modality as a prefix (applied first) followed by a rest, with the evidence that they compose to it, from the empty prefix to the whole modality. *)
+type (_, _, _) split =
+  | Split : ('a, 'p, 'x) t * ('x, 'r, 'b) t * ('a, 'p, 'x, 'r, 'b, 'm) comp -> ('a, 'm, 'b) split
+
+val splits : ('a, 'm, 'b) t -> ('a, 'm, 'b) split list
 val compare_id : ('x, 'm, 'y) t -> ('m * 'y, 'x id * 'x) Eq.compare
 val set_one_char : bool -> string list -> unit
 val one_char : unit -> bool
@@ -94,8 +99,11 @@ val of_name_src :
   result
 
 val to_string : ('a, 'm, 'b) t -> string
+val split_names : string located list -> string located list
+val split_names_unloc : string list -> string list
+val equal_names : string located list -> string located list -> bool
+val equal_names_unloc : string list -> string list -> bool
 
-(* *)
 val compare_name :
   string located list ->
   ('x, 'm, 'y) t ->
@@ -123,7 +131,6 @@ val filtered : 'b D.t -> ('x, 'm, 'y, 'a, 'b) filter_dim -> 'a D.t
 val filter_id : 'mode Mode.t -> 'a D.t -> ('mode, 'mode id, 'mode, 'a, 'a) filter_dim
 val eq_of_filter_id : ('mode, 'mode id, 'mode, 'a, 'b) filter_dim -> ('a, 'b) Eq.t
 val filter_zero : ('x, 'm, 'y) t -> ('x, 'm, 'y, D.zero, D.zero) filter_dim
-val filter_idempotent : ('x, 'm, 'y, 'a, 'b) filter_dim -> ('x, 'm, 'y, 'a, 'a) filter_dim
 
 val filter_plus :
   ('a, 'c, 'ac) D.plus ->

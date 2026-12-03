@@ -77,11 +77,11 @@ let pp_ws ?(space_before_starting_comment = 1) (space : space) (ws : Whitespace.
         ^^ string "`}"
         ^^ blank 1
         ^^ pp ws (any_hardlines || List.length ls > 1) in
-  match ws with
-  | [] -> pp_space space
-  | [ `Newlines n ] when n < 2 -> pp_space space
-  | `Newlines n :: ws -> repeat n hardline ^^ pp ws true
-  | _ -> blank space_before_starting_comment ^^ pp ws false
+  if Whitespace.is_trivial ws then pp_space space
+  else
+    match ws with
+    | `Newlines n :: ws -> repeat n hardline ^^ pp ws true
+    | _ -> blank space_before_starting_comment ^^ pp ws false
 
 (* Whether pp_ws will end its output with a forced newline.  This must mirror the cases of pp_ws above; it assumes the caller's space isn't `Hard, which is the only one that forces a newline on its own.  A caller that follows pp_ws by something supplying its own linebreak (such as a `Nontrivial case-tree body) has to suppress that break when this is true, since otherwise the two newlines would combine into a blank line — which, being re-parsed as a blank line, would grow by one more line on every reformatting. *)
 let ws_ends_hard (ws : Whitespace.t list) : bool =
@@ -180,8 +180,16 @@ let rec pp_term : type lt ls rt rs.
         | `With_number ->
             utf8string ("⁇" ^ string_of_int !num)
             ^^ Option.fold ~some:utf8string ~none:(utf8string "¿ʔ") contents
-        | `Without_number -> utf8string "?"),
+        (* A hole parsed with contents keeps them, so that reformatting doesn't discard them. *)
+        | `Without_number -> utf8string (Option.value ~default:"?" contents)),
         ws )
+
+(* A notice following a displayed term that was too large, and was truncated (see Readback.budgeted). *)
+and pp_truncated truncated =
+  if truncated then
+    let size = Option.fold ~none:"∞" ~some:string_of_int (Display.size ()) in
+    break 1 ^^ utf8string ("(truncated: larger than display size " ^ size ^ ")")
+  else empty
 
 and pp_superscript str =
   match Display.chars () with
@@ -223,6 +231,7 @@ type printed_entry = {
   var : string;
   modality : string list;
   renamed : bool;
+  hidden : bool;
   lock : string list;
   tm : wrapped_parse option;
   ty : wrapped_parse;
@@ -231,7 +240,7 @@ type printed_entry = {
 let rec pp_ctx (ctx : printed_entry Bwd.t) : document =
   match ctx with
   | Emp -> empty
-  | Snoc (ctx, { var = x; modality; renamed; lock; tm; ty = Wrap ty }) ->
+  | Snoc (ctx, { var = x; modality; renamed; hidden; lock; tm; ty = Wrap ty }) ->
       let ptm, wtm =
         match tm with
         | Some (Wrap tm) ->
@@ -239,36 +248,41 @@ let rec pp_ctx (ctx : printed_entry Bwd.t) : document =
             (Token.pp Coloneq ^^ blank 1 ^^ group (hang 2 doc), pp_ws `Break ws)
         | None -> (empty, empty) in
       let pty, wty = pp_term ty in
+      (* The break before the colon belongs to a group containing the whole definition and type, so that if they don't all fit on one line the type starts on a new line, rather than following the last line of a broken definition.  The definition and the type are grouped separately inside it. *)
       pp_ctx ctx
       ^^ hardline
       ^^ pp_var (Some x)
       ^^ blank 1
-      ^^ ptm
       ^^ group
-           (nest 2
-              (wtm
-              ^^ Token.pp Colon
-              ^^ (match modality with
-                | [] -> empty
-                | [ m ] -> utf8string m ^^ Token.pp (Op "|")
-                | _ ->
-                    blank 1
-                    ^^ separate_map (blank 1) utf8string modality
-                    ^^ blank 1
-                    ^^ Token.pp (Op "|"))
-              ^^ blank 1
-              ^^ align
-                   (if renamed then group (pty ^^ pp_ws `Break wty ^^ string "(not in scope)")
-                    else
-                      match lock with
-                      | [] -> group (pty ^^ pp_ws `None wty)
-                      | _ :: _ ->
-                          group
-                            (pty
-                            ^^ pp_ws `Break wty
-                            ^^ utf8string "(locked: "
-                            ^^ separate_map (blank 1) utf8string lock
-                            ^^ utf8string ")"))))
+           (ptm
+           ^^ nest 2
+                (wtm
+                ^^ Token.pp Colon
+                ^^ (match modality with
+                  | [] -> empty
+                  | [ m ] -> utf8string m ^^ Token.pp (Op "|")
+                  | _ ->
+                      blank 1
+                      ^^ separate_map (blank 1) utf8string modality
+                      ^^ blank 1
+                      ^^ Token.pp (Op "|"))
+                ^^ blank 1
+                ^^ align
+                     (match (hidden, renamed) with
+                     | true, false -> group (pty ^^ pp_ws `Break wty ^^ string "(hidden by lock)")
+                     | true, true ->
+                         group (pty ^^ pp_ws `Break wty ^^ string "(hidden by lock, not in scope)")
+                     | false, true -> group (pty ^^ pp_ws `Break wty ^^ string "(not in scope)")
+                     | false, false -> (
+                         match lock with
+                         | [] -> group (pty ^^ pp_ws `None wty)
+                         | _ :: _ ->
+                             group
+                               (pty
+                               ^^ pp_ws `Break wty
+                               ^^ utf8string "(locked: "
+                               ^^ separate_map (blank 1) utf8string lock
+                               ^^ utf8string ")")))))
 
 let pp_hole ctx ty =
   pp_ctx ctx ^^ hardline ^^ repeat 70 (char '-') ^^ hardline ^^ pp_complete_term ty `None

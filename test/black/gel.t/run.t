@@ -142,7 +142,7 @@
    ￮ constant symsym_r2'_eq_r2' defined
   
 
-  $ narya gel.ny -e "def r2ty_eq_sym_r2ty : Id Type r2ty sym_r2ty := refl r2ty"
+  $ narya gel.ny -e "def r2ty_eq_sym_r2ty : Br Type r2ty sym_r2ty := rel r2ty"
   sym M
     : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) a₂ b₂ (_ ≔ r₀) (_ ≔ r₁)
   
@@ -162,9 +162,18 @@
   sym r2'
     : Gel⁽ᵖ⁾ A2 B2 R2 a2 b2 (ungel ≔ r0) (ungel ≔ r1)
   
-   ￫ error[E0300]
+   ￫ error[E0401]
    ￭ command-line exec string
-   1 | def r2ty_eq_sym_r2ty : Id Type r2ty sym_r2ty := refl r2ty
-     ^ unbound variable: Id
+   1 | def r2ty_eq_sym_r2ty : Br Type r2ty sym_r2ty := rel r2ty
+     ^ term synthesized type
+         Type⁽ᵖ⁾ (Gel⁽ᵖ⁾ A2 B2 R2 a2 b2 (ungel ≔ r0) (ungel ≔ r1))
+           (Gel⁽ᵖ⁾ A2 B2 R2 a2 b2 (ungel ≔ r0) (ungel ≔ r1))
+       but is being checked against type
+         Type⁽ᵖ⁾ (Gel⁽ᵖ⁾ A2 B2 R2 a2 b2 (ungel ≔ r0) (ungel ≔ r1))
+           (sym (Gel⁽ᵖ⁾ A2 B2 R2) {a0} {b0} (ungel ≔ r0) {a1} {b1} (ungel ≔ r1) a2 b2)
+       unequal terms:
+         Gel⁽ᵖ⁾ A2 B2 R2 a2 b2 (ungel ≔ r0) (ungel ≔ r1)
+       does not equal
+         sym (Gel⁽ᵖ⁾ A2 B2 R2) {a0} {b0} (ungel ≔ r0) {a1} {b1} (ungel ≔ r1) a2 b2
   
   [1]

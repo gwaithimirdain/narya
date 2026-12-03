@@ -1,7 +1,9 @@
 open Bwd
 open Bwd.Infix
 open Dim
+open Modal
 open Util
+open Perhaps
 open List_extra
 open Core
 open Origin
@@ -9,6 +11,7 @@ open Readback
 open Notation
 open Postprocess
 open Unparse
+open Modalities
 open Print
 open Reporter
 open User
@@ -35,12 +38,23 @@ type 'a attribute = {
   wsrparen : Whitespace.t list;
 }
 
+(* An argument of the head in the definition of a notation: a variable of its pattern, or an abstraction "(x y ↦ b)" of one over others.  We remember the whitespace after each token, for reformatting. *)
+type notation_arg =
+  | Notn_arg of string * Whitespace.t list
+  | Notn_abs of {
+      wslparen : Whitespace.t list;
+      binders : (string * Whitespace.t list) list;
+      wsmapsto : Whitespace.t list;
+      body : string * Whitespace.t list;
+      wsrparen : Whitespace.t list;
+    }
+
 type def = {
   wsdef : Whitespace.t list;
   name : Trie.path;
   loc : Asai.Range.t option;
   wsname : Whitespace.t list;
-  parameters : Parameter.t list;
+  parameters : some Parameter.t list;
   ty : (Whitespace.t list * wrapped_parse) option;
   wscoloneq : Whitespace.t list;
   tm : wrapped_parse;
@@ -54,19 +68,19 @@ module Command = struct
         name : Trie.path;
         loc : Asai.Range.t option;
         wsname : Whitespace.t list;
-        parameters : Parameter.t list;
+        parameters : some Parameter.t list;
         wscolon : Whitespace.t list;
         ty : wrapped_parse;
       }
     | Def of def list
-    (* "synth" is almost just like "echo", so we implement them as one command distinguished by an "eval" flag. *)
+    (* "synth", "echo", and "about" are almost the same command, so we implement them as one, distinguished by a "mode". *)
     | Echo of {
         wsecho : Whitespace.t list;
         number : int option;
         wsin : Whitespace.t list;
         wsnumber : Whitespace.t list;
         tm : wrapped_parse;
-        eval : bool;
+        mode : [ `Synth | `Echo | `About ];
       }
     | Notation : {
         fixity : ('left, 'tight, 'right) fixity;
@@ -80,7 +94,7 @@ module Command = struct
         wscoloneq : Whitespace.t list;
         head : [ `Constr of string | `Constant of Trie.path ];
         wshead : Whitespace.t list;
-        args : (string * Whitespace.t list) list;
+        args : notation_arg list;
       }
         -> t
     | Import of {
@@ -97,6 +111,7 @@ module Command = struct
         wsnumber : Whitespace.t list;
         column : int;
         wscolumn : Whitespace.t list;
+        coloneqloc : Asai.Range.t;
         wscoloneq : Whitespace.t list;
         mutable tm : wrapped_parse;
         mutable parenthesized : bool;
@@ -121,12 +136,13 @@ module Command = struct
         wscoloneq : Whitespace.t list;
         what :
           [ `Chars of Whitespace.t list * Display.chars Display.toggle * Whitespace.t list
-          | `Function_boundaries of
-            Whitespace.t list * Whitespace.t list * Display.show Display.toggle * Whitespace.t list
-          | `Type_boundaries of
-            Whitespace.t list * Whitespace.t list * Display.show Display.toggle * Whitespace.t list
+          | `Implicits of Whitespace.t list * Display.show Display.toggle * Whitespace.t list
+          | `Notations of Whitespace.t list * Display.show Display.toggle * Whitespace.t list
+          | `Lets of Whitespace.t list * [ `Set of Display.lets | `Cycle ] * Whitespace.t list
           | `Unique_keys of
             Whitespace.t list * Whitespace.t list * Display.show Display.toggle * Whitespace.t list
+          | `Degeneracy_names of Whitespace.t list * Whitespace.t list * int * Whitespace.t list
+          | `Size of Whitespace.t list * int option * Whitespace.t list
           | (* Each variable name is paired with the whitespace of the comma preceding it (empty for the first one) and the whitespace following it. *)
             `Variables of Whitespace.t list * (Whitespace.t list * string * Whitespace.t list) list
           ];
@@ -314,7 +330,12 @@ let interpret_option (what : string) (args : option_args) : Options.partial =
 
 module Parse = struct
   open Parse
-  module C = Combinators (Command)
+
+  (* The final result of parsing a command is the command together with its range: from the start of its first token to the end of its last one.  Since the whitespace and comments following a token are not part of its range, the range of a command doesn't include any comments after it, nor the token following it that the parser had to look at to know that the command was over.  Eof consumes no tokens, so it has no range. *)
+  module C = Combinators (struct
+    type t = Asai.Range.t option * Command.t
+  end)
+
   open C.Basic
 
   let token x = step "" (fun state _ (tok, w) -> if tok = x then Some (w, state) else None)
@@ -338,10 +359,22 @@ module Parse = struct
     | None -> return (None, w)
     | Some xs -> fatal ~loc:(Range.convert loc) (Invalid_variable xs)
 
-  let parameter =
+  let parameter : type p. (unit, string, p) Perhaps.or_else -> p Parameter.t C.Basic.t =
+   fun multiple ->
     let* wslparen = token LParen in
-    let* name, names = one_or_more variable in
-    let names = name :: names in
+    let* varsloc, (name, names) = located (one_or_more variable) in
+    let names :
+        ((string option * Whitespace.t list) list, string * Whitespace.t list, p) Perhaps.or_else =
+      match multiple with
+      | Some () -> Some (name :: names)
+      | Else str -> (
+          match (name, names) with
+          | _, _ :: _ ->
+              fatal ~loc:(Range.convert varsloc)
+                (Parse_error ("multiple variables not allowed in " ^ str))
+          | (None, _), [] ->
+              fatal ~loc:(Range.convert varsloc) (Parse_error ("placeholder not allowed in " ^ str))
+          | (Some x, ws), [] -> Else (x, ws)) in
     let* wscolon = token Colon in
     let* modality_or_ty = C.term [ RParen; Op "|" ] in
     let* modality, wsbar, ty, wsrparen =
@@ -351,9 +384,18 @@ module Parse = struct
           let* ty = C.term [ RParen ] in
           let* wsrparen = token RParen in
           let (Wrap modality) = modality_or_ty in
-          let modality = (Builtins.get_modality Fun.id modality).value in
+          let modality = (get_modality Fun.id modality).value in
           return (modality, wsbar, ty, wsrparen) in
-    return ({ wslparen; names; wscolon; modality; wsbar; ty; wsrparen } : Parameter.t)
+    let ty : (wrapped_parse, string * Whitespace.t list, p) Perhaps.or_else =
+      match multiple with
+      | Some () -> Some ty
+      | Else str -> (
+          match ty with
+          | Wrap { value = Ident ([ name ], ws); _ } -> Else (name, ws)
+          | Wrap { loc; _ } -> fatal ?loc (Parse_error ("type in " ^ str ^ " must be a variable")))
+    in
+    let modality = locate_modality modality in
+    return ({ wslparen; names; wscolon; modality; wsbar; ty; wsrparen } : p Parameter.t)
 
   let attribute : type a. a StringsMap.t -> a attribute option t =
    fun values ->
@@ -374,7 +416,8 @@ module Parse = struct
     let* nonparam = attribute (StringsMap.of_list [ ([ "nonparametric" ], ()) ]) in
     let* nameloc, (name, wsname) = located ident in
     let loc = Some (Range.convert nameloc) in
-    let* parameters = zero_or_more parameter in
+    if not (Lexer.valid_ident name) then fatal ?loc (Invalid_constant_name (name, None));
+    let* parameters = zero_or_more (parameter (Some ())) in
     let* wscolon = token Colon in
     (* Axioms live at a mode and are always available.  MODALTODO: "Postulates" live under a modality, like variables at the beginning of the context.  *)
     let* ty = C.term [] in
@@ -385,7 +428,7 @@ module Parse = struct
     let* nameloc, (name, wsname) = located ident in
     let loc = Some (Range.convert nameloc) in
     if not (Lexer.valid_ident name) then fatal ?loc (Invalid_constant_name (name, None));
-    let* parameters = zero_or_more parameter in
+    let* parameters = zero_or_more (parameter (Some ())) in
     let* ty, wscoloneq, tm =
       (let* wscolon = token Colon in
        (* Definitions can't currently be under a modality (though their parameters can).  MODALTODO: Could they? *)
@@ -404,6 +447,18 @@ module Parse = struct
     let* rest = zero_or_more (def And) in
     return (Command.Def (first :: rest))
 
+  (* Even if a term solving a hole parses in the hole's position, if that position is in an application spine, we parenthesize it for readability when its edge facing a juxtaposition is word-like, as the unparser does (see Unparse.word_like_notation).  A hole that is an application argument has left tightness interval (+ω,+ω], and one that is a head or an argument followed by another argument (or a field projection) has right tightness interval [+ω,+ω]; no other positions have these intervals. *)
+  let juxtaposition_parens (li : No.interval) (ri : No.interval) tm =
+    let left_juxt =
+      match li with
+      | No.Interval { strictness = Strict; endpoint } -> No.equalb endpoint No.plus_omega
+      | _ -> false in
+    let right_juxt =
+      match ri with
+      | No.Interval { strictness = Nonstrict; endpoint } -> No.equalb endpoint No.plus_omega
+      | _ -> false in
+    (left_juxt && word_like_notation `Left tm) || (right_juxt && word_like_notation `Right tm)
+
   let integer =
     step "" (fun state _ (tok, ws) ->
         match tok with
@@ -417,11 +472,13 @@ module Parse = struct
     | _ -> fatal ?severity (Invalid_instant (Origin.to_string (Instant past)))
 
   let echo =
-    let* wsecho, eval =
+    let* wsecho, mode =
       (let* wsecho = token Echo in
-       return (wsecho, true))
-      </> let* wsecho = token Synth in
-          return (wsecho, false) in
+       return (wsecho, `Echo))
+      </> (let* wsecho = token Synth in
+           return (wsecho, `Synth))
+      </> let* wsecho = token About in
+          return (wsecho, `About) in
     let* number, wsin, wsnumber, tm =
       (let* wsin = token In in
        let* number, wsnumber = integer in
@@ -431,7 +488,7 @@ module Parse = struct
        return (Some number, wsin, wsnumber, tm))
       </> let* tm = C.term [] in
           return (None, [], [], tm) in
-    return (Command.Echo { wsecho; number; wsin; wsnumber; tm; eval })
+    return (Command.Echo { wsecho; number; wsin; wsnumber; tm; mode })
 
   let tightness : (Whitespace.t list * No.wrapped option * Whitespace.t list * Whitespace.t list) t
       =
@@ -482,8 +539,14 @@ module Parse = struct
     let* loc, (x, ws) = located ident in
     match x with
     (* Currently we hard code a `Break space after each *variable* in a notation. *)
-    | [ x ] when Lexer.valid_var x -> return (`Var (x, `Break, ws))
+    | [ x ] when Lexer.valid_var x -> return (`Var (User.Pattern.Plain (x, ws), `Break))
     | _ -> fatal ~loc:(Range.convert loc) (Invalid_variable x)
+
+  (* A typed binder "(x : A)" or "(x :μ| A)" in a pattern. *)
+  let pattern_typed =
+    let* b = parameter (Else "typed binder") in
+    (* As for an ordinary variable, we hard code a `Break space after a typed binder. *)
+    return (`Var (User.Pattern.Typed b, `Break))
 
   let pattern_ellipsis =
     let* ws = token Ellipsis in
@@ -498,7 +561,7 @@ module Parse = struct
 
   let fixity_of_pattern pat tight =
     let rec go : type left right.
-        [ `Var of string * space * Whitespace.t list
+        [ `Var of User.Pattern.slot * space
         | `Op of Token.t * space * Whitespace.t list
         | `Ellipsis of Whitespace.t list ]
         Bwd.t ->
@@ -511,7 +574,7 @@ module Parse = struct
       | Snoc (bwd_pat, `Op v) -> go bwd_pat (Op (v, new_pat))
       | Snoc (_, `Ellipsis _) -> fatal (Unimplemented "internal ellipses in notation") in
     let opnil (a, _, c) = User.Pattern.Op_nil (a, c) in
-    let varnil v (a, _, c) = User.Pattern.Var_nil (v, (a, c)) in
+    let varnil v (a, _) = User.Pattern.Var_nil (v, a) in
     match pat with
     | [] -> fatal (Invalid_notation_pattern "empty")
     | [ `Ellipsis _ ] -> fatal (Invalid_notation_pattern "has no symbols")
@@ -600,17 +663,29 @@ module Parse = struct
     | [ x ] when Lexer.valid_var x -> return (x, ws)
     | _ -> fatal ~loc:(Range.convert loc) (Invalid_variable x)
 
+  (* An argument of the head of a notation: a variable, or an abstraction "(x y ↦ b)" of a variable over others. *)
+  let notation_arg =
+    (let* x, ws = notation_var in
+     return (Notn_arg (x, ws)))
+    </> let* wslparen = token LParen in
+        let* b, bs = one_or_more notation_var in
+        let* wsmapsto = token Mapsto in
+        let* body = notation_var in
+        let* wsrparen = token RParen in
+        return (Notn_abs { wslparen; binders = b :: bs; wsmapsto; body; wsrparen })
+
   let notation =
     let* wsnotation = token Notation in
     let* wslparen, tight, wstight, wsrparen = tightness in
     let* loc, (pat, pattern) =
-      located (one_or_more (pattern_token </> pattern_var </> pattern_ellipsis)) in
+      located (one_or_more (pattern_token </> pattern_var </> pattern_typed </> pattern_ellipsis))
+    in
     let loc = Some (Range.convert loc) in
     let pattern = pat :: pattern in
     let Fix_pat (fixity, pattern), wsellipsis = fixity_of_pattern pattern tight in
     let* wscoloneq = token Coloneq in
     let* head, wshead = notation_head in
-    let* args = zero_or_more notation_var in
+    let* args = zero_or_more notation_arg in
     return
       (Command.Notation
          {
@@ -639,7 +714,7 @@ module Parse = struct
           match tok with
           | Ident [ "all" ] -> Some (`All ws, state)
           | Ident [ "id" ] -> Some (`Id ws, state)
-          | Ident [ "only" ] -> Some (`Only ws, state)
+          | Only -> Some (`Only ws, state)
           | In -> Some (`In ws, state)
           | Ident [ "none" ] -> Some (`None ws, state)
           | Ident [ "except" ] -> Some (`Except ws, state)
@@ -737,12 +812,31 @@ module Parse = struct
     let* wssolve = token Solve in
     let* number, wsnumber = integer in
     let* column, wscolumn = integer </> return (0, []) in
-    let* wscoloneq = token Coloneq in
-    let (Found_hole { instant; _ }) = Global.find_hole number in
+    let* coloneqloc, wscoloneq = located (token Coloneq) in
+    let coloneqloc = Range.convert coloneqloc in
+    let (Found_hole { instant; li; ri; stops; _ }) = Global.find_hole number in
+    let stops =
+      match stops with
+      | Token.Stops stops -> stops
+      | _ -> fatal (Anomaly "hole has ending tokens of unknown kind") in
     let* () = set_instant instant in
-    let* tm = C.term [] in
+    (* We parse the term in the position of the hole, with its tightness intervals and the tokens that would end a term there (such as the next token of an enclosing notation, which the term might otherwise contain at top level).  This way any holes in the term remember the situation they will actually be in when it is inserted in place of the hole.  To tell whether it parses there, we compare with where it would end when parsed at top level.  If it doesn't parse there, or if it should be parenthesized anyway for readability (see below), we instead parse it at top level and mark it to be parenthesized; then its holes are in the situation of the interior of parentheses, which is the same as top level except for the closing parenthesis. *)
+    let* tm, parenthesized =
+      backtrack
+        (let* toprng, _ = followed_by (located (C.term [])) "" in
+         let* rng, (Wrap tm as wtm) = located (C.term ~li ~ri stops) in
+         if
+           Fmlib_parse.Position.byte_offset (snd rng)
+           = Fmlib_parse.Position.byte_offset (snd toprng)
+           && not (juxtaposition_parens li ri tm)
+         then return (wtm, false)
+         else unexpected "")
+        ""
+      </> let* tm = C.term [] in
+          return (tm, true) in
     return
-      (Solve { wssolve; number; wsnumber; column; wscolumn; wscoloneq; tm; parenthesized = false })
+      (Solve
+         { wssolve; number; wsnumber; column; wscolumn; coloneqloc; wscoloneq; tm; parenthesized })
 
   let split =
     let* wssplit = token Split in
@@ -807,8 +901,11 @@ module Parse = struct
       step "" (fun state _ (tok, ws) ->
           match tok with
           | Ident [ "chars" ] -> Some ((`Chars, ws), state)
-          | Ident [ "function" ] -> Some ((`Function, ws), state)
-          | Ident [ "type" ] -> Some ((`Type, ws), state)
+          | Ident [ "implicits" ] -> Some ((`Implicits, ws), state)
+          | Ident [ "notations" ] -> Some ((`Notations, ws), state)
+          | Let -> Some ((`Lets, ws), state)
+          | Ident [ "degeneracy" ] -> Some ((`Degeneracy, ws), state)
+          | Ident [ "size" ] -> Some ((`Size, ws), state)
           | Ident [ "unique" ] -> Some ((`Unique, ws), state)
           | Ident [ "variables" ] -> Some ((`Variables, ws), state)
           | _ -> None) in
@@ -819,24 +916,52 @@ module Parse = struct
             let open Monad.Ops (Monad.Maybe) in
             let* chars = chars_of_token tok in
             return (Display { wsdisplay; wscoloneq; what = `Chars (wswhat, chars, ws) }, state))
-    | `Function ->
-        let* wsb = token (Ident [ "boundaries" ]) in
+    | `Implicits ->
         let* wscoloneq = token Coloneq in
         step "" (fun state _ (tok, ws) ->
             let open Monad.Ops (Monad.Maybe) in
             let* show = show_of_token tok in
-            return
-              ( Display { wsdisplay; wscoloneq; what = `Function_boundaries (wswhat, wsb, show, ws) },
-                state ))
-    | `Type ->
-        let* wsb = token (Ident [ "boundaries" ]) in
+            return (Display { wsdisplay; wscoloneq; what = `Implicits (wswhat, show, ws) }, state))
+    | `Notations ->
         let* wscoloneq = token Coloneq in
         step "" (fun state _ (tok, ws) ->
             let open Monad.Ops (Monad.Maybe) in
             let* show = show_of_token tok in
-            return
-              ( Display { wsdisplay; wscoloneq; what = `Type_boundaries (wswhat, wsb, show, ws) },
-                state ))
+            return (Display { wsdisplay; wscoloneq; what = `Notations (wswhat, show, ws) }, state))
+    | `Lets ->
+        let* wscoloneq = token Coloneq in
+        step "" (fun state _ (tok, ws) ->
+            let open Monad.Ops (Monad.Maybe) in
+            let* lets =
+              match tok with
+              | Ident [ "names" ] -> Some (`Set `Names)
+              | Ident [ "environments" ] -> Some (`Set `Environments)
+              | Ident [ "definitions" ] -> Some (`Set `Definitions)
+              | Ident [ "cycle" ] -> Some `Cycle
+              | _ -> None in
+            return (Display { wsdisplay; wscoloneq; what = `Lets (wswhat, lets, ws) }, state))
+    | `Degeneracy ->
+        let* wsnames = token (Ident [ "names" ]) in
+        let* wscoloneq = token Coloneq in
+        let* number, wsnumber = integer in
+        return
+          (Display
+             { wsdisplay; wscoloneq; what = `Degeneracy_names (wswhat, wsnames, number, wsnumber) })
+    | `Size ->
+        let* wscoloneq = token Coloneq in
+        step "" (fun state _ (tok, ws) ->
+            let size =
+              match tok with
+              | Ident [ ("∞" | "infinity") ] -> Some None
+              | Ident [ num ] -> (
+                  match int_of_string_opt num with
+                  | Some n when n > 0 -> Some (Some n)
+                  | _ -> None)
+              | _ -> None in
+            Option.map
+              (fun size ->
+                (Display { wsdisplay; wscoloneq; what = `Size (wswhat, size, ws) }, state))
+              size)
     | `Unique ->
         let* wsb = token (Ident [ "keys" ]) in
         let* wscoloneq = token Coloneq in
@@ -930,7 +1055,9 @@ module Parse = struct
 
   let section =
     let* wssection = token Section in
-    let* prefix, wsprefix = ident in
+    let* prefixloc, (prefix, wsprefix) = located ident in
+    if not (Lexer.valid_ident prefix) then
+      fatal ~loc:(Range.convert prefixloc) (Invalid_section_name prefix);
     let* wscoloneq = token Coloneq in
     return (Command.Section { wssection; prefix; wsprefix; wscoloneq })
 
@@ -983,7 +1110,13 @@ module Parse = struct
     command ()
     </> let* tm = C.term [] in
         return
-          (Command.Echo { wsecho = []; number = None; wsin = []; wsnumber = []; tm; eval = true })
+          (Command.Echo { wsecho = []; number = None; wsin = []; wsnumber = []; tm; mode = `Echo })
+
+  let located_command or_echo =
+    let* rng, cmd = located (if or_echo then command_or_echo () else command ()) in
+    match cmd with
+    | Eof -> return (None, cmd)
+    | _ -> return (Some (Range.convert_extent rng), cmd)
 
   type open_source = Range.Data.t * [ `String of int * string | `File of In_channel.t ]
 
@@ -1004,8 +1137,7 @@ module Parse = struct
     Range.run ~env @@ fun () ->
     let p =
       C.Lex_and_parse.make Lexer.Parser.start
-        (C.Basic.make_partial (Origin.current ())
-           (if or_echo then command_or_echo () else command ())) in
+        (C.Basic.make_partial (Origin.current ()) (located_command or_echo)) in
     let out, p = run p in
     (C.ensure_success p, (env, out))
 
@@ -1021,12 +1153,13 @@ module Parse = struct
     Range.run ~env @@ fun () ->
     let p =
       C.Lex_and_parse.make_next p
-        (C.Basic.make_partial (Origin.current ())
-           (if or_echo then command_or_echo () else command ())) in
+        (C.Basic.make_partial (Origin.current ()) (located_command or_echo)) in
     let out, p = run p in
     (C.ensure_success p, (env, out))
 
-  let final p = C.Lex_and_parse.final p
+  (* The command that was parsed, and its range (see above).  The range of Bof is empty, and at the first token of the source. *)
+  let final_located p = C.Lex_and_parse.final p
+  let final p = snd (final_located p)
   let has_consumed_end p = C.Lex_and_parse.has_consumed_end p
 end
 
@@ -1044,26 +1177,20 @@ let parse_single (content : string) : Whitespace.t list * Command.t option =
       else (ws, None)
   | _ -> Core.Reporter.fatal (Anomaly "interactive parse doesn't start with Bof")
 
-(* The context and type of a hole are stored as terms, read back at the moment the hole was created.  Since then, other holes appearing in them may have been solved, and constants that were being defined may have acquired definitions.  Thus, before displaying a hole we re-evaluate its context and type in the current global state and read them back again, so that the user sees an up-to-date goal.  (This is also what happens when the hole is actually solved: "solve" evaluates the stored context and type in the current state, so the type displayed here is the one that a solution will be checked against.) *)
+(* Display a hole's context and type.  The printer for PHole re-evaluates them in the current global state, so that the user sees an up-to-date goal. *)
 let show_hole = function
   | Global.Found_hole { instant; meta; termctx; ty; vars; _ } ->
-      let termctx, ty =
-        Reporter.try_with
-          ~fatal:(fun _ ->
-            (* If anything goes wrong with the re-evaluation, we fall back on displaying the stored context and type. *)
-            (termctx, ty))
-          (fun () ->
-            let ctx = Norm.eval_ctx termctx in
-            let ety = Norm.eval_term (Ctx.env ctx) ty in
-            Readback.Displaying.run ~env:true @@ fun () -> (readback_ctx ctx, readback_val ctx ety))
-      in
       emit (Hole (Meta.name meta, PHole (Instant instant, vars, termctx, ty)))
+
+let string_of_mode = function
+  | `Echo -> "echo"
+  | `Synth -> "synth"
+  | `About -> "about"
 
 let to_string : Command.t -> string = function
   | Axiom _ -> "axiom"
   | Def _ -> "def"
-  | Echo { eval = true; _ } -> "echo"
-  | Echo { eval = false; _ } -> "synth"
+  | Echo { mode; _ } -> string_of_mode mode
   | Notation _ -> "notation"
   | Import _ -> "import"
   | Chdir _ -> "chdir"
@@ -1102,32 +1229,31 @@ let split_match_cases : type mode a b.
   let module S = Monad.State (Bool) in
   let module LS = Monad.ListT (S) in
   let open Monad.Ops (LS) in
-  let rec do_args : type a p ap.
-      (mode, a, p, ap) Term.Telescope.t ->
+  let do_args (names : string option list) :
       (No.plus_omega, No.strict, No.plus_omega, No.nonstrict) parse located list =
-   fun args ->
-    match args with
-    | Emp -> []
-    | Ext (None, _, args) -> locate_opt None (Placeholder []) :: do_args args
-    | Ext (Some x, _, args) -> locate_opt None (Ident ([ x ], [])) :: do_args args in
+    List.map
+      (function
+        | None -> locate_opt None (Placeholder [])
+        | Some x -> locate_opt None (Ident ([ x ], [])))
+      names in
   let rec go = function
     | [] ->
         let* higher = LS.lift S.get in
         let mapsto = if higher then Token.DblMapsto else Mapsto in
         let li, ri = (No.Interval.entire, No.Interval.entire) in
-        let h = Hole { li; ri; num = ref 0; ws = []; contents = None } in
+        let h = Hole { li; ri; stops = []; num = ref 0; ws = []; contents = None } in
         return [ tok mapsto; Term (locate_opt None h) ]
     | (_, Wrap tm) :: tms -> (
         match process vars tm with
         | { value = Synth rtm; loc } -> (
-            let _, sty = Check.synth (Kinetic `Nolet) ctx (locate_opt loc rtm) in
+            let _, sty = Check.synth Kinetic ctx (locate_opt loc rtm) in
             match View.view_type sty "split" with
             | Canonical (_, Data { dim; constrs; _ }, _, _) ->
                 let* () =
                   match D.compare_zero dim with
                   | Zero -> return ()
                   | Pos _ -> LS.lift (S.put true) in
-                let* c, Dataconstr { args; _ } = S.return (Bwd.to_list constrs) in
+                let* c, Dataconstr { ty; _ } = S.return (Bwd.to_list constrs) in
                 let left_ok = No.le_refl No.plus_omega in
                 let right_ok = No.le_refl No.plus_omega in
                 let first =
@@ -1135,13 +1261,26 @@ let split_match_cases : type mode a b.
                     (List.fold_left
                        (fun fn arg -> locate_opt None (App { fn; arg; left_ok; right_ok }))
                        (locate_opt None (Constr (Constr.to_string c, [])))
-                       (do_args args)) in
+                       (do_args (Term.pi_names ty))) in
                 let* rest = go tms in
                 if List.length rest = 2 then return (first :: rest)
                 else return (first :: tok (Op ",") :: rest)
             | _ -> fatal (Invalid_split (`Term, "non-datatype")))
         | _ -> fatal (Nonsynthesizing "splitting term")) in
   fst (go tms false)
+
+(* The output of 'echo', 'synth' and 'about' is not a diagnostic, so it isn't reported through the Reporter.  By default it is printed to stdout, followed by a blank line; a caller that uses stdout for something else, such as a language server, can replace this function to receive the output instead. *)
+let echo_output : (PPrint.document -> unit) ref =
+  ref (fun doc ->
+      PPrint.ToChannel.pretty 1.0 (Display.columns ()) stdout doc;
+      print_newline ();
+      print_newline ())
+
+(* Print the comments that came before the term in a "solve" or "split" command, which belong to the preceding ≔.  Since the printed term is meant to be inserted in place of the hole, we don't print any space or newlines before the first comment. *)
+let pp_before_term (ws : Whitespace.t list) : PPrint.document =
+  match Whitespace.normalize_no_blanks ws with
+  | [] -> PPrint.empty
+  | ws -> pp_ws ~space_before_starting_comment:0 `None ws
 
 (* Most execution of commands we can do here, but there are a few things where we need to call out to the executable: noting when an effectual action like 'echo' is taken (for recording warnings in compiled files), loading another file, and recording a type theory option (whose accumulated value is per-file state belonging to the loader).  So this function takes a few callbacks as arguments. *)
 let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
@@ -1162,9 +1301,12 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       | _ -> ());
       Scope.check_name name loc;
       let const = Scope.define ?loc name in
-      let (Processed_tel (params, ctx, _)) = process_tel Emp parameters in
+      let ty =
+        lazy
+          (let (Processed_tel (params, ctx, _)) = process_tel Emp parameters in
+           Core.Command.Axiom_type { params; ty = process ctx ty }) in
       let parametric = Option.is_none nonparam in
-      Core.Command.execute (Axiom { name = const; params; ty = process ctx ty; parametric })
+      Core.Command.execute (Axiom { name = const; ty; parametric })
   | Def defs ->
       Global.run_command ~holes_allowed:(Ok ()) @@ fun () ->
       let cdefs =
@@ -1192,7 +1334,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                      | _ -> fatal (Nonsynthesizing "body of def without specified type"))) ))
           defs in
       Core.Command.execute (Def cdefs)
-  | Echo { tm = Wrap tm; eval; number; _ } -> (
+  | Echo { tm = Wrap tm; mode; number; _ } -> (
       let module Scope_and_ctx = struct
         type _ ctx_of_raw = Of_raw : ('mode, 'a, 'b) Ctx.t -> 'a ctx_of_raw
 
@@ -1212,38 +1354,72 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
               Global.run_command_then_undo ~holes_allowed:(Ok ()) )
         | Some number ->
             let num = Global.find_hole number in
-            let (Found_hole { instant; termctx; vars; parametric; _ }) = num in
+            let (Found_hole { meta; instant; termctx; vars; parametric; _ }) = num in
             show_hole num;
             ( Scope_and_ctx (vars, fun _ -> Of_raw (Norm.eval_ctx termctx)),
-              Global.rewind_command_then_undo ~parametric ~holes_allowed:(Ok ()) instant ) in
+              fun f ->
+                Global.rewind_command_then_undo ~parametric ~holes_allowed:(Ok ()) instant
+                @@ fun () -> Global.with_owner_of meta f ) in
       run @@ fun () ->
       let rtm = process vars tm in
       action_taken ();
       match rtm.value with
       | Synth stm ->
           let (Of_raw ctx) = ctx rtm in
+          (* The term is checked with internal readback, like any other term, so that the contexts of any metavariables it creates are not read back for display.  Only the results are read back for display. *)
+          let ctm, ety = Check.synth Kinetic ctx { value = stm; loc = rtm.loc } in
           Readback.Displaying.run ~env:true @@ fun () ->
-          let ctm, ety = Check.synth (Kinetic `Nolet) ctx { value = stm; loc = rtm.loc } in
-          let btm =
-            if eval then
-              let etm = Norm.eval_term (Ctx.env ctx) ctm in
-              readback_at ctx etm ety
-            else ctm in
-          let bty = readback_at ctx ety (Value.universe (Ctx.mode ctx) D.zero) in
-          let utm = unparse (Names.of_ctx ctx) btm No.Interval.entire No.Interval.entire in
-          let uty = unparse (Names.of_ctx ctx) bty No.Interval.entire No.Interval.entire in
-          PPrint.(
-            ToChannel.pretty 1.0 (Display.columns ()) stdout
-              (hang 2
-                 (pp_complete_term (Wrap utm) `None
-                 ^^ hardline
-                 ^^ Token.pp Colon
-                 ^^ blank 1
-                 ^^ pp_complete_term (Wrap uty) `None)));
-          print_newline ();
-          print_newline ();
+          let names = Names.of_ctx ctx in
+          (* In "echo" and "about" mode we normalize the term.  In "about" mode, a bare zero-dimensional defined constant is displayed as its stored definition, and any other neutral as its potential value if it has one. *)
+          (* The displayed term and its type are each limited to the display size. *)
+          let utm, utm_truncated =
+            budgeted (Display.size ()) @@ fun () ->
+            match mode with
+            | `Synth -> unparse names ctm No.Interval.entire No.Interval.entire
+            | `Echo ->
+                let etm = Norm.eval_term (Ctx.env ctx) ctm in
+                unparse names (readback_at Kinetic ctx etm ety) No.Interval.entire
+                  No.Interval.entire
+            | `About -> (
+                let etm = Norm.eval_term (Ctx.env ctx) ctm in
+                match etm with
+                (* A defined *zero-dimensional* constant is displayed as its stored case tree, which shows the definition as written rather than as it computes.  This is more informative when possible, since the readback of a potential value falls back to a neutral application spine wherever a match is stuck.  We require dimension zero so that a degeneracy of such a constant isn't shown as the undegenerated stored tree, which would be wrong. *)
+                | Value.Neu { head = Value.Live (Const { name; ins }); args = Value.Emp; _ }
+                  when Option.is_some (is_id_ins ins)
+                       &&
+                       match D.compare_zero (cod_left_ins ins) with
+                       | Zero -> true
+                       | Pos _ -> false -> (
+                    match Global.find_const name with
+                    | Definition { tm = `Defined tree; _ } ->
+                        unparse Names.empty tree No.Interval.entire No.Interval.entire
+                    | Definition { tm = `Axiom; _ } ->
+                        unparse names (readback_at Kinetic ctx etm ety) No.Interval.entire
+                          No.Interval.entire)
+                (* Otherwise we read back the neutral's potential value, which displays a canonical type as its declaration and a comatch as itself.  If it has no potential value at all we show its normal form. *)
+                | _ -> (
+                    match readback_about ctx etm with
+                    | Some tm -> unparse names tm No.Interval.entire No.Interval.entire
+                    | None ->
+                        unparse names (readback_at Kinetic ctx etm ety) No.Interval.entire
+                          No.Interval.entire)) in
+          let uty, uty_truncated =
+            budgeted (Display.size ()) @@ fun () ->
+            let bty = readback_at Kinetic ctx ety (Value.universe (Ctx.mode ctx) D.zero) in
+            unparse names bty No.Interval.entire No.Interval.entire in
+          if not (moribund ()) then
+            !echo_output
+              PPrint.(
+                hang 2
+                  (pp_complete_term (Wrap utm) `None
+                  ^^ Print.pp_truncated utm_truncated
+                  ^^ hardline
+                  ^^ Token.pp Colon
+                  ^^ blank 1
+                  ^^ pp_complete_term (Wrap uty) `None
+                  ^^ Print.pp_truncated uty_truncated));
           (None, fun _ -> None)
-      | _ -> fatal (Nonsynthesizing ("argument of " ^ if eval then "echo" else "synth")))
+      | _ -> fatal (Nonsynthesizing ("argument of " ^ string_of_mode mode)))
   | Notation { fixity; loc; pattern; head; args; _ } ->
       Global.run_command ~holes_allowed:(Error (to_string cmd)) @@ fun () ->
       let name = "«" ^ User.Pattern.to_string pattern ^ "»" in
@@ -1256,31 +1432,97 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
             match Scope.lookup c with
             | Some c -> `Constant c
             | None -> fatal (Invalid_notation_head (String.concat "." c))) in
-      (* Find the "unbound" variables, if any, in the notation definition. *)
-      let rec unbounds : type left right.
-          (string * Whitespace.t list) list ->
-          string list ->
-          (left, right) User.Pattern.t ->
-          (string * Whitespace.t list) list =
-       fun args seen pat ->
-        let check_var x =
-          if List.mem x seen then fatal (Duplicate_notation_variable x);
-          let found, rest = List.partition (fun (y, _) -> x = y) args in
-          match found with
-          | [ _ ] -> rest
-          | [] -> fatal (Unused_notation_variable x)
-          | _ -> fatal (Notation_variable_used_twice x) in
-        match pat with
-        | User.Pattern.Var ((x, _, _), pat) ->
-            let rest = check_var x in
-            unbounds rest (x :: seen) pat
-        | Op (_, pat) -> unbounds args seen pat
-        | Op_nil _ -> args
-        | Var_nil (_, (x, _)) -> check_var x in
-      (match unbounds args [] pattern with
+      let val_args =
+        List.map
+          (function
+            | Notn_arg (x, _) -> User.Arg x
+            | Notn_abs { binders; body = body, _; _ } -> User.Abs (List.map fst binders, body))
+          args in
+      (* Each variable of the pattern must be used exactly once in the definition, either as an argument (possibly the body of an abstraction) or as a variable bound by an abstraction.  First we collect all the variables used in the definition. *)
+      let uses =
+        List.fold_left
+          (fun acc -> function
+            | User.Arg x -> (x, `Arg) :: acc
+            | Abs (xs, body) ->
+                (body, `Arg) :: List.fold_right (fun x acc -> (x, `Binder) :: acc) xs acc)
+          [] val_args in
+      (* Then we collect all the variables from the pattern, raising errors in case of duplicates or variables not used or used more than once. *)
+      let seen =
+        List.fold_left
+          (fun seen x ->
+            if List.mem x seen then fatal (Duplicate_notation_variable x);
+            match List.filter (fun (y, _) -> x = y) uses with
+            | [ _ ] -> x :: seen
+            | [] -> fatal (Unused_notation_variable x)
+            | _ :: _ :: _ -> fatal (Notation_variable_used_twice x))
+          []
+          (List.concat_map User.Pattern.slot_names (User.Pattern.slots pattern)) in
+      (* Finally, we raise errors for any variables used in the definition that were not declared in the pattern. *)
+      (match List.filter (fun (x, _) -> not (List.mem x seen)) uses with
       | [] -> ()
       | _ :: _ as unbound -> fatal (Unbound_variable_in_notation (List.map fst unbound)));
-      let user = User { name; fixity; pattern; key; val_vars = List.map fst args } in
+      (* The variable of a typed binder must be bound by an abstraction, while its type must be an argument. *)
+      List.iter
+        (function
+          | User.Pattern.Plain _ -> ()
+          | Typed { names = Else (var, _); ty = Else (ty, _); _ } ->
+              if List.assoc var uses <> `Binder then
+                fatal (Invalid_notation_binder (`Typed_var_not_bound var));
+              if List.assoc ty uses <> `Arg then
+                fatal (Invalid_notation_binder (`Typed_type_bound ty)))
+        (User.Pattern.slots pattern);
+      (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype. *)
+      (match key with
+      | `Constant c when List.exists User.is_abs val_args ->
+          let (Definition { ty; mode; _ }) = Global.find_const c in
+          let ctx = Ctx.empty mode in
+          (* Whether a function-type has at least k 0-dimensional arguments, and if so the modalities of the first k of them, and if not how many it has. *)
+          let rec arity k n modalities shape =
+            if n >= k then `Enough (Bwd.to_list modalities)
+            else
+              match shape with
+              | Arg_pi { modality; cod; _ } ->
+                  arity k (n + 1) (Snoc (modalities, modality)) (cod ())
+              | Arg_none -> `Only n
+              | Arg_higher -> `Higher in
+          (* The modality of each typed binder, which must be that of the corresponding argument. *)
+          let typed_modalities =
+            List.filter_map
+              (function
+                | User.Pattern.Typed { names = Else (var, _); modality; _ } ->
+                    Some (var, modality_strings modality.value)
+                | Plain _ -> None)
+              (User.Pattern.slots pattern) in
+          let rec go shape args =
+            match (args, shape) with
+            | [], _ | _, Arg_higher -> ()
+            | _ :: _, Arg_none ->
+                if List.exists User.is_abs args then
+                  fatal (Invalid_notation_binder (`Too_few_arguments (PConstant c)))
+            | arg :: args, Arg_pi { dom; cod; _ } ->
+                (match arg with
+                | User.Arg _ -> ()
+                | Abs (xs, body) -> (
+                    let k = List.length xs in
+                    let fail found =
+                      fatal (Invalid_notation_binder (`Arg_arity (xs, body, PConstant c, k, found)))
+                    in
+                    match arity k 0 Emp (dom ()) with
+                    | `Enough modalities ->
+                        List.iter2
+                          (fun x m ->
+                            match List.assoc_opt x typed_modalities with
+                            | Some tm when not (Modality.equal_names_unloc tm m) ->
+                                fatal
+                                  (Invalid_notation_binder
+                                     (`Arg_modality (x, tm, xs, body, PConstant c, m)))
+                            | _ -> ())
+                          xs modalities
+                    | (`Only _ | `Higher) as found -> fail found));
+                go (cod ()) args in
+          go (arg_shape_of_ty ctx (Norm.eval_term (Ctx.env ctx) ty)) val_args
+      | _ -> ());
+      let user = User { id = User.Id.make (); name; fixity; pattern; key; val_args } in
       let shadow = Scope.define_notation user ?loc notation_name in
       List.iter
         (fun key ->
@@ -1314,38 +1556,33 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       let (Found_hole { instant; parametric; _ } as found) = Global.find_hole data.number in
       Global.rewind_command ~parametric ~holes_allowed:(Ok ()) instant @@ fun () ->
       let (Global.Found_hole
-             { meta; instant = _; termctx; ty; status; vars; li; ri; parametric = _; beingdefined })
-          =
+             { meta; instant = _; termctx; ty; status; vars; parametric = _; beingdefined; _ }) =
         found in
       let (Wrap tm) = data.tm in
       let ptm = process vars tm in
-      (* We set the hole location offset to the start of the *term*, so that ProofGeneral can create hole overlays in the right places when solving a hole and creating new holes. *)
+      (* We set the hole location offset to the start of the text supplied by the user, so that ProofGeneral can create hole overlays in the right places when solving a hole and creating new holes.  If it isn't reformatting, ProofGeneral inserts that text verbatim, including any whitespace and comments before the term, so the offset is not necessarily the start of the term itself.  Instead, the text starts after the single space that ProofGeneral puts after the ≔, or directly at the term if there isn't even that space. *)
       let tmloc = ptm.loc <|> Anomaly "missing location in solve" in
-      let offset = (fst (split tmloc)).offset in
+      let offset = min (end_offset data.coloneqloc + 1) (begin_offset tmloc) in
       (* Now we typecheck the supplied term, in an occurrence-analysis scope with the set of constants that were being defined when the hole was created, and record the resulting recursion verdict on the metavariable so that it can be chased by the window checks of datatypes whose constructor types contained this hole. *)
       let ctx = Norm.eval_ctx termctx in
       let ety = Norm.eval_term (Ctx.env ctx) ty in
+      (* The metavariables created, such as by let-bindings, have the same owner as the hole. *)
       let ctm, recursion =
+        Global.with_owner_of meta @@ fun () ->
         Positivity.run_beingdefined beingdefined @@ fun () ->
         Positivity.scope @@ fun () -> Check.check status ctx ptm ety in
       Global.set_meta meta ~recursion ctm;
-      let buf = Buffer.create 20 in
-      PPrint.ToBuffer.compact buf (pp_complete_term data.tm `None);
-      ( Reporter.try_with ~fatal:(fun _ ->
-            data.tm <- Wrap (parenthesize tm);
-            data.parenthesized <- true)
-      @@ fun () ->
-        let _ =
-          TermParse.Term.parse ~li ~ri (`String { content = Buffer.contents buf; title = None })
-        in
-        () );
+      (* Whether the term needs parentheses was decided when parsing it. *)
+      if data.parenthesized then data.tm <- Wrap (parenthesize tm);
       (Some offset, fun h -> Some (Code.Hole_solved h))
   | Split data ->
       let (Found_hole { instant; termctx; ty; vars; parametric; _ }) =
         Global.find_hole data.number in
       Global.rewind_command ~parametric ~holes_allowed:(Ok ()) instant @@ fun () ->
       (* We have to generate a bunch of holes, possibly in different tightness intervals. *)
-      let hole li ri = locate_opt None (Hole { li; ri; num = ref (-1); ws = []; contents = None }) in
+      let hole li ri =
+        locate_opt None (Hole { li; ri; stops = []; num = ref (-1); ws = []; contents = None })
+      in
       let ehole = hole No.Interval.entire No.Interval.entire in
       let ctx = Norm.eval_ctx termctx in
       let _, names = Names.uniquify_vars (Term.hole_vars termctx vars) in
@@ -1385,10 +1622,10 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
             | Canonical (_, Codata { eta; fields; _ }, ins, _) -> (
                 let m = cod_left_ins ins in
                 let do_field : type a n et.
-                    (_ * a * n * et) Term.CodatafieldAbwd.entry ->
+                    (_ * a * D.zero * n * et) Term.CodatafieldAbwd.entry ->
                     (string * string list) list ->
                     (string * string list) list =
-                 fun (Term.CodatafieldAbwd.Entry (fld, cdf)) acc ->
+                 fun (Term.CodatafieldAbwd.Entry (fld, Codatafield (_, _, _, cdf))) acc ->
                   match cdf with
                   | Lower _ -> (Field.to_string fld, []) :: acc
                   | Higher _ ->
@@ -1437,11 +1674,11 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                             Emp fields,
                           Left (RBracket, ([], None)) ) in
                     locate_opt None @@ outfix ~notn:Builtins.comatch ~inner)
-            | Canonical (_, Data { constrs = Snoc (Emp, (constr, Dataconstr { args; _ })); _ }, _, _)
+            | Canonical (_, Data { constrs = Snoc (Emp, (constr, Dataconstr { ty; _ })); _ }, _, _)
               ->
-                let nargs = Fwn.to_int (Term.Telescope.length args) in
+                let nargs = List.length (Term.pi_names ty) in
                 unparse_spine names (`Constr constr)
-                  (Bwd.init nargs (fun _ -> { unparse = (fun li ri -> hole li ri) }))
+                  (Bwd.init nargs (fun _ -> unparser_of_fn { unparse = (fun li ri -> hole li ri) }))
                   No.Interval.entire No.Interval.entire
             | Canonical (_, Data { constrs = Emp; _ }, _, _) ->
                 fatal (Invalid_split (`Goal, "empty datatype"))
@@ -1466,16 +1703,16 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                   type t = Names.wrapped
                 end) in
             let open Monad.Ops (NameBranches) in
-            let rec constr_args : type a p ap n k.
+            let rec constr_args : type n k.
                 n Names.t ->
                 k D.t ->
                 Variables.hints list ->
                 ?acc:unparser Bwd.t ->
-                (_, a, p, ap) Term.Telescope.t ->
+                string option list ->
                 unparser Bwd.t * Names.wrapped =
              fun names dim hints ?(acc = Emp) -> function
-               | Emp -> (acc, Wrap names)
-               | Ext (x, _, args) ->
+               | [] -> (acc, Wrap names)
+               | x :: args ->
                    (* If the argument is anonymous, use any display hints from its type. *)
                    let hint, hints =
                      match hints with
@@ -1487,7 +1724,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                      | None -> `Anon hint in
                    let x, names = Names.add_cube dim names name in
                    constr_args names dim hints
-                     ~acc:(Snoc (acc, { unparse = (fun _ _ -> unparse_var x) }))
+                     ~acc:(Snoc (acc, unparser_of_fn { unparse = (fun _ _ -> unparse_var x) }))
                      args in
             let rec go = function
               | [] ->
@@ -1497,7 +1734,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
               | (_, Wrap tm) :: tms -> (
                   match process vars tm with
                   | { value = Synth rtm; loc } -> (
-                      let _, sty = Check.synth (Kinetic `Nolet) ctx (locate_opt loc rtm) in
+                      let _, sty = Check.synth Kinetic ctx (locate_opt loc rtm) in
                       match View.view_type sty "split" with
                       | Canonical (_, Data { dim; constrs; _ }, _, _) ->
                           let* () =
@@ -1505,13 +1742,14 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                             | Zero -> return ()
                             | Pos _ ->
                                 NameBranches.stateless (Branches.lift (HigherBranch.put true)) in
-                          let* c, Dataconstr { env; args; _ } =
+                          let* c, Dataconstr { env; ty; fnty = _ } =
                             NameBranches.stateless (HigherBranch.return (Bwd.to_list constrs)) in
                           let* (Wrap names) = NameBranches.get in
                           let arg_hints =
-                            Reporter.try_with ~fatal:(fun _ -> Emp) @@ fun () ->
-                            Domvars.constr_arg_hints ctx env args in
-                          let cargs, newnames = constr_args names dim (Bwd.to_list arg_hints) args in
+                            Reporter.discard_errors ~fallback:(fun () -> Emp) @@ fun () ->
+                            Domvars.constr_arg_hints ctx env ty in
+                          let cargs, newnames =
+                            constr_args names dim (Bwd.to_list arg_hints) (Term.pi_names ty) in
                           let* () = NameBranches.put newnames in
                           let first =
                             Term
@@ -1541,7 +1779,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       let ptm = TermParse.Term.(final (parse (`String { title = None; content }))) in
       let disp = Display.get () in
       Display.run ~init:{ disp with holes = `Without_number } @@ fun () ->
-      data.printed_term <- pp_complete_term ptm `None;
+      data.printed_term <- PPrint.(pp_before_term data.wscoloneq ^^ pp_complete_term ptm `None);
       (None, fun _ -> Some (Code.Split_term data.printed_term))
   | Show { what; _ } ->
       action_taken ();
@@ -1557,15 +1795,24 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       | `Chars (_, chars, _) ->
           let chars = Display.modify_chars chars in
           emit (Display_set ("chars", Display.to_string (chars :> Display.values)))
-      | `Function_boundaries (_, _, fb, _) ->
-          let fb = Display.modify_function_boundaries fb in
-          emit (Display_set ("function boundaries", Display.to_string (fb :> Display.values)))
-      | `Type_boundaries (_, _, tb, _) ->
-          let tb = Display.modify_type_boundaries tb in
-          emit (Display_set ("type boundaries", Display.to_string (tb :> Display.values)))
+      | `Implicits (_, im, _) ->
+          let im = Display.modify_implicits im in
+          emit (Display_set ("implicits", Display.to_string (im :> Display.values)))
+      | `Notations (_, nt, _) ->
+          let nt = Display.modify_notations nt in
+          emit (Display_set ("notations", Display.to_string (nt :> Display.values)))
+      | `Lets (_, lets, _) ->
+          let lets = Display.modify_lets lets in
+          emit (Display_set ("let", Display.string_of_lets lets))
       | `Unique_keys (_, _, uk, _) ->
           let uk = Display.modify_unique_keys uk in
           emit (Display_set ("unique keys", Display.to_string (uk :> Display.values)))
+      | `Degeneracy_names (_, _, number, _) ->
+          Display.modify (fun s -> { s with degeneracy_names = number });
+          emit (Display_set ("degeneracy names", string_of_int number))
+      | `Size (_, size, _) ->
+          Display.modify (fun s -> { s with size });
+          emit (Display_set ("size", Option.fold ~none:"∞" ~some:string_of_int size))
       | `Variables (_, xs) ->
           let variables = List.map (fun (_, x, _) -> x) xs in
           Display.modify (fun s -> { s with variables });
@@ -1609,32 +1856,16 @@ let tightness_of_fixity : type left tight right. (left, tight, right) fixity -> 
   | Postfixl tight -> Some (No.to_string tight)
   | Outfix -> None
 
-let rec pp_parameters : Whitespace.t list -> Parameter.t list -> PPrint.document * Whitespace.t list
-    =
+let rec pp_parameters : type p.
+    Whitespace.t list -> p Parameter.t list -> PPrint.document * Whitespace.t list =
  fun prews params ->
   let open PPrint in
   match params with
   | [] -> (empty, prews)
-  | { wslparen; names; modality; wsbar; wscolon; ty; wsrparen } :: params ->
-      let pnames, wnames =
-        List.fold_left
-          (fun (accum, prews) (name, wsname) ->
-            (accum ^^ group (optional (pp_ws `Break) prews ^^ pp_var name), Some wsname))
-          (empty, None) names in
+  | p :: params ->
+      let ppp, wsrparen = Parameter.pp (Some prews) p in
       let pparams, wparams = pp_parameters wsrparen params in
-      ( group
-          (pp_ws `Break prews
-          ^^ group
-               (Token.pp LParen
-               ^^ pp_ws `None wslparen
-               ^^ group pnames
-               ^^ optional (pp_ws `Break) wnames)
-          ^^ Token.pp Colon
-          ^^ Builtins.pp_modality wscolon fst modality wsbar
-          ^^ pp_complete_term ty `None
-          ^^ Token.pp RParen)
-        ^^ pparams,
-        wparams )
+      (ppp ^^ pparams, wparams)
 
 let rec pp_defs :
     Token.t ->
@@ -1727,10 +1958,14 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
     | Def defs ->
         let doc, ws = pp_defs Def None defs empty in
         (indent, doc, ws)
-    | Echo { wsecho; number; wsin; wsnumber; tm = Wrap tm; eval } ->
+    | Echo { wsecho; number; wsin; wsnumber; tm = Wrap tm; mode } ->
         let tm, rest = split_ending_whitespace tm in
         ( indent,
-          Token.pp (if eval then Echo else Synth)
+          Token.pp
+            (match mode with
+            | `Echo -> Echo
+            | `Synth -> Synth
+            | `About -> About)
           ^^ pp_ws `Nobreak wsecho
           ^^ optional
                (fun n ->
@@ -1756,21 +1991,42 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
           wshead;
           args;
         } ->
+        let pp_arg = function
+          | Notn_arg (x, ws) -> (utf8string x, ws)
+          | Notn_abs { wslparen; binders; wsmapsto; body = body, wsbody; wsrparen } ->
+              let pbinders, wbinders =
+                List.fold_left
+                  (fun (acc, prews) (x, ws) ->
+                    (acc ^^ optional (pp_ws `Break) prews ^^ utf8string x, Some ws))
+                  (empty, None) binders in
+              let wbinders = Option.value wbinders ~default:[] in
+              ( group
+                  (Token.pp LParen
+                  ^^ pp_ws `None wslparen
+                  ^^ group pbinders
+                  ^^ pp_ws `Break wbinders
+                  ^^ Token.pp Mapsto
+                  ^^ pp_ws `Break wsmapsto
+                  ^^ utf8string body
+                  ^^ pp_ws `None wsbody
+                  ^^ Token.pp RParen),
+                wsrparen ) in
         let pargs, rest =
           match split_last args with
           | None ->
               let wshead, rest = Whitespace.split wshead in
               (pp_ws `None wshead, rest)
-          | Some (args, (last, wslast)) ->
+          | Some (args, last) ->
+              let plast, wslast = pp_arg last in
               let wslast, rest = Whitespace.split wslast in
               (* We "flow" the arguments of the head. *)
               let pargs, wargs =
                 List.fold_left
-                  (fun (acc, prews) (arg, wsarg) ->
-                    (acc ^^ group (pp_ws `Break prews ^^ utf8string arg), wsarg))
+                  (fun (acc, prews) arg ->
+                    let parg, wsarg = pp_arg arg in
+                    (acc ^^ group (pp_ws `Break prews ^^ parg), wsarg))
                   (empty, wshead) args in
-              (pargs ^^ group (pp_ws `Break wargs ^^ utf8string last) ^^ pp_ws `None wslast, rest)
-        in
+              (pargs ^^ group (pp_ws `Break wargs ^^ plast) ^^ pp_ws `None wslast, rest) in
         let ppat, wpat = User.pp_pattern pattern in
         let notn_tight, ws =
           match tightness_of_fixity fixity with
@@ -1838,15 +2094,19 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
         ( indent,
           Token.pp Chdir ^^ pp_ws `Nobreak wschdir ^^ dquotes (utf8string dir) ^^ pp_ws `None ws,
           rest )
-    | Solve { column; tm; _ } ->
+    | Solve { column; wscoloneq; tm; _ } ->
         let (Wrap tm) = tm in
         (* We (mis)use pretty-printing of a solve *command* to actually just reformat the solving *term*.  This is appropriate since "solve" should never appear in a source file, and when it's called from ProofGeneral, PG knows that the reformatted return is the new string to insert at the hole location. *)
         let tm, rest = split_ending_whitespace tm in
         (* When called from ProofGeneral, the 'column' is the column number of the hole, so the reformatted term should "start at that indentation".  The best way I've thought of so far to mimic that effect is to reduce the margin by that amount, and then add extra indentation to each new line on the ProofGeneral end.  Also, section indents should be ignored when printing solve terms. *)
-        (0, nest column (pp_complete_term (Wrap tm) `None), rest)
+        (0, nest column (pp_before_term wscoloneq ^^ pp_complete_term (Wrap tm) `None), rest)
     | Split data ->
-        (* Same with split, except here we've already done the printing. *)
-        (0, data.printed_term, [])
+        (* Same with split, except here we've already done the printing.  If we split on the goal, then the new term replaces the placeholder, so it should be followed by any comments that followed that. *)
+        let rest =
+          match data.tms with
+          | [ (_, Wrap { value = Placeholder ws; _ }) ] -> ws
+          | _ -> [] in
+        (0, data.printed_term, rest)
     (* Unlike "display", "option" commands belong in source files, so they have to be reformatted faithfully.  We print the words exactly as they were parsed, each followed by its own whitespace, with the whitespace of the very last word split off and returned for the next command. *)
     | Option { wsoption; what; wswhat; args; _ } ->
         (* The parentheses bind tightly to the words just inside them, and each comma to the word just before it; the whitespace that follows an opening parenthesis or a comma is stored with the word after it, so we pair each word's document with the whitespace introducing the *next* one. *)

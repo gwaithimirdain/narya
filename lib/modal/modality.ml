@@ -254,6 +254,20 @@ module Modality = Path.Make (Gen)
 include Modality
 module Map = Path.Map (Gen) (Mode.Map) (Gen.Map)
 
+(* The ways of writing a modality as a prefix (applied first) followed by a rest, with the evidence that they compose to it, from the empty prefix to the whole modality. *)
+type (_, _, _) split =
+  | Split : ('a, 'p, 'x) t * ('x, 'r, 'b) t * ('a, 'p, 'x, 'r, 'b, 'm) comp -> ('a, 'm, 'b) split
+
+let rec splits : type a m b. (a, m, b) t -> (a, m, b) split list =
+ fun m ->
+  match m with
+  | Path (Zero, _) -> [ Split (m, m, Zero) ]
+  | Path (Suc (inner, g), b) ->
+      Split (id (Gen.src g), m, Zero)
+      :: List.map
+           (fun (Split (p, r, ev)) -> Split (suc p g, r, Suc (ev, g)))
+           (splits (Path (inner, b)))
+
 let compare_id : type x m y. (x, m, y) t -> (m * y, x id * x) Eq.compare =
  fun m ->
   match compare m (id (src m)) with
@@ -343,10 +357,25 @@ let name : type a m b. (a, m, b) t -> string list =
   | true, Snoc _ -> [ Bwd.fold_right (fun x y -> x ^ y) names "" ]
   | _ -> Bwd.to_list names
 
+(* Split a name into the names of its generators, which, if all generators are single characters, may have been run together. *)
 let split_names cs =
   if one_char () then
     List.flatten (List.map (fun x -> List.map (locate_opt x.loc) (Unicode.split_utf8 x.value)) cs)
   else cs
+
+let split_names_unloc cs = if one_char () then List.flatten (List.map Unicode.split_utf8 cs) else cs
+
+(* Whether two modality names are the same, once split into generators. *)
+let equal_names (m1 : string located list) (m2 : string located list) : bool =
+  try
+    List.for_all2
+      (fun (x : _ located) (y : _ located) -> x.value = y.value)
+      (split_names m1) (split_names m2)
+  with Invalid_argument _ -> false
+
+let equal_names_unloc (m1 : string list) (m2 : string list) : bool =
+  try List.for_all2 (fun x y -> x = y) (split_names_unloc m1) (split_names_unloc m2)
+  with Invalid_argument _ -> false
 
 let of_name_tgt : type a.
     a Mode.t ->
@@ -523,9 +552,6 @@ let eq_of_filter_id : type mode a b. (mode, mode id, mode, a, b) filter_dim -> (
   match D.compare_zero p with
   | Zero -> eq_of_except_nothing ex
   | Pos _ -> failwith "eq_of_filter_id"
-
-let filter_idempotent : type x m y a b. (x, m, y, a, b) filter_dim -> (x, m, y, a, a) filter_dim =
- fun (Filter (e, ex)) -> Filter (e, except_idempotent ex)
 
 let filter_zero : type x m y. (x, m, y) t -> (x, m, y, D.zero, D.zero) filter_dim =
  fun m ->
