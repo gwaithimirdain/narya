@@ -278,7 +278,7 @@ let interpret_option (what : string) (args : option_args) : Options.partial =
                   | None -> invalid (Printf.sprintf "unknown transparency '%s'" x))
               | _ ->
                   invalid
-                    "a 'transparent' clause must name one transparency: none, singleton, nonrecursive, or any"
+                    "a 'transparent' clause must name one transparency: none, singleton, nonrecursive, finitary, or any"
               )
           | Some (l, _) ->
               invalid (Printf.sprintf "unknown clause '%s'" (String.concat " " (List.map fst l)))
@@ -1212,6 +1212,11 @@ let needs_interactive : Command.t -> bool = function
   | Solve _ | Split _ | Show _ | Undo _ -> true
   | _ -> false
 
+(* Whether a command doesn't depend on the type theory, so that it can be executed before the type theory is fixed, and doesn't end the block of "option" commands at the beginning of a source.  In particular, ProofGeneral sends a "chdir" before the first command in a buffer. *)
+let precedes_theory : Command.t -> bool = function
+  | Option _ | Chdir _ | Display _ | Show _ | Undo _ -> true
+  | _ -> false
+
 let condense : Command.t -> [ `Import | `Option | `None | `Bof ] = function
   | Import _ -> `Import
   | Option _ -> `Option
@@ -1819,7 +1824,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
           emit (Display_set ("variables", String.concat "," variables)));
       (None, [])
   | Option { options; _ } ->
-      (* The loader accumulates the options declared by each source and fixes the type theory just before the first command that isn't an "option"; see Execute.fix_options. *)
+      (* The loader accumulates the options declared by each source and fixes the type theory just before the first command that depends on it; see Execute.fix_options.  This is undoable, so that the options can be edited in interactive mode until then. *)
+      Origin.do_command @@ fun () ->
       declare_option options;
       (None, [])
   | Undo { count; _ } ->

@@ -282,11 +282,6 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
           imported = Execute.Filenames.empty;
           actions = false;
           source = "the command line";
-          options = Options.empty;
-          options_fixed = false;
-          started = false;
-          (* Strings and interactive input, unlike files, only constrain the options they mention. *)
-          total = false;
         }
     @@ fun () ->
     Mbwd.miter

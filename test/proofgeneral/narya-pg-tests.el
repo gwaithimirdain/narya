@@ -232,6 +232,29 @@ and g : A ≔ a
       (should-not (string-match-p "redefining" response))
       (should (string-match-p "there is 1 open hole" response)))))
 
+(ert-deftest narya-pg-options ()
+  "A buffer can start with \"option\" commands, and be retracted and reprocessed.
+ProofGeneral sends a \"chdir\" before them, which mustn't fix the type theory."
+  (narya-pg-test-with-buffer
+      "option parametric p (rel, Br) ≔ 2
+
+option modal ≔ spatial
+
+axiom A : Type
+
+axiom a : A
+"
+    (narya-pg-test-process)
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))
+    (narya-pg-test-retract-to "option modal")
+    (should (equal (narya-pg-test-take-sent) '("undo 3")))
+    (narya-pg-test-process)
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))
+    (narya-pg-test-retract-to nil)
+    (should (equal (narya-pg-test-take-sent) '("undo 4")))
+    (narya-pg-test-process)
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
+
 ;;; Solving holes
 
 (defun narya-pg-test-solve (term)

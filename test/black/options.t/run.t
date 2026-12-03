@@ -226,3 +226,71 @@ deprecated flags should be replaced by.
   Br A
     : Type⁽ᵖ⁾ A A
   
+
+In interactive and ProofGeneral mode, the type theory is fixed by the first command that
+depends on it.  We strip the ProofGeneral markup, to show only the messages.
+
+  $ pgfilter () { tr -d '\033\f' | sed -e 's/\[[0-9;]*m//g' -e '/^\[data\]/,/\[narya\]$/d' -e '/^\[/d' -e '/^ *$/d' -e '/￫/d'; }
+
+ProofGeneral sends a "chdir" before the first command, and may also send "display" and "show"
+commands.  These don't depend on the type theory, so the options can come after them.
+
+  $ printf '%s\n\f\n' 'chdir "."' 'display implicits ≔ off' 'show holes' 'option parametric p (rel, Br) ≔ 2' 'axiom A : Type' 'echo Br A' | narya -proofgeneral | pgfilter | grep -v -e directory -e TESTCASE -e '^  */'
+   ￮ display set implicits to off
+   ￮ no open holes
+   ￮ axiom A assumed
+  Br A
+    : Type⁽ᵖ⁾ A A
+
+Files imported interactively use the same type theory.
+
+  $ printf '%s\n\f\n' 'option parametric p (rel, Br) ≔ 2' 'import "param"' 'echo Br A' | narya -source-only -proofgeneral | pgfilter
+   ￮ loading file: $TESTCASE_ROOT/param.ny
+   ￮ axiom A assumed
+  Br A
+    : Type⁽ᵖ⁾ A A
+   ￮ file loaded: $TESTCASE_ROOT/param.ny (source)
+  Br A
+    : Type⁽ᵖ⁾ A A
+
+An "option" command can be undone, and changed as long as no other command has fixed the
+type theory.
+
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'undo 1' 'option parametric d ≔ 3' 'axiom A : Type' 'echo A⁽ᵈ⁾' | narya -proofgeneral | pgfilter
+   ￮ 1 command undone
+   ￮ axiom A assumed
+  A⁽ᵈ⁾
+    : Type⁽ᵈ⁾ A A A
+
+After that, undoing it doesn't change the type theory, but it can be given again as it was.
+
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'axiom A : Type' 'undo 2' 'option parametric p ≔ 2' 'axiom A : Type' 'echo A⁽ᵖ⁾' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+   ￮ 2 commands undone
+   ￮ axiom A assumed
+  A⁽ᵖ⁾
+    : Type⁽ᵖ⁾ A A
+
+It can't be changed...
+
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'axiom A : Type' 'undo 2' 'option parametric q ≔ 2' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+   ￮ 2 commands undone
+   ￮ conflicting type theory options between the command line and
+     the options already in force: direction letter (q vs. p)
+
+...and it can't follow a command that hasn't been undone.
+
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'axiom A : Type' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+   ￮ 'option' commands must come at the beginning of a file,
+     before any other command: the type theory can't change partway through a
+     run
+
+If the options are invalid, they can be undone and corrected.
+
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2 (external)' 'axiom A : Type' 'undo 1' 'option parametric p ≔ 2' 'axiom A : Type' | narya -proofgeneral | pgfilter
+   ￮ invalid type theory options:
+     external parametricity requires a compatible mode theory, not trivial
+   ￮ 1 command undone
+   ￮ axiom A assumed

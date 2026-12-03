@@ -124,7 +124,7 @@ There can be only one type theory in a single run of Narya, so everything loaded
 
      narya -e 'option parametric p (rel, Br) ≔ 2 axiom A : Type echo Br A'
 
-  or, in interactive mode with no files or strings loaded, enter them before any other command.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command other than ``option`` is executed, with all options that have not been mentioned taking their default values.  In particular, if you use several ``-e`` strings, all the options must be in the first one.
+  or, in interactive mode with no files or strings loaded, enter them before any other command.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command that depends on it is executed (that is, any command other than ``option``, ``chdir``, ``display``, ``show``, and ``undo``), with all options that have not been mentioned taking their default values.  In particular, if you use several ``-e`` strings, all the options must be in the first one.  In interactive mode, you can ``undo`` an ``option`` command and give a different one as long as the type theory has not been fixed yet; after that, if you undo back past it you can only give the same one again, and you must restart Narya to change it.
 
 - The deprecated :ref:`command-line flags<Type theory flags (deprecated)>` likewise specify only the options that they mention.  But since a file specifies all the options, flags can only agree or conflict with it, not add to it.
 
@@ -269,7 +269,7 @@ Undo
 
    undo N
 
-Undo the last ``N`` commands that modify the global state, rewinding to a previous situation.  This includes all commands except ``option``, ``echo``, ``synth``, ``about``, ``show``, ``solve``, ``split``, and ``display``: those commands are skipped over when undoing.  (Of course ``solve`` does modify the global state, but it is not undoable because it doesn't affect the "processed position" in ProofGeneral; it exists "outside the timestream".)  The command ``undo`` itself is also not "undoable" and there is no "redo": after a command is undone, it is lost permanently from Narya's memory (although you can press Up-arrow or Meta+P to find it in the interactive history and re-execute it).  Following an ``undo`` with another ``undo`` will just undo additional commands: ``undo 1`` followed by ``undo 1`` is the same as ``undo 2``.
+Undo the last ``N`` commands that modify the global state, rewinding to a previous situation.  This includes all commands except ``echo``, ``synth``, ``about``, ``show``, ``solve``, ``split``, ``display``, and ``chdir``: those commands are skipped over when undoing.  (Of course ``solve`` does modify the global state, but it is not undoable because it doesn't affect the "processed position" in ProofGeneral; it exists "outside the timestream".)  The command ``undo`` itself is also not "undoable" and there is no "redo": after a command is undone, it is lost permanently from Narya's memory (although you can press Up-arrow or Meta+P to find it in the interactive history and re-execute it).  Following an ``undo`` with another ``undo`` will just undo additional commands: ``undo 1`` followed by ``undo 1`` is the same as ``undo 2``.
 
 Display
 ^^^^^^^
