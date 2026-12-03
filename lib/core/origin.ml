@@ -34,9 +34,9 @@ module Instant = struct
     !counter
 
   (* We can also step backwards through time (undo), but not past zero. *)
-  let prev () =
-    if !counter > 0 then (
-      counter := !counter - 1;
+  let prev count =
+    if !counter >= count then (
+      counter := !counter - count;
       Some !counter)
     else None
 
@@ -137,14 +137,16 @@ module Origin = struct
         S.set (Present (Instant.next ()))
     | _ -> raise (Failure "Origin: time can only pass in the present")
 
-  (* Undo permanently to the previous instant. *)
-  let undo () =
+  (* Undo permanently to the previous instant, or by some other number of instants.  If there aren't that many, we don't undo anything, and in particular we must not shrink the Versioned Dynarrays. *)
+  let undo ?(count = 1) () =
     if !speculating > 0 then raise (Failure "Origin: can't undo while speculating");
     match S.get () with
     | Present _ -> (
-        List.iter (fun f -> f ()) !prevs;
-        match Instant.prev () with
+        match Instant.prev count with
         | Some i ->
+            for _ = 1 to count do
+              List.iter (fun f -> f ()) !prevs
+            done;
             S.set (Present i);
             `Ok
         | None -> `No_past)

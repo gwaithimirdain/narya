@@ -1828,15 +1828,13 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       Origin.do_command @@ fun () ->
       declare_option options;
       (None, [])
-  | Undo { count; _ } ->
-      for _ = 1 to count do
-        match Origin.undo () with
-        | `Ok -> ()
-        | `No_past -> fatal Not_enough_to_undo
-        | `Not_interactive -> fatal (Forbidden_interactive_command "undo")
-      done;
-      emit (Commands_undone count);
-      (None, [])
+  | Undo { count; _ } -> (
+      match Origin.undo ~count () with
+      | `Ok ->
+          emit (Commands_undone count);
+          (None, [])
+      | `No_past -> fatal Not_enough_to_undo
+      | `Not_interactive -> fatal (Forbidden_interactive_command "undo"))
   | Section { prefix; _ } ->
       Global.run_command ~holes_allowed:(Error (to_string cmd)) @@ fun () ->
       Scope.start_section prefix;
