@@ -17,17 +17,29 @@ Although Narya supports arbitrary mode theories, at present there is no way for 
 
 Fortunately, AI coding agents are quite good at implementing new mode theories, given a description of the 2-category and using the existing ones as templates.  So if you want a mode theory that Narya doesn't supply yet, just ask, and you may get it quickly.  (Although if your mode theory is complicated, you may need to do some work specifying an algorithm for computing with the 2-cells; AI can't always figure out such an algorithm itself.)
 
-The currently available mode theories are selected by command-line flags, and are summarized in the :ref:`List of mode theories`, below.  For illustration purposes, in the rest of this section we will use the following example mode theories:
+The currently available mode theories are summarized in the :ref:`List of mode theories`, below.  A mode theory is selected by an ``option modal`` command at the beginning of a file, such as
 
-- ``-functor``, which has two modes ``DomType`` and ``CodType`` and a morphism ``○ : DomType → CodType``.
-- ``-composable-functors``, which has three modes ``AType``, ``BType``, and ``CType``, and morphisms ``○ : AType → BType`` and ``▱ : BType → CType``.
-- ``-adjunction``, which has two modes ``Type`` and ``Disc``, and morphisms ``△ : Disc → Type`` and ``□ : Type → Disc`` that are adjoint, ``△ ⊣ □``.
+.. code-block:: none
+
+   option modal ≔ composable functors
+
+This command can also be given a parenthesized, comma-separated list of clauses that customize the mode theory, as described below and under :ref:`Option`.  Like all :ref:`type theory options<Agreement of options>`, it must appear in every file that uses that mode theory; a file without one uses the default mode theory, called ``trivial``, which has one mode and no nonidentity modalities.
+
+For illustration purposes, in the rest of this section we will use the following example mode theories:
+
+- ``functor``, which has two modes ``DomType`` and ``CodType`` and a morphism ``○ : DomType → CodType``.
+- ``composable functors``, which has three modes ``AType``, ``BType``, and ``CType``, and morphisms ``○ : AType → BType`` and ``▱ : BType → CType``.
+- ``adjunction``, which has two modes ``Type`` and ``Disc``, and morphisms ``△ : Disc → Type`` and ``□ : Type → Disc`` that are adjoint, ``△ ⊣ □``.
 
 
 Modes
 ^^^^^
 
-In Narya, the name of a mode is the same as the name of the *universe* whose elements are types at that mode.  In particular, the usual universe name ``Type`` is actually the name of the unique mode of the default trivial mode theory (as well as the mode of most single-moded theories).  Each mode theory specifies default names for its modes, as shown in the :ref:`List of mode theories`.  But you can override these defaults with the ``-modes`` command-line flag; this should be passed a comma-separated list of names to be used in place of the defaults, in the order listed in the table for each mode theory.
+In Narya, the name of a mode is the same as the name of the *universe* whose elements are types at that mode.  In particular, the usual universe name ``Type`` is actually the name of the unique mode of the default trivial mode theory (as well as the mode of most single-moded theories).  Each mode theory specifies default names for its modes, as shown in the :ref:`List of mode theories`.  But you can override these defaults with a ``modes`` clause in the ``option modal`` command; this should contain a space-separated list of names to be used in place of *all* the defaults, in the order listed in the table for each mode theory.  For instance:
+
+.. code-block:: none
+
+   option modal ≔ adjunction (modes ≔ Set Space)
 
 Because universes are types, their names inhabit the same name domain as keywords and constant names.  But they are not namespaced, and take precedence over user-defined constants.  For instance, in a mode theory with a mode called ``Type``, you cannot also define a constant named ``Type`` unless you have renamed that mode.
 
@@ -41,7 +53,11 @@ For technical reasons, the underlying category of a mode theory 2-category in Na
 
 Thus, each mode theory specifies a "directed multigraph" or "quiver", whose vertices are the modes and whose edges are *generating modalities*.  General modalities are then free composites of generating ones.  (The identity modality at each mode is, of course, the composite of zero generators.)
 
-Each generating modality has a name, which must be a valid identifier but belongs to a separate name domain from keywords and user constants.  Thus, there can be both a modality named ``♭`` and a constant named ``♭``.  In fact, this sort of "punning" is actually recommended, with the constant ``♭`` being the internalized modal operator (see :ref:`Modal datatypes` and :ref:`Modal records and codata`) induced by the modality ``♭``.  Each mode theory specifies default names for its modalities, shown in the :ref:`List of mode theories`; you can override these with the ``-modalities`` command-line flag, which should be passed a comma-separated list of names to be used in place of the defaults, in the order listed in the table for each mode theory.
+Each generating modality has a name, which must be a valid identifier but belongs to a separate name domain from keywords and user constants.  Thus, there can be both a modality named ``♭`` and a constant named ``♭``.  In fact, this sort of "punning" is actually recommended, with the constant ``♭`` being the internalized modal operator (see :ref:`Modal datatypes` and :ref:`Modal records and codata`) induced by the modality ``♭``.  Each mode theory specifies default names for its modalities, shown in the :ref:`List of mode theories`; you can override these with a ``modalities`` clause in the ``option modal`` command, which works like the ``modes`` clause:
+
+.. code-block:: none
+
+   option modal ≔ adjunction (modes ≔ Set Space, modalities ≔ disc pts)
 
 Composite modalities are named by a space-separated sequence of generators, in "applicative order": if ``μ`` is a modality from mode ``p`` to mode ``q``, and ``ν`` is a modality from mode ``q`` to mode ``r``, then ``ν μ`` is the composite modality from mode ``p`` to mode ``r``.  In addition, if *all* the modalities in a mode theory have single-unicode-character names (as is the case for the default names of most mode theories), then they can be written without spaces in between, for instance ``△□`` in the coreflection theory.
 
@@ -58,9 +74,7 @@ Such annotations appear as the domains of :ref:`Modal function-types`, as the ar
 In addition, a mode theory can mark some modalities as having further properties, which will be discussed below in appropriate sections.
 
 * A *tangible* modality can appear in the domain of :ref:`Modal function-types` and the arguments of constructors of :ref:`Modal datatypes`.
-* A *pellucid* modality can appear as the window in :ref:`Windowed matches`.
-* A *transparent* modality can appear as the window in :ref:`Windowed matches` against non-recursive datatypes.
-* A *translucent* modality can appear as the window in :ref:`Windowed matches` against non-recursive datatypes with only one constructor.
+* Every modality has a *transparency*, which determines the datatypes for which it can appear as the window in :ref:`Windowed matches`.
 * A *sinister* modality must be a left adjoint in the mode theory, and can appear on the self variable of :ref:`Modal records and codata`.
 * A *discrete* modality trivializes parametricity on its image; see :ref:`Discrete modalities`.
 * A *locker* modality, which must be discrete, guards the application of parametricity; see :ref:`Modally guarded parametricity`.
@@ -69,9 +83,9 @@ In addition, a mode theory can mark some modalities as having further properties
 Modal cells
 ^^^^^^^^^^^
 
-The 2-cells in the mode theory are also specified by generators.  For instance, in the ``-adjunction`` mode theory there are generating cells ``η : 1 ⇒ □△`` and ``ε : △□ ⇒ 1``.  "Horizontal" composites of these 2-cells (that is, composites along 0-cells, i.e. along modes), in applicative order (same order as modality composition) are named by combining them with a dot ``.``, so for instance ``η.η : 1 ⇒ □△□△``.  Horizontal composites with identity cells, a.k.a. "whiskering", are notated by combining generating cells with modality names, so for instance ``□△.η : □△ ⇒ □△□△``.
+The 2-cells in the mode theory are also specified by generators.  For instance, in the ``adjunction`` mode theory there are generating cells ``η : 1 ⇒ □△`` and ``ε : △□ ⇒ 1``.  "Horizontal" composites of these 2-cells (that is, composites along 0-cells, i.e. along modes), in applicative order (same order as modality composition) are named by combining them with a dot ``.``, so for instance ``η.η : 1 ⇒ □△□△``.  Horizontal composites with identity cells, a.k.a. "whiskering", are notated by combining generating cells with modality names, so for instance ``□△.η : □△ ⇒ □△□△``.
 
-Accordingly, cell names inhabit the same domain as modality names, and cannot conflict with them; and if all modalities are single characters, cell names cannot be concatenations of modality names.  Each mode theory gives names to all its generators; those that are "important" can be renamed appear in the :ref:`List of mode theories` and can be renamed with the command-line ``-modalcells`` flag.
+Accordingly, cell names inhabit the same domain as modality names, and cannot conflict with them; and if all modalities are single characters, cell names cannot be concatenations of modality names.  Each mode theory gives names to all its generators; those that are "important" and can be renamed appear in the :ref:`List of mode theories`, and can be renamed with a ``modalcells`` clause in the ``option modal`` command.  (Locally posetal mode theories have no renameable cells.)
 
 There is no syntax for notating "vertical" composites (composites along 1-cells, i.e. along modalities), because the only place that 2-cell names appear in code is as *key* operations on terms, and keying by a vertical composite is the same as keying by each cell individually.  See :ref:`Keys`.
 
@@ -165,7 +179,7 @@ The semantic equivalence between ``(x :μ| A) → B`` and ``(x : μ A) → B`` s
 Modal constructors
 ^^^^^^^^^^^^^^^^^^
 
-Any argument of any constructor of any datatype can be modally annotated, as with the domain of a modal function.  (As in that case, the modality must be tangible.)  A modal operator is then the particular case of a single-argument single-constructor datatype (which is trivial if not modally annotated).  For instance, the functor operator induced by the modality ``○ : DomType → CodType`` in the ``-functor`` mode theory can be defined by
+Any argument of any constructor of any datatype can be modally annotated, as with the domain of a modal function.  (As in that case, the modality must be tangible.)  A modal operator is then the particular case of a single-argument single-constructor datatype (which is trivial if not modally annotated).  For instance, the functor operator induced by the modality ``○ : DomType → CodType`` in the ``functor`` mode theory can be defined by
 
 .. code-block:: none
 
@@ -200,7 +214,7 @@ For the exception, see :ref:`Discrete modalities`.
 Windowed matches
 ^^^^^^^^^^^^^^^^
 
-Ordinary matches on modal datatypes, however, are insufficient in general to prove basic facts like the functoriality of modal operators.  For instance, in the ``-composable-functors`` mode theory, with modalities ``○ : AType → BType`` and ``▱ : BType → CType``, if we define modal operators for both generating modalities and their composite:
+Ordinary matches on modal datatypes, however, are insufficient in general to prove basic facts like the functoriality of modal operators.  For instance, in the ``composable functors`` mode theory, with modalities ``○ : AType → BType`` and ``▱ : BType → CType``, if we define modal operators for both generating modalities and their composite:
 
 .. code-block:: none
 
@@ -260,15 +274,37 @@ but it's important to realize that the window modality is implicitly present eve
 
 In a multiple or deep match, a discriminee with a window modality can also be matched against a variable pattern, as in ``match (y :▱| _) [ z ↦ M ]``.  This doesn't match against anything, so it places no requirements on the window modality (see below); instead it let-binds ``z`` modally to the discriminee, as in ``let z :▱| _ ≔ y in M`` (see :ref:`Modal let-bindings`).
 
-In principle, a window modality can be applied to *any* match: the datatype doesn't have to have any modal constructors itself.  However, this has consequences for the semantics of the window modality: it necessarily "preserves" all datatypes that it can be a window for.  Since this may be undesired, Narya allows a mode theory to specify three levels of "transparency" for modalities governing their applicability as windows.  (These are unrelated to the similarly-named :ref:`attributes of record types <Eta-expansion and opacity>`.)
+In principle, a window modality can be applied to *any* match: the datatype doesn't have to have any modal constructors itself.  However, this has consequences for the semantics of the window modality: it necessarily "preserves" all datatypes that it can be a window for.  Since this may be undesired, each modality has a *transparency* governing its applicability as a window.  (This is unrelated to the similarly-named :ref:`attributes of record types <Eta-expansion and opacity>`.)  There are five possible transparencies, each permitting everything that the previous ones do:
 
-* A *pellucid* modality can be a window for any match at all.  This is a very strong property: it implies, for instance, that the modal operator preserves recursive datatypes such as the natural numbers.  The only nonidentity pellucid modality in the standard mode theories is ``△`` in ``-tconn``; this is semantically justified because it is the inverse image of a locally connected geometric morphism, so it preserves both colimits and function-types, out of which inductive types are constructed (at least in Grothendieck topoi) by transfinite iteration.  (Some additional modalities are pellucid in :ref:`discrete mode theories <Modal parametric discreteness>`.)
+* ``none``: The modality cannot be a window for any match.
 
-* A *transparent* modality can be a window for a match on any *non-recursive* datatype.  This means that the modal operator preserves finite colimits (or, at least, finite coproducts; other finite colimits must wait for :ref:`Higher inductive types`).  Since left adjoints preserve colimits, all the left adjoints in the standard mode theories are transparent, such as ``△`` in most theories that have it.  In addition, there is a variant of ``-functor`` called ``-transparent-functor`` that makes the modality ``○`` transparent.
+* ``singleton``: The modality can be a window for a match on any *non-recursive single-constructor* datatype.  This is the minimum necessary to ensure we can prove functoriality of modal operators, as above.  All the modalities in the standard mode theories have at least this transparency (though some in :ref:`discrete mode theories <Modal parametric discreteness>` do not).
 
-* A *translucent* modality can be a window for a match on any *non-recursive single-constructor* datatype.  This is the minimum necessary to ensure we can prove functoriality of modal operators, as above.  All the modalities in the standard mode theories are translucent (though some in :ref:`discrete mode theories <Modal parametric discreteness>` are not).
+* ``nonrecursive``: The modality can be a window for a match on any *non-recursive* datatype, including those with zero constructors.  This means that the modal operator preserves finite colimits (or, at least, finite coproducts; other finite colimits must wait for :ref:`Higher inductive types`).  Since left adjoints preserve colimits, all the left adjoints in the standard mode theories have at least this transparency, such as ``△`` in most theories that have it.  This is also the transparency required of the modality annotating a pattern variable of empty type in order for it to refute an omitted branch of a match.
 
-A translucent modality can also be a window for *indexed* single-constructor non-recursive datatypes, which in particular means it preserves the Martin-Löf identity type, and therefore preserves finite limits internally.  However, even a non-translucent modality preserves finite products, and in the standard categorical semantics it must preserve at least pullbacks of display maps.  Moreover, when :ref:`Higher Observational Type Theory` is on, all modal operators preserve the observational identity types; this follows from the remarks above about higher-dimensional versions of modal datatypes.  Thus, one should really think of *all* modal operators as semantically corresponding to *finite-limit-preserving* functors.  (This is particularly convenient for applications to topos theory, in which a geometric morphism is an adjoint pair of finite-limit-preserving functors.)
+* ``finitary``: The modality can be a window for a match on any non-recursive datatype, and also on a recursive one all of whose recursive occurrences are *direct*, meaning that the type of some constructor argument is exactly an instance of the datatype (or family of datatypes, possibly mutual) being defined.  Thus each constructor has some fixed finite number of recursive arguments.  For instance, the natural numbers ``data [ zero. | suc. (_ : ℕ) ]`` are allowed, as are lists and binary trees, but a W-type ``data [ sup. (a : A) (f : B a → W) ]`` is not, since the argument ``f`` consists of a whole ``B a``-indexed family of recursive arguments.  Similarly, an occurrence of the datatype inside some other datatype, or in an index, is not direct, and neither (at present) is any recursive occurrence in a datatype defined by ``let rec``.  No modality in the standard mode theories has this transparency by default.
+
+* ``any``: The modality can be a window for any match at all.  This is a very strong property: it implies that the modal operator preserves all recursive datatypes.  The only nonidentity modality in the standard mode theories with this transparency by default is ``△`` in ``tconn``; this is semantically justified because it is the inverse image of a locally connected geometric morphism, so it preserves both colimits and function-types, out of which inductive types are constructed (at least in Grothendieck topoi) by transfinite iteration.  (Some additional modalities have this transparency in :ref:`discrete mode theories <Modal parametric discreteness>`.)
+
+A datatype with an unsolved :ref:`hole<Holes>` in its constructor types might turn out to be recursive, so until that hole is solved it can only be matched on under a window with transparency ``any``.
+
+Each mode theory specifies a default transparency for each of its *generating* modalities, but you can override any of these with a ``transparent`` clause in the ``option modal`` command.  For instance,
+
+.. code-block:: none
+
+   option modal ≔ functor (transparent ○ ≔ nonrecursive)
+
+makes the modality ``○`` in the ``functor`` mode theory preserve non-recursive datatypes.  There can be one such clause for each generating modality, as in
+
+.. code-block:: none
+
+   option modal ≔ adjunction (transparent △ ≔ any, transparent □ ≔ nonrecursive)
+
+If you also rename the modalities, the ``transparent`` clauses must use the new names.  It is up to you to ensure that the transparencies you choose are justified by the semantics you have in mind.
+
+The transparency of a composite modality is the smallest transparency of its factors, after first simplifying it according to the isomorphisms in the mode theory.  For instance, in ``spatial`` we have ``♭♯ ≅ ♭``, so ``♭♯`` has the same transparency as ``♭``.  The identity modality can always be a window for any match.
+
+A modality with transparency at least ``singleton`` can also be a window for *indexed* single-constructor non-recursive datatypes, which in particular means it preserves the Martin-Löf identity type, and therefore preserves finite limits internally.  However, even a modality with transparency ``none`` preserves finite products, and in the standard categorical semantics it must preserve at least pullbacks of display maps.  Moreover, when :ref:`Higher Observational Type Theory` is on, all modal operators preserve the observational identity types; this follows from the remarks above about higher-dimensional versions of modal datatypes.  Thus, one should really think of *all* modal operators as semantically corresponding to *finite-limit-preserving* functors.  (This is particularly convenient for applications to topos theory, in which a geometric morphism is an adjoint pair of finite-limit-preserving functors.)
 
 
 Modal records and codata
@@ -280,7 +316,7 @@ Dually to modal constructors of datatypes, any record or codatatype can have *mo
 
 For technical reasons, the modality which is used in such an annotation is required to have a right adjoint (that is, to be a left adjoint) in the mode 2-category.  Each mode theory can mark some of its modalities as *sinister* by supplying a right adjoint to them; they can then annotate modal fields.  All left adjoints in the standard mode theories are sinister.)
 
-The simplest sort of modal codatatype has one field that is modally annotated.  For instance, in the mode theory ``-adjunction`` the modality ``△ : Disc → Type`` is sinister, with left adjoint ``□ : Type → Disc``, and so we can define:
+The simplest sort of modal codatatype has one field that is modally annotated.  For instance, in the mode theory ``adjunction`` the modality ``△ : Disc → Type`` is sinister, with left adjoint ``□ : Type → Disc``, and so we can define:
 
 .. code-block:: none
 
@@ -305,7 +341,7 @@ Note also that ``A`` itself is ``□``-annotated and lives at the mode ``Type``,
 
 The self-variable can therefore be used in the field's type (and in the types of later fields) whenever there is a key from the left adjoint to the composite of the locks to its right, just as for any other variable.  (This is equivalent to the more naive-looking alternative of extending by an identity-annotated self-variable and then locking by the right adjoint, since the required keys ``f ⇒ ν`` and ``1 ⇒ g ν`` are interderivable using the unit and counit of the adjunction; but the above is the presentation used by Multimodal Adjoint Type Theory.)
 
-A modal :ref:`higher field <Higher coinductive types>` works the same way, except that the context is first degenerated by the field's intrinsic dimension, so that the self-variable is a cube of that dimension.  For instance, in the ``-spatial`` mode theory,
+A modal :ref:`higher field <Higher coinductive types>` works the same way, except that the context is first degenerated by the field's intrinsic dimension, so that the self-variable is a cube of that dimension.  For instance, in the ``spatial`` mode theory,
 
 .. code-block:: none
 
@@ -420,9 +456,9 @@ The interaction of modal features with :ref:`Higher Observational Type Theory` i
 List of mode theories
 ---------------------
 
-We organize the mode theories into groups to make them easier to look up.  The default names for the modes, modalities, and 2-cells shown in the table can be overridden by the command-line flags ``-modes``, ``-modalities``, and ``-modalcells``.  There are also some additional variant mode theories, such as ``-transparent-functor`` mentioned above, and a family of "discrete mode theories" discussed under :ref:`Modal parametric discreteness`.
+We organize the mode theories into groups to make them easier to look up.  The default names for the modes, modalities, and 2-cells shown in the table can be overridden by ``modes``, ``modalities``, and ``modalcells`` clauses in the ``option modal`` command, as described above.  Some mode theories also have "discrete" versions, selected by a ``discrete`` clause and discussed under :ref:`Modal parametric discreteness`.  (There is also a theory called ``transparent functor``, which is just ``functor`` with the default transparency of ``○`` raised to ``nonrecursive``; but files using the two different names cannot be used together.)
 
-The unicode characters used as mode names can be obtained with the following backslash commands in the Agda and TeX input-modes for Emacs.  Remember that you can also rename them with the ``-modalities`` command-line flag.
+The unicode characters used as mode names can be obtained with the following backslash commands in the Agda and TeX input-modes for Emacs.  Remember that you can also rename them with a ``modalities`` clause.
 
 .. csv-table:: Mode names
    :widths: auto
@@ -450,23 +486,23 @@ These mode theories are very simple, intended mainly for testing features.  They
    :header-rows: 1
    :stub-columns: 1
 
-   "Command-line flag", "Modes", "Modalities", "2-cells"
-   "``-functor``", "| ``DomType``,
+   "Name", "Modes", "Modalities", "2-cells"
+   "``functor``", "| ``DomType``,
    | ``CodType``", "``○ : DomType → CodType``", "--"
-   "``-composable-functors``", "| ``AType``,
+   "``composable functors``", "| ``AType``,
    | ``BType``,
    | ``CType``", "| ``○ : AType → BType``,
    | ``▱ : BType → CType``", "--"
-   "``-transformation``", "| ``DomMode``,
+   "``transformation``", "| ``DomMode``,
    | ``CodMode``", "| ``○ : DomMode → CodMode``,
    | ``▱ : DomMode → CodMode``", "| ``α : ○ ⇒ ▱``"
-   "``-composable-transformations``", "| ``DomMode``,
+   "``composable transformations``", "| ``DomMode``,
    | ``CodMode``", "| ``○ : DomMode → CodMode``,
    | ``▱ : DomMode → CodMode``,
    | ``▹ : DomMode → CodMode``", "| ``α : ○ ⇒ ▱``,
    | ``β : ▱ ⇒ ▹``,
    | ``βα : ○ ⇒ ▹``"
-   "``-interchange``", "| ``AType``,
+   "``interchange``", "| ``AType``,
    | ``BType``,
    | ``CType``", "| ``▹, ◃ : AType → BType``,
    | ``▸, ◂ : BType → CType``", "| ``α : ▹ ⇒ ◃``,
@@ -483,61 +519,61 @@ These mode theories all have only one mode ``Type``.  We do not list all the gen
    :header-rows: 1
    :stub-columns: 1
 
-   "Command-line flag", "Modalities", "2-cells", "Locally Posetal"
-   "| ``-coreflector``,
-   | a.k.a. ``-crisp``", "``♭ : Type → Type``", "| ``♭♭ ≅ ♭``, ``♭ ⇒ 1``", "yes"
-   "``-reflector``", "``♯ : Type → Type``", "| ``♯♯ ≅ ♯``, ``1 ⇒ ♯``", "yes"
-   "``-comonad``", "``♭ : Type → Type``", "| ``ε : ♭ ⇒ 1``, ``δ : ♭ ⇒ ♭♭``", "no"
-   "``-monad``", "``♯ : Type → Type``", "| ``η : 1 ⇒ ♯``, ``μ : ♯♯ ⇒ ♯``", "no"
-   "``-spatial``", "| ``♭ : Type → Type``
+   "Name", "Modalities", "2-cells", "Locally Posetal"
+   "| ``coreflector``,
+   | a.k.a. ``crisp``", "``♭ : Type → Type``", "| ``♭♭ ≅ ♭``, ``♭ ⇒ 1``", "yes"
+   "``reflector``", "``♯ : Type → Type``", "| ``♯♯ ≅ ♯``, ``1 ⇒ ♯``", "yes"
+   "``comonad``", "``♭ : Type → Type``", "| ``ε : ♭ ⇒ 1``, ``δ : ♭ ⇒ ♭♭``", "no"
+   "``monad``", "``♯ : Type → Type``", "| ``η : 1 ⇒ ♯``, ``μ : ♯♯ ⇒ ♯``", "no"
+   "``spatial``", "| ``♭ : Type → Type``
    | ``♯ : Type → Type``", "| ``♭♭ ≅ ♭``, ``♭ ⇒ 1``,
    | ``♯♯ ≅ ♯``, ``1 ⇒ ♯``,
    | ``♯♭ ≅ ♯``, ``♭♯ ≅ ♭``", "yes"
-   "``-cospatial``", "| ``ʃ : Type → Type``
+   "``cospatial``", "| ``ʃ : Type → Type``
    | ``♭ : Type → Type``", "| ``ʃʃ ≅ ʃ``, ``1 ⇒ ʃ``,
    | ``♭♭ ≅ ♭``, ``♭ ⇒ 1``,
    | ``ʃ♭ ≅ ♭``, ``♭ʃ ≅ ʃ``", "yes"
-   "``-ambiflector``", "``♮ : Type → Type``", "| ``ø : 1 ⇒ 1``,
+   "``ambiflector``", "``♮ : Type → Type``", "| ``ø : 1 ⇒ 1``,
    | ``♮ ⊣ ♮``, ``♮♮ ≅ ♮``,
    | ``1 ⇒ ♮``, ``♮ ⇒ 1``,
    | ``♮♮ ≅ ♮``, ``♮ ⊣ ♮``", "no"
 
 On the names for these theories that may not be self-explanatory:
 
-* ``-spatial`` type theory was so-called in the paper `Brouwer's fixed-point theorem in real-cohesive homotopy type theory <https://arxiv.org/abs/1509.07584>`_ because its intended models were toposes of spaces, with ``♭`` assigning the discrete topology and ``♯`` the codiscrete one, and ``♭ ⊣ ♯``.
-* ``-cospatial`` is the dual of ``-spatial``, with ``ʃ ⊣ ♭`` instead.
-* ``-crisp`` type theory was so-called in the paper `Internal Universes in Models of Homotopy Type Theory <https://arxiv.org/abs/1801.07664>`_ because its ``♭``-annotated variables (see below) were called "crisp" variables (taken from the previous paper).
-* ``-ambiflector`` is a single functor that is both a reflector and a coreflector, adjoint to itself, as used in the paper `Synthetic Spectra via a Monadic and Comonadic Modality <https://arxiv.org/abs/2102.04099>`_.
+* ``spatial`` type theory was so-called in the paper `Brouwer's fixed-point theorem in real-cohesive homotopy type theory <https://arxiv.org/abs/1509.07584>`_ because its intended models were toposes of spaces, with ``♭`` assigning the discrete topology and ``♯`` the codiscrete one, and ``♭ ⊣ ♯``.
+* ``cospatial`` is the dual of ``spatial``, with ``ʃ ⊣ ♭`` instead.
+* ``crisp`` type theory was so-called in the paper `Internal Universes in Models of Homotopy Type Theory <https://arxiv.org/abs/1801.07664>`_ because its ``♭``-annotated variables (see below) were called "crisp" variables (taken from the previous paper).
+* ``ambiflector`` is a single functor that is both a reflector and a coreflector, adjoint to itself, as used in the paper `Synthetic Spectra via a Monadic and Comonadic Modality <https://arxiv.org/abs/2102.04099>`_.
 
 
 Multi-mode theories
 ^^^^^^^^^^^^^^^^^^^
 
-These mode theories have more than one mode, so we list the modes, as well as the generating modalities and important/renameable 2-cells.  Many of these have one of the above single-mode theories as a sub-theory at the mode ``Type``, for instance ``♭ = △□`` embeds ``-coreflector`` into ``-coreflection`` and so on.  The common mode name ``Disc`` reflects the feature of many models in which types at that mode have "discrete" topological or higher structure; one instance of this that can be turned on in Narya is Parametrically :ref:`Discrete modalities`.
+These mode theories have more than one mode, so we list the modes, as well as the generating modalities and important/renameable 2-cells.  Many of these have one of the above single-mode theories as a sub-theory at the mode ``Type``, for instance ``♭ = △□`` embeds ``coreflector`` into ``coreflection`` and so on.  The common mode name ``Disc`` reflects the feature of many models in which types at that mode have "discrete" topological or higher structure; one instance of this that can be turned on in Narya is Parametrically :ref:`Discrete modalities`.
 
 .. csv-table:: Multi-mode theories
    :widths: auto
    :header-rows: 1
    :stub-columns: 1
 
-   "Command-line flag", "Modes", "Modalities", "2-cells", "l.p."
-   "``-adjunction``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
+   "Name", "Modes", "Modalities", "2-cells", "l.p."
+   "``adjunction``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``", "| ``η : 1 ⇒ □△``, ``ε : △□ ⇒ 1``
    | ``△ ⊣ □``", "no"
-   "``-coreflection``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
+   "``coreflection``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``", "| ``△□ ⇒ 1``, ``□△ ≅ 1``
    | ``△ ⊣ □``", "yes"
-   "``-local``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
+   "``local``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``
    | ``∇ : Disc → Type``", "| ``△ ⊣ □ ⊣ ∇``,
    | ``△□ ⇒ 1``, ``1 ≅ □△``,
    | ``1 ⇒ ∇□``, ``□∇ ≅ 1``", "yes"
-   "``-tconn``", "``Disc``, ``Type``", "| ``◇ : Type → Disc``,
+   "``tconn``", "``Disc``, ``Type``", "| ``◇ : Type → Disc``,
    | ``△ : Disc → Type``,
    | ``□ : Type → Disc``", "| ``◇ ⊣ △ ⊣ □``,
    | ``△□ ⇒ 1``, ``1 ≅ □△``,
    | ``1 ⇒ △◇``, ``◇△ ≅ 1``", "yes"
-   "``-gwpt``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
+   "``gwpt``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``,
    | ``◇ : Type → Disc``,
    | ``∇ : Disc → Type``", "| ``1⇨□△ : 1 ⇒ □△``,
@@ -546,11 +582,11 @@ These mode theories have more than one mode, so we list the modes, as well as th
    | ``◇∇⇨1 : ◇∇ ⇒ 1``,
    | ``△ ⊣ □``, ``◇ ⊣ ∇``
    | ``◇∇ ≅ 1``, ``◇△ ≅ 1``, ``□∇ ≅ 1``", "no"
-   "``-ambiflection``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
+   "``ambiflection``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``", "| ``η : 1 ⇒ △□``, ``ε : △□ ⇒ 1``,
    | ``ø : 1 ⇒ 1``,
    | ``△ ⊣ □``, ``□ ⊣ △``, ``□△ ≅ 1``", "no"
-   "``-guarded``", "``Type``, ``Timed``", "| ``△ : Type → Timed``,
+   "``guarded``", "``Type``, ``Timed``", "| ``△ : Type → Timed``,
    | ``□ : Timed → Type``,
    | ``▹ : Timed → Timed``", "| ``△ ⊣ □``,
    | ``△□ ⇒ 1``, ``□△ ≅ 1``,
@@ -558,10 +594,10 @@ These mode theories have more than one mode, so we list the modes, as well as th
 
 On the names for these theories that may not be self-explanatory:
 
-* ``-local`` indicates a "local geometric morphism", which is the name in topos theory for such an adjoint triple of finite-limit-preserving functors between toposes with the outer adjoints ``△`` and ``∇`` fully faithful.  Note that ``△□`` and ``∇□`` are an adjoint pair of a coreflector and a reflector on ``Type``, so this contains ``-spatial`` as a sub-theory.
-* ``-tconn`` is short for "totally connected geometric morphism", which is the name in topos theory for such an adjoint triple of finite-limit-preserving functors, with the inner adjoint ``△`` fully faithful.  (The mode theory ``-coreflection`` is also known as a merely *connected* geometric morphism.)  Dually to ``-local``, here ``◇△`` and ``△□`` are an adjoint pair of a reflector and coreflector, so this contains ``-cospatial`` as a sub-theory.
-* ``-gwpt`` is short for "geometrically well-pointed topos", meaning a geometric morphism ``△ ⊣ □`` having a section ``◇ ⊣ ∇``, in the category of toposes and geometric morphisms, such that the section is a geometric embedding.  This may seem like a curious mode theory; its presence is explained in :ref:`Semantics of modal parametricity`.
-* ``-ambiflection`` is the two-mode analogue of ``-ambiflector``, both a reflection and a coreflection.
-* ``-guarded`` is a mode theory for "guarded recursion", with ``▸`` called "later" and ``□`` (or ``△□``) called "always"; its use is described in `the MTT paper <https://arxiv.org/abs/2011.15021>`_.
+* ``local`` indicates a "local geometric morphism", which is the name in topos theory for such an adjoint triple of finite-limit-preserving functors between toposes with the outer adjoints ``△`` and ``∇`` fully faithful.  Note that ``△□`` and ``∇□`` are an adjoint pair of a coreflector and a reflector on ``Type``, so this contains ``spatial`` as a sub-theory.
+* ``tconn`` is short for "totally connected geometric morphism", which is the name in topos theory for such an adjoint triple of finite-limit-preserving functors, with the inner adjoint ``△`` fully faithful.  (The mode theory ``coreflection`` is also known as a merely *connected* geometric morphism.)  Dually to ``local``, here ``◇△`` and ``△□`` are an adjoint pair of a reflector and coreflector, so this contains ``cospatial`` as a sub-theory.
+* ``gwpt`` is short for "geometrically well-pointed topos", meaning a geometric morphism ``△ ⊣ □`` having a section ``◇ ⊣ ∇``, in the category of toposes and geometric morphisms, such that the section is a geometric embedding.  This may seem like a curious mode theory; its presence is explained in :ref:`Semantics of modal parametricity`.
+* ``ambiflection`` is the two-mode analogue of ``ambiflector``, both a reflection and a coreflection.
+* ``guarded`` is a mode theory for "guarded recursion", with ``▸`` called "later" and ``□`` (or ``△□``) called "always"; its use is described in `the MTT paper <https://arxiv.org/abs/2011.15021>`_.
 
 Requests for, or contributions of, new mode theories are very welcome.

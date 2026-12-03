@@ -1,7 +1,7 @@
 Higher Observational Type Theory
 ================================
 
-Although Narya can be used for various different higher type theories, its primary *raison d'être* is Higher Observational Type Theory (HOTT), a computational version of Homotopy Type Theory (HoTT) in which the identity types are defined "observationally".  Narya's HOTT mode is the default, while the command-line flag ``-parametric`` switches it into :ref:`Parametricity` mode.  (In the future, we plan to allow multiple "directions" of higher-dimensionality, so that internal parametricity can coexist with HOTT.)
+Although Narya can be used for various different higher type theories, its primary *raison d'être* is Higher Observational Type Theory (HOTT), a computational version of Homotopy Type Theory (HoTT) in which the identity types are defined "observationally".  Narya's HOTT mode is the default, while the command ``option parametric`` at the beginning of a file switches it into :ref:`Parametricity` mode.  (In the future, we plan to allow multiple "directions" of higher-dimensionality, so that internal parametricity can coexist with HOTT.)
 
 Transport and lifting
 ^^^^^^^^^^^^^^^^^^^^^

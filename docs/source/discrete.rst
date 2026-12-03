@@ -3,32 +3,41 @@ Modal parametric discreteness
 
 As remarked under :ref:`Modal type theory`, in general modal features and observational higher-dimensional features "commute" past each other without interacting, e.g. the higher-dimensional versions of modal canonical types are again modal canonical types in the same way.  This section describes one way that modal type theory can interact with parametricity, and the next section :ref:`External parametricity` describes another; both are inspired by (and generalize) `displayed type theory <https://doi.org/10.1017/S096012952510025X>`_.
 
-These features require ``-parametric``, and by default we will assume ``-direction p,rel,Br``.  They also require choosing a modified mode theory called a "discrete" mode theory.  The built-in discrete mode theories, along with the ordinary mode theory they modify, their restrictions on the :ref:`arity <Varying the arity of parametricity>`, and their "discrete" modalities and modes (to be explained below) and potential "parametricity locker" modalities (to be explained in :ref:`Modally guarded parametricity`), are:
+These features require :ref:`Parametricity`, and by default we will assume ``option parametric p (rel, Br) ≔ 2``.  They also require choosing a modified version of a mode theory, called its "discrete" version.  This is done with a ``discrete`` clause in the ``option modal`` command, which specifies the letter denoting the direction of parametricity, for instance
+
+.. code-block:: none
+
+   option parametric p (rel, Br) ≔ 2
+   option modal ≔ adjunction (discrete ≔ p)
+
+The letter must be the same one that appears in the ``option parametric`` command.  (Currently there is only one direction of parametricity, but in the future there may be more, and a mode theory might be discrete relative to only some of them.)  The mode theories that have discrete versions, along with their restrictions on the :ref:`arity <Varying the arity of parametricity>`, and their "discrete" modalities and modes (to be explained below) and potential "parametricity locker" modalities (to be explained in :ref:`Modally guarded parametricity`), are:
 
 .. csv-table:: Mode theories
    :widths: auto
    :header-rows: 1
    :stub-columns: 1
 
-   "Command-line flag", "Base theory", "Arity", "Discretes", "Param. Locker"
-   "``-discrete-functor``", "``-functor``", "any", "``○``, ``DomType``", "--"
-   "``-discrete-coreflector``", "``-coreflector``", "any", "``♭``", "``♭`` (arity 1)"
-   "``-discrete-comonad``", "``-comonad``", "any", "``♭``", "``△□``"
-   "``-discrete-spatial``", "``-spatial``", "any", "``♭``", "--"
-   "``-discrete-cospatial``", "``-spatial``", "1 only", "``ʃ``, ``♭``", "``♭`` (arity 1)"
-   "``-discrete-ambiflector``", "``-ambiflector``", "1 only", "``♮``", "--"
-   "``-discrete-coreflection``", "``-coreflection``", "any", "``△``, ``Disc``", "``△□`` (arity 1)"
-   "``-discrete-adjunction``", "``-adjunction``", "any", "``△``, ``△□``, ``Disc``", "``△□``"
-   "``-discrete-local``", "``-local``", "any", "``△``, ``△□``, ``Disc``", "--"
-   "``-discrete-tconn``", "``-tconn``", "1 only", "``△``, ``△□``, ``△◇``, ``Disc``", "``△□`` (arity 1)"
-   "``-discrete-gwpt``", "``-gwpt``", "any", "``△``, ``△□``, ``△◇``, ``Disc``", "``△□``"
-   "``-discrete-ambiflection``", "``-ambiflection``", "1 only", "``△``, ``□``, ``△□``, ``Disc``", "--"
+   "Mode theory", "Arity", "Discretes", "Param. Locker"
+   "``functor``", "any", "``○``, ``DomType``", "--"
+   "``coreflector``", "any", "``♭``", "``♭`` (arity 1)"
+   "``comonad``", "any", "``♭``", "``♭``"
+   "``spatial``", "any", "``♭``", "--"
+   "``cospatial``", "1 only", "``ʃ``, ``♭``", "``♭`` (arity 1)"
+   "``ambiflector``", "1 only", "``♮``", "--"
+   "``coreflection``", "any", "``△``, ``Disc``", "``△□`` (arity 1)"
+   "``adjunction``", "any", "``△``, ``△□``, ``Disc``", "``△□``"
+   "``local``", "any", "``△``, ``△□``, ``Disc``", "--"
+   "``tconn``", "1 only", "``△``, ``△□``, ``△◇``, ``Disc``", "``△□`` (arity 1)"
+   "``gwpt``", "any", "``△``, ``△□``, ``△◇``, ``Disc``", "``△□``"
+   "``ambiflection``", "1 only", "``△``, ``□``, ``△□``, ``Disc``", "--"
 
-Some discrete mode theories also differ from their base theories by having more :ref:`pellucid <Windowed matches>` modalities:
+Some discrete mode theories also differ from their ordinary versions in the default :ref:`transparency <Windowed matches>` of their modalities:
 
-- ``△`` is pellucid in ``-discrete-coreflection``, ``-discrete-adjunction``, and ``-discrete-local``.
-- ``△`` is pellucid in ``-discrete-gwpt``, and in the :ref:`external <External parametricity>` case so are ``◇`` and ``△◇``.
-- Also in the external case, ``◇`` and ``△◇`` are pellucid in ``-discrete-tconn`` (as is ``△``, as in ``-tconn``).
+- ``△`` has transparency ``any`` in discrete ``coreflection``, ``adjunction``, ``local``, and ``gwpt``.
+- ``◇``, and hence also ``△◇``, has transparency ``any`` in discrete ``tconn`` (as does ``△``, as in ordinary ``tconn``), and also in discrete ``gwpt`` in the :ref:`external <External parametricity>` case.
+- ``♯`` in discrete ``spatial``, and ``∇`` in discrete ``local`` and ``gwpt``, have transparency ``none``.  (They are also intangible; see :ref:`Codiscrete records and codata`.)
+
+As usual, these defaults can be overridden with ``transparent`` clauses.
 
 The reasons for these changes, and for the other choices in the table, will be explained in :ref:`Semantics of modal parametricity`.
 
@@ -42,13 +51,13 @@ A mode theory can declare any of its *modalities* to be *discrete* (a.k.a. *nonp
 
 In addition to modalities being discrete, a *mode* can also be declared as discrete.  This means that types at that mode have no higher-dimensional versions at all.
 
-For compatibility, it is required that a modality whose source *or* target mode is discrete must also be discrete.  There is also a further restriction that will be explained :ref:`below <Discrete units and arity 1>`: if there are any 2-cells from a non-discrete modality (such as an identity) to a discrete modality, then the arity of parametricity must be 1.  This is the syntactic reason why ``-discrete-tconn``, ``-discrete-cospatial``, ``-discrete-ambiflector``, and ``-discrete-ambiflection`` require arity 1, because of the reflector units ``1 ⇒ △◇``, ``1 ⇒ ʃ``, ``1 ⇒ ♮``, and ``1 ⇒ △□`` respectively; a semantic reason will be given in :ref:`Semantics of modal parametricity`.
+For compatibility, it is required that a modality whose source *or* target mode is discrete must also be discrete.  There is also a further restriction that will be explained :ref:`below <Discrete units and arity 1>`: if there are any 2-cells from a non-discrete modality (such as an identity) to a discrete modality, then the arity of parametricity must be 1.  This is the syntactic reason why discrete ``tconn``, ``cospatial``, ``ambiflector``, and ``ambiflection`` require arity 1, because of the reflector units ``1 ⇒ △◇``, ``1 ⇒ ʃ``, ``1 ⇒ ♮``, and ``1 ⇒ △□`` respectively; a semantic reason will be given in :ref:`Semantics of modal parametricity`.
 
 
 Discrete function-types
 -----------------------
 
-If ``△ : Disc → Type`` is a tangible discrete modality, as in the mode theory ``-discrete-adjunction`` (and many others), then ``Br ((x :△| A) → B x) f₀ f₁`` reduces to
+If ``△ : Disc → Type`` is a tangible discrete modality, as in the discrete ``adjunction`` mode theory (and many others), then ``Br ((x :△| A) → B x) f₀ f₁`` reduces to
 
 .. code-block:: none
 
@@ -70,7 +79,7 @@ Note that an equivalence between these two types is exactly what we would expect
 Discrete units and arity 1
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Now we can explain the arity-1 restriction on mode theories with a 2-cell from a non-discrete modality to a discrete one, at least from a syntactic perspective.  Suppose in ``-discrete-tconn`` we have ``f : (x : X) (y :△◇| A) → B`` and ``(x : X) → A``.  Then we can form
+Now we can explain the arity-1 restriction on mode theories with a 2-cell from a non-discrete modality to a discrete one, at least from a syntactic perspective.  Suppose in discrete ``tconn`` we have ``f : (x : X) (y :△◇| A) → B`` and ``(x : X) → A``.  Then we can form
 
 .. code-block:: none
 
@@ -118,7 +127,7 @@ we have ``circle. : (_ :△| A) → △ A``, and therefore for the bridge type w
 
 In other words, ``Br (△ A)`` is a datatype indexed by two copies of ``△ A`` with one constructor of this type.  Using this, it's easy to prove that indeed ``Br (△ A) u₀ u₁`` is equivalent to ``eq (△ A) u₀ u₁``, in other words ``△ A`` is discrete as defined above.
 
-Discrete modalities can also be pellucid, transparent, or translucent.  A discrete modality can also be used as a :ref:`window modality <Windowed matches>` for a match against a higher-dimensional datatype.  In this case the window modality annotates all the pattern variables, but it does not remove any of their boundaries, since the discriminee was already higher-dimensional behind the window.  For instance, in ``-discrete-spatial`` with ``-parametric`` we can write
+Discrete modalities have transparencies just like any others, and so a discrete modality can also be used as a :ref:`window modality <Windowed matches>` for a match against a higher-dimensional datatype.  In this case the window modality annotates all the pattern variables, but it does not remove any of their boundaries, since the discriminee was already higher-dimensional behind the window.  For instance, in discrete ``spatial`` we can write
 
 .. code-block:: none
 
@@ -135,7 +144,7 @@ In particular, a good way to work with discrete datatypes is to use a two-mode t
 Codiscrete records and codata
 -----------------------------
 
-Similarly, the behavior of modal fields annotated by discrete sinister modalities can be deduced from that of modal function-types by regarding field projections as functions, although there are a few twists.  Consider the negative modal operator in the ``-discrete-spatial`` mode theory:
+Similarly, the behavior of modal fields annotated by discrete sinister modalities can be deduced from that of modal function-types by regarding field projections as functions, although there are a few twists.  Consider the negative modal operator in the discrete ``spatial`` mode theory:
 
 .. code-block:: none
 
@@ -149,9 +158,9 @@ Here the ``.unsharp`` projection can be considered a modal function of type ``(_
 
 However, this is nothing but ``x ↦ rel ((x :♭| ♯ A) .unsharp)``.  In particular, it *does not contain* ``Br (♯ A)`` anywhere in its domain, and therefore it *does not induce a field* of ``Br (♯ A)``.  That is, fields annotated by discrete modalities *vanish* when passing to higher-dimensional versions of a record or codatatype.
 
-In the particular case of a negative modal operator such as ``♯`` where the *only* field is modal, this means that ``Br (♯ A) u₀ u₁`` has *zero* fields, and therefore it is equivalent to the unit type ``⊤``.  That is, ``♯ A`` is *codiscrete*, the dual of discrete: all of its bridge-types are contractible (uniquely inhabited).  Similarly, ``∇ A`` is codiscrete in the ``-discrete-local`` mode theory, because ``□`` is discrete (as it has a discrete target ``Disc``).
+In the particular case of a negative modal operator such as ``♯`` where the *only* field is modal, this means that ``Br (♯ A) u₀ u₁`` has *zero* fields, and therefore it is equivalent to the unit type ``⊤``.  That is, ``♯ A`` is *codiscrete*, the dual of discrete: all of its bridge-types are contractible (uniquely inhabited).  Similarly, ``∇ A`` is codiscrete in the discrete ``local`` mode theory, because ``□`` is discrete (as it has a discrete target ``Disc``).
 
-There is no direct way to declare a modality to "be codiscrete": codiscreteness only arises for right adjoints of discrete sinister modalities.  But a codiscrete modality cannot commute with parametricity either, nor can it be discrete (unless the arity is 1, in which case discreteness and codiscreteness coincide).  Thus, the modalities ``♯`` in ``-discrete-spatial``, and ``∇`` in ``-discrete-local`` and ``-discrete-gwpt``, are declared to be *intangible*, so that they do not admit positive modal operators or appear in modal function-types at all, as there is no consistent way to give behavior for such types.  (Note that this means in ``-discrete-gwpt`` it is impossible to define a modal operator ``∇◇`` directly: one can only define ``◇`` positively and ``∇`` negatively.  This is also why it has no single-mode version.)
+There is no direct way to declare a modality to "be codiscrete": codiscreteness only arises for right adjoints of discrete sinister modalities.  But a codiscrete modality cannot commute with parametricity either, nor can it be discrete (unless the arity is 1, in which case discreteness and codiscreteness coincide).  Thus, the modalities ``♯`` in discrete ``spatial``, and ``∇`` in discrete ``local`` and ``gwpt``, are declared to be *intangible*, so that they do not admit positive modal operators or appear in modal function-types at all, as there is no consistent way to give behavior for such types.  (Note that this means in discrete ``gwpt`` it is impossible to define a modal operator ``∇◇`` directly: one can only define ``◇`` positively and ``∇`` negatively.  This is also why it has no single-mode version.)
 
 If a modality is neither tangible nor sinister, like ``♯`` and ``∇``, then it cannot appear in function-types, datatypes, or record/codatatypes.  Thus, whether or not it is discrete is undetectable to the theory.  But for consistency, we call these modalities discrete when they have a discrete mode as their source or target.
 
