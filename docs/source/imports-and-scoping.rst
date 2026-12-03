@@ -141,10 +141,12 @@ Whenever a file ``FILE.ny`` is successfully executed, Narya writes a "compiled" 
 2. ``FILE.ny`` was not specified explicitly on the command-line (so that it must have been imported by another file),
 3. ``FILE.nyo`` exists in the same directory,
 4. the same :ref:`type theory options<Option>` are in effect now as when ``FILE.nyo`` was compiled,
-5. ``FILE.ny`` has not been modified more recently than ``FILE.nyo``, and
-6. none of the files imported by ``FILE.ny`` are newer than it or their compiled versions,
+5. ``FILE.ny`` has not changed since ``FILE.nyo`` was compiled from it, and
+6. all the files imported by ``FILE.ny``, directly or indirectly, have compiled versions, and none of them have changed since ``FILE.nyo`` was compiled,
 
 then ``FILE.nyo`` is loaded directly instead of re-executing ``FILE.ny``, skipping the typechecking step.  This can be much faster.
+
+Whether a file has changed is decided by its contents, which are recorded in the compiled file as a hash, not by its modification time.  Thus, merely touching a file doesn't cause it to be recompiled, while compiled files are not trusted just because they appear newer than their sources (as can happen, for instance, when files are copied or unpacked with their modification times preserved).
 
 If any of these conditions fail, then ``FILE.ny`` is executed from source as usual, and a new compiled version ``FILE.nyo`` is saved, overwriting the previous one.  If a new compiled file can't be written (e.g. because the directory isn't writable), Narya emits a warning and continues.  You can also prevent new compiled files from being written (and silence the warning) with the ``-no-write-compiled`` flag.  Note that ``-source-only`` prevents existing compiled files from being *read*, while ``-no-write-compiled`` prevents new compiled files from being *written*; they are independent.
 

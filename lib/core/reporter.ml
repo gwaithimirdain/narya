@@ -324,7 +324,6 @@ module Code = struct
     | Invalid_filename : string -> t
     | No_such_file : string -> t
     | Cant_write_compiled_file : string -> t
-    | Incompatible_flags : string -> t
     | Actions_in_compiled_file : string -> t
     (* Type theory options *)
     | Invalid_option : string * string -> t
@@ -519,7 +518,6 @@ module Code = struct
     | Invalid_filename _ -> Error
     | No_such_file _ -> Error
     | Cant_write_compiled_file _ -> Warning
-    | Incompatible_flags _ -> Warning
     | Actions_in_compiled_file _ -> Warning
     | Invalid_option _ -> Error
     | Conflicting_options _ -> Error
@@ -723,7 +721,6 @@ module Code = struct
     | Circular_import _ -> "E2300"
     | Library_has_extension _ -> "W2301"
     | Invalid_filename _ -> "E2302"
-    | Incompatible_flags _ -> "W2303"
     | No_such_file _ -> "E2304"
     | Cant_write_compiled_file _ -> "W2305"
     | Library_modified _ -> "E2306"
@@ -1319,8 +1316,6 @@ module Code = struct
       | Directory_changed dir -> textf "current directory changed to@ %s" dir
       | No_such_file file -> textf "error opening file: %s" file
       | Cant_write_compiled_file file -> textf "can't write compiled file: %s" file
-      | Incompatible_flags file ->
-          textf "file '%s' was compiled with incompatible flags, recompiling" file
       | Actions_in_compiled_file file ->
           textf "not re-executing echo/synth/show commands when loading compiled file %s" file
       | Invalid_option (what, msg) -> textf "invalid 'option %s':@ %s" what msg
