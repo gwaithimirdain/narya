@@ -210,36 +210,6 @@ let validate (t : t) : (unit, string list) result =
   | [] -> Ok ()
   | errs -> Error errs
 
-(* Display a complete specification as the equivalent sequence of command-line flags, for error messages about compiled files.  The transparencies have no flag, since they can only be set by an "option modal" command, so we show them as that command's clauses. *)
-let to_string (t : t) =
-  String.concat " "
-    (List.filter
-       (fun s -> s <> "")
-       [
-         (if t.hott then "" else "-parametric");
-         Printf.sprintf "-arity %d" t.arity;
-         Printf.sprintf "-direction %s"
-           (String.concat "," (String.make 1 t.refl_char :: t.refl_names));
-         (if t.internal then "-internal" else "-external");
-         (if t.theory = Theories.trivial then ""
-          else
-            match Theories.find t.theory with
-            | Some e -> "-" ^ e.flag
-            | None -> "-" ^ Theories.to_string t.theory);
-         (if t.modes = [] then "" else "-modes " ^ String.concat "," t.modes);
-         (if t.modalities = [] then "" else "-modalities " ^ String.concat "," t.modalities);
-         (if t.modalcells = [] then "" else "-modalcells " ^ String.concat "," t.modalcells);
-         (if t.transparencies = [] then ""
-          else
-            "("
-            ^ String.concat ", "
-                (List.map
-                   (fun (m, ty) ->
-                     Printf.sprintf "transparent %s ≔ %s" m (Modality.string_of_transparency ty))
-                   t.transparencies)
-            ^ ")");
-       ])
-
 (* Marshaling, for recording in compiled files which options they were compiled under.  Unlike the previous version of this fingerprint, the mode theory is included: a file compiled under one mode theory contains marshaled modalities whose representation is specific to that theory, so loading it under another one would be unsound. *)
 let marshal chan (t : t) = Marshal.to_channel chan t []
 let unmarshal chan = (Util.Istream.unmarshal chan : t)

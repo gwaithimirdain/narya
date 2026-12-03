@@ -324,7 +324,7 @@ module Code = struct
     | Invalid_filename : string -> t
     | No_such_file : string -> t
     | Cant_write_compiled_file : string -> t
-    | Incompatible_flags : string * string -> t
+    | Incompatible_flags : string -> t
     | Actions_in_compiled_file : string -> t
     (* Type theory options *)
     | Invalid_option : string * string -> t
@@ -1319,8 +1319,8 @@ module Code = struct
       | Directory_changed dir -> textf "current directory changed to@ %s" dir
       | No_such_file file -> textf "error opening file: %s" file
       | Cant_write_compiled_file file -> textf "can't write compiled file: %s" file
-      | Incompatible_flags (file, flags) ->
-          textf "file '%s' was compiled with incompatible flags %s, recompiling" file flags
+      | Incompatible_flags file ->
+          textf "file '%s' was compiled with incompatible flags, recompiling" file
       | Actions_in_compiled_file file ->
           textf "not re-executing echo/synth/show commands when loading compiled file %s" file
       | Invalid_option (what, msg) -> textf "invalid 'option %s':@ %s" what msg

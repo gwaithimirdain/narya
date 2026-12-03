@@ -317,53 +317,46 @@ let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
     | Some chan ->
         (* We check it was compiled with the same version as us. *)
         let old_version = (Istream.unmarshal chan : int) in
-        if __COMPILE_VERSION__ > 0 && old_version = __COMPILE_VERSION__ then (
+        if __COMPILE_VERSION__ > 0 && old_version = __COMPILE_VERSION__ then
           (* We also check it was compiled with the same type theory options as us.  Note that these include the mode theory: a compiled file contains marshaled modalities whose representation is specific to the theory it was compiled under, so loading it under a different one would be unsound. *)
-          let old_options = Options.unmarshal chan in
-          match
-            if old_options = Options.get () then Ok () else Error (Options.to_string old_options)
-          with
-          | Ok () ->
-              let old_file = (Istream.unmarshal chan : File.t) in
-              (* Now we make sure none of the files *it* imports (transitively) have been modified more recently than the compilation, and that they have all been compiled. *)
-              let old_imports = (Istream.unmarshal chan : (File.t * FilePath.filename) Bwd.t) in
-              let omtime = mtime ofile in
-              if
-                Bwd.for_all
-                  (fun (_, ifile) ->
-                    let oifile = FilePath.replace_extension ifile "nyo" in
-                    FileUtil.test Is_file oifile
-                    && mtime oifile >= mtime ifile
-                    && mtime ifile <= omtime)
-                  old_imports
-              then (
-                (* If so, we load all those files (from their compiled versions, or make sure that they were already loaded) right away.  We don't need their returned namespaces, since we aren't typechecking our compiled file.  Since the list is transitive and we load every file in it, a file that was already loaded only needs to check its own modification time, not those of its imports. *)
-                Mbwd.miter
-                  (fun [ (_, ifile) ] ->
-                    let _ = load_file ~check_imports:false ifile false in
-                    ())
-                  [ old_imports ];
-                (* We create a hashtable mapping the old files to new ones. *)
-                let table = Hashtbl.create 20 in
-                Mbwd.miter
-                  (fun [ (i, ifile) ] -> Hashtbl.add table i (lookup ifile))
-                  [ old_imports ];
-                Hashtbl.add table old_file file;
-                let find_in_table x =
-                  Hashtbl.find_opt table x
-                  <|> Anomaly "missing file identifier while unmarshaling compiled file" in
-                (* Now we load the definitions from the compiled file, replacing all the old files by the new ones. *)
-                let unit_entry = Global.from_istream_origin find_in_table chan (File file) in
-                let trie = Parser.Scope.from_istream chan find_in_table in
-                (* We check whether the compiled file had any actions, and issue a warning if so *)
-                if (Istream.unmarshal chan : bool) then emit (Actions_in_compiled_file ofile);
-                (* We return the imports with their *new* file identifiers, since they will be stored with this file and copied into the imports of any file that imports it, hence also into its compiled file.  The old identifiers are only meaningful relative to the run that compiled this file, and in the current run they could belong to different files. *)
-                Some
-                  (trie, unit_entry, Bwd.map (fun (_, ifile) -> (lookup ifile, ifile)) old_imports))
-              else None
-          | Error flags ->
-              emit (Incompatible_flags (filename, flags));
-              None)
+          if Options.unmarshal chan = Options.get () then
+            let old_file = (Istream.unmarshal chan : File.t) in
+            (* Now we make sure none of the files *it* imports (transitively) have been modified more recently than the compilation, and that they have all been compiled. *)
+            let old_imports = (Istream.unmarshal chan : (File.t * FilePath.filename) Bwd.t) in
+            let omtime = mtime ofile in
+            if
+              Bwd.for_all
+                (fun (_, ifile) ->
+                  let oifile = FilePath.replace_extension ifile "nyo" in
+                  FileUtil.test Is_file oifile
+                  && mtime oifile >= mtime ifile
+                  && mtime ifile <= omtime)
+                old_imports
+            then (
+              (* If so, we load all those files (from their compiled versions, or make sure that they were already loaded) right away.  We don't need their returned namespaces, since we aren't typechecking our compiled file.  Since the list is transitive and we load every file in it, a file that was already loaded only needs to check its own modification time, not those of its imports. *)
+              Mbwd.miter
+                (fun [ (_, ifile) ] ->
+                  let _ = load_file ~check_imports:false ifile false in
+                  ())
+                [ old_imports ];
+              (* We create a hashtable mapping the old files to new ones. *)
+              let table = Hashtbl.create 20 in
+              Mbwd.miter (fun [ (i, ifile) ] -> Hashtbl.add table i (lookup ifile)) [ old_imports ];
+              Hashtbl.add table old_file file;
+              let find_in_table x =
+                Hashtbl.find_opt table x
+                <|> Anomaly "missing file identifier while unmarshaling compiled file" in
+              (* Now we load the definitions from the compiled file, replacing all the old files by the new ones. *)
+              let unit_entry = Global.from_istream_origin find_in_table chan (File file) in
+              let trie = Parser.Scope.from_istream chan find_in_table in
+              (* We check whether the compiled file had any actions, and issue a warning if so *)
+              if (Istream.unmarshal chan : bool) then emit (Actions_in_compiled_file ofile);
+              (* We return the imports with their *new* file identifiers, since they will be stored with this file and copied into the imports of any file that imports it, hence also into its compiled file.  The old identifiers are only meaningful relative to the run that compiled this file, and in the current run they could belong to different files. *)
+              Some (trie, unit_entry, Bwd.map (fun (_, ifile) -> (lookup ifile, ifile)) old_imports))
+            else None
+          else (
+            emit (Incompatible_flags filename);
+            None)
         else None
   else None
 
