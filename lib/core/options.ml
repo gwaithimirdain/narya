@@ -1,8 +1,10 @@
-(* The "options" of a Narya session are the flags that determine its type theory: parametricity and its arity and direction, internal vs. external, and the mode theory together with any renaming of its modes, modalities, and cells.  These are distinguished from the *display* options (see Display), which only affect how output is printed and can be changed at any time with a "display" command, and from the *execution* options (like -source-only and the list of input files), which are properties of an invocation rather than of the code.
+open Bwd
+
+(* The "options" of a Narya session are the flags that determine its type theory: parametricity and its arity and direction, internal vs. external, the mode theory together with any renaming of its modes, modalities, and cells, and its possible discreteness.  These are distinguished from the *display* options (see Display), which only affect how output is printed and can be changed at any time with a "display" command, and from the *execution* options (like -source-only and the list of input files), which are properties of an invocation rather than of the code.
 
    Because the internal design doesn't allow the type theory to change partway through a run, the options must be fixed before any code is checked.  They can be specified in three ways: by command-line flags, by "option" commands at the beginning of a source file, or by defaulting.  A *source file* is regarded as specifying a *total* set of options: the absence of an "option parametric" command asserts higher observational type theory just as positively as its presence asserts parametricity, and the absence of an "option modal" command asserts the trivial mode theory.  The command line, by contrast, and strings executed with -e or entered interactively, specify only a *partial* set: they constrain the fields they mention and say nothing about the others.  All the specifications encountered in a single run must agree.
 
-   Thus a file is self-describing: running "narya foo.ny" uses the theory that foo.ny declares, and loading foo.ny from another file, or editing it in ProofGeneral, uses that same theory.  Command-line flags remain available, but when any file is loaded they can only agree with it or conflict with it. *)
+   Thus a file is self-describing: running "narya foo.ny" uses the theory that foo.ny declares, and loading foo.ny from another file, or editing it in ProofGeneral, uses that same theory.  Command-line flags remain available but are deprecated, and when any file is loaded they can only agree with it or conflict with it. *)
 
 module Theories = Modal.Theories
 module Modality = Modal.Modality
@@ -174,10 +176,10 @@ let merge (p1 : partial) (p2 : partial) : (partial, string list) result =
   | [] -> Ok (union p1 p2)
   | ds -> Error ds
 
-(* Check that a complete specification is internally consistent.  These are the checks that were previously performed by replaying the mutable references set by the command-line flag handlers, which made the resulting error messages depend on the order in which the flags happened to be written.  Here the whole specification is checked at once. *)
+(* Check that a complete specification is internally consistent. *)
 let validate (t : t) : (unit, string list) result =
-  let errors = ref [] in
-  let err fmt = Printf.ksprintf (fun s -> errors := s :: !errors) fmt in
+  let errors = ref Emp in
+  let err fmt = Printf.ksprintf (fun s -> errors := Snoc (!errors, s)) fmt in
   let entry =
     match Theories.find t.theory with
     | Some e -> Some e
@@ -206,11 +208,11 @@ let validate (t : t) : (unit, string list) result =
       | `One, 1 | `Any, _ -> ()
       | `One, _ -> err "the %s mode theory requires arity 1" (Theories.to_string t.theory))
     entry;
-  match List.rev !errors with
-  | [] -> Ok ()
-  | errs -> Error errs
+  match !errors with
+  | Emp -> Ok ()
+  | Snoc _ -> Error (Bwd.to_list !errors)
 
-(* Marshaling, for recording in compiled files which options they were compiled under.  Unlike the previous version of this fingerprint, the mode theory is included: a file compiled under one mode theory contains marshaled modalities whose representation is specific to that theory, so loading it under another one would be unsound. *)
+(* Marshaling, for recording in compiled files which options they were compiled under. *)
 let marshal chan (t : t) = Marshal.to_channel chan t []
 let unmarshal chan = (Util.Istream.unmarshal chan : t)
 

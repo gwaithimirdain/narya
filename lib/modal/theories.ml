@@ -1,6 +1,4 @@
-(* A declarative registry of all the mode theories that can be selected by the user, either with a command-line flag or with an "option modal" command.  Previously this information was spread out among the imperative command-line flag handlers in bin/narya.ml, which poked a collection of mutable references; each flag set some of them, and the compatibility of the resulting combination was checked afterwards by replaying those references in order.  That made the error messages depend on the order in which the flags were written.  Here instead each theory declares its own requirements as data, so that a complete set of options can be validated all at once. *)
-
-(* The name of a mode theory is a list of words, e.g. ["discrete"; "tconn"], so that it can be written in a source file as a sequence of identifier tokens without worrying about whether a hyphen would lex as part of an identifier. *)
+(* A declarative registry of all the mode theories that can be selected by the user.  The name of a mode theory is a list of words, e.g. ["discrete"; "tconn"], so that it can be written in a source file as a sequence of identifier tokens. *)
 type name = string list
 
 (* Whether, and with what arity, a theory permits external parametricity.  [`None] means it doesn't; [`One] means it does but only at arity 1; [`Any] means it does at any arity. *)
@@ -30,7 +28,7 @@ type entry = {
   doc : string;
 }
 
-(* The default entry, which the individual theories below override.  Note that the default [external_ok] is [`None]: external parametricity requires a mode theory that explicitly permits it. *)
+(* The default entry, which the individual theories below override. *)
 let default =
   {
     name = [ "trivial" ];
@@ -39,6 +37,7 @@ let default =
     install = Trivial.install;
     discrete_of = None;
     requires_parametric = false;
+    (* External parametricity requires a mode theory that explicitly permits it. *)
     external_ok = `None;
     arity_ok = `Any;
     doc = "The trivial mode theory (a single mode with no nontrivial modalities)";
@@ -168,7 +167,7 @@ let all : entry list =
       name = [ "adjunction" ];
       flag = "adjunction";
       install = Adjunction.install (module Adjunction.Ordinary : Adjunction.Variant);
-      doc = "The adjunction mode theory";
+      doc = "The adjunction mode theory (a non-idempotent adjunction △ ⊣ □; not locally posetal)";
     };
     {
       default with
@@ -202,7 +201,7 @@ let all : entry list =
       name = [ "guarded" ];
       flag = "guarded";
       install = Guarded.install;
-      doc = "The guarded mode theory (coreflection plus a later modality on Type)";
+      doc = "The guarded mode theory (coreflection plus a later modality ▸ on Type)";
     };
     {
       default with
@@ -314,7 +313,7 @@ let all : entry list =
       discrete_of = Some [ "gwpt" ];
       requires_parametric = true;
       external_ok = `Any;
-      doc = "The discrete gwpt mode theory";
+      doc = "The discrete geometrically well-pointed topos mode theory";
     };
   ]
 
