@@ -27,6 +27,8 @@ Formatting output
 - ``-hide-unique-keys``: Hide keys that are the unique one between their endpoints (default)
 - ``-show-notations``: Display constants and constructors using their user-defined notations (default; see :ref:`Mixfix notations`)
 - ``-hide-notations``: Display constants and constructors by name, ignoring their notations
+- ``-show-modes``: Display the mode in the output of ``echo``, ``synth``, and ``about``, and in the goals of holes (see :ref:`Display`)
+- ``-hide-modes``: Don't display modes in these places (default)
 - ``-variables X,Y,Z``: Set the default variable names (see :ref:`Default names`)
 - ``-display-size N``: Truncate displayed terms at around ``N`` subterms (default 2000), or never if ``N=∞`` (see :ref:`Display`)
 
@@ -249,6 +251,14 @@ Whether to display constants and constructors using the notations that have been
 
 .. code-block:: none
 
+    display modes ≔ on
+    display modes ≔ off
+    display modes ≔ toggle
+
+Whether the output of ``echo``, ``synth``, and ``about`` ends with an additional line showing the mode of the term, such as ``@ Type`` or ``@ Disc``, and similarly whether such a line appears after the type of a hole when the hole is displayed (see :ref:`Modal type theory`).  By default this is off.
+
+.. code-block:: none
+
     display let ≔ names
     display let ≔ environments
     display let ≔ definitions
@@ -377,6 +387,7 @@ Narya's ProofGeneral mode also defines the following additional key commands.
 - ``C-c C-d C-i``: Toggle display of implicit arguments.
 - ``C-c C-d C-k``: Toggle display of unique keys.
 - ``C-c C-d C-n``: Toggle display of user notations.
+- ``C-c C-d C-m``: Toggle display of the modes of terms and holes.
 - ``C-c C-d C-l``: Cycle the display of local definitions and holes between names, environments, and definitions.
 - ``C-c C-d C-v``: Set the default variable names.
 - ``C-c C-d C-d``: Set the dimension up to which degeneracies are displayed with names.

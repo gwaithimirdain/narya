@@ -1178,6 +1178,19 @@ With a negative prefix argument, set display of unique keys off."
          "display unique keys := off")
      "display unique keys := toggle")))
 
+(defun narya-display-modes (arg)
+  "Set, unset, or toggle display of the modes of terms and holes.
+With no prefix argument, toggle display of modes.
+With a positive prefix argument, set display of modes on.
+With a negative prefix argument, set display of modes off."
+  (interactive "P")
+  (proof-shell-invisible-command
+   (if arg
+       (if (> (prefix-numeric-value arg) 0)
+           "display modes := on"
+         "display modes := off")
+     "display modes := toggle")))
+
 (defun narya-display-let (arg)
   "Cycle or set the display of local definitions and holes.
 With no prefix argument, cycle between displaying them by name, with
@@ -1220,6 +1233,8 @@ than with a superscript."
     "display notations ≔ off"
     "display unique keys ≔ on"
     "display unique keys ≔ off"
+    "display modes ≔ on"
+    "display modes ≔ off"
     "display let ≔ names"
     "display let ≔ environments"
     "display let ≔ definitions"))
@@ -1337,6 +1352,7 @@ than with a superscript."
 (keymap-set narya-mode-map "C-c C-d C-t" 'narya-display-boundaries-deprecated)
 (keymap-set narya-mode-map "C-c C-d C-k" 'narya-display-unique-keys)
 (keymap-set narya-mode-map "C-c C-d C-n" 'narya-display-notations)
+(keymap-set narya-mode-map "C-c C-d C-m" 'narya-display-modes)
 (keymap-set narya-mode-map "C-c C-d C-l" 'narya-display-let)
 (keymap-set narya-mode-map "C-c C-d C-v" 'narya-display-variables)
 (keymap-set narya-mode-map "C-c C-d C-d" 'narya-display-degeneracy-names)

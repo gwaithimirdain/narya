@@ -36,6 +36,8 @@ module Config = struct
     unique_keys : show;
     (* Whether to display constants and constructors using the notations that the user has associated to them, or always by name in prefix form. *)
     notations : show;
+    (* Whether the output of 'echo', 'synth' and 'about' ends with a line showing the mode of the term, and likewise the goal of a hole. *)
+    modes : show;
     (* Degeneracies that are iterated reflexivities are displayed with iterated names, like "refl (refl x)" or "Id (Id X)", when the number of iterations is at most this value, and with a superscript otherwise. *)
     degeneracy_names : int;
     variables : string list;
@@ -55,6 +57,7 @@ let default : Config.t =
     implicits = `Hide;
     unique_keys = `Hide;
     notations = `Show;
+    modes = `Hide;
     degeneracy_names = 1;
     variables = [ "𝑥"; "𝑦"; "𝑧"; "𝑤"; "𝑢"; "𝑣" ];
     size = Some 2000;
@@ -75,6 +78,7 @@ let spacing () = (State.get ()).spacing
 let implicits () = (State.get ()).implicits
 let unique_keys () = (State.get ()).unique_keys
 let notations () = (State.get ()).notations
+let modes () = (State.get ()).modes
 let holes () = (State.get ()).holes
 let lets () = (State.get ()).lets
 let variables () = (State.get ()).variables
@@ -140,6 +144,16 @@ let modify_notations nt =
     | `Toggle, `Hide -> `Show in
   State.set { s with notations };
   notations
+
+let modify_modes md =
+  let s = State.get () in
+  let modes =
+    match (md, s.modes) with
+    | `Set x, _ -> x
+    | `Toggle, `Show -> `Hide
+    | `Toggle, `Hide -> `Show in
+  State.set { s with modes };
+  modes
 
 (* For now, we hardcode this. *)
 let columns () = 75
