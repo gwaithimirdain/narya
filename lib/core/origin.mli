@@ -22,7 +22,7 @@ module Origin : sig
   val run : (unit -> 'a) -> 'a
   val with_file : holes_allowed:bool -> File.t -> (unit -> 'a) -> 'a
   val set_interactive : unit -> unit
-  val undo : unit -> [ `Ok | `No_past | `Not_interactive ]
+  val undo : ?count:int -> unit -> [ `Ok | `No_past | `Not_interactive ]
   val do_command : (unit -> 'a) -> 'a
   val do_command_then_undo : (unit -> 'a) -> 'a
   val rewind_command : Instant.t -> (unit -> 'a) -> 'a
