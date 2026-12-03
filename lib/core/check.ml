@@ -3755,24 +3755,9 @@ and synth : type mode a b s.
     | Const name, _ -> (
         (* If this is one of the constants currently being defined, record the occurrence for any active occurrence-analysis scope (e.g. the argument telescope of a datatype constructor, or the value of a let binding). *)
         Positivity.record_const name;
-        let (Definition { mode; ty; parametric; _ }) = Global.find_const name in
+        let (Definition { mode; ty; _ }) = Global.find_const name in
         match Modal.Mode.compare mode (Ctx.mode ctx) with
-        | Eq ->
-            let (Wrap locks) = Ctx.total_locks ctx in
-            (* We regard the context as unlocked if its locks could be inserted as a key from the identity: if they are the identity themselves, or there is a unique cell from the identity to them.  (It isn't clear what the right condition is.) *)
-            let unlocked =
-              match Modality.compare (Modality.id mode) locks with
-              | Eq -> true
-              | Neq -> Option.is_some (Modalcell.find_unique (Modality.id mode) locks) in
-            (match (parametric, unlocked) with
-            (* If the context is locked, then nonparametric constants are not allowed.  *)
-            | `Nonparametric, false -> fatal (Locked_constant (PConstant name))
-            (* Thus, if one of the currently-being-defined constants is encountered in a locked context, they *must* be parametric. *)
-            | `Maybe_parametric, false -> Global.set_parametric name
-            (* On the other hand, if the context is not locked and we encounter a nonparametric constant, then the current constants must be nonparametric.  (The Global.set functions handle checking for conflicts between requirements of parametricness of the current definitions.) *)
-            | `Nonparametric, true -> Global.set_nonparametric (Some name)
-            | _ -> ());
-            (realize status (Const name), eval_term (Emp (mode, D.zero)) ty)
+        | Eq -> (realize status (Const name), eval_term (Emp (mode, D.zero)) ty)
         | Neq -> fatal (Mode_mismatch (`User, "synthesizing constant", mode, None, Ctx.mode ctx)))
     | Field (tm, fld, lock), _ -> (
         (* To take a field of something, the type of the something must be a record-type that contains such a field, possibly substituted to a higher dimension and instantiated.  For a modal field the term is synthesized in a context locked by the left adjoint of the field's adjunction, which the user must specify (since we don't yet know the field's adjunction, different types could reuse the field name).  An unannotated projection uses the identity modality. *)

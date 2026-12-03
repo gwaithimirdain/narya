@@ -38,8 +38,7 @@ let assume (name : string) (ty : string) : unit =
       let const = Scope.define name in
       let rty = parse_term ty in
       let cty = check_type rty in
-      Global.add const
-        (Definition { mode = test_mode; tm = `Axiom; parametric = `Nonparametric; ty = cty })
+      Global.add const (Definition { mode = test_mode; tm = `Axiom; ty = cty })
   | _ -> fatal (Invalid_constant_name ([ name ], None))
 
 let def (name : string) (ty : string) (tm : string) : unit =
@@ -55,14 +54,12 @@ let def (name : string) (ty : string) (tm : string) : unit =
       let cty = check_type rty in
       let ety = eval_term (Emp (test_mode, D.zero)) cty in
       Reporter.trace "when checking case tree" @@ fun () ->
-      Global.add const
-        (Definition { mode = test_mode; tm = `Axiom; parametric = `Parametric; ty = cty });
+      Global.add const (Definition { mode = test_mode; tm = `Axiom; ty = cty });
       let tree =
         check
           (Potential (Constant (const, test_mode, D.zero), Emp, fun x -> x))
           (Ctx.empty test_mode) rtm ety in
-      Global.add const
-        (Definition { mode = test_mode; tm = `Defined tree; parametric = `Parametric; ty = cty })
+      Global.add const (Definition { mode = test_mode; tm = `Defined tree; ty = cty })
   | _ -> fatal (Invalid_constant_name ([ name ], None))
 
 let equal_at (tm1 : string) (tm2 : string) (ty : string) : unit =

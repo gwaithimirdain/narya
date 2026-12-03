@@ -1656,7 +1656,7 @@ let rec get_attributes :
  fun obs ->
   match obs with
   | Token (Op "#", _) :: Token (LParen, _) :: Term attr :: rest -> (
-      let strs = fst (Postprocess.strings_of_term attr.value) in
+      let strs = Postprocess.strings_of_term attr.value in
       match rest with
       | Token (RParen, _) :: rest ->
           let attrs, rest = get_attributes rest in
