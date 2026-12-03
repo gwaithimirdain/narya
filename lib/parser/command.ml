@@ -23,21 +23,6 @@ open Asai.Range
 
 type _ Effect.t += Chdir : string -> string Effect.t
 
-module StringsMap = Map.Make (struct
-  type t = string list
-
-  let compare = compare
-end)
-
-type 'a attribute = {
-  wshash : Whitespace.t list;
-  wslparen : Whitespace.t list;
-  loc : Asai.Range.t option;
-  attr : 'a;
-  wsattr : Whitespace.t list list;
-  wsrparen : Whitespace.t list;
-}
-
 (* An argument of the head in the definition of a notation: a variable of its pattern, or an abstraction "(x y ↦ b)" of one over others.  We remember the whitespace after each token, for reformatting. *)
 type notation_arg =
   | Notn_arg of string * Whitespace.t list
@@ -64,7 +49,6 @@ module Command = struct
   type t =
     | Axiom of {
         wsaxiom : Whitespace.t list;
-        nonparam : unit attribute option;
         name : Trie.path;
         loc : Asai.Range.t option;
         wsname : Whitespace.t list;
@@ -239,23 +223,8 @@ module Parse = struct
     let modality = locate_modality modality in
     return ({ wslparen; names; wscolon; modality; wsbar; ty; wsrparen } : p Parameter.t)
 
-  let attribute : type a. a StringsMap.t -> a attribute option t =
-   fun values ->
-    let* hash = optional (token (Op "#")) in
-    match hash with
-    | None -> return None
-    | Some wshash -> (
-        let* wslparen = token LParen in
-        let* (Wrap tm) = C.term [] in
-        let* wsrparen = token RParen in
-        let strs, wsattr = strings_of_term tm.value in
-        match StringsMap.find_opt strs values with
-        | None -> fatal ?loc:tm.loc Unrecognized_attribute
-        | Some attr -> return (Some { wshash; wslparen; loc = tm.loc; attr; wsattr; wsrparen }))
-
   let axiom =
     let* wsaxiom = token Axiom in
-    let* nonparam = attribute (StringsMap.of_list [ ([ "nonparametric" ], ()) ]) in
     let* nameloc, (name, wsname) = located ident in
     let loc = Some (Range.convert nameloc) in
     if not (Lexer.valid_ident name) then fatal ?loc (Invalid_constant_name (name, None));
@@ -263,7 +232,7 @@ module Parse = struct
     let* wscolon = token Colon in
     (* Axioms live at a mode and are always available.  MODALTODO: "Postulates" live under a modality, like variables at the beginning of the context.  *)
     let* ty = C.term [] in
-    return (Command.Axiom { wsaxiom; nonparam; name; loc; wsname; parameters; wscolon; ty })
+    return (Command.Axiom { wsaxiom; name; loc; wsname; parameters; wscolon; ty })
 
   let def tok =
     let* wsdef = token tok in
@@ -1072,7 +1041,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
   | Top, true | File _, true -> fatal (Forbidden_interactive_command (to_string cmd))
   | _ -> ());
   match cmd with
-  | Axiom { name; nonparam; loc; parameters; ty = Wrap ty; _ } ->
+  | Axiom { name; loc; parameters; ty = Wrap ty; _ } ->
       Global.run_command ~holes_allowed:(Ok ()) @@ fun () ->
       (match name with
       | [ str ] ->
@@ -1087,8 +1056,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
         lazy
           (let (Processed_tel (params, ctx, _)) = process_tel Emp parameters in
            Core.Command.Axiom_type { params; ty = process ctx ty }) in
-      let parametric = Option.is_none nonparam in
-      Core.Command.execute (Axiom { name = const; ty; parametric })
+      Core.Command.execute (Axiom { name = const; ty })
   | Def defs ->
       Global.run_command ~holes_allowed:(Ok ()) @@ fun () ->
       let cdefs =
@@ -1136,12 +1104,12 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
               Global.run_command_then_undo ~holes_allowed:(Ok ()) )
         | Some number ->
             let num = Global.find_hole number in
-            let (Found_hole { meta; instant; termctx; vars; parametric; _ }) = num in
+            let (Found_hole { meta; instant; termctx; vars; _ }) = num in
             show_hole num;
             ( Scope_and_ctx (vars, fun _ -> Of_raw (Norm.eval_ctx termctx)),
               fun f ->
-                Global.rewind_command_then_undo ~parametric ~holes_allowed:(Ok ()) instant
-                @@ fun () -> Global.with_owner_of meta f ) in
+                Global.rewind_command_then_undo ~holes_allowed:(Ok ()) instant @@ fun () ->
+                Global.with_owner_of meta f ) in
       run @@ fun () ->
       let rtm = process vars tm in
       action_taken ();
@@ -1335,10 +1303,9 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
       emit (Directory_changed newdir);
       (None, [])
   | Solve data ->
-      let (Found_hole { instant; parametric; _ } as found) = Global.find_hole data.number in
-      Global.rewind_command ~parametric ~holes_allowed:(Ok ()) instant @@ fun () ->
-      let (Global.Found_hole
-             { meta; instant = _; termctx; ty; status; vars; parametric = _; beingdefined; _ }) =
+      let (Found_hole { instant; _ } as found) = Global.find_hole data.number in
+      Global.rewind_command ~holes_allowed:(Ok ()) instant @@ fun () ->
+      let (Global.Found_hole { meta; instant = _; termctx; ty; status; vars; beingdefined; _ }) =
         found in
       let (Wrap tm) = data.tm in
       let ptm = process vars tm in
@@ -1358,9 +1325,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
       if data.parenthesized then data.tm <- Wrap (parenthesize tm);
       (Some offset, fun h -> Some (Code.Hole_solved h))
   | Split data ->
-      let (Found_hole { instant; termctx; ty; vars; parametric; _ }) =
-        Global.find_hole data.number in
-      Global.rewind_command ~parametric ~holes_allowed:(Ok ()) instant @@ fun () ->
+      let (Found_hole { instant; termctx; ty; vars; _ }) = Global.find_hole data.number in
+      Global.rewind_command ~holes_allowed:(Ok ()) instant @@ fun () ->
       (* We have to generate a bunch of holes, possibly in different tightness intervals. *)
       let hole li ri =
         locate_opt None (Hole { li; ri; stops = []; num = ref (-1); ws = []; contents = None })
@@ -1696,18 +1662,6 @@ let rec pp_defs :
           (accum_prews
           ^^ group (params_and_ty ^^ nest 2 (pp_ws `Break wty ^^ coloneq ^^ group (hang 2 ptm))))
 
-let pp_attribute : type a.
-    (a -> Whitespace.t list list -> PPrint.document) -> a attribute -> PPrint.document =
- fun pp { wshash; wslparen; loc = _; attr; wsattr; wsrparen } ->
-  let open PPrint in
-  Token.pp (Op "#")
-  ^^ pp_ws `None wshash
-  ^^ Token.pp LParen
-  ^^ pp_ws `None wslparen
-  ^^ pp attr wsattr
-  ^^ Token.pp RParen
-  ^^ pp_ws `Nobreak wsrparen
-
 (* We only print commands that can appear in source files or for which ProofGeneral may need reformatting info (e.g. solve). *)
 let pp_command : t -> PPrint.document * Whitespace.t list =
  fun cmd ->
@@ -1715,7 +1669,7 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
   let rec go cmd =
     let indent = Scope.count_sections () * 2 in
     match cmd with
-    | Axiom { wsaxiom; nonparam; name; loc = _; wsname; parameters; wscolon; ty = Wrap ty } ->
+    | Axiom { wsaxiom; name; loc = _; wsname; parameters; wscolon; ty = Wrap ty } ->
         let pparams, wparams = pp_parameters wsname parameters in
         let ty, rest = split_ending_whitespace ty in
         ( indent,
@@ -1723,10 +1677,6 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
             (hang 2
                (Token.pp Axiom
                ^^ pp_ws `Nobreak wsaxiom
-               ^^ PPrint.optional
-                    (pp_attribute (fun () ws ->
-                         string "nonparametric" ^^ concat_map (pp_ws `None) ws))
-                    nonparam
                ^^ utf8string (String.concat "." name)
                ^^ pparams
                ^^ pp_ws `Break wparams
