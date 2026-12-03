@@ -122,6 +122,7 @@ module Command = struct
           [ `Chars of Whitespace.t list * Display.chars Display.toggle * Whitespace.t list
           | `Implicits of Whitespace.t list * Display.show Display.toggle * Whitespace.t list
           | `Notations of Whitespace.t list * Display.show Display.toggle * Whitespace.t list
+          | `Modes of Whitespace.t list * Display.show Display.toggle * Whitespace.t list
           | `Lets of Whitespace.t list * [ `Set of Display.lets | `Cycle ] * Whitespace.t list
           | `Unique_keys of
             Whitespace.t list * Whitespace.t list * Display.show Display.toggle * Whitespace.t list
@@ -714,6 +715,7 @@ module Parse = struct
           | Ident [ "chars" ] -> Some ((`Chars, ws), state)
           | Ident [ "implicits" ] -> Some ((`Implicits, ws), state)
           | Ident [ "notations" ] -> Some ((`Notations, ws), state)
+          | Ident [ "modes" ] -> Some ((`Modes, ws), state)
           | Let -> Some ((`Lets, ws), state)
           | Ident [ "degeneracy" ] -> Some ((`Degeneracy, ws), state)
           | Ident [ "size" ] -> Some ((`Size, ws), state)
@@ -739,6 +741,12 @@ module Parse = struct
             let open Monad.Ops (Monad.Maybe) in
             let* show = show_of_token tok in
             return (Display { wsdisplay; wscoloneq; what = `Notations (wswhat, show, ws) }, state))
+    | `Modes ->
+        let* wscoloneq = token Coloneq in
+        step "" (fun state _ (tok, ws) ->
+            let open Monad.Ops (Monad.Maybe) in
+            let* show = show_of_token tok in
+            return (Display { wsdisplay; wscoloneq; what = `Modes (wswhat, show, ws) }, state))
     | `Lets ->
         let* wscoloneq = token Coloneq in
         step "" (fun state _ (tok, ws) ->
@@ -1167,7 +1175,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
                   ^^ Token.pp Colon
                   ^^ blank 1
                   ^^ pp_complete_term (Wrap uty) `None
-                  ^^ Print.pp_truncated uty_truncated));
+                  ^^ Print.pp_truncated uty_truncated
+                  ^^ Print.pp_mode (Ctx.mode ctx)));
           (None, fun _ -> None)
       | _ -> fatal (Nonsynthesizing ("argument of " ^ string_of_mode mode)))
   | Notation { fixity; loc; pattern; head; args; _ } ->
@@ -1549,6 +1558,9 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
       | `Notations (_, nt, _) ->
           let nt = Display.modify_notations nt in
           emit (Display_set ("notations", Display.to_string (nt :> Display.values)))
+      | `Modes (_, md, _) ->
+          let md = Display.modify_modes md in
+          emit (Display_set ("modes", Display.to_string (md :> Display.values)))
       | `Lets (_, lets, _) ->
           let lets = Display.modify_lets lets in
           emit (Display_set ("let", Display.string_of_lets lets))
