@@ -104,6 +104,17 @@ An imported file must agree with the file importing it.
     : Type
   
 
+The second time, the imported file is loaded from its compiled version, which records the
+options it was compiled with.
+
+  $ narya importer.ny
+   ￫ warning[W2400]
+   ￮ not re-executing echo/synth/show commands when loading compiled file $TESTCASE_ROOT/param.nyo
+  
+  A
+    : Type
+  
+
   $ narya badimporter.ny
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'hott.ny' and
@@ -133,12 +144,49 @@ partway through a run.
   
   [1]
 
+The "option" block ends at the first command that depends on the type theory, even if that
+command fails.
+
+  $ narya failfirst.ny
+   ￫ error[E0300]
+   ￭ $TESTCASE_ROOT/failfirst.ny
+   3 | axiom B : C
+     ^ unbound variable: C
+  
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+  [1]
+
+Commands that don't depend on the type theory can come before the "option" commands.
+
+  $ narya displayfirst.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+A file can consist only of "option" commands, and then it fixes the type theory for the
+rest of the run.
+
+  $ narya onlyoptions.ny -e 'axiom A : Type echo Br A'
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ narya onlyoptions.ny hott.ny
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'hott.ny' and
+     the options already in force:
+     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
+  
+  [1]
+
 Two "option" commands in the same file must also agree.
 
   $ narya selfconflict.ny
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'selfconflict.ny' and
-     the options already in force: arity (2 vs. 1)
+     an earlier 'option' command in it: arity (2 vs. 1)
   
   [1]
 
@@ -176,7 +224,7 @@ there is.
   $ narya baddiscrete.ny
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'baddiscrete.ny' and
-     the options already in force: direction letter (q vs. p)
+     an earlier 'option' command in it: direction letter (q vs. p)
   
   [1]
 

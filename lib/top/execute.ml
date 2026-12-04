@@ -160,60 +160,27 @@ module Declared = struct
   let state : t Versioned.t = Versioned.make ~default:(fun () -> empty) ~inherit_values:true
 end
 
-(* Add the declarations of one "option" command to those of the current source.  Called when the command is executed; the prescan below has normally already recorded the same thing, and merging is idempotent, so declaring it twice is harmless. *)
+(* Add the declarations of one "option" command to those of the current source.  We record them even if the type theory has already been fixed, since a file has to agree with the options in force on everything, including what it doesn't declare: see fix_source_options. *)
 let declare_option opts =
   let source = (Loading.get ()).source in
   let declared = Versioned.get Declared.state in
   if declared.started then fatal Option_not_at_start;
-  match Options.installed () with
-  (* If the options have already been fixed -- by the prescan of this very source, by an earlier source, or by the command line -- then all we can do is check that this declaration agrees with them. *)
-  | Some current -> (
-      match Options.agree current opts with
-      | Ok () -> ()
-      | Error ds -> fatal (Conflicting_options (source, "the options already in force", ds)))
-  | None -> (
-      match Options.merge declared.options opts with
-      | Ok options -> Versioned.set Declared.state { declared with options }
-      | Error ds -> fatal (Conflicting_options (source, "an earlier 'option' command in it", ds)))
+  match Options.merge opts declared.options with
+  | Error ds ->
+      (* We keep the earlier value of each field they disagree about, so that the error is blamed on this command, but we still take the fields this command adds: dropping it entirely could leave a set of options that fails validation, and that error would distract from the conflict that caused it. *)
+      Versioned.set Declared.state { declared with options = Options.union opts declared.options };
+      fatal (Conflicting_options (source, "an earlier 'option' command in it", ds))
+  | Ok options -> (
+      Versioned.set Declared.state { declared with options };
+      (* If the options have already been fixed, by an earlier source or the command line, this declaration must agree with them.  In a file or string, that is checked at the end of its option block, which abandons the whole source if they don't agree, since nothing in it can be checked under the theory in force.  But interactive input has no end of the option block to wait for, so there we check each declaration as it comes. *)
+      match (Options.installed (), Origin.current ()) with
+      | Some current, Instant _ -> (
+          match Options.agree current opts with
+          | Ok () -> ()
+          | Error ds -> fatal (Conflicting_options (source, "the options already in force", ds)))
+      | _ -> ())
 
-(* Read the leading "option" commands of a source, without executing anything else, and return what they declare.
-
-   This has to be a separate pass because the notations for the universes are named after the modes of the mode theory, so they can't be installed until the options are fixed; but the parser needs them for the very first command that isn't an "option", which is parsed before it is executed.  Parsing the "option" commands themselves needs no notations, so this pass can run with no type theory installed at all.
-
-   Any error here is ignored: the real pass re-parses and re-executes these same commands, and will report it then with a proper location. *)
-let prescan_options ?or_echo (source : Asai.Range.source) : Options.partial * bool =
-  let opts = ref Options.empty in
-  (* Whether there is anything after the option block. *)
-  let more = ref false in
-  ( Reporter.try_with ~fatal:(fun _ -> ()) @@ fun () ->
-    let p, src = Parser.Command.Parse.start_parse ?or_echo source in
-    let restart p src = Parser.Command.Parse.restart_parse ?or_echo p src in
-    let rec go p src =
-      match Parser.Command.Parse.final p with
-      | Bof _ ->
-          let p, src = restart p src in
-          go p src
-      | Option { options; _ } ->
-          (match Options.merge !opts options with
-          | Ok o -> opts := o
-          (* A conflict between two "option" commands in the same source is reported by the real pass, which knows where they are.  We keep the earlier value of each field they disagree about, so that the real pass blames the later command, but still take the fields the later command adds: dropping it entirely could leave a set of options that fails validation, and that error, reported from here, would preempt the report of the conflict that caused it. *)
-          | Error _ -> opts := Options.union options !opts);
-          let p, src = restart p src in
-          go p src
-      | cmd when Parser.Command.precedes_theory cmd ->
-          let p, src = restart p src in
-          go p src
-      | Eof -> src
-      (* Anything else ends the option block, and we abandon this parse. *)
-      | _ ->
-          more := true;
-          src in
-    match go p src with
-    | _, `File ic -> In_channel.close ic
-    | _, `String _ -> () );
-  (!opts, !more)
-
-(* Fix the type theory options, if they haven't been fixed already.  This happens just before the first command of a source that isn't an "option" command, so that the leading "option" commands of that source -- its "option block" -- have all been accumulated by then.
+(* Fix the type theory options, if they haven't been fixed already, or check that they agree with those in force if they have.  This happens at the end of the option block of a source -- its leading "option" commands -- just before the first command that depends on the type theory is parsed, or at the end of the source if there is no such command.
 
    A *file* specifies a total set of options: the absence of an "option parametric" command asserts higher observational type theory just as positively as its presence asserts parametricity, and the absence of an "option modal" command asserts the trivial mode theory.  So if a file is the first source to fix the options, its completed set becomes the options in force, and the command-line flags, which are only partial, must agree with it.  If the options have already been fixed, the file's completed set must agree with them exactly.
 
@@ -237,8 +204,10 @@ let fix_source_options ~(source : string) ~(total : bool) (declared : Options.pa
       (match Options.validate opts with
       | Ok () -> ()
       | Error msgs -> fatal (Invalid_options msgs));
-      (* In interactive mode we are no longer at the toplevel, but the type theory has to be visible in files that are imported later, and to survive an undo. *)
-      Origin.at_top (fun () -> flags.install opts)
+      (* We are no longer at the toplevel, but the type theory has to be visible in files that are imported later, and in interactive mode to survive an undo.  Installing it at the toplevel discards what the current source has declared (see Origin.at_top), but we restore that, since the end of the option block is checked again if the first command after it fails. *)
+      let declared = Versioned.get Declared.state in
+      Origin.at_top (fun () -> flags.install opts);
+      Versioned.set Declared.state declared
   | Some current -> (
       (* The options are already in force, so all we can do is check that this source agrees with them.  A file has to agree on everything, since its silence is an assertion; other sources only on what they mention. *)
       let declared = if total then Options.to_partial (Options.complete declared) else declared in
@@ -246,27 +215,27 @@ let fix_source_options ~(source : string) ~(total : bool) (declared : Options.pa
       | Ok () -> ()
       | Error ds -> conflict "the options already in force" ds)
 
-(* Fix the type theory, if it hasn't been fixed already, from what the current source has declared so far, along with any other options supplied.  Files and strings have their whole option block prescanned and fixed before they are given a file identifier, so this is for interactive and ProofGeneral input, and for when there is no input at all.  These constrain only the options they mention. *)
-let fix_options ?(options = Options.empty) () =
+(* How a source treats its option block.  A file specifies a total set of options, a string a partial one (see fix_source_options), and both end their option block at the end of the source if not before.  Interactive and ProofGeneral input arrives one command at a time, each a separate source, so its option block can only end with a command that depends on the type theory.  This lets ProofGeneral undo and re-process the option block at the top of a buffer, as long as the theory hasn't been fixed yet.  Undoing back past it later, though, cannot un-install a theory: then the options can only be declared again as they were, and ProofGeneral has to restart Narya to change them. *)
+type block = [ `File | `String | `Interactive ]
+
+(* End the option block of the current source: fix the type theory from what it has declared, or check that it agrees with the theory already in force. *)
+let end_option_block (block : block) =
+  fix_source_options ~source:(Loading.get ()).source ~total:(block = `File)
+    (Versioned.get Declared.state).options
+
+(* What to do before parsing the next command of a source, while its option block may still be open (see Parser.Command.Parse.restart_parse).  The block is open until a command that depends on the type theory has been executed.  Until then we look ahead before parsing each command, and if it depends on the type theory we end the block, so that the command can be parsed with the notations for the universes, which are named after the modes of the mode theory. *)
+let before_theory (block : block) =
+  if (Versioned.get Declared.state).started then None else Some (fun () -> end_option_block block)
+
+(* Fix the type theory, if it hasn't been fixed already, from what the current source has declared so far.  This is for when there is no input at all, and as a fallback for commands that are executed without having been parsed by a parser that ends the option block. *)
+let fix_options () =
   if Options.installed () = None then
-    let declared = (Versioned.get Declared.state).options in
-    let options =
-      match Options.merge declared options with
-      | Ok options -> options
-      (* A conflict is reported when the command itself is executed. *)
-      | Error _ -> Options.union options declared in
-    fix_source_options ~source:(Loading.get ()).source ~total:false options
+    fix_source_options ~source:(Loading.get ()).source ~total:false
+      (Versioned.get Declared.state).options
 
-(* Interactive and ProofGeneral input arrives one command at a time, and doesn't go through load_file or load_string, so it needs its own hook for the "option" block at the top of the buffer being processed.  This must be called *before* each command is parsed, not merely before it is executed, because parsing the first command that depends on the type theory needs the notations for the universes, which are named after the modes of the mode theory.
-
-   We fix the options as soon as a command arrives that depends on them; until then the theory stays open, so that undoing and re-processing the option block at the top of a buffer works.  Undoing back past it later, though, cannot un-install a theory: then the options can only be declared again as they were, and ProofGeneral has to restart Narya to change them. *)
-let interactive_options_source ?or_echo (source : Asai.Range.source) =
-  if Options.installed () = None then
-    let options, more = prescan_options ?or_echo source in
-    if more then fix_options ~options ()
-
-let interactive_options (content : string) =
-  interactive_options_source ~or_echo:true (`String { title = Some "interactive input"; content })
+(* Parse a single command entered interactively or in ProofGeneral, fixing the type theory first if the command depends on it. *)
+let parse_interactive (content : string) =
+  Parser.Command.parse_single ?before_theory:(before_theory `Interactive) content
 
 (* Written after all the marshaled values in a compiled file, so that we can tell whether a compiled file is complete before we start loading it. *)
 let compiled_trailer = "\nend of narya compiled file\n"
@@ -340,7 +309,7 @@ let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
         (* We check it was compiled with the same version as us. *)
         let old_version = (Istream.unmarshal chan : int) in
         if __COMPILE_VERSION__ > 0 && old_version = __COMPILE_VERSION__ then
-          (* We also check it was compiled with the same type theory options as us.  Note that these include the mode theory: a compiled file contains marshaled modalities whose representation is specific to the theory it was compiled under, so loading it under a different one would be unsound.  Since the options of a file are declared in its source, and the source has already been checked against the options in force before we get here, this can only fail if the source has changed since it was compiled, which the next check would also catch. *)
+          (* We also check it was compiled with the same type theory options as us.  Note that these include the mode theory: a compiled file contains marshaled modalities whose representation is specific to the theory it was compiled under, so loading it under a different one would be unsound.  The options are always fixed by now, since we only load compiled files that are imported, and "import" is a command that depends on the type theory.  If they don't agree, then (unless the source has changed, which the next check catches) the source doesn't agree with them either, and loading it reports that. *)
           let options = Options.unmarshal chan in
           (* And that it was compiled from the source as it is now. *)
           let digest = (Istream.unmarshal chan : Digest.t) in
@@ -416,10 +385,7 @@ and load_file ?(check_imports = true) filename top =
       (let parents = (Loading.get ()).parents in
        if Bwd.exists (fun x -> x = filename) parents then
          fatal (Circular_import (Bwd.to_list (Snoc (parents, filename)))));
-      (* Read this file's option block and fix the type theory, before we give the file an identifier.  The identifier has to come afterwards because installing higher observational type theory allocates identifiers for its own bootstrap files, and the fibrancy data it unmarshals refers to constants by those identifiers without relinking them; so the bootstrap files must be the first ones created in any run that uses them. *)
       let source = Printf.sprintf "file '%s'" (FilePath.basename filename) in
-      let file_options, _ = prescan_options (`File filename) in
-      fix_source_options ~source ~total:true file_options;
       (* We make a name for it *)
       let file = File.make (`File filename) in
       (* Now we record it as a file that was imported by the current file. *)
@@ -460,7 +426,7 @@ and load_file ?(check_imports = true) filename top =
               let digest = source_digest filename in
               (* Parse and execute the file and save its exported trie and global definitions *)
               let exported, unsolved, failed =
-                execute_source ~holes_allowed:top file ?renderer (`File filename) in
+                execute_source ~holes_allowed:top ~block:`File file ?renderer (`File filename) in
               (* We don't reformat a file that had errors, since the errors might be displayed later, referring to locations in the file as it is now. *)
               (* If we reformat the file, then afterwards its source is the reformatted one. *)
               let digest =
@@ -511,26 +477,27 @@ and load_file ?(check_imports = true) filename top =
 (* Load an -e string or stdin. *)
 and load_string ?init_visible title content =
   (* There is no caching and no change of state, since it can't be "required" from another file.  The caller specifies whether to use a special initial namespace. *)
-  (* As in load_file, the option block is read and the type theory fixed before any file identifier is allocated.  Unlike a file, a string constrains only the options it mentions. *)
-  let source = Printf.sprintf "the string '%s'" title in
-  let str_options, _ = prescan_options (`String { title = Some title; content }) in
-  fix_source_options ~source ~total:false str_options;
   let file = File.make (`Other title) in
+  (* While executing it, the string is the current source, for messages about its options. *)
+  let parent_source = (Loading.get ()).source in
+  Loading.modify (fun s -> { s with source = Printf.sprintf "the string '%s'" title });
   let trie, _, _ =
-    execute_source ~holes_allowed:true ?init_visible file (`String { title = Some title; content })
-  in
+    Fun.protect ~finally:(fun () -> Loading.modify (fun s -> { s with source = parent_source }))
+    @@ fun () ->
+    execute_source ~holes_allowed:true ~block:`String ?init_visible file
+      (`String { title = Some title; content }) in
   (* A string is always at top-level, so we always add it to 'all'. *)
   Loaded.add_to_scope trie;
   trie
 
 (* Given a source (file or string), parse and execute all the commands in it, in a local scope that starts with either the supplied scope or a default one.  Also returns whether any of the commands failed. *)
-and execute_source ~holes_allowed ?init_visible ?renderer file (source : Asai.Range.source) =
+and execute_source ~holes_allowed ~block ?init_visible ?renderer file (source : Asai.Range.source) =
   Origin.with_file ~holes_allowed file @@ fun () ->
   Option.iter Scope.set_visible init_visible;
   let p, src = Parser.Command.Parse.start_parse source in
   let failed = ref false in
   Reporter.try_with
-    (fun () -> batch renderer failed p src `None [])
+    (fun () -> batch ~block renderer failed p src `None [])
     ~fatal:(fun d ->
       match d.message with
       | Quit _ ->
@@ -542,16 +509,21 @@ and execute_source ~holes_allowed ?init_visible ?renderer file (source : Asai.Ra
       | _ -> fatal_diagnostic d);
   (Scope.get_export (), Global.current_unsolved_holes (), !failed)
 
-(* Parse, execute (if requested by Flags), and reformat (if requested by Flags) all the commands in a source.  If a command fails, we report its errors and go on to the next one, recording that something failed. *)
-and batch renderer failed p src cdns ws =
+(* Parse, execute (if requested by Flags), and reformat (if requested by Flags) all the commands in a source.  If a command fails, we report its errors and go on to the next one, recording that something failed.  The block argument says how the source treats its option block (see before_theory). *)
+and batch ~(block : block) renderer failed p src cdns ws =
+  let restart p src =
+    Parser.Command.Parse.restart_parse ?before_theory:(before_theory block) p src in
   match Parser.Command.Parse.final p with
   | Eof -> (
+      (* A file or string with nothing after its option block ends it at its end. *)
+      if block <> `Interactive && not (Versioned.get Declared.state).started then
+        end_option_block block;
       match renderer with
       | Some render -> render (pp_ws `Cut ws)
       | None -> ())
   | Bof ws ->
-      let p, src = Parser.Command.Parse.restart_parse p src in
-      batch renderer failed p src `Bof ws
+      let p, src = restart p src in
+      batch ~block renderer failed p src `Bof ws
   | cmd ->
       let new_cdns = Parser.Command.condense cmd in
       (* Each command is a separate scope for errors, so that the errors of one command don't affect later ones.  A failed command leaves the constants it defines as errors or Failed (see Core.Command), so that later commands using them fail silently.  However, quitting stops everything. *)
@@ -579,14 +551,14 @@ and batch renderer failed p src cdns ws =
               (pp_ws ?space_before_starting_comment (if cdns = `Bof then `None else `Cut) ws ^^ pcmd);
             wcmd
         | None -> [] in
-      let p, src = Parser.Command.Parse.restart_parse p src in
-      batch renderer failed p src new_cdns ws
+      let p, src = restart p src in
+      batch ~block renderer failed p src new_cdns ws
 
 (* Wrapper around Parser.Command.execute that passes it the correct callbacks.  Does NOT check flags or reformat.  An uncaught "Failure" from anywhere inside a command (e.g. an internal invariant checked with "failwith") is a bug, so we convert it here into an ordinary fatal Anomaly.  This way it is reported like any other bug, and the caller -- an interactive loop, or the loading of another input file -- can carry on afterwards, rather than the exception escaping all the way out to the handler in Top.run_top and killing the whole session. *)
 and execute_command cmd =
   let action_taken () = Loading.modify (fun s -> { s with actions = true }) in
   let get_file file = load_file file false in
-  (* Any command that depends on the type theory ends the source's option block and fixes the type theory.  Normally the prescan has already done that. *)
+  (* Any command that depends on the type theory ends the source's option block and fixes the type theory.  Normally the parser has already done that, before parsing the command (see before_theory). *)
   let precedes_theory = Parser.Command.precedes_theory cmd in
   if not precedes_theory then fix_options ();
   let result =

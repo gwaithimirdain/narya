@@ -318,7 +318,8 @@ module Parse = struct
 
   (* The final result of parsing a command is the command together with its range: from the start of its first token to the end of its last one.  Since the whitespace and comments following a token are not part of its range, the range of a command doesn't include any comments after it, nor the token following it that the parser had to look at to know that the command was over.  Eof consumes no tokens, so it has no range. *)
   module C = Combinators (struct
-    type t = Asai.Range.t option * Command.t
+    (* The command is None only in the result of the parser that looks ahead past the option block of a source (see [pretheory_command] below), when the next command depends on the type theory and so hasn't been parsed. *)
+    type t = Asai.Range.t option * Command.t option
   end)
 
   open C.Basic
@@ -1092,63 +1093,82 @@ module Parse = struct
   let located_command or_echo =
     let* rng, cmd = located (if or_echo then command_or_echo () else command ()) in
     match cmd with
-    | Eof -> return (None, cmd)
-    | _ -> return (Some (Range.convert_extent rng), cmd)
+    | Eof -> return (None, Some cmd)
+    | _ -> return (Some (Range.convert_extent rng), Some cmd)
+
+  (* The commands that don't depend on the type theory (see [precedes_theory] below), which can be parsed before it is fixed, along with the beginning and end of the source.  If the next command is anything else, we parse nothing and return None, leaving its first token in the lookahead so that a parser started afterwards with make_next sees it.  This works because every command begins with a keyword of its own (except an interactive echo without "echo", which depends on the type theory anyway), so its first token tells us whether it depends on the type theory, before we have to parse anything with notations that may not be installed yet, such as the universes, which are named after the modes of the mode theory. *)
+  let pretheory_command =
+    (let* rng, cmd = located (bof </> option </> chdir </> show </> display </> undo </> eof) in
+     match cmd with
+     | Eof -> return (None, Some cmd)
+     | _ -> return (Some (Range.convert_extent rng), Some cmd))
+    </> return (None, None)
 
   type open_source = Range.Data.t * [ `String of int * string | `File of In_channel.t ]
 
+  (* Run a parser on an open source, from where the previous parser left off. *)
+  let run_parser ((env, source) : open_source) (make : unit -> C.Lex_and_parse.t) :
+      C.Lex_and_parse.t * open_source =
+    Range.run ~env @@ fun () ->
+    let out, p =
+      match source with
+      | `String (n, content) ->
+          let n, p = C.Lex_and_parse.run_on_string_at n content (make ()) in
+          (`String (n, content), p)
+      | `File ic -> (`File ic, C.Lex_and_parse.run_on_channel ic (make ())) in
+    (C.ensure_success p, (env, out))
+
+  (* Start parsing a source.  The first command is always Bof. *)
   let start_parse ?(or_echo = false) source : C.Lex_and_parse.t * open_source =
-    let (env : Range.Data.t), run =
+    let src : open_source =
       match source with
       | `String src ->
           ( { source = `String src; length = Int64.of_int (String.length src.content) },
-            fun p ->
-              let n, p = C.Lex_and_parse.run_on_string_at 0 src.content p in
-              (`String (n, src.content), p) )
+            `String (0, src.content) )
       | `File name -> (
           try
             let ic = In_channel.open_text name in
-            ( { source = `File name; length = In_channel.length ic },
-              fun p -> (`File ic, C.Lex_and_parse.run_on_channel ic p) )
+            ({ source = `File name; length = In_channel.length ic }, `File ic)
           with Sys_error _ -> fatal (No_such_file name)) in
-    Range.run ~env @@ fun () ->
-    let p =
-      C.Lex_and_parse.make Lexer.Parser.start
-        (C.Basic.make_partial (Origin.current ()) (located_command or_echo)) in
-    let out, p = run p in
-    (C.ensure_success p, (env, out))
+    run_parser src @@ fun () ->
+    C.Lex_and_parse.make Lexer.Parser.start
+      (C.Basic.make_partial (Origin.current ()) (located_command or_echo))
 
-  let restart_parse ?(or_echo = false) (p : C.Lex_and_parse.t) ((env, source) : open_source) :
+  (* Parse the next command of a source.  If before_theory is supplied, the type theory may not have been fixed yet, so we first look ahead with [pretheory_command]; if the next command depends on the type theory, we call before_theory, which should fix it, and only then parse the command. *)
+  let restart_parse ?(or_echo = false) ?before_theory (p : C.Lex_and_parse.t) (src : open_source) :
       C.Lex_and_parse.t * open_source =
-    let run =
-      match source with
-      | `String (n, content) ->
-          fun p ->
-            let n, p = C.Lex_and_parse.run_on_string_at n content p in
-            (`String (n, content), p)
-      | `File ic -> fun p -> (`File ic, C.Lex_and_parse.run_on_channel ic p) in
-    Range.run ~env @@ fun () ->
-    let p =
-      C.Lex_and_parse.make_next p
-        (C.Basic.make_partial (Origin.current ()) (located_command or_echo)) in
-    let out, p = run p in
-    (C.ensure_success p, (env, out))
+    let next p parser () =
+      C.Lex_and_parse.make_next p (C.Basic.make_partial (Origin.current ()) parser) in
+    match before_theory with
+    | None -> run_parser src (next p (located_command or_echo))
+    | Some before_theory -> (
+        let p, src = run_parser src (next p pretheory_command) in
+        match C.Lex_and_parse.final p with
+        | _, Some _ -> (p, src)
+        | _, None ->
+            before_theory ();
+            run_parser src (next p (located_command or_echo)))
 
   (* The command that was parsed, and its range (see above).  The range of Bof is empty, and at the first token of the source. *)
-  let final_located p = C.Lex_and_parse.final p
+  let final_located p =
+    match C.Lex_and_parse.final p with
+    | rng, Some cmd -> (rng, cmd)
+    | _, None -> fatal (Anomaly "command not parsed after the option block")
+
   let final p = snd (final_located p)
   let has_consumed_end p = C.Lex_and_parse.has_consumed_end p
 end
 
-let parse_single (content : string) : Whitespace.t list * Command.t option =
+(* Parse a single command entered interactively.  See Parse.restart_parse for before_theory. *)
+let parse_single ?before_theory (content : string) : Whitespace.t list * Command.t option =
   let src : source = `String { content; title = None } in
   let p, src = Parse.start_parse ~or_echo:true src in
   match Parse.final p with
   | Bof ws ->
-      let p, src = Parse.restart_parse ~or_echo:true p src in
+      let p, src = Parse.restart_parse ~or_echo:true ?before_theory p src in
       let cmd = Parse.final p in
       if cmd <> Eof then
-        let p, _ = Parse.restart_parse ~or_echo:true p src in
+        let p, _ = Parse.restart_parse ~or_echo:true ?before_theory p src in
         let eof = Parse.final p in
         if eof = Eof then (ws, Some cmd) else Core.Reporter.fatal Too_many_commands
       else (ws, None)
@@ -1189,7 +1209,7 @@ let needs_interactive : Command.t -> bool = function
   | Solve _ | Split _ | Show _ | Undo _ -> true
   | _ -> false
 
-(* Whether a command doesn't depend on the type theory, so that it can be executed before the type theory is fixed, and doesn't end the block of "option" commands at the beginning of a source.  In particular, ProofGeneral sends a "chdir" before the first command in a buffer. *)
+(* Whether a command doesn't depend on the type theory, so that it can be executed before the type theory is fixed, and doesn't end the block of "option" commands at the beginning of a source.  In particular, ProofGeneral sends a "chdir" before the first command in a buffer.  These must be the commands parsed by Parse.pretheory_command. *)
 let precedes_theory : Command.t -> bool = function
   | Option _ | Chdir _ | Display _ | Show _ | Undo _ -> true
   | _ -> false

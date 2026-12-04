@@ -234,9 +234,8 @@ let rec repl terminal history buf =
               | Quit _ -> exit 0
               | _ -> ())
         @@ fun () ->
-          (* Fix the type theory before parsing, if this command isn't itself an "option". *)
-          Execute.interactive_options str;
-          match Command.parse_single str with
+          (* This fixes the type theory before parsing the command, if it depends on it. *)
+          match Execute.parse_interactive str with
           | _, Some cmd ->
               (* We ignore the hole data, which is only for ProofGeneral. *)
               let _ = Execute.execute_command cmd in
@@ -312,9 +311,8 @@ let rec interact_pg () : unit =
           [ Snoc (errs, d) ])
       (fun () ->
         try
-          (* Fix the type theory before parsing, if this command isn't itself an "option". *)
-          Execute.interactive_options cmd;
-          match Command.parse_single cmd with
+          (* This fixes the type theory before parsing the command, if it depends on it. *)
+          match Execute.parse_interactive cmd with
           | _, None -> ()
           | prews, Some cmd ->
               let offset, newholes = Execute.execute_command cmd in
@@ -352,14 +350,13 @@ let () =
         let source : Asai.Range.source =
           if try FileUtil.test Is_file file with _ -> false then `File file
           else `String { title = Some "command line fake-interact"; content = file } in
-        (* A fake-interact source is treated as interactive input, so its "option" block, if any, fixes the type theory before we parse anything else. *)
-        Execute.interactive_options_source source;
         let p, src = Parser.Command.Parse.start_parse source in
         Reporter.run
           ~emit:(Reporter.display ?use_ansi ~output:stdout)
           ~mortal:(Reporter.display ?use_ansi ~output:stdout)
           ~fatal:(fun _ d -> Reporter.display ?use_ansi ~output:stdout d)
-          (fun () -> Execute.batch None (ref false) p src `None []))
+          (* A fake-interact source is treated as interactive input, so its "option" block, if any, fixes the type theory at the first command that depends on it. *)
+          (fun () -> Execute.batch ~block:`Interactive None (ref false) p src `None []))
       [ !fake_interacts ];
     if !interactive then Lwt_main.run (interact ())
     else if !proofgeneral then (

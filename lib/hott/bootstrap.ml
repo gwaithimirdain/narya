@@ -105,7 +105,7 @@ let () =
   | _ -> fatal (Anomaly "glue undefined"));
 
   (* Load the hidden isfibrant bootstrap file *)
-  let isfibrant_file = File.make (`Other "isfibrant bootstrap") in
+  let isfibrant_file = File.isfibrant_bootstrap in
   ( Origin.with_file ~holes_allowed:false isfibrant_file @@ fun () ->
     bootstrap "isfibrant bootstrap" isfibrant;
 
@@ -146,7 +146,7 @@ let () =
     | _ -> fatal (Anomaly "isFibrant has wrong shape") );
 
   (* Load the hidden bootstrap file.  This requires that types already *have* fibrancy fields, so it has to be a separate file from hott-isfibrant. *)
-  let fibrancy_file = File.make (`Other "fibrancy bootstrap") in
+  let fibrancy_file = File.fibrancy_bootstrap in
   ( Origin.with_file ~holes_allowed:false fibrancy_file @@ fun () ->
     bootstrap "fibrancy bootstrap" fibrancy;
 

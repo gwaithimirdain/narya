@@ -18,6 +18,10 @@ module File = struct
     Dynarray.add_last names filename;
     counter
 
+  (* The hidden bootstrap files of higher observational type theory.  We create them here, before any other file, so that they have the same identifiers in every run: in the one that compiles the bootstrap and in every one that loads it, whenever that happens.  This matters because the fibrancy data loaded with the bootstrap refers to constants in these files by their identifiers without relinking them. *)
+  let isfibrant_bootstrap = make (`Other "isfibrant bootstrap")
+  let fibrancy_bootstrap = make (`Other "fibrancy bootstrap")
+
   (* Look up a file's identifier by name. *)
   let get filename = Hashtbl.find by_name filename
   let to_string file = Dynarray.get names file
@@ -117,16 +121,16 @@ module Origin = struct
         S.set (Present (Instant.next ()))
     | _ -> raise (Failure "Origin: can only switch to interactive mode from toplevel")
 
-  (* Change the toplevel state even though interactive mode may have already begun, in such a way that all existing instants, and all files loaded in the future, see the change.  This discards any changes to inherited values that were made in any instant, so it can only be used when there haven't been any.  It is used for installing the type theory, which in interactive mode is delayed until after any "option" commands. *)
+  (* Change the toplevel state even though a file or interactive mode may have already begun, in such a way that all existing files and instants, and all files loaded in the future, see the change.  This discards any changes to inherited values that were made in any file or instant, so it can only be used when there haven't been any that matter.  It is used for installing the type theory, which is delayed until after the "option" commands at the start of the first source, and those don't change any inherited values except the record of the options declared, which installing the theory supersedes. *)
   let at_top f =
     if !speculating > 0 then raise (Failure "Origin: can't change the toplevel while speculating");
     match S.get () with
     | Top -> f ()
-    | Present _ ->
+    | Present _ | File _ ->
         let x = S.run ~init:Top f in
         List.iter (fun f -> f ()) !resets;
         x
-    | _ -> raise (Failure "Origin: can only change the toplevel from there or from the present")
+    | Past _ -> raise (Failure "Origin: can't change the toplevel from the past")
 
   (* Move to the next instant. *)
   let next () =
@@ -342,7 +346,9 @@ module Versioned = struct
     Origin.prevs := (fun () -> Dynarray.remove_last instants) :: !Origin.prevs;
     if inherit_values then
       Origin.resets :=
-        (fun () -> Dynarray.iteri (fun i _ -> Dynarray.set instants i !top) instants)
+        (fun () ->
+          Dynarray.iteri (fun i _ -> Dynarray.set files i !top) files;
+          Dynarray.iteri (fun i _ -> Dynarray.set instants i !top) instants)
         :: !Origin.resets;
     (* When rewinding to a past instant, we save the previous value in that instant, execute the code, and restore the original value in case of errors. *)
     Origin.rewinds :=

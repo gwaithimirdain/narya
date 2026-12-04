@@ -17,15 +17,13 @@ let marshal chan isfibrant_file fibrancy_file =
 let unmarshal chan =
   let old_isfibrant_file = (Istream.unmarshal chan : File.t) in
   let old_fibrancy_file = (Istream.unmarshal chan : File.t) in
-  let new_isfibrant_file = File.make (`Other "isfibrant bootstrap") in
-  let new_fibrancy_file = File.make (`Other "fibrancy bootstrap") in
-  let f x =
-    if x = old_isfibrant_file then new_isfibrant_file
-    else if x = old_fibrancy_file then new_fibrancy_file
-    else x in
+  (* The bootstrap files have the same identifiers in every run (see File.isfibrant_bootstrap), which the fibrancy data below relies on, since it isn't relinked. *)
+  if old_isfibrant_file <> File.isfibrant_bootstrap || old_fibrancy_file <> File.fibrancy_bootstrap
+  then Reporter.fatal (Anomaly "bootstrap files have unexpected identifiers");
+  let f x = x in
   let _ = Global.from_istream_origin f chan Top in
-  let _ = Global.from_istream_origin f chan (File new_isfibrant_file) in
-  let _ = Global.from_istream_origin f chan (File new_fibrancy_file) in
+  let _ = Global.from_istream_origin f chan (File File.isfibrant_bootstrap) in
+  let _ = Global.from_istream_origin f chan (File File.fibrancy_bootstrap) in
   Fibrancy.fields := Istream.unmarshal chan;
   Fibrancy.pi := Istream.unmarshal chan;
   Fibrancy.glue := Istream.unmarshal chan;
