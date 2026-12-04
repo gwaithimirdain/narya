@@ -55,7 +55,7 @@ may agree with a file...
 
   $ narya -parametric param.ny
    ￫ warning[E0110]
-   ￮ deprecated: setting the type theory on the command line (-parametric); use 'option' commands in the source file instead, or -e "option ..." when there is no file
+   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
   Br A
     : Type⁽ᵖ⁾ A A
@@ -65,7 +65,7 @@ may agree with a file...
 
   $ narya -parametric hott.ny
    ￫ warning[E0110]
-   ￮ deprecated: setting the type theory on the command line (-parametric); use 'option' commands in the source file instead, or -e "option ..." when there is no file
+   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'hott.ny' and
@@ -76,7 +76,7 @@ may agree with a file...
 
   $ narya -arity 1 -direction d unary.ny
    ￫ warning[E0110]
-   ￮ deprecated: setting the type theory on the command line (-arity -direction); use 'option' commands in the source file instead, or -e "option ..." when there is no file
+   ￮ deprecated: type theory command line flags (-arity -direction); use 'option' commands
   
   A⁽ᵈ⁾
     : Type⁽ᵈ⁾ A
@@ -84,7 +84,7 @@ may agree with a file...
 
   $ narya -arity 2 unary.ny
    ￫ warning[E0110]
-   ￮ deprecated: setting the type theory on the command line (-arity); use 'option' commands in the source file instead, or -e "option ..." when there is no file
+   ￮ deprecated: type theory command line flags (-arity); use 'option' commands
   
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'unary.ny' and
@@ -216,7 +216,7 @@ deprecated flags should be replaced by.
 
   $ narya -parametric -e 'axiom A : Type echo Id A'
    ￫ warning[E0110]
-   ￮ deprecated: setting the type theory on the command line (-parametric); use 'option' commands in the source file instead, or -e "option ..." when there is no file
+   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
   Id A
     : Type⁽ᵉ⁾ A A

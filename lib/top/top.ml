@@ -225,8 +225,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
     | flags ->
         Reporter.emit
           (Deprecated
-             (Printf.sprintf
-                "setting the type theory on the command line (%s); use 'option' commands in the source file instead, or -e \"option ...\" when there is no file"
+             (Printf.sprintf "type theory command line flags (%s); use 'option' commands"
                 (String.concat " " (Bwd.to_list flags)))));
     (* The argument of -variables must be a nonempty comma-separated list of valid variable names. *)
     match !variables with
