@@ -84,11 +84,11 @@ Choose the type theory that Narya implements.  For details, see :ref:`Parametric
    option parametric p (rel, Br) ≔ 2
    and modal ≔ adjunction (discrete ≔ p)
 
-Not all combinations of options are compatible; compatibility is checked together once the whole ``option`` command has been read.  The absence of a ``parametric`` setting indicates :ref:`Higher Observational Type Theory`, while the absence of a ``modal`` setting indicates the trivial mode theory.
+Not all combinations of options are compatible.  The absence of a ``parametric`` setting indicates :ref:`Higher Observational Type Theory`, while the absence of a ``modal`` setting indicates the trivial mode theory.
 
 There can be only one type theory in a single run of Narya; to change the type theory you must restart it.  Thus, there can be only one option command, which must come at the beginning of a file, before any other commands (although it can be preceded by comments), and :ref:`imported <File imports>` files must contain the same option command.  Options are not inherited by imports; each file must specify them explicitly.  (In the future, it may be possible to translate between theories, for instance to import a file from the trivial mode theory to a nontrivial one.)
 
-By contrast, command-line ``-e`` strings, standard input (``-``), and interactive mode (including Proof General) without an option command accept whatever options are already in force from other files or strings that may already have been executed.  They may also begin with an option command, which must then specify exactly the options already in force, if any.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command other than ``option``, ``chdir``, ``display``, ``show``, or ``undo`` is executed.  Thus, if several ``-e`` strings are given, all the options must be in the first one.  In interactive mode, the ``option`` command fixes the type theory immediately.  It can't be undone: to change the type theory you must restart Narya.
+By contrast, command-line ``-e`` strings, standard input (``-``), and interactive mode (including Proof General) without an option command accept whatever options are already in force from other files or strings that may already have been executed.  They may also begin with an option command, which must then specify exactly the options already in force, if any.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command other than ``option``, ``chdir``, ``display``, ``show``, or ``undo`` is executed.  Thus, if several ``-e`` strings are given, the options must be specified in the first one.  In interactive mode, the ``option`` command fixes the type theory immediately.  It can't be undone: to change the type theory you must restart Narya.
 
 
 Def
@@ -230,7 +230,12 @@ Undo
 
    undo N
 
-Undo the last ``N`` commands that modify the global state, rewinding to a previous situation.  This includes all commands except ``echo``, ``synth``, ``about``, ``show``, ``solve``, ``split``, ``display``, ``chdir``, and ``option``: those commands are skipped over when undoing.  (Of course ``solve`` does modify the global state, but it is not undoable because it doesn't affect the "processed position" in ProofGeneral; it exists "outside the timestream".)  The command ``undo`` itself is also not "undoable" and there is no "redo": after a command is undone, it is lost permanently from Narya's memory (although you can press Up-arrow or Meta+P to find it in the interactive history and re-execute it).  Following an ``undo`` with another ``undo`` will just undo additional commands: ``undo 1`` followed by ``undo 1`` is the same as ``undo 2``.
+Undo the last ``N`` commands that modify the global state, rewinding to a previous situation.  This includes all commands *except* the following:
+
+- ``echo``, ``synth``, ``about``, ``show``, ``split``, ``display``, and ``chdir``: those commands are skipped over when undoing because they do not modify the global state.
+- ``solve`` is also skipped over when undoing.  It does modify the global state, but it is not counted for undo because it doesn't affect the "processed position" in ProofGeneral; it exists "outside the timestream".
+- ``undo`` itself: there is no "redo".  After a command is undone, it is lost permanently from Narya's memory (although you can press Up-arrow or Meta+P to find it in the interactive history and re-execute it).  Following an ``undo`` with another ``undo`` will just undo additional commands: ``undo 1`` followed by ``undo 1`` is the same as ``undo 2``.
+- ``option``: trying to undo this is an error. Once the type theory options are set, they are fixed for the rest of the current run of Narya. To change them, you must restart Narya.
 
 Display
 ^^^^^^^
