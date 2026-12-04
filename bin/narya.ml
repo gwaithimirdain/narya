@@ -87,6 +87,10 @@ let speclist =
     ( "-hide-notations",
       Arg.Clear show_notations,
       "Display constants and constructors by name, ignoring their notations" );
+    ( "-hide-modes",
+      Arg.Clear show_modes,
+      "Don't display the modes of echoed terms and holes (default)" );
+    ("-show-modes", Arg.Set show_modes, "Display the modes of echoed terms and holes");
     ("-variables", Arg.String (fun str -> variables := Some str), "Default variable names");
     ( "-arity",
       Arg.Int

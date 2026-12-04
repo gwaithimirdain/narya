@@ -29,7 +29,7 @@ type axiom_type =
 
 type t =
   (* We make the parameters and type of an axiom lazy so that if processing them fails, that failure happens inside the handler in [execute] below that makes the axiom an error. *)
-  | Axiom : { name : Constant.t; ty : axiom_type Lazy.t; parametric : bool } -> t
+  | Axiom : { name : Constant.t; ty : axiom_type Lazy.t } -> t
   (* We make the constant lazy so we can wait to create it, and in particular put it in scope, until after the type is checked, so as to avoid "very dependent types" where the object appears in its own type.  And we make the parameters and type lazy so that we can wait to process them until after previous definitions in the mutual block are defined in the scope, and so that if processing them fails, that failure happens inside the handler in [check_defs] below that makes the constant an error. *)
   | Def : (Constant.t Lazy.t * defconst Lazy.t) list -> t
 
@@ -52,11 +52,8 @@ type defined_const =
     }
       -> defined_const
 
-(* Given such a thing, we can proceed to check or synthesize the term, producing the type and defined value for the constant, and then define it.  This function returns the constant name as well as the checked term.  *)
-type checked_term =
-  | Checked : Constant.t * 'mode Mode.t * ('mode, 'mode emp, potential) term -> checked_term
-
-let check_term (def : defined_const) : checked_term =
+(* Given such a thing, we can proceed to check or synthesize the term, producing the type and defined value for the constant, and then define it.  This function returns the constant name. *)
+let check_term (def : defined_const) : Constant.t =
   match def with
   | Defined_check { const; bplus; mode; params; ty; tm } ->
       Meta.with_owner const @@ fun () ->
@@ -68,8 +65,8 @@ let check_term (def : defined_const) : checked_term =
           (check
              (Potential (Constant (const, Ctx.mode ctx, D.zero), Ctx.apps ctx, Ctx.lam ctx))
              ctx (Lazy.force tm) ety) in
-      Global.set const mode ~parametric:`Maybe_parametric tm;
-      Checked (const, mode, tm)
+      Global.set const mode tm;
+      const
   | Defined_synth { const; params; tm } ->
       Meta.with_owner const @@ fun () ->
       let (Wrap mode) =
@@ -91,29 +88,20 @@ let check_term (def : defined_const) : checked_term =
         (ctm, readback_val ctx ety) in
       let ty = Telescope.pis cparams cty in
       let tm = Ctx.lam ctx ctm in
-      Global.add const (Definition { mode; ty; tm = `Defined tm; parametric = `Maybe_parametric });
-      Checked (const, mode, tm)
+      Global.add const (Definition { mode; ty; tm = `Defined tm });
+      const
 
 (* If checking the term of a constant fails, we define it to be a failed term, so that later constants in the mutual block can still use it, at its type, but anything that needs to inspect its value fails silently.  A synthesizing constant whose term fails is already defined as failed, with a failed type, by check_term; it only reaches here if we couldn't determine its mode, in which case it becomes an error. *)
 let fail_term (def : defined_const) : unit =
   match def with
-  | Defined_check { const; mode; _ } ->
-      Global.set const mode ~parametric:`Maybe_parametric (Failed Potential)
+  | Defined_check { const; mode; _ } -> Global.set const mode (Failed Potential)
   | Defined_synth { const; _ } -> Global.add_error const (Dependent "failed definition")
 
-(* Iterate through a collection of such things checking them all, and then redefine them all with their final parametricity.  If one of them fails, we report the error and go on to check the others.  Returns a list of constant names to print, and whether they are parametric. *)
-let check_terms (defs : defined_const list) : printable list * bool =
+(* Iterate through a collection of such things checking them all.  If one of them fails, we report the error and go on to check the others.  Returns a list of constant names to print. *)
+let check_terms (defs : defined_const list) : printable list =
   let rec go defs defineds =
     match defs with
-    | [] ->
-        let p = Global.get_parametric () in
-        let parametric = (p :> [ `Parametric | `Nonparametric | `Maybe_parametric ]) in
-        ( Bwd_extra.to_list_map
-            (fun (Checked (c, mode, def)) ->
-              Global.set c mode ~parametric def;
-              PConstant c)
-            defineds,
-          p = `Parametric )
+    | [] -> Bwd_extra.to_list_map (fun c -> PConstant c) defineds
     | d :: defs ->
         let defineds =
           Reporter.mortalize ~fallback:(fun () ->
@@ -158,10 +146,8 @@ let check_type (const : Constant.t Lazy.t) (defconst : defconst) : Constant.t * 
       let const = Lazy.force const in
       let (Checked_type { mode; params = cparams; ty }) =
         check_type_of "checking def" const params ty in
-      (* We set the type now; the value will be added later.  We mark it as "maybe parametric" so that we can detect if it is used behind an external degeneracy. *)
-      Global.add const
-        (Definition
-           { mode; ty = Telescope.pis cparams ty; tm = `Axiom; parametric = `Maybe_parametric });
+      (* We set the type now; the value will be added later. *)
+      Global.add const (Definition { mode; ty = Telescope.pis cparams ty; tm = `Axiom });
       ( const,
         Defined_check { const; bplus = Raw.bplus_of_tel params; mode; params = cparams; ty; tm } )
   | Def_synth { params; tm } ->
@@ -170,7 +156,7 @@ let check_type (const : Constant.t Lazy.t) (defconst : defconst) : Constant.t * 
       (const, Defined_synth { const; params; tm })
 
 (* When checking a "def", therefore, we first iterate through checking the parameters and types, and then go back and check all the terms.  Moreover, whenever we check a type, we temporarily define the corresponding constant as an axiom having that type, so that its type can be used recursively in typechecking its definition, as well as the types of later mutual constants and the definitions of any other mutual constants.  If some of its parameters, or its type, fail to typecheck, they are recorded as Failed (see check_type_of), and its term is still checked, so as to report any errors in it that don't depend on the failed parts.  Only if checking its type fails altogether, such as if we can't determine its mode, do we make the constant an error, so that later constants that use it fail silently, and go on to check the others (but not its own term). *)
-let check_defs (defs : (Constant.t Lazy.t * defconst Lazy.t) list) : printable list * bool =
+let check_defs (defs : (Constant.t Lazy.t * defconst Lazy.t) list) : printable list =
   let rec go defs beingdefined defineds =
     match defs with
     | [] ->
@@ -191,8 +177,7 @@ let check_defs (defs : (Constant.t Lazy.t * defconst Lazy.t) list) : printable l
 
 let execute : t -> int option * (int -> Reporter.Code.t option) = function
   (* We let Parser.Command do the calling of Global.run_command etc. *)
-  | Axiom { name; ty; parametric } ->
-      if parametric then Global.set_parametric name else Global.set_nonparametric None;
+  | Axiom { name; ty } ->
       (* If some of the parameters or the type of the axiom fail to typecheck, they are recorded as Failed (see check_type_of).  If checking the axiom fails altogether, such as if we can't determine its mode, we make the constant an error, so that later commands that use it fail silently. *)
       ( Reporter.try_with ~fatal:(fun d ->
             Global.add_error name (Dependent "failed axiom");
@@ -200,11 +185,8 @@ let execute : t -> int option * (int -> Reporter.Code.t option) = function
       @@ fun () ->
         let (Axiom_type { params; ty }) = Lazy.force ty in
         let (Checked_type { mode; params; ty }) = check_type_of "axiom" name params ty in
-        let p = (Global.get_parametric () :> [ `Parametric | `Nonparametric | `Maybe_parametric ]) in
-        Global.add name
-          (Definition { mode; ty = Telescope.pis params ty; tm = `Axiom; parametric = p }) );
-      (None, fun holes -> Some (Constant_assumed { name = PConstant name; parametric; holes }))
+        Global.add name (Definition { mode; ty = Telescope.pis params ty; tm = `Axiom }) );
+      (None, fun holes -> Some (Constant_assumed { name = PConstant name; holes }))
   | Def defs ->
-      Global.set_maybe_parametric ();
-      let names, parametric = check_defs defs in
-      (None, fun holes -> Some (Constant_defined { names; parametric; holes }))
+      let names = check_defs defs in
+      (None, fun holes -> Some (Constant_defined { names; holes }))

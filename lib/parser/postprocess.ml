@@ -15,20 +15,14 @@ module StringMap = Map.Make (String)
 let notation_args = args
 
 (* Process a term into a list of strings, to be a multi-word attribute *)
-let strings_of_term : type ls lt rs rt.
-    (ls, lt, rs, rt) parse -> string list * Whitespace.t list list =
+let strings_of_term : type ls lt rs rt. (ls, lt, rs, rt) parse -> string list =
  fun tm ->
-  let rec go : type ls lt rs rt.
-      string list ->
-      Whitespace.t list list ->
-      (ls, lt, rs, rt) parse ->
-      string list * Whitespace.t list list =
-   fun strs wss -> function
-     | Ident ([ str ], ws) -> (str :: strs, ws :: wss)
-     | App { fn; arg = { value = Ident ([ str ], ws); _ }; _ } ->
-         go (str :: strs) (ws :: wss) fn.value
+  let rec go : type ls lt rs rt. string list -> (ls, lt, rs, rt) parse -> string list =
+   fun strs -> function
+     | Ident ([ str ], _) -> str :: strs
+     | App { fn; arg = { value = Ident ([ str ], _); _ }; _ } -> go (str :: strs) fn.value
      | _ -> fatal Unrecognized_attribute in
-  go [] [] tm
+  go [] tm
 
 (* We define these here so we can refer to them in parsing implicit and nullary applications and in getting patterns.  Note that parentheses are primarily parsed, processed, and printed along with tuples, since their notation overlaps; but are also used as sub-notations in many other notations.  *)
 

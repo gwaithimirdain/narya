@@ -36,6 +36,7 @@ let show_implicits = ref false
 let display_size = ref Display.default.size
 let show_unique_keys = ref false
 let show_notations = ref true
+let show_modes = ref false
 let variables = ref None
 
 (* Helpers for the command-line flags that set individual type theory options. *)
@@ -193,6 +194,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
         implicits = (if !show_implicits then `Show else `Hide);
         unique_keys = (if !show_unique_keys then `Show else `Hide);
         notations = (if !show_notations then `Show else `Hide);
+        modes = (if !show_modes then `Show else `Hide);
         degeneracy_names = Display.default.degeneracy_names;
         lets = Display.default.lets;
         size = !display_size;

@@ -92,22 +92,6 @@ Now inside this hole, we have ``lem :△◇| (X : Type) → X + ¬ X`` locked by
 Of course, at this point we have lost most of the simplicity of asserting a global axiom: our classical theorem doesn't take an explicit ``LEM`` argument, but instead it lives under the modality ``△◇`` and must start with a match against ``LEM``.  In particular, whenever such a theorem is *used* it must also be matched against.  Moreover, this approach is less granular: a theorem under ``△◇`` can use *any* axiom asserted under the same modality, with no indication in its type of which axioms it depends on.
 
 
-Nonparametric axioms (deprecated)
----------------------------------
-
-*Nonparametric axioms were an experimental feature that is now deprecated in favor of the modal treatment discussed above.  We include the old documentation of this feature here for reference, but it will eventually go away along with the feature.*
-
-It is also possible to define a *nonparametric axiom*, which is treated like a variable and thus cannot appear inside of parametricity operations.  To define a nonparametric axiom, use the attribute ``nonparametric``:
-
-.. code-block:: none
-
-   axiom #(nonparametric) LEM : (P : Type) → P ⊔ ¬ P
-
-Other constants that use nonparametric axioms in their types or definitions, hereditarily, must also be nonparametric.  For definitions, this is deduced automatically, while for axioms it must be marked explicitly with ``nonparametric``.  Similarly, if any of the definitions in a mutual block use a nonparametric constant, then all the constants in the mutual block are nonparametric.
-
-When a definition contains :ref:`holes` but does not (yet) use any nonparametric constants, it is considered parametric, and hence can have dimension-changing degeneracies applied to it.  Therefore, if you later try to fill one of those holes with a term that uses a nonparametric constant, an error will be emitted; it is not possible to retroactively set a definition to be nonparametric since it might already have had dimension-changing degeneracies applied to it by other definitions.  In this case, you have to undo back to the original definition and manually copy your desired nonparametric term in place of the hole.
-
-
 Semantics of modal parametricity
 --------------------------------
 

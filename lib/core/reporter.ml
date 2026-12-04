@@ -267,8 +267,8 @@ module Code = struct
         | `Arg_arity of string list * string * printable * int * [ `Only of int | `Higher ]
         | `Arg_modality of string * string list * string list * string * printable * string list ]
         -> t
-    | Constant_assumed : { name : printable; parametric : bool; holes : int } -> t
-    | Constant_defined : { names : printable list; parametric : bool; holes : int } -> t
+    | Constant_assumed : { name : printable; holes : int } -> t
+    | Constant_defined : { names : printable list; holes : int } -> t
     | Hole_solved : int -> t
     | Split_term : PPrint.document -> t
     | Notation_defined : string -> t
@@ -283,10 +283,8 @@ module Code = struct
     | Invalid_self_variable_type : 'i Field.t * (string, Unequal.t) Either.t -> t
     | Missing_constructor_type : Constr.t -> t
     | Locked_variable : t
-    | Locked_constant : printable -> t
     | Hidden_variable : [ `Key | `Lock ] -> t
     | Missing_key : ('dom1, 'mu1, 'cod1) Modality.t * ('dom2, 'mu2, 'cod2) Modality.t -> t
-    | Axiom_in_parametric_definition : printable -> t
     | Modality_not_sinister : ('dom, 'mu, 'cod) Modality.t -> t
     | Wrong_locking_modality : {
         field : string;
@@ -483,10 +481,8 @@ module Code = struct
     | Invalid_self_variable_type _ -> Error
     | Missing_constructor_type _ -> Error
     | Locked_variable -> Error
-    | Locked_constant _ -> Error
     | Hidden_variable _ -> Error
     | Missing_key _ -> Error
-    | Axiom_in_parametric_definition _ -> Error
     | Modality_not_sinister _ -> Error
     | Wrong_locking_modality _ -> Error
     | Modal_field_filtered_away _ -> Error
@@ -581,8 +577,6 @@ module Code = struct
     | Undefined_constant _ -> "E0301"
     | Undefined_metavariable _ -> "E0302"
     | Locked_variable -> "E0310"
-    | Locked_constant _ -> "E0311"
-    | Axiom_in_parametric_definition _ -> "E0312"
     | Hidden_variable _ -> "E0313"
     (* Bidirectional typechecking and case trees *)
     | Nonsynthesizing _ -> "E0400"
@@ -1185,31 +1179,26 @@ module Code = struct
       | Head_already_has_notation name ->
           textf "replacing printing notation for %s (previous notation will still be parseable)"
             name
-      | Constant_assumed { name; parametric; holes } ->
-          let p = if parametric then "" else "nonparametric " in
+      | Constant_assumed { name; holes } ->
           if holes > 1 then
-            textf "%saxiom %a assumed, containing %d holes" p pp_printed (print name) holes
-          else if holes = 1 then
-            textf "%saxiom %a assumed, containing 1 hole" p pp_printed (print name)
-          else textf "%saxiom %a assumed" p pp_printed (print name)
-      | Constant_defined { names; parametric; holes } -> (
-          let prefix = if parametric || Dim.Endpoints.internal () then "" else "nonparametric " in
+            textf "axiom %a assumed, containing %d holes" pp_printed (print name) holes
+          else if holes = 1 then textf "axiom %a assumed, containing 1 hole" pp_printed (print name)
+          else textf "axiom %a assumed" pp_printed (print name)
+      | Constant_defined { names; holes } -> (
           match names with
           | [] -> textf "anomaly: no constant defined"
           | [ name ] ->
               if holes > 1 then
-                textf "%sconstant %a defined, containing %d holes" prefix pp_printed (print name)
-                  holes
+                textf "constant %a defined, containing %d holes" pp_printed (print name) holes
               else if holes = 1 then
-                textf "%sconstant %a defined, containing 1 hole" prefix pp_printed (print name)
-              else textf "%sconstant %a defined" prefix pp_printed (print name)
+                textf "constant %a defined, containing 1 hole" pp_printed (print name)
+              else textf "constant %a defined" pp_printed (print name)
           | _ ->
               (if holes > 1 then
-                 textf "@[<v 2>%sconstants defined mutually, containing %d holes:@,%a@]" prefix
-                   holes
+                 textf "@[<v 2>constants defined mutually, containing %d holes:@,%a@]" holes
                else if holes = 1 then
-                 textf "@[<v 2>%sconstants defined mutually, containing 1 hole:@,%a@]" prefix
-               else textf "@[<v 2>%sconstants defined mutually:@,%a@]" prefix)
+                 textf "@[<v 2>constants defined mutually, containing 1 hole:@,%a@]"
+               else textf "@[<v 2>constants defined mutually:@,%a@]")
                 (fun ppf names -> pp_print_list (fun ppf name -> pp_printed ppf name) ppf names)
                 (List.map (fun name -> print name) names))
       | Notation_defined name -> textf "notation %s defined" name
@@ -1256,16 +1245,8 @@ module Code = struct
       | Missing_constructor_type c ->
           textf "missing type for constructor %s of indexed datatype" (Constr.to_string c)
       | Locked_variable -> text "variable not available inside external degeneracy"
-      | Locked_constant a ->
-          textf
-            "constant %a is or uses a nonparametric axiom, can't appear inside an external degeneracy"
-            pp_printed (print a)
       | Hidden_variable `Key -> text "variable hidden by key application"
       | Hidden_variable `Lock -> text "variable hidden by lock"
-      | Axiom_in_parametric_definition a ->
-          textf
-            "constant %a is or uses a nonparametric axiom, can't be used in a parametric command"
-            pp_printed (print a)
       | Hole (n, ty) -> textf "@[<v 0>hole %s:@,%a@]" n pp_printed (print ty)
       | No_open_holes -> text "no open holes"
       | Open_holes n ->

@@ -11,7 +11,6 @@ type ('mode, 'a, 'b, 's) hole = {
   li : No.interval;
   ri : No.interval;
   stops : Raw.hole_stops;
-  parametric : [ `Parametric | `Nonparametric ];
   beingdefined : unit Constant.Map.t;
 }
 

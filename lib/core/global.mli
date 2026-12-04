@@ -9,7 +9,6 @@ type 'mode definition_args = {
   mode : 'mode Mode.t;
   ty : ('mode, 'mode emp, kinetic) term;
   tm : [ `Axiom | `Defined of ('mode, 'mode emp, potential) term ];
-  parametric : [ `Parametric | `Nonparametric | `Maybe_parametric ];
 }
 
 type definition = Definition : 'mode definition_args -> definition
@@ -31,7 +30,6 @@ type find_hole =
       li : No.interval;
       ri : No.interval;
       stops : Raw.hole_stops;
-      parametric : [ `Parametric | `Nonparametric ];
       beingdefined : unit Constant.Map.t;
     }
       -> find_hole
@@ -46,14 +44,7 @@ val find_file : File.t -> origin_entry
 val add_file : File.t -> origin_entry -> unit
 val from_istream_origin : (File.t -> File.t) -> Istream.t -> Origin.t -> origin_entry
 val add : Constant.t -> definition -> unit
-
-val set :
-  Constant.t ->
-  'mode Mode.t ->
-  ?parametric:[ `Parametric | `Maybe_parametric | `Nonparametric ] ->
-  ('mode, 'mode emp, potential) term ->
-  unit
-
+val set : Constant.t -> 'mode Mode.t -> ('mode, 'mode emp, potential) term -> unit
 val add_error : Constant.t -> Reporter.Code.t -> unit
 
 val add_meta :
@@ -90,14 +81,12 @@ val run_command_then_undo :
   int option * (int * int * int) list
 
 val rewind_command :
-  parametric:[ `Parametric | `Nonparametric ] ->
   holes_allowed:(unit, string) Result.t ->
   Instant.t ->
   (unit -> int option * (int -> Reporter.Code.t option)) ->
   int option * (int * int * int) list
 
 val rewind_command_then_undo :
-  parametric:[ `Parametric | `Nonparametric ] ->
   holes_allowed:(unit, string) Result.t ->
   Instant.t ->
   (unit -> int option * (int -> Reporter.Code.t option)) ->
@@ -125,7 +114,3 @@ val with_definition :
   'a
 
 val with_meta_definition : ('mode, 'a, 'b, 's) Meta.t -> ('mode, 'b, 's) term -> (unit -> 'x) -> 'x
-val set_nonparametric : Constant.t option -> unit
-val set_parametric : Constant.t -> unit
-val set_maybe_parametric : unit -> unit
-val get_parametric : unit -> [ `Parametric | `Nonparametric ]

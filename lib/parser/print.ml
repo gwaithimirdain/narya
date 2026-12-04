@@ -284,5 +284,16 @@ let rec pp_ctx (ctx : printed_entry Bwd.t) : document =
                                ^^ separate_map (blank 1) utf8string lock
                                ^^ utf8string ")")))))
 
-let pp_hole ctx ty =
-  pp_ctx ctx ^^ hardline ^^ repeat 70 (char '-') ^^ hardline ^^ pp_complete_term ty `None
+(* If modes are being displayed, an additional line showing a mode, to be put after a type. *)
+let pp_mode (mode : 'mode Modal.Mode.t) : document =
+  match Display.modes () with
+  | `Show -> hardline ^^ char '@' ^^ blank 1 ^^ utf8string (Modal.Mode.name mode)
+  | `Hide -> empty
+
+let pp_hole ctx ty mode =
+  pp_ctx ctx
+  ^^ hardline
+  ^^ repeat 70 (char '-')
+  ^^ hardline
+  ^^ pp_complete_term ty `None
+  ^^ nest 2 (pp_mode mode)
