@@ -355,7 +355,7 @@ struct
   end
 end
 
-let install (module V : Variant) modes modalities modalcells transparencies =
+let install (module V : Variant) modes modalities modalcells =
   let module Disc = DiscGen (V) in
   (match modes with
   | [ disc; ty ] ->
@@ -386,7 +386,7 @@ let install (module V : Variant) modes modalities modalcells transparencies =
       Modalcell.rename Cells.zero zero
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
   (* △ and □ are each a left adjoint, by one of the two adjunctions. *)
-  Modality.set_transparency transparencies Triangle.modality `Nonrecursive;
-  Modality.set_transparency transparencies Box.modality `Nonrecursive;
+  Modality.set_transparency Triangle.modality `Nonrecursive;
+  Modality.set_transparency Box.modality `Nonrecursive;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

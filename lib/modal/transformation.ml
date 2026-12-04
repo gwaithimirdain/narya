@@ -88,7 +88,7 @@ module Transformationcell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells transparencies =
+let install modes modalities modalcells =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for transformation mode theory");
@@ -112,7 +112,7 @@ let install modes modalities modalcells transparencies =
   let module Circle = Modality.Generate (Circ) in
   let module Box' = Modality.Generate (Box) in
   (* Neither generator is a left adjoint. *)
-  Modality.set_transparency transparencies Circle.modality `Singleton;
-  Modality.set_transparency transparencies Box'.modality `Singleton;
+  Modality.set_transparency Circle.modality `Singleton;
+  Modality.set_transparency Box'.modality `Singleton;
   Modalcell.choose_theory
     (module Transformationcell (DomMode) (CodMode) (Circle) (Box') : Modalcell.Theory)

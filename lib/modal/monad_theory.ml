@@ -185,7 +185,7 @@ struct
    fun c -> "[" ^ String.concat "," (List.map string_of_int (signature c)) ^ "]"
 end
 
-let install modes modalities modalcells transparencies =
+let install modes modalities modalcells =
   (match modes with
   | [ ty ] -> TestmodeGen.name := ty
   | [] -> ()
@@ -206,5 +206,5 @@ let install modes modalities modalcells transparencies =
       Modalcell.rename Cells.mult mu
   | _ -> failwith "wrong number of modal cell names for monad mode theory");
   (* ♯ is a right adjoint. *)
-  Modality.set_transparency transparencies Sharp.modality `Singleton;
+  Modality.set_transparency Sharp.modality `Singleton;
   Modalcell.choose_theory (module Cells : Modalcell.Theory)

@@ -35,9 +35,6 @@ let transparency_rank : transparency -> int = function
 let min_transparency (x : transparency) (y : transparency) : transparency =
   if transparency_rank x <= transparency_rank y then x else y
 
-(* Overrides, supplied by the user in an "option modal" command, of the transparency that a mode theory gives a generating modality by default.  They are keyed by the name of the generator, as the user writes it and hence after any renaming. *)
-type transparencies = transparency StringMap.t
-
 module Gen = struct
   module Obj = Mode
 
@@ -295,11 +292,15 @@ let tangible m =
   let module T = (val !theory) in
   T.tangible m
 
-(* Fix the transparency of a generating modality, as part of installing its mode theory.  The theory supplies the default appropriate for that generator, which the user's overrides can replace. *)
-let set_transparency : type a m b. transparencies -> (a, m, b) gen -> transparency -> unit =
- fun overrides (PK (_, i, _) as g) default ->
-  Dynarray.set Gen.transparencies i
-    (Option.value (StringMap.find_opt (Gen.name g) overrides) ~default)
+(* Set the default transparency of a generating modality, as part of installing its mode theory. *)
+let set_transparency : type a m b. (a, m, b) gen -> transparency -> unit =
+ fun (PK (_, i, _)) t -> Dynarray.set Gen.transparencies i t
+
+(* Apply the user's overrides, from an "option modal" command, of the transparencies that the installed mode theory gave its generating modalities by default.  They are keyed by the name of the generator, as the user writes it and hence after any renaming.  A name that isn't a generator is ignored here; the caller reports it. *)
+let override_transparencies (overrides : (string * transparency) list) : unit =
+  Dynarray.iteri
+    (fun i name -> Option.iter (Dynarray.set Gen.transparencies i) (List.assoc_opt name overrides))
+    Gen.names
 
 (* The transparency of a composite modality is the minimum of those of its generating factors, taken after normalizing it. *)
 let rec transparency_of_normal : type a m b. (a, m, b) t -> transparency = function

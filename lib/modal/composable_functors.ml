@@ -82,7 +82,7 @@ module Composedcell : Modalcell.Theory = struct
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells transparencies =
+let install modes modalities modalcells =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for composed functors mode theory");
@@ -108,6 +108,6 @@ let install modes modalities modalcells transparencies =
   let module F' = Modality.Generate (F) in
   let module G' = Modality.Generate (G) in
   (* Neither generator is a left adjoint. *)
-  Modality.set_transparency transparencies F'.modality `Singleton;
-  Modality.set_transparency transparencies G'.modality `Singleton;
+  Modality.set_transparency F'.modality `Singleton;
+  Modality.set_transparency G'.modality `Singleton;
   Modalcell.choose_theory (module Composedcell : Modalcell.Theory)

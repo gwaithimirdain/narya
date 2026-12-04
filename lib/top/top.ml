@@ -160,13 +160,12 @@ let install_options ~install_hott (opts : Options.t) =
   (match Options.Theories.find opts.theory with
   (* The installation functions signal a wrong number of user-supplied names by raising Failure.  That's a user error in the options, not a bug, so we report it as one; otherwise the enclosing handler would turn it into an anomaly. *)
   | Some e -> (
-      try
-        e.install opts.modes opts.modalities opts.modalcells
-          (Modal.Modality.StringMap.of_list opts.transparencies)
+      try e.install opts.modes opts.modalities opts.modalcells
       with Failure msg -> Reporter.fatal (Invalid_options [ msg ]))
   | None ->
       Reporter.fatal
         (Invalid_options [ "unknown mode theory '" ^ Options.Theories.to_string opts.theory ^ "'" ]));
+  Modal.Modality.override_transparencies opts.transparencies;
   check_names opts.modes opts.modalities opts.modalcells opts.transparencies;
   (* The universe notations are named after the modes, so they can only be installed once the mode theory is. *)
   Parser.Builtins.install_universes ();

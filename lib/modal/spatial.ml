@@ -308,7 +308,7 @@ struct
   end
 end
 
-let install (module V : Variant) modes modalities modalcells transparencies =
+let install (module V : Variant) modes modalities modalcells =
   (match modalcells with
   | [] -> ()
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
@@ -330,8 +330,7 @@ let install (module V : Variant) modes modalities modalcells transparencies =
   let module Sharp = Modality.Generate (Sharp) in
   let module Cells = SpatialCells (V) (Testmode) (Flat) (Sharp) in
   (* ♭ is a left adjoint, so it is transparent; ♯ is not, and in the discrete case it isn't even tangible. *)
-  Modality.set_transparency transparencies Flat.modality `Nonrecursive;
-  Modality.set_transparency transparencies Sharp.modality
-    (if V.tangible_sharp then `Singleton else `None);
+  Modality.set_transparency Flat.modality `Nonrecursive;
+  Modality.set_transparency Sharp.modality (if V.tangible_sharp then `Singleton else `None);
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

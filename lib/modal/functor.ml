@@ -94,7 +94,7 @@ module Functorcell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install (module V : Variant) modes modalities modalcells transparencies =
+let install (module V : Variant) modes modalities modalcells =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for functor mode theory");
@@ -115,5 +115,5 @@ let install (module V : Variant) modes modalities modalcells transparencies =
   Modality.set_one_char true modalities;
   let module Functor = Modality.Generate (CircGen) in
   (* Whether ○ is transparent is what distinguishes the transparent variant of this theory. *)
-  Modality.set_transparency transparencies Functor.modality V.transparency;
+  Modality.set_transparency Functor.modality V.transparency;
   Modalcell.choose_theory (module Functorcell (V) (DomMode) (CodMode) (Functor) : Modalcell.Theory)

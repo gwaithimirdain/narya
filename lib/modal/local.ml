@@ -390,7 +390,7 @@ struct
   end
 end
 
-let install (module V : Variant) modes modalities modalcells transparencies =
+let install (module V : Variant) modes modalities modalcells =
   (match modalcells with
   | [] -> ()
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
@@ -419,10 +419,8 @@ let install (module V : Variant) modes modalities modalcells transparencies =
   let module Nabla = Modality.Generate (Nabla) in
   let module Cells = LocalCells (V) (Disc) (Type) (Triangle) (Box) (Nabla) in
   (* △ and □ are left adjoints, and in the discrete case, where we have a specific semantics in mind, △ is also the inverse image of a locally connected geometric morphism, hence preserves everything.  ∇ is a right adjoint, and in the discrete case it isn't even tangible. *)
-  Modality.set_transparency transparencies Triangle.modality
-    (if V.tri_pellucid then `Any else `Nonrecursive);
-  Modality.set_transparency transparencies Box.modality `Nonrecursive;
-  Modality.set_transparency transparencies Nabla.modality
-    (if V.nabla_tangible then `Singleton else `None);
+  Modality.set_transparency Triangle.modality (if V.tri_pellucid then `Any else `Nonrecursive);
+  Modality.set_transparency Box.modality `Nonrecursive;
+  Modality.set_transparency Nabla.modality (if V.nabla_tangible then `Singleton else `None);
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

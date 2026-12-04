@@ -213,7 +213,7 @@ struct
   end
 end
 
-let install (module V : Variant) modes modalities modalcells transparencies =
+let install (module V : Variant) modes modalities modalcells =
   (match modes with
   | [ ty ] -> TestmodeGen.name := ty
   | [] -> ()
@@ -233,6 +233,6 @@ let install (module V : Variant) modes modalities modalcells transparencies =
   | [ zero ] -> Modalcell.rename Cells.zero zero
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
   (* ♮ is adjoint to itself, hence a left adjoint. *)
-  Modality.set_transparency transparencies Amb.modality `Nonrecursive;
+  Modality.set_transparency Amb.modality `Nonrecursive;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

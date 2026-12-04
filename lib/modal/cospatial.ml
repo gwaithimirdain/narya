@@ -269,7 +269,7 @@ struct
   end
 end
 
-let install (module V : Variant) modes modalities modalcells transparencies =
+let install (module V : Variant) modes modalities modalcells =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for cospatial mode theory");
@@ -291,7 +291,7 @@ let install (module V : Variant) modes modalities modalcells transparencies =
   let module Flat = Modality.Generate (Fl) in
   let module Cells = CospatialCells (V) (Type) (Shape) (Flat) in
   (* ʃ is a left adjoint; ♭ is not. *)
-  Modality.set_transparency transparencies Shape.modality `Nonrecursive;
-  Modality.set_transparency transparencies Flat.modality `Singleton;
+  Modality.set_transparency Shape.modality `Nonrecursive;
+  Modality.set_transparency Flat.modality `Singleton;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

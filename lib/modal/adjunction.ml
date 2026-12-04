@@ -286,7 +286,7 @@ struct
    fun c -> Pairing.to_string (Pairing.of_cell ~allow_loops:false { gen_pairs } c)
 end
 
-let install (module V : Variant) modes modalities modalcells transparencies =
+let install (module V : Variant) modes modalities modalcells =
   let module Disc = DiscGen (V) in
   (match modes with
   | [ disc; ty ] ->
@@ -315,7 +315,6 @@ let install (module V : Variant) modes modalities modalcells transparencies =
       Modalcell.rename Cells.counit eps
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
   (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything.  □ is a right adjoint. *)
-  Modality.set_transparency transparencies Triangle.modality
-    (if V.tri_pellucid then `Any else `Nonrecursive);
-  Modality.set_transparency transparencies Box.modality `Singleton;
+  Modality.set_transparency Triangle.modality (if V.tri_pellucid then `Any else `Nonrecursive);
+  Modality.set_transparency Box.modality `Singleton;
   Modalcell.choose_theory (module Cells : Modalcell.Theory)

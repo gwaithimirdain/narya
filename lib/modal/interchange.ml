@@ -186,7 +186,7 @@ module InterchangeCell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells transparencies =
+let install modes modalities modalcells =
   (match modalcells with
   | [] -> ()
   | _ -> failwith "wrong number of modal cell names for interchange mode theory");
@@ -218,9 +218,9 @@ let install modes modalities modalcells transparencies =
   let module Rt' = Modality.Generate (Rt) in
   let module Lf' = Modality.Generate (Lf) in
   (* None of the generators is a left adjoint. *)
-  Modality.set_transparency transparencies Tri'.modality `Singleton;
-  Modality.set_transparency transparencies Tld'.modality `Singleton;
-  Modality.set_transparency transparencies Rt'.modality `Singleton;
-  Modality.set_transparency transparencies Lf'.modality `Singleton;
+  Modality.set_transparency Tri'.modality `Singleton;
+  Modality.set_transparency Tld'.modality `Singleton;
+  Modality.set_transparency Rt'.modality `Singleton;
+  Modality.set_transparency Lf'.modality `Singleton;
   Modalcell.choose_theory
     (module InterchangeCell (AMode) (BMode) (CMode) (Tri') (Tld') (Rt') (Lf') : Modalcell.Theory)

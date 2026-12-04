@@ -46,16 +46,13 @@ end
 val choose_theory : (module Theory) -> unit
 val tangible : ('a, 'm, 'b) t -> bool
 
-(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it.  See modality.ml for the meanings of the values, which are linearly ordered.  A mode theory fixes the transparency of each of its generating modalities when it is installed, with [set_transparency]; that of a composite is computed from those. *)
+(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it.  See modality.ml for the meanings of the values, which are linearly ordered.  A mode theory sets the default transparency of each of its generating modalities when it is installed, with [set_transparency], after which the user's overrides are applied with [override_transparencies]; that of a composite is computed from those. *)
 type transparency = [ `None | `Singleton | `Nonrecursive | `Finitary | `Any ]
-
-module StringMap : Stdlib.Map.S with type key = string
-
-type transparencies = transparency StringMap.t
 
 val string_of_transparency : transparency -> string
 val transparency_of_string : string -> transparency option
-val set_transparency : transparencies -> ('a, 'm, 'b) gen -> transparency -> unit
+val set_transparency : ('a, 'm, 'b) gen -> transparency -> unit
+val override_transparencies : (string * transparency) list -> unit
 val transparency : ('a, 'm, 'b) t -> transparency
 
 module Cube : (F : Signatures.Fam3) -> sig
