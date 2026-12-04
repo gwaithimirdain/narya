@@ -16,8 +16,7 @@ let verbose = ref false
 let reformat = ref true
 let unicode = ref true
 
-(* The type theory options given by command-line flags.  These constrain but do not determine the options in force: a source file specifies a complete set of them, which these must agree with.  See Core.Options. *)
-(* The type theory options specified by command-line flags, if any were given.  The ones they don't mention take their default values. *)
+(* The type theory options specified by command-line flags, if any were given. *)
 let cmdline_options : Options.t option ref = ref None
 let hott_deprecated = ref false
 
