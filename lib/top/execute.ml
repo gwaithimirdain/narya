@@ -215,7 +215,7 @@ let fix_source_options ~(source : string) ~(total : bool) (declared : Options.pa
       | Ok () -> ()
       | Error ds -> conflict "the options already in force" ds)
 
-(* How a source treats its option block.  A file specifies a total set of options, a string a partial one (see fix_source_options), and both end their option block at the end of the source if not before.  Interactive and ProofGeneral input arrives one command at a time, each a separate source, so its option block can only end with a command that depends on the type theory.  This lets ProofGeneral undo and re-process the option block at the top of a buffer, as long as the theory hasn't been fixed yet.  Undoing back past it later, though, cannot un-install a theory: then the options can only be declared again as they were, and ProofGeneral has to restart Narya to change them. *)
+(* How a source treats its option block.  A file specifies a total set of options, a string a partial one (see fix_source_options), and both end their option block at the end of the source if not before.  Interactive and ProofGeneral input arrives one interaction at a time, each a separate source: an interaction consisting of "option" commands is an option block of its own and ends it (see execute_interactive), while any other interaction ends it at its first command that depends on the type theory. *)
 type block = [ `File | `String | `Interactive ]
 
 (* End the option block of the current source: fix the type theory from what it has declared, or check that it agrees with the theory already in force. *)
@@ -233,9 +233,9 @@ let fix_options () =
     fix_source_options ~source:(Loading.get ()).source ~total:false
       (Versioned.get Declared.state).options
 
-(* Parse a single command entered interactively or in ProofGeneral, fixing the type theory first if the command depends on it. *)
+(* Parse the input of one interaction in interactive or ProofGeneral mode, fixing the type theory first if it is a command that depends on it. *)
 let parse_interactive (content : string) =
-  Parser.Command.parse_single ?before_theory:(before_theory `Interactive) content
+  Parser.Command.parse_interactive ?before_theory:(before_theory `Interactive) content
 
 (* Written after all the marshaled values in a compiled file, so that we can tell whether a compiled file is complete before we start loading it. *)
 let compiled_trailer = "\nend of narya compiled file\n"
@@ -553,6 +553,33 @@ and batch ~(block : block) renderer failed p src cdns ws =
         | None -> [] in
       let p, src = restart p src in
       batch ~block renderer failed p src new_cdns ws
+
+(* Execute the commands of one interaction in interactive or ProofGeneral mode, as parsed by parse_interactive.  A sequence of "option" commands, such as the option block that ProofGeneral sends at the beginning of a buffer, also ends the option block, fixing the type theory, so that it can't be changed after this without restarting Narya.  If any of them fails, none of them has any effect. *)
+and execute_interactive (cmds : Parser.Command.t list) =
+  match cmds with
+  | [] -> (None, [])
+  | [ cmd ] when not (Parser.Command.is_option cmd) -> execute_command cmd
+  | _ ->
+      let declared = Versioned.get Declared.state in
+      (try
+         List.iter (fun cmd -> ignore (execute_command cmd)) cmds;
+         end_option_block `Interactive
+       with e ->
+         Versioned.set Declared.state declared;
+         raise e);
+      (None, [])
+
+(* Print the commands of one interaction, with the whitespace and comments before, between, and after them, as the reformatter prints them in a file. *)
+and pp_interactive prews (cmds : Parser.Command.t list) =
+  let rec go doc = function
+    | [] -> doc
+    | [ cmd ] ->
+        let pcmd, wcmd = Parser.Command.pp_command cmd in
+        doc ^^ pcmd ^^ pp_ws `None wcmd
+    | cmd :: cmds ->
+        let pcmd, wcmd = Parser.Command.pp_command cmd in
+        go (doc ^^ pcmd ^^ pp_ws `Cut (Whitespace.normalize_no_blanks wcmd)) cmds in
+  go (pp_ws `None prews) cmds
 
 (* Wrapper around Parser.Command.execute that passes it the correct callbacks.  Does NOT check flags or reformat.  An uncaught "Failure" from anywhere inside a command (e.g. an internal invariant checked with "failwith") is a bug, so we convert it here into an ordinary fatal Anomaly.  This way it is reported like any other bug, and the caller -- an interactive loop, or the loading of another input file -- can carry on afterwards, rather than the exception escaping all the way out to the handler in Top.run_top and killing the whole session. *)
 and execute_command cmd =

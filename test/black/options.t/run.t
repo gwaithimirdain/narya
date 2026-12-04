@@ -322,33 +322,23 @@ Files imported interactively use the same type theory.
   Br A
     : Type⁽ᵖ⁾ A A
 
-An "option" command can be undone, and changed as long as no other command has fixed the
-type theory.
+In ProofGeneral, the "option" commands at the beginning of a buffer are sent together, and
+fix the type theory at once.  They can't be undone: the only way to change the type theory
+is to restart Narya.
 
-  $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'undo 1' 'option parametric d ≔ 3' 'axiom A : Type' 'echo A⁽ᵈ⁾' | narya -proofgeneral | pgfilter
-   ￮ 1 command undone
-   ￮ axiom A assumed
-  A⁽ᵈ⁾
-    : Type⁽ᵈ⁾ A A A
-
-After that, undoing it doesn't change the type theory, but it can be given again as it was.
-
-  $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'axiom A : Type' 'undo 2' 'option parametric p ≔ 2' 'axiom A : Type' 'echo A⁽ᵖ⁾' | narya -proofgeneral | pgfilter
-   ￮ axiom A assumed
-   ￮ 2 commands undone
+  $ printf 'option parametric p ≔ 2\n` the modes\noption modal ≔ spatial\n\f\naxiom A : Type\n\f\necho A⁽ᵖ⁾\n\f\nundo 2\n\f\n' | narya -proofgeneral | pgfilter
    ￮ axiom A assumed
   A⁽ᵖ⁾
     : Type⁽ᵖ⁾ A A
+   ￮ not enough commands to undo
 
-It can't be changed...
+So a later "option" command can't add anything to them...
 
-  $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'axiom A : Type' 'undo 2' 'option parametric q ≔ 2' | narya -proofgeneral | pgfilter
-   ￮ axiom A assumed
-   ￮ 2 commands undone
-   ￮ conflicting type theory options between the command line and
-     the options already in force: direction letter (q vs. p)
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'option modal ≔ spatial' | narya -proofgeneral | pgfilter
+   ￮ conflicting type theory options between interactive input and
+     the options already in force: mode theory (spatial vs. trivial)
 
-...and it can't follow a command that hasn't been undone.
+...and it can't follow a command that depends on the type theory.
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'axiom A : Type' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
    ￮ axiom A assumed
@@ -356,10 +346,26 @@ It can't be changed...
      before any other command: the type theory can't change partway through a
      run
 
-If the options are invalid, they can be undone and corrected.
+Nothing else can be sent together with them.
 
-  $ printf '%s\n\f\n' 'option parametric p ≔ 2 (external)' 'axiom A : Type' 'undo 1' 'option parametric p ≔ 2' 'axiom A : Type' | narya -proofgeneral | pgfilter
+  $ printf 'option parametric p ≔ 2\naxiom A : Type\n\f\naxiom A : Type\n\f\necho A⁽ᵉ⁾\n\f\n' | narya -proofgeneral | pgfilter
+   ￮ too many commands: enter one at a time
+   ￮ axiom A assumed
+  Id A
+    : Type⁽ᵉ⁾ A A
+
+If they fail, they have no effect, and can be corrected.
+
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2 (external)' 'option parametric p ≔ 2' 'axiom A : Type' 'echo A⁽ᵖ⁾' | narya -proofgeneral | pgfilter
    ￮ invalid type theory options:
      external parametricity requires a compatible mode theory, not trivial
-   ￮ 1 command undone
    ￮ axiom A assumed
+  A⁽ᵖ⁾
+    : Type⁽ᵖ⁾ A A
+
+  $ printf 'option parametric p ≔ 2\noption parametric d ≔ 2\n\f\noption parametric d ≔ 2\n\f\naxiom A : Type\n\f\necho A⁽ᵈ⁾\n\f\n' | narya -proofgeneral | pgfilter
+   ￮ conflicting type theory options between interactive input and
+     an earlier 'option' command in it: direction letter (d vs. p)
+   ￮ axiom A assumed
+  A⁽ᵈ⁾
+    : Type⁽ᵈ⁾ A A

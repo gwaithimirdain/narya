@@ -1159,20 +1159,44 @@ module Parse = struct
   let has_consumed_end p = C.Lex_and_parse.has_consumed_end p
 end
 
-(* Parse a single command entered interactively.  See Parse.restart_parse for before_theory. *)
-let parse_single ?before_theory (content : string) : Whitespace.t list * Command.t option =
+(* Parse a single command entered interactively. *)
+let parse_single (content : string) : Whitespace.t list * Command.t option =
   let src : source = `String { content; title = None } in
   let p, src = Parse.start_parse ~or_echo:true src in
   match Parse.final p with
   | Bof ws ->
-      let p, src = Parse.restart_parse ~or_echo:true ?before_theory p src in
+      let p, src = Parse.restart_parse ~or_echo:true p src in
       let cmd = Parse.final p in
       if cmd <> Eof then
-        let p, _ = Parse.restart_parse ~or_echo:true ?before_theory p src in
+        let p, _ = Parse.restart_parse ~or_echo:true p src in
         let eof = Parse.final p in
         if eof = Eof then (ws, Some cmd) else Core.Reporter.fatal Too_many_commands
       else (ws, None)
   | _ -> Core.Reporter.fatal (Anomaly "interactive parse doesn't start with Bof")
+
+(* Parse the input of one interaction in interactive or ProofGeneral mode.  This is a single command, or a sequence of "option" commands, which ProofGeneral sends together as the option block at the beginning of a buffer.  See Parse.restart_parse for before_theory. *)
+let parse_interactive ?before_theory (content : string) : Whitespace.t list * Command.t list =
+  let src : source = `String { content; title = None } in
+  let p, src = Parse.start_parse ~or_echo:true src in
+  match Parse.final p with
+  | Bof ws -> (
+      let p, src = Parse.restart_parse ~or_echo:true ?before_theory p src in
+      match Parse.final p with
+      | Eof -> (ws, [])
+      | Option _ as cmd ->
+          (* Anything after an "option" command must be another one.  A command depending on the type theory is an error, so we don't fix the type theory for it. *)
+          let before_theory = Option.map (fun _ () -> fatal Too_many_commands) before_theory in
+          let rec more p src cmds =
+            let p, src = Parse.restart_parse ~or_echo:true ?before_theory p src in
+            match Parse.final p with
+            | Eof -> (ws, Bwd.to_list cmds)
+            | Option _ as cmd -> more p src (Snoc (cmds, cmd))
+            | _ -> fatal Too_many_commands in
+          more p src (Snoc (Emp, cmd))
+      | cmd ->
+          let p, _ = Parse.restart_parse ~or_echo:true ?before_theory p src in
+          if Parse.final p = Eof then (ws, [ cmd ]) else fatal Too_many_commands)
+  | _ -> fatal (Anomaly "interactive parse doesn't start with Bof")
 
 (* Display a hole's context and type.  The printer for PHole re-evaluates them in the current global state, so that the user sees an up-to-date goal. *)
 let show_hole = function
@@ -1212,6 +1236,10 @@ let needs_interactive : Command.t -> bool = function
 (* Whether a command doesn't depend on the type theory, so that it can be executed before the type theory is fixed, and doesn't end the block of "option" commands at the beginning of a source.  In particular, ProofGeneral sends a "chdir" before the first command in a buffer.  These must be the commands parsed by Parse.pretheory_command. *)
 let precedes_theory : Command.t -> bool = function
   | Option _ | Chdir _ | Display _ | Show _ | Undo _ -> true
+  | _ -> false
+
+let is_option : Command.t -> bool = function
+  | Option _ -> true
   | _ -> false
 
 let condense : Command.t -> [ `Import | `Option | `None | `Bof ] = function
@@ -1822,8 +1850,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
           emit (Display_set ("variables", String.concat "," variables)));
       (None, [])
   | Option { options; _ } ->
-      (* The loader accumulates the options declared by each source and fixes the type theory just before the first command that depends on it; see Execute.fix_options.  This is undoable, so that the options can be edited in interactive mode until then. *)
-      Origin.do_command @@ fun () ->
+      (* The loader accumulates the options declared by each source and fixes the type theory at the end of its option block; see Execute.end_option_block.  This isn't undoable: once the type theory has been fixed, the only way to change it is to restart Narya, and the same goes for the options that will fix it. *)
       declare_option options;
       (None, [])
   | Undo { count; _ } -> (

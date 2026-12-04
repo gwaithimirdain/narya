@@ -309,7 +309,10 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
     if not interactive then Execute.fix_options ();
     (* Interactive mode also has all the other units loaded.  Note that this should affect the "Top" origin. *)
     Scope.set_visible (Execute.Loaded.get_scope ());
-    if interactive then Origin.set_interactive ();
+    if interactive then (
+      Origin.set_interactive ();
+      (* For messages about the "option" commands of interactive input. *)
+      Execute.Loading.modify (fun s -> { s with source = "interactive input" }));
     f ()
   with Failure str -> fatal (Anomaly ("failure: " ^ str))
 

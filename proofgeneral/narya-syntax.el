@@ -12,9 +12,9 @@
 (defun narya-state-preserving-p (cmd)
   (string-match "\\`[ \t\n]*\\(echo\\|synth\\|about\\|show\\|display\\)\\_>" cmd))
 
-;; The commands that can appear in a source file but don't create anything that "undo" would remove, so PG mustn't count them when computing how many commands to undo.  (Commands like "undo" and "show" can't appear in a source file, since they aren't in `narya-commands'.)  This is matched against the whole text of a command, so it must be anchored to the command's first word; otherwise a command containing e.g. the word "about" in a comment would be ignored.
+;; The commands that can appear in a source file but don't create anything that "undo" would remove, so PG mustn't count them when computing how many commands to undo.  This includes "option" commands, which can't be undone at all (see `narya-options' advice on `proof-retract-target').  (Commands like "undo" and "show" can't appear in a source file, since they aren't in `narya-commands'.)  This is matched against the whole text of a command, so it must be anchored to the command's first word; otherwise a command containing e.g. the word "about" in a comment would be ignored.
 (defconst narya-ignore-for-undo-count
-  "\\`[ \t\n]*\\(echo\\|synth\\|about\\)\\_>")
+  "\\`[ \t\n]*\\(echo\\|synth\\|about\\|option\\)\\_>")
 
 ;; TODO: Do this for everything else too.
 (defun narya-highlight-abstractions (limit)

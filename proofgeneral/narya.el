@@ -244,6 +244,9 @@ was changed."
   ;; Move back across the non-whitespace, non-comment character we found
   (forward-char 1))
 
+(defconst narya-option-regexp "option\\_>"
+  "Regexp matching the beginning of an \"option\" command, at point.")
+
 (defun narya-parse-cmdstart ()
   "Parse a complete command, not including any comments that follow it.
 For `proof-script-parse-function'.
@@ -255,29 +258,71 @@ Based on `proof-script-generic-parse-cmdstart'."
 	(if (proof-script-generic-parse-find-comment-end) 'comment)
     ;; Handle non-comments: assumed to be commands
     (when (looking-at proof-script-command-start-regexp)
-      ;; We've got at least the beginnings of a command, skip past it
-      (goto-char (match-end 0))
-      ;; Find next command start or end of buffer, skipping over
-      ;; command keywords that occur inside comments or strings (such
-      ;; as a comment in the middle of a mutual definition that
-      ;; contains the word "about" or "end").
-      (when (or (let (found)
-                  (while (and (setq found
-                                    (and (re-search-forward proof-script-command-start-regexp nil 'movetolimit)
-                                         (goto-char (match-beginning 0))))
-                              (proof-buffer-syntactic-context))
-                    (forward-char 1))
-                  found)
-                (eq (point) (point-max)))
-        ;; If we're in an unclosed comment, back out of it
-	(when (proof-looking-at-syntactic-context)
-          (while (proof-looking-at-syntactic-context)
-            (backward-char 1))
-          ;; That backs up too far
-          (forward-char 1))
-        ;; Then back across complete comments
-        (narya-skip-comments-backwards)
-        'cmd)))))
+      ;; A run of consecutive "option" commands, such as the option
+      ;; block at the beginning of a buffer, is processed as one
+      ;; command, since Narya fixes the type theory at its end.
+      (let ((option (looking-at narya-option-regexp))
+            found)
+        ;; We've got at least the beginnings of a command, skip past it
+        (goto-char (match-end 0))
+        ;; Find next command start or end of buffer, skipping over
+        ;; command keywords that occur inside comments or strings (such
+        ;; as a comment in the middle of a mutual definition that
+        ;; contains the word "about" or "end").  If we're in a run of
+        ;; "option" commands and the next command is another one, skip
+        ;; past it too.
+        (while (progn
+                 (while (and (setq found
+                                   (and (re-search-forward proof-script-command-start-regexp nil 'movetolimit)
+                                        (goto-char (match-beginning 0))))
+                             (proof-buffer-syntactic-context))
+                   (forward-char 1))
+                 (and option found (looking-at narya-option-regexp)))
+          (goto-char (match-end 0)))
+        (when (or found
+                  (eq (point) (point-max)))
+          ;; If we're in an unclosed comment, back out of it
+          (when (proof-looking-at-syntactic-context)
+            (while (proof-looking-at-syntactic-context)
+              (backward-char 1))
+            ;; That backs up too far
+            (forward-char 1))
+          ;; Then back across complete comments
+          (narya-skip-comments-backwards)
+          'cmd))))))
+
+(defun narya-option-command-p (cmd)
+  "Non-nil if the command text CMD is a run of \"option\" commands."
+  (and (stringp cmd)
+       (string-match-p (concat "\\`[ \t\n]*" narya-option-regexp) cmd)))
+
+(defun narya-option-block-end ()
+  "The end of the run of \"option\" commands at the beginning of the buffer.
+Return nil if the buffer doesn't begin with an \"option\" command."
+  (save-excursion
+    (goto-char (point-min))
+    (forward-comment (buffer-size))
+    (when (looking-at narya-option-regexp)
+      (narya-parse-cmdstart)
+      (point))))
+
+(defun narya-process-option-block ()
+  "Process the \"option\" commands at the beginning of the script buffer.
+Do nothing if anything in the buffer has already been processed.  The
+options fix Narya's type theory, so they have to be processed before
+anything else is sent to it, such as a term to normalize, that would
+otherwise fix it with the default options."
+  (let ((buffer (or proof-script-buffer
+                    (and (derived-mode-p 'narya-mode) (current-buffer)))))
+    (when buffer
+      (with-current-buffer buffer
+        (when (proof-locked-region-empty-p)
+          (let ((end (narya-option-block-end)))
+            (when end
+              (save-excursion
+                (goto-char end)
+                (proof-assert-until-point))
+              (proof-shell-wait))))))))
 
 (defun narya-retract-target (target)
   "Retract the span TARGET as in `proof-retract-target', if it exists.
@@ -727,6 +772,22 @@ handling in Proof General."
     ;; Otherwise, if they're editing entirely within the overlay, don't retract.
     (and ovl (< (overlay-start ovl) beg) (< end (overlay-end ovl)))))
 
+;; The "option" commands at the beginning of a buffer fix Narya's type
+;; theory, which can't be changed afterwards, so they can't be retracted
+;; without restarting Narya.  When a retraction would retract them, we
+;; offer to do that instead.  Otherwise we refuse, which also prevents an
+;; edit in the locked region that would have caused the retraction.
+(define-advice proof-retract-target
+    (:around (orig target undo-action displayflags) narya-options)
+  (if (and (eq proof-assistant-symbol 'narya)
+           (cl-some (lambda (ovl) (narya-option-command-p (overlay-get ovl 'cmd)))
+                    (overlays-in (span-start target) (proof-unprocessed-begin))))
+      (if (y-or-n-p "Retracting \"option\" commands requires restarting Narya.  Restart it? ")
+          ;; Killing the process removes the locked regions of all buffers.
+          (proof-shell-exit t)
+        (user-error "\"option\" commands can't be retracted without restarting Narya"))
+    (funcall orig target undo-action displayflags)))
+
 ;; Interactive commands
 
 (defun narya-next-hole ()
@@ -990,6 +1051,7 @@ Here \"empty\" means containing only whitespace; comments are nonempty."
           (narya-solve-hole-with hole-overlay term))))))
 
 (defun narya-echo-or-synth (cmd prompt)
+  (narya-process-option-block)
   (let* ((contents (narya-current-hole-contents))
          (term (read-from-minibuffer prompt contents nil nil nil nil t))
          (n (get-char-property (point) 'narya-hole))
@@ -1251,6 +1313,7 @@ than with a superscript."
 	         "[ \t\n]+" " "
 	         (buffer-substring (region-beginning) (region-end)))))
 	  'proof-minibuffer-history nil t)))
+  (narya-process-option-block)
   (proof-minibuffer-cmd cmd))
 
 ;; Proof General key bindings, with suggested Narya bindings marked
