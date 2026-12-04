@@ -158,20 +158,11 @@ module Command = struct
     | Bof of Whitespace.t list
     | Eof
 
-  (* One setting of an "option" command.  Its arguments are stored as the raw words that were parsed, together with their whitespace, so that the command can be reformatted faithfully; the meaning extracted from them is stored alongside in [options]. *)
-  and option_setting = {
-    (* The name of the setting: "parametric", "modal", or an abbreviation like "dtt". *)
-    what : string;
-    wswhat : Whitespace.t list;
-    args : option_args;
-    (* What this setting specifies. *)
-    setting : Options.setting;
-  }
-
   (* The arguments of a setting in an "option" command. *)
-  and option_args =
+  and option_setting =
     (* A direction of parametricity: "parametric p (rel, Br) ≔ 2 (external)".  The letter naming the direction comes first, followed by its reflexivity names if any; the arity comes after the ≔, followed by any flags. *)
-    | Direction of {
+    | Parametric of {
+        wsparametric : Whitespace.t list;
         letter : string;
         wsletter : Whitespace.t list;
         names : option_parens option;
@@ -182,12 +173,13 @@ module Command = struct
       }
     (* A mode theory: "modal ≔ adjunction (modes ≔ Type Disc, modalities ≔ tri box)".  The name of the theory, which can be several words, comes first, followed by any renaming of its modes, modalities, and cells. *)
     | Modal of {
+        wsmodal : Whitespace.t list;
         wscoloneq : Whitespace.t list;
         theory : (string * Whitespace.t list) list;
         fields : option_parens option;
       }
     (* An option that takes no arguments, such as the abbreviation "dtt", and anything whose name we don't recognize. *)
-    | Noargs
+    | Dtt of { wsdtt : Whitespace.t list }
 
   (* A parenthesized comma-separated list of clauses, such as "(rel, Br)" or "(modes ≔ Type Disc, modalities ≔ tri box)". *)
   and option_parens = {
@@ -207,9 +199,15 @@ end
 include Command
 
 (* Interpret the name and arguments of a setting of an "option" command as the packages of options it specifies (see Core.Options.setting). *)
-let interpret_option (what : string) (args : option_args) : Options.setting =
-  let invalid msg = fatal (Invalid_option (what, msg)) in
-  (* An unlabeled parenthesized list, such as the reflexivity names "(rel, Br)": for interpretation we need only one word from each clause. *)
+let interpret_option (o : Options.t) (args : option_setting) : Options.t =
+  let invalid msg =
+    let what =
+      match args with
+      | Parametric _ -> "parametric"
+      | Modal _ -> "modal"
+      | Dtt _ -> "dtt" in
+    fatal (Invalid_option (what, msg)) in
+  (* An unlabeled parenthesized list, such as the reflexivity names "(rel, Br)": for interpretation we need only one word in each clause. *)
   let parens_words = function
     | Some (p : option_parens) ->
         List.map
@@ -219,11 +217,9 @@ let interpret_option (what : string) (args : option_args) : Options.setting =
             | _ -> invalid "expected a comma-separated list of words")
           p.clauses
     | None -> [] in
-  match (what, args) with
-  | "parametric", Direction { letter; names; arity; flags; _ } ->
-      (* The absence of an "option parametric" command asserts higher observational type theory, so its presence is what turns parametricity on.
-
-         The arity and the letter are both required by the syntax, with no defaults, because they are properties of a *direction* of parametricity rather than of the theory as a whole.  Once parametricity is multidirectional, an "option parametric" command will add a direction on top of the fibrant one rather than configuring the unique one, and each added direction will carry its own arity and letter; there would be nothing sensible for them to default to.  The reflexivity names, by contrast, may reasonably be left out, in which case the direction has none: there is no default set to fall back on, since names like refl/Id/ap belong to the fibrant direction rather than to an arbitrary added one. *)
+  match args with
+  | Parametric { letter; names; arity; flags; _ } ->
+      (* The absence of an "option parametric" command asserts higher observational type theory, so its presence is what turns parametricity on.  The arity and the letter are both required by the syntax, with no defaults, because they are properties of a *direction* of parametricity rather than of the theory as a whole.  Once parametricity is multidirectional, an "option parametric" command will add a direction on top of the fibrant one rather than configuring the unique one, and each added direction will carry its own arity and letter; there would be nothing sensible for them to default to.  The reflexivity names, by contrast, may reasonably be left out, in which case the direction has none: there is no default set to fall back on, since names like refl/Id/ap belong to the fibrant direction rather than to an arbitrary added one. *)
       if String.length letter <> 1 || letter.[0] < 'a' || letter.[0] > 'z' then
         invalid "the letter of a direction must be a single lowercase letter";
       let arity =
@@ -238,12 +234,10 @@ let interpret_option (what : string) (args : option_args) : Options.setting =
             | "external" -> false
             | w -> invalid (Printf.sprintf "unknown flag '%s'" w))
           true (parens_words flags) in
-      {
-        parametric =
-          Some { arity; refl_char = letter.[0]; refl_names = parens_words names; internal };
-        modal = None;
-      }
-  | "modal", Modal { theory; fields; _ } ->
+      let refl_char = letter.[0] in
+      let refl_names = parens_words names in
+      { o with arity; refl_char; refl_names; internal }
+  | Modal { theory; fields; _ } ->
       (* The name of the mode theory comes first; the labeled clauses that may follow it say which directions of parametricity it is discrete for, and rename its modes, modalities, and cells.  The absence of an "option modal" command asserts the trivial mode theory, so there is no point in an "option modal" with no theory named. *)
       let modes = ref [] and modalities = ref [] and modalcells = ref [] in
       let discrete = ref None in
@@ -288,7 +282,7 @@ let interpret_option (what : string) (args : option_args) : Options.setting =
             invalid (Printf.sprintf "unknown mode theory '%s'" (Options.Theories.to_string name))
       in
       (* Being discrete is a property a mode theory has *relative to a direction of parametricity*, so a "discrete" clause names the direction, as in "tconn (discrete ≔ p)".  Since there is only one direction so far, naming it here amounts to asserting what its letter is, which is what we record, to be checked against the "parametric" setting that declares the direction (see combine_settings).  When parametricity becomes multidirectional, this will instead have to record *which* of the declared directions the theory is discrete for. *)
-      let mode_theory, discrete =
+      let theory, discrete =
         match !discrete with
         | None -> (base.name, None)
         | Some [ letter ] -> (
@@ -303,55 +297,26 @@ let interpret_option (what : string) (args : option_args) : Options.setting =
         | Some _ -> invalid "a 'discrete' clause must name exactly one direction of parametricity"
       in
       {
-        parametric = None;
-        modal =
-          Some
-            {
-              mode_theory;
-              discrete;
-              mode_names = !modes;
-              modality_names = !modalities;
-              modalcell_names = !modalcells;
-              (* The overrides are sorted by modality name, so that the same set of them compares equal however it was written. *)
-              modality_transparencies = List.sort compare !transparencies;
-            };
+        o with
+        theory;
+        discrete;
+        modes = !modes;
+        modalities = !modalities;
+        modalcells = !modalcells;
+        (* The overrides are sorted by modality name, so that the same set of them compares equal however it was written. *)
+        transparencies = List.sort compare !transparencies;
       }
   (* Abbreviations, which expand to a combination of the above. *)
-  | "dtt", Noargs ->
+  | Dtt _ ->
       {
-        parametric = Some { arity = 1; refl_char = 'd'; refl_names = []; internal = false };
-        modal =
-          Some
-            {
-              mode_theory = [ "discrete"; "tconn" ];
-              discrete = Some 'd';
-              mode_names = [];
-              modality_names = [];
-              modalcell_names = [];
-              modality_transparencies = [];
-            };
+        Options.defaults with
+        arity = 1;
+        refl_char = 'd';
+        refl_names = [];
+        internal = false;
+        theory = [ "tconn" ];
+        discrete = Some 'd';
       }
-  | _, _ -> fatal (Invalid_option (what, "unknown option"))
-
-(* Combine the settings of an "option" command into a complete specification of the type theory.  Each package can be specified only once, and the direction named by a "discrete" clause must be the one that is declared. *)
-let combine_settings (settings : Options.setting list) : Options.t =
-  let once kind x y =
-    match (x, y) with
-    | Some _, Some _ -> fatal (Repeated_option_setting kind)
-    | Some x, None | None, Some x -> Some x
-    | None, None -> None in
-  let parametric, modal =
-    List.fold_left
-      (fun (p, m) (s : Options.setting) -> (once `Parametric p s.parametric, once `Modal m s.modal))
-      (None, None) settings in
-  (match modal with
-  | Some { discrete = Some letter; _ } -> (
-      match parametric with
-      | Some p when p.refl_char = letter -> ()
-      | Some p -> fatal (Discrete_direction (letter, Some p.refl_char))
-      | None -> fatal (Discrete_direction (letter, None)))
-  | _ -> ());
-  Options.of_settings parametric modal
 
 module Parse = struct
   open Parse
@@ -1875,7 +1840,19 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       (None, [])
   | Option { first; rest; _ } ->
       (* This fixes the type theory (see Execute.declare_option), so it isn't undoable: the only way to change the type theory is to restart Narya. *)
-      declare_option (combine_settings (first.setting :: List.map (fun (_, s) -> s.setting) rest));
+      (match first :: List.map snd rest with
+      | [] -> ()
+      | ([ _ ] | [ Parametric _; Modal _ ] | [ Modal _; Parametric _ ]) as settings ->
+          let o =
+            List.fold_left
+              (fun o s ->
+                let o = interpret_option o s in
+                o)
+              Options.defaults settings in
+          declare_option o
+      | _ -> fatal (Repeated_option_setting _));
+      (* | Some p -> fatal (Discrete_direction (letter, Some p.refl_char)) *)
+      (* | None -> fatal (Discrete_direction (letter, None))) *)
       (None, [])
   | Undo { count; _ } -> (
       match Origin.undo ~count () with

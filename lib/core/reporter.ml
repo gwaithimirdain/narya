@@ -1311,10 +1311,9 @@ module Code = struct
             (String.concat ", " diffs)
       | Invalid_options msgs -> textf "invalid type theory options:@ %s" (String.concat ", " msgs)
       | Option_not_at_start `After_command ->
-          textf
-            "an 'option' command must come at the beginning of a file,@ before any other command:@ the@ type@ theory@ can't@ change@ partway@ through@ a@ run"
+          textf "an 'option' command must precede any other command"
       | Repeated_option_setting what ->
-          textf "an 'option' command can specify %s only once"
+          textf "an 'option' command can specify '%s' only once"
             (match what with
             | `Parametric -> "parametricity"
             | `Modal -> "the mode theory")
