@@ -41,6 +41,9 @@ module SharpGen (Testmode : Mode.Generated with module G := TestmodeGen) = struc
   let tgt = Testmode.mode
   let name = ref "♯"
 
+  (* ♯ is a right adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -205,6 +208,4 @@ let install modes modalities modalcells =
       Modalcell.rename Cells.unit eta;
       Modalcell.rename Cells.mult mu
   | _ -> failwith "wrong number of modal cell names for monad mode theory");
-  (* ♯ is a right adjoint. *)
-  Modality.set_transparency Sharp.modality `Singleton;
   Modalcell.choose_theory (module Cells : Modalcell.Theory)

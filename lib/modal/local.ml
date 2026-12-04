@@ -74,6 +74,9 @@ struct
   let tgt = Type.mode
   let name = ref "△"
 
+  (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
+  let transparency = if V.tri_pellucid then `Any else `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -91,6 +94,9 @@ struct
   let tgt = Disc.mode
   let name = ref "□"
 
+  (* □ is a left adjoint. *)
+  let transparency = `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -107,6 +113,9 @@ struct
   let src = Disc.mode
   let tgt = Type.mode
   let name = ref "∇"
+
+  (* ∇ is a right adjoint, and in the discrete case it isn't even tangible. *)
+  let transparency = if V.nabla_tangible then `Singleton else `None
 
   type nonparametric = V.nonparametric
 
@@ -418,9 +427,5 @@ let install (module V : Variant) modes modalities modalcells =
   let module Box = Modality.Generate (Box) in
   let module Nabla = Modality.Generate (Nabla) in
   let module Cells = LocalCells (V) (Disc) (Type) (Triangle) (Box) (Nabla) in
-  (* △ and □ are left adjoints, and in the discrete case, where we have a specific semantics in mind, △ is also the inverse image of a locally connected geometric morphism, hence preserves everything.  ∇ is a right adjoint, and in the discrete case it isn't even tangible. *)
-  Modality.set_transparency Triangle.modality (if V.tri_pellucid then `Any else `Nonrecursive);
-  Modality.set_transparency Box.modality `Nonrecursive;
-  Modality.set_transparency Nabla.modality (if V.nabla_tangible then `Singleton else `None);
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

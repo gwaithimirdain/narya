@@ -60,6 +60,9 @@ struct
   let tgt = CodMode.mode
   let name = ref "○"
 
+  (* Whether ○ is transparent is what distinguishes the transparent variant of this theory. *)
+  let transparency = V.transparency
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -114,6 +117,4 @@ let install (module V : Variant) modes modalities modalcells =
   | _ -> failwith "wrong number of modality names for functor mode theory");
   Modality.set_one_char true modalities;
   let module Functor = Modality.Generate (CircGen) in
-  (* Whether ○ is transparent is what distinguishes the transparent variant of this theory. *)
-  Modality.set_transparency Functor.modality V.transparency;
   Modalcell.choose_theory (module Functorcell (V) (DomMode) (CodMode) (Functor) : Modalcell.Theory)

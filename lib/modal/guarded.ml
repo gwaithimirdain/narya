@@ -40,6 +40,9 @@ struct
   let tgt = Timed.mode
   let name = ref "△"
 
+  (* △ is a left adjoint. *)
+  let transparency = `Nonrecursive
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -56,6 +59,9 @@ struct
   let tgt = Type.mode
   let name = ref "□"
 
+  (* □ is not a left adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -68,6 +74,9 @@ module LaterGen (Timed : Mode.Generated with module G := TimedGen) = struct
   let src = Timed.mode
   let tgt = Timed.mode
   let name = ref "▸"
+
+  (* ▸ is a left adjoint. *)
+  let transparency = `Nonrecursive
 
   type nonparametric = D.zero
 
@@ -436,9 +445,5 @@ let install modes modalities modalcells =
   let module Box = Modality.Generate (Box) in
   let module Later = Modality.Generate (Later) in
   let module Cells = GuardedCells (Type) (Timed) (Triangle) (Box) (Later) in
-  (* △ and ▶ are left adjoints; □ is not. *)
-  Modality.set_transparency Triangle.modality `Nonrecursive;
-  Modality.set_transparency Box.modality `Singleton;
-  Modality.set_transparency Later.modality `Nonrecursive;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

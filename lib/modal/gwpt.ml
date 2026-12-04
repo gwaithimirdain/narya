@@ -89,6 +89,9 @@ struct
   let tgt = Type.mode
   let name = ref "△"
 
+  (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
+  let transparency = if V.tri_pellucid then `Any else `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -105,6 +108,9 @@ struct
   let src = Type.mode
   let tgt = Disc.mode
   let name = ref "□"
+
+  (* □ is a right adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = V.nonparametric
 
@@ -123,6 +129,9 @@ struct
   let tgt = Disc.mode
   let name = ref "◇"
 
+  (* ◇ is a left adjoint, and in the discrete external case, whose semantics is in (EI-)inverse diagrams with ◇ being evaluation at 0, it preserves everything. *)
+  let transparency = if V.tri_pellucid && not (Endpoints.internal ()) then `Any else `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -139,6 +148,9 @@ struct
   let src = Disc.mode
   let tgt = Type.mode
   let name = ref "∇"
+
+  (* ∇ is a right adjoint, and in the discrete case it isn't even tangible. *)
+  let transparency = if V.nabla_tangible then `Singleton else `None
 
   type nonparametric = V.nonparametric
 
@@ -727,11 +739,5 @@ let install (module V : Variant) modes modalities modalcells =
       Modalcell.rename Cells.dn_unit dn_unit;
       Modalcell.rename Cells.dn_counit dn_counit
   | _ -> failwith "wrong number of modal cell names for gwpt mode theory");
-  (* △ and ◇ are left adjoints, and in the discrete case, where we have a specific semantics in mind, △ is also the inverse image of a locally connected geometric morphism, hence preserves everything; in the additionally external case, whose semantics is in (EI-)inverse diagrams with ◇ being evaluation at 0, so is ◇.  □ and ∇ are right adjoints, and in the discrete case ∇ isn't even tangible. *)
-  Modality.set_transparency Triangle.modality (if V.tri_pellucid then `Any else `Nonrecursive);
-  Modality.set_transparency Diamond.modality
-    (if V.tri_pellucid && not (Endpoints.internal ()) then `Any else `Nonrecursive);
-  Modality.set_transparency Box.modality `Singleton;
-  Modality.set_transparency Nabla.modality (if V.nabla_tangible then `Singleton else `None);
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

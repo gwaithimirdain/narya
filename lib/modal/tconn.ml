@@ -65,6 +65,9 @@ struct
   let tgt = Type.mode
   let name = ref "△"
 
+  (* △ is a left adjoint, and the inverse image of a locally connected geometric morphism, hence preserves everything. *)
+  let transparency = `Any
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -82,6 +85,9 @@ struct
   let tgt = Disc.mode
   let name = ref "□"
 
+  (* □ is a right adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -98,6 +104,9 @@ struct
   let src = Type.mode
   let tgt = Disc.mode
   let name = ref "◇"
+
+  (* ◇ is a left adjoint, and in the discrete external case, whose semantics is in (EI-)inverse diagrams with ◇ being evaluation at 0, it preserves everything. *)
+  let transparency = if V.dia_pellucid || not (Endpoints.internal ()) then `Any else `Nonrecursive
 
   type nonparametric = V.nonparametric
 
@@ -383,10 +392,5 @@ let install (module V : Variant) modes modalities modalcells =
   let module Box = Modality.Generate (Box) in
   let module Diamond = Modality.Generate (Dia) in
   let module Cells = TconnCells (V) (Disc) (Type) (Triangle) (Box) (Diamond) in
-  (* △ and ◇ are left adjoints, and △ is always the inverse image of a locally connected geometric morphism, hence preserves everything.  So is ◇ in the discrete external case, whose semantics is in (EI-)inverse diagrams with ◇ being evaluation at 0.  □ is a right adjoint. *)
-  Modality.set_transparency Triangle.modality `Any;
-  Modality.set_transparency Diamond.modality
-    (if V.dia_pellucid || not (Endpoints.internal ()) then `Any else `Nonrecursive);
-  Modality.set_transparency Box.modality `Singleton;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

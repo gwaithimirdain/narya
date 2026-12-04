@@ -84,6 +84,9 @@ struct
   let tgt = Type.mode
   let name = ref "△"
 
+  (* △ is a left adjoint, by one of the two adjunctions. *)
+  let transparency = `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -100,6 +103,9 @@ struct
   let src = Type.mode
   let tgt = Disc.mode
   let name = ref "□"
+
+  (* □ is a left adjoint, by the other of the two adjunctions. *)
+  let transparency = `Nonrecursive
 
   type nonparametric = V.nonparametric
 
@@ -385,8 +391,5 @@ let install (module V : Variant) modes modalities modalcells =
       Modalcell.rename Cells.counit eps;
       Modalcell.rename Cells.zero zero
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
-  (* △ and □ are each a left adjoint, by one of the two adjunctions. *)
-  Modality.set_transparency Triangle.modality `Nonrecursive;
-  Modality.set_transparency Box.modality `Nonrecursive;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

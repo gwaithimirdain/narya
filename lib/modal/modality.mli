@@ -8,6 +8,9 @@ type ('a, 'm, 'b) gen
 
 module Gen : Quiver with module Obj = Mode and type ('a, 'm, 'b) t = ('a, 'm, 'b) gen
 
+(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it.  See modality.ml for the meanings of the values, which are linearly ordered.  Each generating modality has a default transparency given by its mode theory, as part of its [Generator], which the user's overrides can replace with [override_transparencies]; that of a composite is computed from those. *)
+type transparency = [ `None | `Singleton | `Nonrecursive | `Finitary | `Any ]
+
 module type Generator = sig
   type src
   type tgt
@@ -15,6 +18,9 @@ module type Generator = sig
   val src : src Mode.t
   val tgt : tgt Mode.t
   val name : string ref
+
+  (* The default transparency of this generator.  It may depend on other options, such as whether parametricity is internal, so a mode theory should only compute it once those are set, i.e. when the theory is installed. *)
+  val transparency : transparency
 
   type nonparametric
 
@@ -45,13 +51,8 @@ end
 
 val choose_theory : (module Theory) -> unit
 val tangible : ('a, 'm, 'b) t -> bool
-
-(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it.  See modality.ml for the meanings of the values, which are linearly ordered.  A mode theory sets the default transparency of each of its generating modalities when it is installed, with [set_transparency], after which the user's overrides are applied with [override_transparencies]; that of a composite is computed from those. *)
-type transparency = [ `None | `Singleton | `Nonrecursive | `Finitary | `Any ]
-
 val string_of_transparency : transparency -> string
 val transparency_of_string : string -> transparency option
-val set_transparency : ('a, 'm, 'b) gen -> transparency -> unit
 val override_transparencies : (string * transparency) list -> unit
 val transparency : ('a, 'm, 'b) t -> transparency
 

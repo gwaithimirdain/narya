@@ -47,6 +47,9 @@ module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := Testmod
   let tgt = Testmode.mode
   let name = ref "♭"
 
+  (* ♭ is a left adjoint. *)
+  let transparency = `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -61,6 +64,9 @@ module SharpGen (V : Variant) (Testmode : Mode.Generated with module G := Testmo
   let src = Testmode.mode
   let tgt = Testmode.mode
   let name = ref "♯"
+
+  (* ♯ is not a left adjoint, and in the discrete case it isn't even tangible. *)
+  let transparency = if V.tangible_sharp then `Singleton else `None
 
   type nonparametric = D.zero
 
@@ -329,8 +335,5 @@ let install (module V : Variant) modes modalities modalcells =
   let module Flat = Modality.Generate (Flat) in
   let module Sharp = Modality.Generate (Sharp) in
   let module Cells = SpatialCells (V) (Testmode) (Flat) (Sharp) in
-  (* ♭ is a left adjoint, so it is transparent; ♯ is not, and in the discrete case it isn't even tangible. *)
-  Modality.set_transparency Flat.modality `Nonrecursive;
-  Modality.set_transparency Sharp.modality (if V.tangible_sharp then `Singleton else `None);
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

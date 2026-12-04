@@ -29,6 +29,9 @@ struct
   let tgt = CodMode.mode
   let name = ref "○"
 
+  (* ○ is not a left adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -44,6 +47,9 @@ struct
   let src = DomMode.mode
   let tgt = CodMode.mode
   let name = ref "▱"
+
+  (* ▱ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 
@@ -111,8 +117,5 @@ let install modes modalities modalcells =
   Modality.set_one_char true modalities;
   let module Circle = Modality.Generate (Circ) in
   let module Box' = Modality.Generate (Box) in
-  (* Neither generator is a left adjoint. *)
-  Modality.set_transparency Circle.modality `Singleton;
-  Modality.set_transparency Box'.modality `Singleton;
   Modalcell.choose_theory
     (module Transformationcell (DomMode) (CodMode) (Circle) (Box') : Modalcell.Theory)

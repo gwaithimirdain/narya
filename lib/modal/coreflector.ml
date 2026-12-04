@@ -44,6 +44,9 @@ struct
   let tgt = Testmode.mode
   let name = ref "♭"
 
+  (* ♭ is a coreflector, hence a right adjoint, so it preserves no more than the structure of a single-constructor datatype. *)
+  let transparency = `Singleton
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -144,6 +147,4 @@ let install (module V : Variant) modes modalities modalcells =
   | _ -> failwith ("wrong number of modality names for " ^ V.name ^ " mode theory"));
   Modality.set_one_char true modalities;
   let module Coreflector = Modality.Generate (Flat) in
-  (* ♭ is a coreflector, hence a right adjoint, so it preserves no more than the structure of a single-constructor datatype. *)
-  Modality.set_transparency Coreflector.modality `Singleton;
   Modalcell.choose_theory (module CoreflectorCells (V) (Testmode) (Coreflector) : Modalcell.Theory)

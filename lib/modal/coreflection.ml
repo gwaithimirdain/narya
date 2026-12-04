@@ -57,6 +57,9 @@ struct
   let tgt = Type.mode
   let name = ref "△"
 
+  (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
+  let transparency = if V.tri_pellucid then `Any else `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -73,6 +76,9 @@ struct
   let src = Type.mode
   let tgt = Disc.mode
   let name = ref "□"
+
+  (* □ is a right adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = V.nonparametric
 
@@ -265,8 +271,5 @@ let install (module V : Variant) modes modalities modalcells =
   let module Triangle = Modality.Generate (Triangle) in
   let module Box = Modality.Generate (Box) in
   let module Cells = CoreflectionCells (V) (Disc) (Type) (Triangle) (Box) in
-  (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything.  □ is a right adjoint. *)
-  Modality.set_transparency Triangle.modality (if V.tri_pellucid then `Any else `Nonrecursive);
-  Modality.set_transparency Box.modality `Singleton;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

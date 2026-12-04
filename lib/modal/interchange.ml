@@ -50,6 +50,9 @@ struct
   let tgt = BMode.mode
   let name = ref "▹"
 
+  (* ▹ is not a left adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -65,6 +68,9 @@ struct
   let src = AMode.mode
   let tgt = BMode.mode
   let name = ref "◃"
+
+  (* ◃ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 
@@ -82,6 +88,9 @@ struct
   let tgt = CMode.mode
   let name = ref "▸"
 
+  (* ▸ is not a left adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -97,6 +106,9 @@ struct
   let src = BMode.mode
   let tgt = CMode.mode
   let name = ref "◂"
+
+  (* ◂ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 
@@ -217,10 +229,5 @@ let install modes modalities modalcells =
   let module Tld' = Modality.Generate (Tld) in
   let module Rt' = Modality.Generate (Rt) in
   let module Lf' = Modality.Generate (Lf) in
-  (* None of the generators is a left adjoint. *)
-  Modality.set_transparency Tri'.modality `Singleton;
-  Modality.set_transparency Tld'.modality `Singleton;
-  Modality.set_transparency Rt'.modality `Singleton;
-  Modality.set_transparency Lf'.modality `Singleton;
   Modalcell.choose_theory
     (module InterchangeCell (AMode) (BMode) (CMode) (Tri') (Tld') (Rt') (Lf') : Modalcell.Theory)

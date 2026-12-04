@@ -57,7 +57,7 @@ module Gen = struct
 
   let nonparametric : D.wrapped Dynarray.t = Dynarray.create ()
 
-  (* The transparency of each generating modality, fixed when its mode theory is installed. *)
+  (* The transparency of each generating modality: its generator's default, unless the user overrides it. *)
   let transparencies : transparency Dynarray.t = Dynarray.create ()
 
   let transparency : type src gen tgt. (src, gen, tgt) t -> transparency =
@@ -218,6 +218,9 @@ module type Generator = sig
   val tgt : tgt Mode.t
   val name : string ref
 
+  (* The default transparency of this generator.  It may depend on other options, such as whether parametricity is internal, so a mode theory should only compute it once those are set, i.e. when the theory is installed. *)
+  val transparency : transparency
+
   (* Which directions this generator forbids parametricity in *)
   type nonparametric
 
@@ -240,8 +243,7 @@ module Generate (G : Generator) = struct
   let () =
     Dynarray.add_last Gen.names !G.name;
     Dynarray.add_last Gen.nonparametric (Wrap G.nonparametric);
-    (* A generating modality is [`Singleton] unless its mode theory says otherwise, that being the weakest transparency at which a window is of any use at all. *)
-    Dynarray.add_last Gen.transparencies `Singleton;
+    Dynarray.add_last Gen.transparencies G.transparency;
     Gen.by_name := StringMap.add !G.name (Wrap modality : Gen.all_wrapped) !Gen.by_name
 end
 
@@ -292,11 +294,7 @@ let tangible m =
   let module T = (val !theory) in
   T.tangible m
 
-(* Set the default transparency of a generating modality, as part of installing its mode theory. *)
-let set_transparency : type a m b. (a, m, b) gen -> transparency -> unit =
- fun (PK (_, i, _)) t -> Dynarray.set Gen.transparencies i t
-
-(* Apply the user's overrides, from an "option modal" command, of the transparencies that the installed mode theory gave its generating modalities by default.  They are keyed by the name of the generator, as the user writes it and hence after any renaming.  A name that isn't a generator is ignored here; the caller reports it. *)
+(* Apply the user's overrides, from an "option modal" command, of the default transparencies of the installed mode theory's generating modalities.  They are keyed by the name of the generator, as the user writes it and hence after any renaming.  A name that isn't a generator is ignored here; the caller reports it. *)
 let override_transparencies (overrides : (string * transparency) list) : unit =
   Dynarray.iteri
     (fun i name -> Option.iter (Dynarray.set Gen.transparencies i) (List.assoc_opt name overrides))

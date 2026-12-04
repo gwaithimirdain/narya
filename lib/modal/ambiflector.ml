@@ -47,6 +47,9 @@ module AmbGen (V : Variant) (Testmode : Mode.Generated with module G := Testmode
   let tgt = Testmode.mode
   let name = ref "♮"
 
+  (* ♮ is adjoint to itself, hence a left adjoint. *)
+  let transparency = `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -232,7 +235,5 @@ let install (module V : Variant) modes modalities modalcells =
   | [] -> ()
   | [ zero ] -> Modalcell.rename Cells.zero zero
   | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
-  (* ♮ is adjoint to itself, hence a left adjoint. *)
-  Modality.set_transparency Amb.modality `Nonrecursive;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)

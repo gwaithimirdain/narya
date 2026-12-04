@@ -19,6 +19,9 @@ module ReflectorGen (Testmode : Mode.Generated with module G := TestmodeGen) = s
   let tgt = Testmode.mode
   let name = ref "♯"
 
+  (* ♯ is a right adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -115,6 +118,4 @@ let install modes modalities modalcells =
   | _ -> failwith "wrong number of modality names for reflector mode theory");
   Modality.set_one_char true modalities;
   let module Reflector = Modality.Generate (Sharp) in
-  (* ♯ is a right adjoint. *)
-  Modality.set_transparency Reflector.modality `Singleton;
   Modalcell.choose_theory (module ReflectorCells (Testmode) (Reflector) : Modalcell.Theory)

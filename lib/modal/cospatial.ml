@@ -58,6 +58,9 @@ module ShapeGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) =
   let tgt = Type.mode
   let name = ref "ʃ"
 
+  (* ʃ is a left adjoint. *)
+  let transparency = `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -70,6 +73,9 @@ module FlatGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) = 
   let src = Type.mode
   let tgt = Type.mode
   let name = ref "♭"
+
+  (* ♭ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = V.nonparametric
 
@@ -290,8 +296,5 @@ let install (module V : Variant) modes modalities modalcells =
   let module Shape = Modality.Generate (Sh) in
   let module Flat = Modality.Generate (Fl) in
   let module Cells = CospatialCells (V) (Type) (Shape) (Flat) in
-  (* ʃ is a left adjoint; ♭ is not. *)
-  Modality.set_transparency Shape.modality `Nonrecursive;
-  Modality.set_transparency Flat.modality `Singleton;
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory)
