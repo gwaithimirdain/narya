@@ -275,6 +275,27 @@ deprecated flags should be replaced by.
     : Type⁽ᵖ⁾ A A
   
 
+Under higher observational type theory, a string sees the names it defines, whether or not
+it is the source that fixes the type theory.
+
+  $ narya -e 'echo isBisim'
+  isBisim
+    : (A : Type) (B : Type) (R : A → B → Type) → Type
+  
+
+  $ narya -e 'axiom A : Type' -e 'echo isBisim'
+  isBisim
+    : (A : Type) (B : Type) (R : A → B → Type) → Type
+  
+
+  $ narya hott.ny -e 'echo isBisim'
+  refl a
+    : Id A a a
+  
+  isBisim
+    : (A : Type) (B : Type) (R : A → B → Type) → Type
+  
+
 In interactive and ProofGeneral mode, the type theory is fixed by the first command that
 depends on it.  We strip the ProofGeneral markup, to show only the messages.
 
