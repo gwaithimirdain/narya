@@ -2,7 +2,7 @@ open Bwd
 
 (* The "options" of a Narya session are the flags that determine its type theory: parametricity and its arity and direction, internal vs. external, the mode theory together with any renaming of its modes, modalities, and cells, and its possible discreteness.  These are distinguished from the *display* options (see Display), which only affect how output is printed and can be changed at any time with a "display" command, and from the *execution* options (like -source-only and the list of input files), which are properties of an invocation rather than of the code.
 
-   Because the internal design doesn't allow the type theory to change partway through a run, the options must be fixed before any code is checked.  They can be specified in three ways: by command-line flags, by an "option" command at the beginning of a source file, or by defaulting.  A *source file* is regarded as specifying a *total* set of options: the absence of a "parametric" setting asserts higher observational type theory just as positively as its presence asserts parametricity, and the absence of a "modal" setting asserts the trivial mode theory.  The command line, by contrast, and strings executed with -e or entered interactively, specify only a *partial* set: they constrain the fields they mention and say nothing about the others.  All the specifications encountered in a single run must agree.
+   Because the internal design doesn't allow the type theory to change partway through a run, the options must be fixed before any code is checked.  They can be specified in three ways: by command-line flags, by an "option" command at the beginning of a source, or by defaulting.  Every specification is *complete*: the absence of a "parametric" setting in an "option" command asserts higher observational type theory just as positively as its presence asserts parametricity, and the absence of a "modal" setting asserts the trivial mode theory; likewise for the absence of the corresponding command-line flags, if any are given.  A *file* with no "option" command at all specifies the default theory, while a string executed with -e or entered interactively that has none specifies nothing, accepting whatever theory is in force.  All the specifications encountered in a single run must be the same.
 
    Thus a file is self-describing: running "narya foo.ny" uses the theory that foo.ny declares, and loading foo.ny from another file, or editing it in ProofGeneral, uses that same theory.  Command-line flags remain available but are deprecated, and when any file is loaded they can only agree with it or conflict with it. *)
 
@@ -40,53 +40,43 @@ let defaults =
     transparencies = [];
   }
 
-(* A partial specification, in which each field may be left unspecified. *)
-type partial = {
-  phott : bool option;
-  parity : int option;
-  prefl_char : char option;
-  prefl_names : string list option;
-  pinternal : bool option;
-  ptheory : Theories.name option;
-  pmodes : string list option;
-  pmodalities : string list option;
-  pmodalcells : string list option;
-  ptransparencies : (string * Modality.transparency) list option;
+(* What one setting of an "option" command specifies.  The settings are bundled into packages rather than being individually selectable: a "parametric" setting specifies the arity, the direction names, and internality all at once, and a "modal" setting specifies the mode theory together with any renaming of its modes, modalities, and cells.  This is because those settings are not independent -- some mode theories are compatible only with certain arities, or only with external parametricity -- so allowing a file to specify one without the others would suggest a polymorphism that doesn't exist.  An abbreviation like "dtt" specifies both packages. *)
+type parametric = { arity : int; refl_char : char; refl_names : string list; internal : bool }
+
+type modal = {
+  mode_theory : Theories.name;
+  (* The direction of parametricity named by a "discrete" clause, which must be the one declared by the "parametric" setting. *)
+  discrete : char option;
+  mode_names : string list;
+  modality_names : string list;
+  modalcell_names : string list;
+  (* Sorted by modality name. *)
+  modality_transparencies : (string * Modality.transparency) list;
 }
 
-let empty =
-  {
-    phott = None;
-    parity = None;
-    prefl_char = None;
-    prefl_names = None;
-    pinternal = None;
-    ptheory = None;
-    pmodes = None;
-    pmodalities = None;
-    pmodalcells = None;
-    ptransparencies = None;
-  }
+type setting = { parametric : parametric option; modal : modal option }
 
-let is_empty p = p = empty
+(* Fill in the packages specified by some settings, which must specify each package at most once, with the defaults for those they don't specify. *)
+let of_settings (parametric : parametric option) (modal : modal option) : t =
+  let t =
+    match parametric with
+    | None -> defaults
+    | Some { arity; refl_char; refl_names; internal } ->
+        { defaults with hott = false; arity; refl_char; refl_names; internal } in
+  match modal with
+  | None -> t
+  | Some m ->
+      {
+        t with
+        theory = m.mode_theory;
+        modes = m.mode_names;
+        modalities = m.modality_names;
+        modalcells = m.modalcell_names;
+        transparencies = m.modality_transparencies;
+      }
 
-(* Fill in the unspecified fields of a partial specification with the defaults, producing a total one. *)
-let complete (p : partial) : t =
-  {
-    hott = Option.value ~default:defaults.hott p.phott;
-    arity = Option.value ~default:defaults.arity p.parity;
-    refl_char = Option.value ~default:defaults.refl_char p.prefl_char;
-    refl_names = Option.value ~default:defaults.refl_names p.prefl_names;
-    internal = Option.value ~default:defaults.internal p.pinternal;
-    theory = Option.value ~default:defaults.theory p.ptheory;
-    modes = Option.value ~default:defaults.modes p.pmodes;
-    modalities = Option.value ~default:defaults.modalities p.pmodalities;
-    modalcells = Option.value ~default:defaults.modalcells p.pmodalcells;
-    transparencies = Option.value ~default:defaults.transparencies p.ptransparencies;
-  }
-
-(* Descriptions of the individual fields, for reporting disagreements.  Each entry gives the name of the field, how to display one of its values, how to extract it from a total specification, and how to extract it from a partial one. *)
-type field = Field : string * ('a -> string) * (t -> 'a) * (partial -> 'a option) -> field
+(* Descriptions of the individual fields, for reporting disagreements.  Each entry gives the name of the field, how to display one of its values, and how to extract it from a specification. *)
+type field = Field : string * ('a -> string) * (t -> 'a) -> field
 
 let show_parametric b = if b then "higher observational type theory" else "parametricity"
 let show_int = string_of_int
@@ -100,81 +90,26 @@ let show_transparencies xs =
 
 let fields =
   [
-    Field ("theory", show_parametric, (fun t -> t.hott), fun p -> p.phott);
-    Field ("arity", show_int, (fun t -> t.arity), fun p -> p.parity);
-    Field ("direction letter", show_char, (fun t -> t.refl_char), fun p -> p.prefl_char);
-    Field ("reflexivity names", show_names, (fun t -> t.refl_names), fun p -> p.prefl_names);
-    Field ("parametricity", show_internal, (fun t -> t.internal), fun p -> p.pinternal);
-    Field ("mode theory", Theories.to_string, (fun t -> t.theory), fun p -> p.ptheory);
-    Field ("mode names", show_names, (fun t -> t.modes), fun p -> p.pmodes);
-    Field ("modality names", show_names, (fun t -> t.modalities), fun p -> p.pmodalities);
-    Field ("modal cell names", show_names, (fun t -> t.modalcells), fun p -> p.pmodalcells);
-    Field
-      ( "modality transparencies",
-        show_transparencies,
-        (fun t -> t.transparencies),
-        fun p -> p.ptransparencies );
+    Field ("theory", show_parametric, fun t -> t.hott);
+    Field ("arity", show_int, fun t -> t.arity);
+    Field ("direction letter", show_char, fun t -> t.refl_char);
+    Field ("reflexivity names", show_names, fun t -> t.refl_names);
+    Field ("parametricity", show_internal, fun t -> t.internal);
+    Field ("mode theory", Theories.to_string, fun t -> t.theory);
+    Field ("mode names", show_names, fun t -> t.modes);
+    Field ("modality names", show_names, fun t -> t.modalities);
+    Field ("modal cell names", show_names, fun t -> t.modalcells);
+    Field ("modality transparencies", show_transparencies, fun t -> t.transparencies);
   ]
 
-(* The ways in which a partial specification disagrees with a total one.  Each disagreement names the field and both values.  An empty list means they agree. *)
-let disagreements (t : t) (p : partial) : string list =
+(* The ways in which two specifications disagree.  Each disagreement names the field and both values, the first one's first.  An empty list means they are the same. *)
+let disagreements (t1 : t) (t2 : t) : string list =
   List.filter_map
-    (fun (Field (name, show, get, pget)) ->
-      match pget p with
-      | Some v when v <> get t ->
-          Some (Printf.sprintf "%s (%s vs. %s)" name (show v) (show (get t)))
-      | _ -> None)
+    (fun (Field (name, show, get)) ->
+      if get t1 <> get t2 then
+        Some (Printf.sprintf "%s (%s vs. %s)" name (show (get t1)) (show (get t2)))
+      else None)
     fields
-
-(* A total specification, viewed as a partial one that happens to specify every field.  Used to compare two total specifications for agreement. *)
-let to_partial (t : t) : partial =
-  {
-    phott = Some t.hott;
-    parity = Some t.arity;
-    prefl_char = Some t.refl_char;
-    prefl_names = Some t.refl_names;
-    pinternal = Some t.internal;
-    ptheory = Some t.theory;
-    pmodes = Some t.modes;
-    pmodalities = Some t.modalities;
-    pmodalcells = Some t.modalcells;
-    ptransparencies = Some t.transparencies;
-  }
-
-let agree (t : t) (p : partial) : (unit, string list) result =
-  match disagreements t p with
-  | [] -> Ok ()
-  | ds -> Error ds
-
-(* The union of two partial specifications, with the second taking precedence.  Only meaningful when they don't disagree, which [merge] checks. *)
-let union (p1 : partial) (p2 : partial) : partial =
-  let pick a b = if b = None then a else b in
-  {
-    phott = pick p1.phott p2.phott;
-    parity = pick p1.parity p2.parity;
-    prefl_char = pick p1.prefl_char p2.prefl_char;
-    prefl_names = pick p1.prefl_names p2.prefl_names;
-    pinternal = pick p1.pinternal p2.pinternal;
-    ptheory = pick p1.ptheory p2.ptheory;
-    pmodes = pick p1.pmodes p2.pmodes;
-    pmodalities = pick p1.pmodalities p2.pmodalities;
-    pmodalcells = pick p1.pmodalcells p2.pmodalcells;
-    ptransparencies = pick p1.ptransparencies p2.ptransparencies;
-  }
-
-(* Merge two partial specifications, failing if they specify different values for the same field.  Only fields specified by *both* can disagree: a field where one is silent is simply taken from the other, since neither is asserting anything about it. *)
-let merge (p1 : partial) (p2 : partial) : (partial, string list) result =
-  match
-    List.filter_map
-      (fun (Field (name, show, _, pget)) ->
-        match (pget p1, pget p2) with
-        | Some v1, Some v2 when v1 <> v2 ->
-            Some (Printf.sprintf "%s (%s vs. %s)" name (show v1) (show v2))
-        | _ -> None)
-      fields
-  with
-  | [] -> Ok (union p1 p2)
-  | ds -> Error ds
 
 (* Check that a complete specification is internally consistent. *)
 let validate (t : t) : (unit, string list) result =

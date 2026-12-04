@@ -64,7 +64,7 @@ compiled under exactly the one it declares.)
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'two.ny' and
      the command line:
-     theory (parametricity vs. higher observational type theory), arity (1 vs. 2), direction letter (d vs. e), reflexivity names ((none) vs. refl,Id,ap), parametricity (external vs. internal), mode theory (discrete tconn vs. trivial)
+     theory (higher observational type theory vs. parametricity), arity (2 vs. 1), direction letter (e vs. d), reflexivity names (refl,Id,ap vs. (none)), parametricity (internal vs. external), mode theory (trivial vs. discrete tconn)
   
   [1]
 

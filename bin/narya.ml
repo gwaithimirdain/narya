@@ -144,19 +144,19 @@ let speclist =
       Arg.String
         (fun str ->
           note_deprecated_flag "-modes";
-          set_names (fun o xs -> { o with pmodes = Some xs }) str),
+          set_names (fun o xs -> { o with modes = xs }) str),
       "set the names of modes" );
     ( "-modalities",
       Arg.String
         (fun str ->
           note_deprecated_flag "-modalities";
-          set_names (fun o xs -> { o with pmodalities = Some xs }) str),
+          set_names (fun o xs -> { o with modalities = xs }) str),
       "set the names of modalities" );
     ( "-modalcells",
       Arg.String
         (fun str ->
           note_deprecated_flag "-modalcells";
-          set_names (fun o xs -> { o with pmodalcells = Some xs }) str),
+          set_names (fun o xs -> { o with modalcells = xs }) str),
       "set the names of modal cells" );
     ("--help", Arg.Unit (fun () -> ()), "");
     ("-", Arg.Unit (fun () -> inputs := Snoc (!inputs, `Stdin)), "");
@@ -182,7 +182,7 @@ let () =
   if !mode_theories > 1 then (
     Printf.fprintf stderr "too many mode theories! specify only one.";
     exit 1);
-  (* The remaining compatibility checks between the type theory flags are performed by Options.validate, once the complete set of options is known.  The command line only constrains them: a source file supplies the rest. *)
+  (* The remaining compatibility checks between the type theory flags are performed by Options.validate, once the complete set of options is known.  If any are given, the flags specify a complete set of options, the rest taking their default values, which any source that specifies the options must agree with exactly. *)
   if
     Bwd.is_empty !inputs
     && (not !interactive)

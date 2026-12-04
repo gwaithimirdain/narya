@@ -49,19 +49,28 @@ Two files given on the command line must agree with each other.
   [1]
 
 Setting the type theory on the command line is deprecated: the type theory is a property of
-the code, so it belongs in the source.  The flags still work, and still specify only a
-*partial* set of options -- they constrain what they mention and say nothing else -- so they
-may agree with a file...
+the code, so it belongs in the source.  The flags still work, and like an "option" command,
+if any are given they specify a *complete* set of options, those they don't mention taking
+their default values.  So they may agree with a file...
 
-  $ narya -parametric param.ny
+  $ narya -parametric -direction p,rel,Br param.ny
    ￫ warning[E0110]
-   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
+   ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
   
   Br A
     : Type⁽ᵖ⁾ A A
   
 
-...or conflict with it, including by conflicting with what the file's silence asserts.
+  $ narya -parametric -arity 1 -direction d unary.ny
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-parametric -arity -direction); use 'option' commands
+  
+  A⁽ᵈ⁾
+    : Type⁽ᵈ⁾ A
+  
+
+...or conflict with it, including by conflicting with what the file's silence asserts, or
+by leaving something at its default value.
 
   $ narya -parametric hott.ny
    ￫ warning[E0110]
@@ -70,25 +79,28 @@ may agree with a file...
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'hott.ny' and
      the command line:
-     theory (parametricity vs. higher observational type theory)
+     theory (higher observational type theory vs. parametricity)
   
   [1]
 
-  $ narya -arity 1 -direction d unary.ny
+  $ narya -parametric param.ny
    ￫ warning[E0110]
-   ￮ deprecated: type theory command line flags (-arity -direction); use 'option' commands
+   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
-  A⁽ᵈ⁾
-    : Type⁽ᵈ⁾ A
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'param.ny' and
+     the command line:
+     direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
   
+  [1]
 
-  $ narya -arity 2 unary.ny
+  $ narya -parametric -direction d unary.ny
    ￫ warning[E0110]
-   ￮ deprecated: type theory command line flags (-arity); use 'option' commands
+   ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
   
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'unary.ny' and
-     the command line: arity (2 vs. 1)
+     the command line: arity (1 vs. 2)
   
   [1]
 
@@ -124,12 +136,12 @@ options it was compiled with.
   [1]
 
 The whole set of options is validated at once, so the errors describe the configuration
-rather than depending on the order the options were written in.
+rather than depending on the order the settings were written in.
 
   $ narya needsparam.ny
    ￫ error[E2322]
    ￮ invalid type theory options:
-     the discrete tconn mode theory requires 'option parametric', the discrete tconn mode theory requires arity 1
+     the discrete tconn mode theory requires arity 1
   
   [1]
 
@@ -230,12 +242,11 @@ rest of the run.
   
   [1]
 
-The settings of an "option" command must also agree.
+An "option" command can specify parametricity, or the mode theory, only once.
 
   $ narya selfconflict.ny
-   ￫ error[E2321]
-   ￮ conflicting type theory options between file 'selfconflict.ny' and
-     an earlier setting in it: arity (2 vs. 1)
+   ￫ error[E2324]
+   ￮ an 'option' command can specify parametricity only once
   
   [1]
 
@@ -271,9 +282,9 @@ The direction named must be the one that the source declares, since that is the 
 there is.
 
   $ narya baddiscrete.ny
-   ￫ error[E2321]
-   ￮ conflicting type theory options between file 'baddiscrete.ny' and
-     an earlier setting in it: direction letter (q vs. p)
+   ￫ error[E2325]
+   ￮ 'discrete' clause names direction q,
+     but the direction of parametricity is p
   
   [1]
 
@@ -306,10 +317,10 @@ with no defaults: they are properties of the direction rather than of the theory
   
   [1]
 
-Strings executed with -e are not complete artifacts, so like the command line they specify
-only a partial set of options.  A run with no source file at all can therefore still set the
-type theory, by putting an "option" command at the head of the string -- which is what the
-deprecated flags should be replaced by.
+Strings executed with -e are not complete artifacts, so a string with no "option" command
+accepts whatever type theory is in force, or the one given by the command-line flags.  A run
+with no source file at all can also set the type theory by putting an "option" command at
+the head of a string -- which is what the deprecated flags should be replaced by.
 
   $ narya -parametric -e 'axiom A : Type echo Id A'
    ￫ warning[E0110]
@@ -323,6 +334,29 @@ deprecated flags should be replaced by.
   Br A
     : Type⁽ᵖ⁾ A A
   
+
+Like that of a file, the "option" command of a string specifies a complete set of options, so
+it must specify exactly the options in force.
+
+  $ narya param.ny -e 'option parametric p (rel, Br) ≔ 2 echo Br A'
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ narya param.ny -e 'option parametric p ≔ 2 echo Br A'
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+   ￫ error[E2321]
+   ￮ conflicting type theory options between
+     the string 'command-line exec string' and the options already in force:
+     reflexivity names ((none) vs. rel,Br)
+  
+  [1]
+
 
 Under higher observational type theory, a string sees the names it defines, whether or not
 it is the source that fixes the type theory.
@@ -403,8 +437,7 @@ If it fails, it has no effect, and can be corrected.
     : Type⁽ᵖ⁾ A A
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2 and parametric d ≔ 2' 'option parametric d ≔ 2' 'axiom A : Type' 'echo A⁽ᵈ⁾' | narya -proofgeneral | pgfilter
-   ￮ conflicting type theory options between interactive input and
-     an earlier setting in it: direction letter (d vs. p)
+   ￮ an 'option' command can specify parametricity only once
    ￮ axiom A assumed
   A⁽ᵈ⁾
     : Type⁽ᵈ⁾ A A

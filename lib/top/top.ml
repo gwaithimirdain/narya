@@ -17,7 +17,8 @@ let reformat = ref true
 let unicode = ref true
 
 (* The type theory options given by command-line flags.  These constrain but do not determine the options in force: a source file specifies a complete set of them, which these must agree with.  See Core.Options. *)
-let cmdline_options : Options.partial ref = ref Options.empty
+(* The type theory options specified by command-line flags, if any were given.  The ones they don't mention take their default values. *)
+let cmdline_options : Options.t option ref = ref None
 let hott_deprecated = ref false
 
 (* Which type theory flags were given on the command line, in the order they were written.  Setting the type theory from the command line is deprecated in favor of "option" commands in the source, which is where the type theory belongs: it is a property of the code, not of an invocation.  A run with no source file at all can still set it, either with -e "option ..." or, in interactive and ProofGeneral mode, by entering the "option" command before anything else. *)
@@ -40,11 +41,13 @@ let show_modes = ref false
 let variables = ref None
 
 (* Helpers for the command-line flags that set individual type theory options. *)
-let set_option f = cmdline_options := f !cmdline_options
-let set_arity n = set_option (fun o -> { o with parity = Some n })
-let set_hott b = set_option (fun o -> { o with phott = Some b })
-let set_internal b = set_option (fun o -> { o with pinternal = Some b })
-let set_theory name = set_option (fun o -> { o with ptheory = Some name })
+let set_option f =
+  cmdline_options := Some (f (Option.value ~default:Options.defaults !cmdline_options))
+
+let set_arity n = set_option (fun o -> { o with arity = n })
+let set_hott b = set_option (fun o -> { o with hott = b })
+let set_internal b = set_option (fun o -> { o with internal = b })
+let set_theory name = set_option (fun o -> { o with theory = name })
 
 let set_names f str =
   let xs = List.filter (fun x -> x <> "") (String.split_on_char ',' str) in
@@ -56,7 +59,7 @@ let set_refls str =
   | [] -> raise (Failure "Empty direction names")
   | c :: _ when String.length c <> 1 || c.[0] < 'a' || c.[0] > 'z' ->
       raise (Failure "Direction name must be a single lowercase letter")
-  | c :: names -> set_option (fun o -> { o with prefl_char = Some c.[0]; prefl_names = Some names })
+  | c :: names -> set_option (fun o -> { o with refl_char = c.[0]; refl_names = names })
 
 (* This exception is raised when a fatal error occurs in loading the non-interactive inputs.  The caller should catch it and perform an appropriate kind of "exit".  *)
 exception Exit
@@ -282,7 +285,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
           imported = Execute.Filenames.empty;
           actions = false;
           source = "the command line";
-          total = false;
+          is_file = false;
         }
     @@ fun () ->
     Mbwd.miter

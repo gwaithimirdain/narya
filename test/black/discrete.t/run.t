@@ -1,9 +1,8 @@
 The nonparametric comonad mode theory currently requires -parametric.
 
   $ narya -e "option modal ≔ coreflector (discrete ≔ p) echo 1"
-   ￫ error[E2322]
-   ￮ invalid type theory options:
-     the discrete coreflector mode theory requires 'option parametric'
+   ￫ error[E2325]
+   ￮ 'discrete' clause names direction p, but there is no 'parametric' setting
   
   [1]
 

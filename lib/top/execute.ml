@@ -54,8 +54,8 @@ module Loadstate = struct
     actions : bool;
     (* A description of the current source, for error messages about conflicting options. *)
     source : string;
-    (* Whether the current source specifies a total set of type theory options, as a file does, or only a partial one (see fix_source_options). *)
-    total : bool;
+    (* Whether the current source is a file, so that if it has no "option" command it specifies the default type theory options (see fix_source_options). *)
+    is_file : bool;
   }
 end
 
@@ -88,8 +88,8 @@ let () =
 (* This reader module is for data that's supplied by the executable, mostly from the command-line, and doesn't change. *)
 module FlagData = struct
   type t = {
-    (* The type theory options specified by command-line flags.  Unlike a source file, the command line specifies only a *partial* set of options: it constrains the ones it mentions and says nothing about the rest.  So when a file is loaded, these can only agree with the file or conflict with it; they determine the type theory only when there is no file, as with -e, stdin, or interactive mode. *)
-    cmdline : Options.partial;
+    (* The type theory options specified by command-line flags, if any were given.  Like an "option" command, they specify a complete set of options, the ones they don't mention taking their default values.  So any source that specifies the options must specify the same ones; the flags determine the type theory only when no source does, as with -e, stdin, or interactive mode. *)
+    cmdline : Options.t option;
     (* Fix the type theory to the given options.  This is a callback because installing higher observational type theory means loading its bootstrap, which lives in a library that depends on this one. *)
     install : Options.t -> unit;
     (* Load files from source only (not compiled versions). *)
@@ -155,74 +155,63 @@ module Declared = struct
     Versioned.make ~default:(fun () -> `Open) ~inherit_values:true
 end
 
-(* Fix the type theory options, if they haven't been fixed already, or check that they agree with those in force if they have.  This happens at the end of the option block of a source: when its "option" command is executed, or if it has none, just before the first command that depends on the type theory is parsed, or at the end of the source if there is no such command.
+(* Fix the type theory options, if they haven't been fixed already, or check that they are the ones in force if they have.  This happens at the end of the option block of a source: when its "option" command is executed, or if it has none, just before the first command that depends on the type theory is parsed, or at the end of the source if there is no such command.
 
-   A *file* specifies a total set of options: the absence of a "parametric" setting asserts higher observational type theory just as positively as its presence asserts parametricity, and the absence of a "modal" setting asserts the trivial mode theory.  So if a file is the first source to fix the options, its completed set becomes the options in force, and the command-line flags, which are only partial, must agree with it.  If the options have already been fixed, the file's completed set must agree with them exactly.
-
-   A string executed with -e, or input entered interactively or in ProofGeneral, is not a complete artifact in the same way, so it specifies only a partial set: it is merged with the command-line flags rather than checked against them. *)
-let fix_source_options ~(source : string) ~(total : bool) (declared : Options.partial) =
+   A source specifies the options with its "option" command, which specifies a complete set of them (see Core.Options).  A *file* with no "option" command specifies the default options, since a file is self-describing: its silence asserts the default theory just as positively as an "option" command asserts another one.  But a string executed with -e, or input entered interactively or in ProofGeneral, with no "option" command, specifies nothing, accepting whatever options are in force.  If no options are in force yet, the specified options become the ones in force, and must be the same as those specified by the command-line flags, if any.  If nothing is specified, the command-line flags determine the options, or failing those the defaults. *)
+let fix_source_options ~(source : string) (declared : Options.t option) =
   let flags = Flags.read () in
   let conflict other ds = fatal (Conflicting_options (source, other, ds)) in
   match Options.installed () with
   | None ->
       let opts =
-        if total then (
-          let opts = Options.complete declared in
-          (match Options.agree opts flags.cmdline with
-          | Ok () -> ()
-          | Error ds -> conflict "the command line" ds);
-          opts)
-        else
-          match Options.merge flags.cmdline declared with
-          | Ok p -> Options.complete p
-          | Error ds -> conflict "the command line" ds in
+        match (declared, flags.cmdline) with
+        | Some declared, Some cmdline -> (
+            match Options.disagreements declared cmdline with
+            | [] -> declared
+            | ds -> conflict "the command line" ds)
+        | Some opts, None | None, Some opts -> opts
+        | None, None -> Options.defaults in
       (match Options.validate opts with
       | Ok () -> ()
       | Error msgs -> fatal (Invalid_options msgs));
       (* We are no longer at the toplevel, but the type theory has to be visible in files that are imported later, and in interactive mode to survive an undo. *)
       Origin.at_top (fun () -> flags.install opts)
-  | Some current -> (
-      (* The options are already in force, so all we can do is check that this source agrees with them.  A file has to agree on everything, since its silence is an assertion; other sources only on what they mention. *)
-      let declared = if total then Options.to_partial (Options.complete declared) else declared in
-      match Options.agree current declared with
-      | Ok () -> ()
-      | Error ds -> conflict "the options already in force" ds)
+  | Some current ->
+      Option.iter
+        (fun declared ->
+          match Options.disagreements declared current with
+          | [] -> ()
+          | ds -> conflict "the options already in force" ds)
+        declared
 
-(* End the option block of the current source, by its "option" command or by the first command that depends on the type theory (or the end of the source), fixing the type theory or checking that the source agrees with the theory already in force.  We record that it has ended only once that has succeeded, since installing the type theory discards it (see Origin.at_top), and so that if it fails in interactive mode it can be tried again. *)
-let end_option_block how (declared : Options.partial) =
-  let { source; total; _ } : Loadstate.t = Loading.get () in
-  fix_source_options ~source ~total declared;
+(* End the option block of the current source, by its "option" command, given what it specifies, or by the first command that depends on the type theory (or the end of the source), fixing the type theory or checking that the source specifies the theory already in force.  We record that it has ended only once that has succeeded, since installing the type theory discards it (see Origin.at_top), and so that if it fails in interactive mode it can be tried again. *)
+let end_option_block how (declared : Options.t option) =
+  let { source; is_file; _ } : Loadstate.t = Loading.get () in
+  let declared =
+    if is_file then Some (Option.value ~default:Options.defaults declared) else declared in
+  fix_source_options ~source declared;
   Versioned.set Declared.state how
 
-(* Execute an "option" command, given what each of its settings declares.  Since there is only one, it fixes the type theory at once. *)
-let declare_option (settings : Options.partial list) =
+(* Execute an "option" command, given the options it specifies.  Since there is only one, it fixes the type theory at once. *)
+let declare_option (opts : Options.t) =
   (match Versioned.get Declared.state with
   | `Open -> ()
   | `Option -> fatal (Option_not_at_start `Repeated)
   | `Command -> fatal (Option_not_at_start `After_command));
-  let declared =
-    List.fold_left
-      (fun acc opts ->
-        match Options.merge opts acc with
-        | Ok acc -> acc
-        | Error ds ->
-            fatal (Conflicting_options ((Loading.get ()).source, "an earlier setting in it", ds)))
-      Options.empty settings in
-  end_option_block `Option declared
+  end_option_block `Option (Some opts)
 
 (* How a source treats the end of its option block.  Files and strings end it at the end of the source if not before.  Interactive and ProofGeneral input arrives one command at a time, each a separate source, so its option block can only end with an "option" command or a command that depends on the type theory. *)
 type block = [ `File | `String | `Interactive ]
 
-(* What to do before parsing the next command of a source, while its option block is still open (see Parser.Command.Parse.restart_parse).  Until then we look ahead before parsing each command, and if it depends on the type theory we end the block, with no options declared, so that the command can be parsed with the notations for the universes, which are named after the modes of the mode theory. *)
+(* What to do before parsing the next command of a source, while its option block is still open (see Parser.Command.Parse.restart_parse).  Until then we look ahead before parsing each command, and if it depends on the type theory we end the block, with no "option" command, so that the command can be parsed with the notations for the universes, which are named after the modes of the mode theory. *)
 let before_theory () =
   match Versioned.get Declared.state with
-  | `Open -> Some (fun () -> end_option_block `Command Options.empty)
+  | `Open -> Some (fun () -> end_option_block `Command None)
   | `Option | `Command -> None
 
 (* Fix the type theory, if it hasn't been fixed already.  This is for when there is no input at all, and as a fallback for commands that are executed without having been parsed by a parser that ends the option block. *)
 let fix_options () =
-  if Options.installed () = None then
-    fix_source_options ~source:(Loading.get ()).source ~total:false Options.empty
+  if Options.installed () = None then fix_source_options ~source:(Loading.get ()).source None
 
 (* Parse a single command entered interactively or in ProofGeneral, fixing the type theory first if the command depends on it. *)
 let parse_interactive (content : string) =
@@ -393,7 +382,7 @@ and load_file ?(check_imports = true) filename top =
               imported = Filenames.empty;
               actions = false;
               source;
-              total = true;
+              is_file = true;
             }
         @@ fun () ->
         (* If there's a compiled version, and we aren't in source-only mode, and this file wasn't specified explicitly on the command-line, we try loading the compiled version. *)
@@ -473,7 +462,7 @@ and load_string ?init_visible title content =
   (* While executing it, the string is the current source, for messages about its options. *)
   let parent_source = (Loading.get ()).source in
   Loading.modify (fun s ->
-      { s with source = Printf.sprintf "the string '%s'" title; total = false });
+      { s with source = Printf.sprintf "the string '%s'" title; is_file = false });
   let trie, _, _ =
     Fun.protect ~finally:(fun () -> Loading.modify (fun s -> { s with source = parent_source }))
     @@ fun () ->
@@ -509,7 +498,7 @@ and batch ~(block : block) renderer failed p src cdns ws =
   | Eof -> (
       (* A file or string with nothing after its option block ends it at its end. *)
       if block <> `Interactive && Versioned.get Declared.state = `Open then
-        end_option_block `Command Options.empty;
+        end_option_block `Command None;
       match renderer with
       | Some render -> render (pp_ws `Cut ws)
       | None -> ())
@@ -552,6 +541,6 @@ and execute_command cmd =
   let get_file file = load_file file false in
   (* Any command that depends on the type theory ends the source's option block and fixes the type theory.  Normally the parser has already done that, before parsing the command (see before_theory). *)
   if (not (Parser.Command.precedes_theory cmd)) && Versioned.get Declared.state = `Open then
-    end_option_block `Command Options.empty;
+    end_option_block `Command None;
   try Parser.Command.execute ~action_taken ~get_file ~declare_option cmd
   with Failure str -> fatal (Anomaly ("failure: " ^ str))
