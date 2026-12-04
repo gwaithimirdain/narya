@@ -1,5 +1,5 @@
 option parametric p (rel, Br) ≔ 2
-option modal ≔ transparent functor
+option modal ≔ functor (transparent ○ ≔ nonrecursive)
 
 def Gel (A B : DomType) (R : A → B → DomType) : Br DomType A B
   ≔ sig (

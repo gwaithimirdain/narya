@@ -120,13 +120,6 @@ let all : entry list =
     };
     {
       default with
-      name = [ "transparent"; "functor" ];
-      flag = "transparent-functor";
-      install = Functor.install (module Functor.Transparent : Functor.Variant);
-      doc = "The transparent functor mode theory";
-    };
-    {
-      default with
       name = [ "discrete"; "functor" ];
       flag = "discrete-functor";
       install = Functor.install (module Functor.Discrete : Functor.Variant);

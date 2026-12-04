@@ -5,7 +5,6 @@ module type Variant = sig
 
   val nonparametric : nonparametric D.t
   val name : string
-  val transparency : Modality.transparency
 end
 
 module Ordinary = struct
@@ -13,15 +12,6 @@ module Ordinary = struct
 
   let nonparametric = D.zero
   let name = "functor"
-  let transparency = `Singleton
-end
-
-module Transparent = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
-  let name = "functor"
-  let transparency = `Nonrecursive
 end
 
 module Discrete = struct
@@ -29,7 +19,6 @@ module Discrete = struct
 
   let nonparametric = D.one
   let name = "discrete functor"
-  let transparency = `Singleton
 end
 
 module DomGen (V : Variant) = struct
@@ -60,8 +49,8 @@ struct
   let tgt = CodMode.mode
   let name = ref "○"
 
-  (* Whether ○ is transparent is what distinguishes the transparent variant of this theory. *)
-  let transparency = V.transparency
+  (* ○ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = V.nonparametric
 

@@ -3087,7 +3087,7 @@ A wrong boundary argument supplied to a higher-dimensional constructor doesn't p
 A later discriminee of a multiple match is checked only once, outside the match, even if it has a window modality, so an error in it is reported only once rather than in every branch; and the branches are still checked.
 
   $ cat >laterdisc.ny <<EOF
-  > option modal ≔ transparent functor
+  > option modal ≔ functor (transparent ○ ≔ nonrecursive)
   > def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ]
   > def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ]
   > def B : DomType ≔ data [ t. | f. ]

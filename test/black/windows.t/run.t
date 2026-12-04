@@ -346,8 +346,7 @@ match against a single-constructor non-recursive datatype -- not against ℕ.
   
   [1]
 
-Declaring ○ 'nonrecursive' is what -transparent-functor does, and is still not enough for a
-recursive datatype; 'any' is.
+Declaring ○ 'nonrecursive' is still not enough for a recursive datatype; 'any' is.
 
   $ narya -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
    ￫ error[E1715]

@@ -456,7 +456,7 @@ The interaction of modal features with :ref:`Higher Observational Type Theory` i
 List of mode theories
 ---------------------
 
-We organize the mode theories into groups to make them easier to look up.  The default names for the modes, modalities, and 2-cells shown in the table can be overridden by ``modes``, ``modalities``, and ``modalcells`` clauses in the ``option modal`` command, as described above.  Some mode theories also have "discrete" versions, selected by a ``discrete`` clause and discussed under :ref:`Modal parametric discreteness`.  (There is also a theory called ``transparent functor``, which is just ``functor`` with the default transparency of ``○`` raised to ``nonrecursive``; but files using the two different names cannot be used together.)
+We organize the mode theories into groups to make them easier to look up.  The default names for the modes, modalities, and 2-cells shown in the table can be overridden by ``modes``, ``modalities``, and ``modalcells`` clauses in the ``option modal`` command, as described above.  Some mode theories also have "discrete" versions, selected by a ``discrete`` clause and discussed under :ref:`Modal parametric discreteness`.
 
 The unicode characters used as mode names can be obtained with the following backslash commands in the Agda and TeX input-modes for Emacs.  Remember that you can also rename them with a ``modalities`` clause.
 
