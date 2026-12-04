@@ -234,24 +234,22 @@ and g : A ≔ a
 
 (defconst narya-pg-test-options-buffer
   "option parametric p (rel, Br) ≔ 2
-
 ` The mode theory
-option modal ≔ spatial
+and modal ≔ spatial
 
 axiom A : Type
 
 axiom a : A
 "
-  "A buffer that begins with \"option\" commands.")
+  "A buffer that begins with an \"option\" command.")
 
 (ert-deftest narya-pg-segments-options ()
-  "A run of \"option\" commands is a single command, including comments inside it."
+  "An \"option\" command with several settings is a single command."
   (narya-pg-test-with-buffer narya-pg-test-options-buffer
     (should (equal (narya-pg-test-segments)
                    '((cmd "option parametric p (rel, Br) ≔ 2
-
 ` The mode theory
-option modal ≔ spatial")
+and modal ≔ spatial")
                      (cmd "axiom A : Type")
                      (cmd "axiom a : A"))))))
 
@@ -265,7 +263,7 @@ option modal ≔ spatial")
      questions))
 
 (ert-deftest narya-pg-options ()
-  "The \"option\" commands at the beginning of a buffer are sent together.
+  "A buffer can begin with an \"option\" command.
 ProofGeneral sends a \"chdir\" before them, which mustn't fix the type
 theory.  Later commands can be retracted and reprocessed as usual."
   (narya-pg-test-with-buffer narya-pg-test-options-buffer
@@ -273,9 +271,8 @@ theory.  Later commands can be retracted and reprocessed as usual."
     (should (string-match-p "axiom a assumed" (narya-pg-test-response)))
     (should (equal (narya-pg-test-take-sent)
                    '("option parametric p (rel, Br) ≔ 2
-
 ` The mode theory
-option modal ≔ spatial"
+and modal ≔ spatial"
                      "axiom A : Type"
                      "axiom a : A")))
     (narya-pg-test-retract-to "axiom A")
@@ -284,7 +281,7 @@ option modal ≔ spatial"
     (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
 
 (ert-deftest narya-pg-options-retract-refused ()
-  "Retracting the \"option\" commands asks to restart Narya, and if not does nothing."
+  "Retracting the \"option\" command asks to restart Narya, and if not does nothing."
   (narya-pg-test-with-buffer narya-pg-test-options-buffer
     (narya-pg-test-process)
     (let ((end (proof-unprocessed-begin)))
@@ -303,7 +300,7 @@ option modal ≔ spatial"
       (should (proof-shell-live-buffer)))))
 
 (ert-deftest narya-pg-options-retract-restarts ()
-  "Agreeing to restart Narya when retracting the \"option\" commands kills it.
+  "Agreeing to restart Narya when retracting the \"option\" command kills it.
 Then the buffer can be processed again with different options."
   (narya-pg-test-with-buffer narya-pg-test-options-buffer
     (narya-pg-test-process)
@@ -318,7 +315,7 @@ Then the buffer can be processed again with different options."
     (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
 
 (ert-deftest narya-pg-options-before-query ()
-  "A query processes the \"option\" commands first, so that they fix the type theory."
+  "A query processes the \"option\" command first, so that it fixes the type theory."
   (narya-pg-test-with-buffer narya-pg-test-options-buffer
     (narya-process-option-block)
     (narya-pg-test-wait)

@@ -1,5 +1,5 @@
 option parametric p (rel, Br) ≔ 1
-option modal ≔ tconn (discrete ≔ p)
+and modal ≔ tconn (discrete ≔ p)
 
 axiom X : Type
 axiom A : Type

@@ -63,15 +63,30 @@ Option
 
 .. code-block:: none
 
-   option parametric LETTER [(NAME, NAME, NAME)] ≔ ARITY [(internal)|(external)]?
-   option modal ≔ THEORY [(CLAUSE, CLAUSE, …)]
-   option dtt
+   option SETTING
+   and SETTING
+   …
 
-Choose the type theory that Narya implements.  For details, see :ref:`Parametricity`, :ref:`Modal type theory`, :ref:`Modal parametric discreteness`, :ref:`External parametricity`, and :ref:`Displayed type theory`.  Not all combinations of options are compatible; compatibility is checked together once all ``option`` commands have been read.  The absence of any ``option parametric`` indicates :ref:`Higher Observational Type Theory`, while the absence of any ``option modal`` indicates the trivial mode theory.
+where each ``SETTING`` is one of
 
-There can be only one type theory in a single run of Narya; to change the type theory you must restart it.  Thus, option commands must come at the beginning of a file, before any other commands (although they can be preceded by comments), and :ref:`imported <File imports>` files must contain the same option commands.  Options are not inherited by imports; each file must specify them explicitly.  (In the future, it may be possible to translate between theories, for instance to import a file from the trivial mode theory to a nontrivial one.)
+.. code-block:: none
 
-By contrast, command-line ``-e`` strings, standard input (``-``), and interactive mode (including Proof General) accept whatever options are already in force from other files or strings that may already have been executed.  If there are no such, they may specify option commands before any other commands.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command other than ``option``, ``chdir``, ``display``, ``show``, or ``undo`` is executed.  Thus, if several ``-e`` strings are given, all the options must be in the first one.  In interactive mode, an input consisting of ``option`` commands (which may be several, separated by newlines) fixes the type theory immediately, so all the options must be given in the same input.  ``option`` commands can't be undone: to change the type theory you must restart Narya.
+   parametric LETTER [(NAME, NAME, NAME)] ≔ ARITY [(internal)|(external)]?
+   modal ≔ THEORY [(CLAUSE, CLAUSE, …)]
+   dtt
+
+Choose the type theory that Narya implements.  For details, see :ref:`Parametricity`, :ref:`Modal type theory`, :ref:`Modal parametric discreteness`, :ref:`External parametricity`, and :ref:`Displayed type theory`.  For instance:
+
+.. code-block:: none
+
+   option parametric p (rel, Br) ≔ 2
+   and modal ≔ adjunction (discrete ≔ p)
+
+Not all combinations of options are compatible; compatibility is checked together once the whole ``option`` command has been read.  The absence of a ``parametric`` setting indicates :ref:`Higher Observational Type Theory`, while the absence of a ``modal`` setting indicates the trivial mode theory.
+
+There can be only one type theory in a single run of Narya; to change the type theory you must restart it.  Thus, there can be only one option command, which must come at the beginning of a file, before any other commands (although it can be preceded by comments), and :ref:`imported <File imports>` files must contain the same option command.  Options are not inherited by imports; each file must specify them explicitly.  (In the future, it may be possible to translate between theories, for instance to import a file from the trivial mode theory to a nontrivial one.)
+
+By contrast, command-line ``-e`` strings, standard input (``-``), and interactive mode (including Proof General) accept whatever options are already in force from other files or strings that may already have been executed.  If there are no such, they may begin with an option command.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command other than ``option``, ``chdir``, ``display``, ``show``, or ``undo`` is executed.  Thus, if several ``-e`` strings are given, all the options must be in the first one.  In interactive mode, the ``option`` command fixes the type theory immediately.  It can't be undone: to change the type theory you must restart Narya.
 
 
 Def
@@ -355,7 +370,7 @@ If you're going to be doing any substantial amount of coding in ProofGeneral (or
 Basic usage
 ^^^^^^^^^^^
 
-Once Narya's ProofGeneral mode is installed either :ref:`automatically<Automatic ProofGeneral installation>` or :ref:`manually<Manual ProofGeneral installation>`, it should start automatically when you open a file with the ``.ny`` extension.  When ProofGeneral mode is active, there is some initial segment of the buffer (which starts out empty) that has been processed (sent to Narya) and is highlighted with a background color (usually blue).  The unprocessed part of the buffer can be freely edited, and as you complete new commands you can process them as well one by one.  You can also undo or "retract" processed commands, removing them from the processed region.  If you edit any part of the processed region (except for editing inside an existing comment, or :ref:`filling a hole<solving holes>` with ``C-c C-SPC``), it will automatically be retracted (using Narya's ``undo`` command) up to the point where you are editing.  The exception is the ``option`` commands at the beginning of a file, which ProofGeneral processes together as a single command, fixing the :ref:`type theory<Option>`.  They can't be undone, so retracting them, or editing them after they have been processed, requires restarting Narya: ProofGeneral will ask whether to do that, and otherwise do nothing.  Commands like ``C-c C-v`` that send something to Narya without processing the buffer first process the ``option`` commands, if the buffer hasn't been processed at all yet.
+Once Narya's ProofGeneral mode is installed either :ref:`automatically<Automatic ProofGeneral installation>` or :ref:`manually<Manual ProofGeneral installation>`, it should start automatically when you open a file with the ``.ny`` extension.  When ProofGeneral mode is active, there is some initial segment of the buffer (which starts out empty) that has been processed (sent to Narya) and is highlighted with a background color (usually blue).  The unprocessed part of the buffer can be freely edited, and as you complete new commands you can process them as well one by one.  You can also undo or "retract" processed commands, removing them from the processed region.  If you edit any part of the processed region (except for editing inside an existing comment, or :ref:`filling a hole<solving holes>` with ``C-c C-SPC``), it will automatically be retracted (using Narya's ``undo`` command) up to the point where you are editing.  The exception is the ``option`` command at the beginning of a file, which fixes the :ref:`type theory<Option>`.  It can't be undone, so retracting it, or editing it after it has been processed, requires restarting Narya: ProofGeneral will ask whether to do that, and otherwise do nothing.  Commands like ``C-c C-v`` that send something to Narya without processing the buffer first process the ``option`` command, if the buffer hasn't been processed at all yet.
 
 In addition to the main window displaying your source file, there will normally be two other windows in split-screen labeled "goals" and "response" (although this can be customized with the Emacs variables ``proof-three-window-enable`` and ``proof-three-window-mode-policy``).  The "response" window displays Narya's informational and error messages.  The "goals" window displays the contexts and types of holes whenever relevant.
 

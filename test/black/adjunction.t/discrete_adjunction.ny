@@ -1,5 +1,5 @@
 option parametric p (rel, Br) ≔ 2 (external)
-option modal ≔ adjunction (discrete ≔ p)
+and modal ≔ adjunction (discrete ≔ p)
 
 def △ (A :△| Disc) : Type ≔ data [ △. (_ :△| A) ]
 

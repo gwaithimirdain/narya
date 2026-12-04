@@ -2,7 +2,7 @@ A discrete (nonparametric) modality can be the window of a higher-dimensional ma
 
   $ cat >prelude.ny <<EOF
   > option parametric p (rel, Br) ≔ 2
-  > option modal ≔ spatial (discrete ≔ p)
+  > and modal ≔ spatial (discrete ≔ p)
   > def prod (A B : Type) : Type ≔ data [ pair. (a : A) (b : B) ]
   > def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]
   > def fst (A B :♭| Type) (u :♭| prod A B) : A ≔ match u [ pair. a b ↦ a ]
@@ -72,7 +72,7 @@ The whole match can be degenerated, which filters the environment but not the ma
 
   $ cat >degen.ny <<EOF
   > option parametric p (rel, Br) ≔ 2
-  > option modal ≔ spatial (discrete ≔ p)
+  > and modal ≔ spatial (discrete ≔ p)
   > import "prelude"
   > def ap (A B :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) (b0 b1 :♭| B) (b2 :♭| Br B b0 b1)
   >   : Br (Br A) (rel a0) (rel a1) a2 a2
@@ -88,7 +88,7 @@ An argument of a constructor that is itself annotated by a discrete modality is 
 
   $ cat >boundary.ny <<EOF
   > option parametric p (rel, Br) ≔ 2
-  > option modal ≔ spatial (discrete ≔ p)
+  > and modal ≔ spatial (discrete ≔ p)
   > import "prelude"
   > def mix (A B :♭| Type) : Type ≔ data [ mk. (a :♭| A) (b : B) ]
   > def mixb (A B :♭| Type) (u0 u1 :♭| mix A B) (u2 :♭| Br (mix A B) u0 u1) : prod A B
@@ -132,7 +132,7 @@ Nested and deep matches, indexed datatypes, nondependent matches, explicit motiv
 
   $ cat >various.ny <<EOF
   > option parametric p (rel, Br) ≔ 2
-  > option modal ≔ spatial (discrete ≔ p)
+  > and modal ≔ spatial (discrete ≔ p)
   > import "prelude"
   > def nested (A B C :♭| Type) (u0 u1 :♭| prod (prod A B) C) (u2 :♭| Br (prod (prod A B) C) u0 u1) : prod A A
   >   ≔ match u2 [ pair. {x0} {x1} x2 c ⤇ match x2 [ pair. a b ⤇ pair. a.0 a.1 ] ]
@@ -162,7 +162,7 @@ The context containing such a cube of variables can be degenerated, to check hig
 
   $ cat >degctx.ny <<EOF
   > option parametric p (rel, Br) ≔ 2
-  > option modal ≔ spatial (discrete ≔ p)
+  > and modal ≔ spatial (discrete ≔ p)
   > import "prelude"
   > def C (A :♭| Type) (P : (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) → Type) (u0 u1 :♭| prod A A) (u2 :♭| Br (prod A A) u0 u1) : Type
   >   ≔ match u2 [ pair. a b ⤇ codata [
@@ -187,7 +187,7 @@ A window that is also pellucid allows recursion.
 
   $ cat >recursive.ny <<EOF
   > option parametric p (rel, Br) ≔ 1
-  > option modal ≔ tconn (discrete ≔ p)
+  > and modal ≔ tconn (discrete ≔ p)
   > def List (A : Type) : Type ≔ data [ nil. | cons. (x : A) (xs : List A) ]
   > def eq (A : Disc) (a : A) : A → Disc ≔ data [ rfl. : eq A a a ]
   > def fold (A :◇| Type) (B : Disc) (f : (a0 :◇| A) (a1 :◇| Br A a0) → B → B) (b : B) (u0 :◇| List A) (u1 :◇| Br (List A) u0) : B
@@ -215,7 +215,7 @@ In arity zero, there are no boundaries.
 
   $ cat >nullary.ny <<EOF
   > option parametric p (rel, Br) ≔ 0
-  > option modal ≔ spatial (discrete ≔ p)
+  > and modal ≔ spatial (discrete ≔ p)
   > def prod (A B : Type) : Type ≔ data [ pair. (a : A) (b : B) ]
   > def bfst (A B :♭| Type) (u :♭| Br (prod A B) .) : Br A . ≔ match u [ pair. a b ⤇ a ]
   > about bfst

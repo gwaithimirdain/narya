@@ -258,46 +258,37 @@ Based on `proof-script-generic-parse-cmdstart'."
 	(if (proof-script-generic-parse-find-comment-end) 'comment)
     ;; Handle non-comments: assumed to be commands
     (when (looking-at proof-script-command-start-regexp)
-      ;; A run of consecutive "option" commands, such as the option
-      ;; block at the beginning of a buffer, is processed as one
-      ;; command, since Narya fixes the type theory at its end.
-      (let ((option (looking-at narya-option-regexp))
-            found)
-        ;; We've got at least the beginnings of a command, skip past it
-        (goto-char (match-end 0))
-        ;; Find next command start or end of buffer, skipping over
-        ;; command keywords that occur inside comments or strings (such
-        ;; as a comment in the middle of a mutual definition that
-        ;; contains the word "about" or "end").  If we're in a run of
-        ;; "option" commands and the next command is another one, skip
-        ;; past it too.
-        (while (progn
-                 (while (and (setq found
-                                   (and (re-search-forward proof-script-command-start-regexp nil 'movetolimit)
-                                        (goto-char (match-beginning 0))))
-                             (proof-buffer-syntactic-context))
-                   (forward-char 1))
-                 (and option found (looking-at narya-option-regexp)))
-          (goto-char (match-end 0)))
-        (when (or found
-                  (eq (point) (point-max)))
-          ;; If we're in an unclosed comment, back out of it
-          (when (proof-looking-at-syntactic-context)
-            (while (proof-looking-at-syntactic-context)
-              (backward-char 1))
-            ;; That backs up too far
-            (forward-char 1))
-          ;; Then back across complete comments
-          (narya-skip-comments-backwards)
-          'cmd))))))
+      ;; We've got at least the beginnings of a command, skip past it
+      (goto-char (match-end 0))
+      ;; Find next command start or end of buffer, skipping over
+      ;; command keywords that occur inside comments or strings (such
+      ;; as a comment in the middle of a mutual definition that
+      ;; contains the word "about" or "end").
+      (when (or (let (found)
+                  (while (and (setq found
+                                    (and (re-search-forward proof-script-command-start-regexp nil 'movetolimit)
+                                         (goto-char (match-beginning 0))))
+                              (proof-buffer-syntactic-context))
+                    (forward-char 1))
+                  found)
+                (eq (point) (point-max)))
+        ;; If we're in an unclosed comment, back out of it
+	(when (proof-looking-at-syntactic-context)
+          (while (proof-looking-at-syntactic-context)
+            (backward-char 1))
+          ;; That backs up too far
+          (forward-char 1))
+        ;; Then back across complete comments
+        (narya-skip-comments-backwards)
+        'cmd)))))
 
 (defun narya-option-command-p (cmd)
-  "Non-nil if the command text CMD is a run of \"option\" commands."
+  "Non-nil if the command text CMD is an \"option\" command."
   (and (stringp cmd)
        (string-match-p (concat "\\`[ \t\n]*" narya-option-regexp) cmd)))
 
 (defun narya-option-block-end ()
-  "The end of the run of \"option\" commands at the beginning of the buffer.
+  "The end of the \"option\" command at the beginning of the buffer.
 Return nil if the buffer doesn't begin with an \"option\" command."
   (save-excursion
     (goto-char (point-min))
@@ -307,7 +298,7 @@ Return nil if the buffer doesn't begin with an \"option\" command."
       (point))))
 
 (defun narya-process-option-block ()
-  "Process the \"option\" commands at the beginning of the script buffer.
+  "Process the \"option\" command at the beginning of the script buffer.
 Do nothing if anything in the buffer has already been processed.  The
 options fix Narya's type theory, so they have to be processed before
 anything else is sent to it, such as a term to normalize, that would
@@ -772,9 +763,9 @@ handling in Proof General."
     ;; Otherwise, if they're editing entirely within the overlay, don't retract.
     (and ovl (< (overlay-start ovl) beg) (< end (overlay-end ovl)))))
 
-;; The "option" commands at the beginning of a buffer fix Narya's type
-;; theory, which can't be changed afterwards, so they can't be retracted
-;; without restarting Narya.  When a retraction would retract them, we
+;; The "option" command at the beginning of a buffer fixes Narya's type
+;; theory, which can't be changed afterwards, so it can't be retracted
+;; without restarting Narya.  When a retraction would retract it, we
 ;; offer to do that instead.  Otherwise we refuse, which also prevents an
 ;; edit in the locked region that would have caused the retraction.
 (define-advice proof-retract-target

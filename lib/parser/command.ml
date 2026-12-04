@@ -132,15 +132,12 @@ module Command = struct
             `Variables of Whitespace.t list * (Whitespace.t list * string * Whitespace.t list) list
           ];
       }
-    (* An "option" command sets part of the type theory (see Core.Options).  Unlike a "display" command, it can only appear at the very beginning of a file, before any command that checks anything, since the internal design doesn't allow the type theory to change partway through a run.  Its arguments are stored as the raw words that were parsed, together with their whitespace, so that the command can be reformatted faithfully; the meaning extracted from them is stored alongside in [options]. *)
+    (* An "option" command sets the type theory (see Core.Options), as a list of settings joined by "and", such as "option parametric p ≔ 2 and modal ≔ spatial".  There can be only one, and unlike a "display" command, it can only appear at the very beginning of a file, before any command that checks anything, since the internal design doesn't allow the type theory to change partway through a run. *)
     | Option of {
         wsoption : Whitespace.t list;
-        (* The name of the option: "parametric", "modal", or an abbreviation like "dtt". *)
-        what : string;
-        wswhat : Whitespace.t list;
-        args : option_args;
-        (* What this command contributes to the options in force. *)
-        options : Options.partial;
+        first : option_setting;
+        (* The other settings, each with the whitespace following the "and" that introduces it. *)
+        rest : (Whitespace.t list * option_setting) list;
       }
     | Undo of { wsundo : Whitespace.t list; count : int; wscount : Whitespace.t list }
     | Section of {
@@ -161,7 +158,17 @@ module Command = struct
     | Bof of Whitespace.t list
     | Eof
 
-  (* The arguments of an "option" command. *)
+  (* One setting of an "option" command.  Its arguments are stored as the raw words that were parsed, together with their whitespace, so that the command can be reformatted faithfully; the meaning extracted from them is stored alongside in [options]. *)
+  and option_setting = {
+    (* The name of the setting: "parametric", "modal", or an abbreviation like "dtt". *)
+    what : string;
+    wswhat : Whitespace.t list;
+    args : option_args;
+    (* What this setting contributes to the options in force. *)
+    options : Options.partial;
+  }
+
+  (* The arguments of a setting in an "option" command. *)
   and option_args =
     (* A direction of parametricity: "parametric p (rel, Br) ≔ 2 (external)".  The letter naming the direction comes first, followed by its reflexivity names if any; the arity comes after the ≔, followed by any flags. *)
     | Direction of {
@@ -1015,8 +1022,7 @@ module Parse = struct
     let* fields = optional option_parens in
     return (Command.Modal { wscoloneq; theory; fields })
 
-  let option =
-    let* wsoption = token Option in
+  let option_setting =
     let* what, wswhat = option_word in
     let* args =
       match what with
@@ -1024,7 +1030,17 @@ module Parse = struct
       | "modal" -> option_modal
       | _ -> return Command.Noargs in
     let options = interpret_option what args in
-    return (Command.Option { wsoption; what; wswhat; args; options })
+    return { Command.what; wswhat; args; options }
+
+  let option =
+    let* wsoption = token Option in
+    let* first = option_setting in
+    let* rest =
+      zero_or_more
+        (let* wsand = token And in
+         let* setting = option_setting in
+         return (wsand, setting)) in
+    return (Command.Option { wsoption; first; rest })
 
   let undo =
     let* wsundo = token Undo in
@@ -1159,44 +1175,20 @@ module Parse = struct
   let has_consumed_end p = C.Lex_and_parse.has_consumed_end p
 end
 
-(* Parse a single command entered interactively. *)
-let parse_single (content : string) : Whitespace.t list * Command.t option =
+(* Parse a single command entered interactively.  See Parse.restart_parse for before_theory. *)
+let parse_single ?before_theory (content : string) : Whitespace.t list * Command.t option =
   let src : source = `String { content; title = None } in
   let p, src = Parse.start_parse ~or_echo:true src in
   match Parse.final p with
   | Bof ws ->
-      let p, src = Parse.restart_parse ~or_echo:true p src in
+      let p, src = Parse.restart_parse ~or_echo:true ?before_theory p src in
       let cmd = Parse.final p in
       if cmd <> Eof then
-        let p, _ = Parse.restart_parse ~or_echo:true p src in
+        let p, _ = Parse.restart_parse ~or_echo:true ?before_theory p src in
         let eof = Parse.final p in
         if eof = Eof then (ws, Some cmd) else Core.Reporter.fatal Too_many_commands
       else (ws, None)
   | _ -> Core.Reporter.fatal (Anomaly "interactive parse doesn't start with Bof")
-
-(* Parse the input of one interaction in interactive or ProofGeneral mode.  This is a single command, or a sequence of "option" commands, which ProofGeneral sends together as the option block at the beginning of a buffer.  See Parse.restart_parse for before_theory. *)
-let parse_interactive ?before_theory (content : string) : Whitespace.t list * Command.t list =
-  let src : source = `String { content; title = None } in
-  let p, src = Parse.start_parse ~or_echo:true src in
-  match Parse.final p with
-  | Bof ws -> (
-      let p, src = Parse.restart_parse ~or_echo:true ?before_theory p src in
-      match Parse.final p with
-      | Eof -> (ws, [])
-      | Option _ as cmd ->
-          (* Anything after an "option" command must be another one.  A command depending on the type theory is an error, so we don't fix the type theory for it. *)
-          let before_theory = Option.map (fun _ () -> fatal Too_many_commands) before_theory in
-          let rec more p src cmds =
-            let p, src = Parse.restart_parse ~or_echo:true ?before_theory p src in
-            match Parse.final p with
-            | Eof -> (ws, Bwd.to_list cmds)
-            | Option _ as cmd -> more p src (Snoc (cmds, cmd))
-            | _ -> fatal Too_many_commands in
-          more p src (Snoc (Emp, cmd))
-      | cmd ->
-          let p, _ = Parse.restart_parse ~or_echo:true ?before_theory p src in
-          if Parse.final p = Eof then (ws, [ cmd ]) else fatal Too_many_commands)
-  | _ -> fatal (Anomaly "interactive parse doesn't start with Bof")
 
 (* Display a hole's context and type.  The printer for PHole re-evaluates them in the current global state, so that the user sees an up-to-date goal. *)
 let show_hole = function
@@ -1233,7 +1225,7 @@ let needs_interactive : Command.t -> bool = function
   | Solve _ | Split _ | Show _ | Undo _ -> true
   | _ -> false
 
-(* Whether a command doesn't depend on the type theory, so that it can be executed before the type theory is fixed, and doesn't end the block of "option" commands at the beginning of a source.  In particular, ProofGeneral sends a "chdir" before the first command in a buffer.  These must be the commands parsed by Parse.pretheory_command. *)
+(* Whether a command doesn't depend on the type theory, so that it can be executed before the type theory is fixed, and doesn't end the option block at the beginning of a source, so it can precede the "option" command.  In particular, ProofGeneral sends a "chdir" before the first command in a buffer.  These must be the commands parsed by Parse.pretheory_command. *)
 let precedes_theory : Command.t -> bool = function
   | Option _ | Chdir _ | Display _ | Show _ | Undo _ -> true
   | _ -> false
@@ -1314,7 +1306,7 @@ let pp_before_term (ws : Whitespace.t list) : PPrint.document =
 
 (* Most execution of commands we can do here, but there are a few things where we need to call out to the executable: noting when an effectual action like 'echo' is taken (for recording warnings in compiled files), loading another file, and recording a type theory option (whose accumulated value is per-file state belonging to the loader).  So this function takes a few callbacks as arguments. *)
 let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
-    ~(declare_option : Options.partial -> unit) (cmd : Command.t) :
+    ~(declare_option : Options.partial list -> unit) (cmd : Command.t) :
     int option * (int * int * int) list =
   (match (Origin.current (), needs_interactive cmd) with
   | Top, true | File _, true -> fatal (Forbidden_interactive_command (to_string cmd))
@@ -1849,9 +1841,9 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
           Display.modify (fun s -> { s with variables });
           emit (Display_set ("variables", String.concat "," variables)));
       (None, [])
-  | Option { options; _ } ->
-      (* The loader accumulates the options declared by each source and fixes the type theory at the end of its option block; see Execute.end_option_block.  This isn't undoable: once the type theory has been fixed, the only way to change it is to restart Narya, and the same goes for the options that will fix it. *)
-      declare_option options;
+  | Option { first; rest; _ } ->
+      (* This fixes the type theory (see Execute.declare_option), so it isn't undoable: the only way to change the type theory is to restart Narya. *)
+      declare_option (first.options :: List.map (fun (_, s) -> s.options) rest);
       (None, [])
   | Undo { count; _ } -> (
       match Origin.undo ~count () with
@@ -2121,7 +2113,7 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
           | _ -> [] in
         (0, data.printed_term, rest)
     (* Unlike "display", "option" commands belong in source files, so they have to be reformatted faithfully.  We print the words exactly as they were parsed, each followed by its own whitespace, with the whitespace of the very last word split off and returned for the next command. *)
-    | Option { wsoption; what; wswhat; args; _ } ->
+    | Option { wsoption; first; rest } ->
         (* The parentheses bind tightly to the words just inside them, and each comma to the word just before it; the whitespace that follows an opening parenthesis or a comma is stored with the word after it, so we pair each word's document with the whitespace introducing the *next* one. *)
         let pp_parens (p : option_parens) =
           let n = List.length p.clauses in
@@ -2150,8 +2142,9 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
                      (Token.pp LParen ^^ pp_ws `None p.wslparen ^^ d, ws) :: rest
                  | items -> items)
                p.clauses) in
-        let items =
-          [ (Token.pp Option, wsoption); (utf8string what, wswhat) ]
+        (* The words of one setting, beginning with the "option" or "and" that introduces it. *)
+        let items tok wstok { what; wswhat; args; _ } =
+          [ (Token.pp tok, wstok); (utf8string what, wswhat) ]
           @
           match args with
           | Direction { letter; wsletter; names; wscoloneq; arity; wsarity; flags } ->
@@ -2171,8 +2164,18 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
           | (d, ws) :: items ->
               let doc, rest = go items in
               (d ^^ pp_ws `Nobreak ws ^^ doc, rest) in
-        let doc, rest = go items in
-        (indent, group (nest 2 doc), rest)
+        (* Each "and" begins a new line. *)
+        let rec all doc first_items = function
+          | [] ->
+              let d, rest = go first_items in
+              (doc ^^ group (nest 2 d), rest)
+          | (wsand, setting) :: more ->
+              let d, ws = go first_items in
+              all
+                (doc ^^ group (nest 2 d) ^^ pp_ws `Hard (Whitespace.normalize_no_blanks ws))
+                (items And wsand setting) more in
+        let doc, rest = all empty (items Option wsoption first) rest in
+        (indent, doc, rest)
     | Section { wssection; prefix; wsprefix; wscoloneq } ->
         let ws, rest = Whitespace.split wscoloneq in
         (* Since we pp a command *after* executing it, the indent is too large for the 'section' command. *)

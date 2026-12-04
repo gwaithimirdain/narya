@@ -441,7 +441,7 @@ If the modality is discrete, the bound terms it annotates are not raised by the 
 
   $ cat >hdiscrete.ny <<EOF
   > option parametric p (rel, Br) ≔ 2
-  > option modal ≔ coreflector (discrete ≔ p)
+  > and modal ≔ coreflector (discrete ≔ p)
   > def f3 (A :♭| Type) (a0 :♭| A) (C : Type) (c0 c1 : C) (c2 : Br C c0 c1) : Br C c0 c1 ≔ let⁽ᵖ⁾ only B :♭| Type ≔ A and y :♭| B ≔ a0 and D : Type ≔ Br C and z : D ≔ c2 in z
   > def f4 (A :♭| Type) (a0 :♭| A) (C : Type) (c0 c1 : C) (c2 : Br C c0 c1) : Br A a0 a0 ≔ let⁽ᵖ⁾ only B :♭| Type ≔ A and y :♭| B ≔ a0 and D : Type ≔ Br C and z : D ≔ c2 in y
   > EOF
@@ -458,7 +458,7 @@ However, a discrete modality doesn't remove the dimension of the type itself.
 
   $ cat >hdiscrete2.ny <<EOF
   > option parametric p (rel, Br) ≔ 2
-  > option modal ≔ coreflector (discrete ≔ p)
+  > and modal ≔ coreflector (discrete ≔ p)
   > def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]
   > def f5 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) : Br A a0 a1 ≔ let only B :♭| Type ≔ A and x :♭| Br B ≔ a2 in x
   > about f5
@@ -880,7 +880,7 @@ Locks and keys can occur in a higher-dimensional let-only, and a discrete lock f
 
   $ cat >dlocks.ny <<EOF
   > option parametric p (rel, Br) ≔ 2
-  > option modal ≔ coreflector (discrete ≔ p)
+  > and modal ≔ coreflector (discrete ≔ p)
   > def ♭ (A :♭| Type) : Type ≔ data [ ♭. (x :♭| A) ]
   > def u (A :♭| Type) (a :♭| A) : ♭ (Br A a a) ≔ ♭. (let⁽ᵖ⁾ only B :♭| Type ≔ A and lock ♭ and y : B ≔ rel a in y)
   > EOF

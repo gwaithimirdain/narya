@@ -327,7 +327,7 @@ module Code = struct
     | Invalid_option : string * string -> t
     | Conflicting_options : string * string * string list -> t
     | Invalid_options : string list -> t
-    | Option_not_at_start : t
+    | Option_not_at_start : [ `After_command | `Repeated ] -> t
     | No_such_hole : int -> t
     | Invalid_split : [ `Term | `Goal ] * string -> t
     | Forbidden_interactive_command : string -> t
@@ -518,7 +518,7 @@ module Code = struct
     | Invalid_option _ -> Error
     | Conflicting_options _ -> Error
     | Invalid_options _ -> Error
-    | Option_not_at_start -> Error
+    | Option_not_at_start _ -> Error
     | No_such_hole _ -> Error
     | Invalid_split _ -> Error
     | Hole_solved _ -> Info
@@ -722,7 +722,7 @@ module Code = struct
     | Invalid_option _ -> "E2320"
     | Conflicting_options _ -> "E2321"
     | Invalid_options _ -> "E2322"
-    | Option_not_at_start -> "E2323"
+    | Option_not_at_start _ -> "E2323"
     (* chdir *)
     | Directory_changed _ -> "I2310"
     (* echo *)
@@ -1304,9 +1304,11 @@ module Code = struct
           textf "conflicting type theory options between@ %s@ and@ %s:@ %s" src1 src2
             (String.concat ", " diffs)
       | Invalid_options msgs -> textf "invalid type theory options:@ %s" (String.concat ", " msgs)
-      | Option_not_at_start ->
+      | Option_not_at_start `After_command ->
           textf
-            "'option' commands must come at the beginning of a file,@ before any other command:@ the@ type@ theory@ can't@ change@ partway@ through@ a@ run"
+            "an 'option' command must come at the beginning of a file,@ before any other command:@ the@ type@ theory@ can't@ change@ partway@ through@ a@ run"
+      | Option_not_at_start `Repeated ->
+          textf "there can be only one 'option' command:@ join all the settings with 'and'"
       | No_such_hole i -> textf "no open hole numbered %d" i
       | Invalid_split (which, str) ->
           textf "invalid split: %s belongs to a %s"

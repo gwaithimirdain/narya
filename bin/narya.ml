@@ -8,6 +8,7 @@ open Parser
 open React
 open Lwt
 open LTerm_text
+open Print
 open PPrint
 open Top
 
@@ -234,10 +235,12 @@ let rec repl terminal history buf =
               | _ -> ())
         @@ fun () ->
           (* This fixes the type theory before parsing the command, if it depends on it. *)
-          let _, cmds = Execute.parse_interactive str in
-          (* We ignore the hole data, which is only for ProofGeneral. *)
-          let _ = Execute.execute_interactive cmds in
-          Global.notify_holes () );
+          match Execute.parse_interactive str with
+          | _, Some cmd ->
+              (* We ignore the hole data, which is only for ProofGeneral. *)
+              let _ = Execute.execute_command cmd in
+              Global.notify_holes ()
+          | _ -> () );
         LTerm_history.add history (Zed_string.of_utf8 (String.trim str));
         repl terminal history None)
       else (
@@ -310,9 +313,9 @@ let rec interact_pg () : unit =
         try
           (* This fixes the type theory before parsing the command, if it depends on it. *)
           match Execute.parse_interactive cmd with
-          | _, [] -> ()
-          | prews, cmds ->
-              let offset, newholes = Execute.execute_interactive cmds in
+          | _, None -> ()
+          | prews, Some cmd ->
+              let offset, newholes = Execute.execute_command cmd in
               let offset = Option.value ~default:0 offset in
               Global.notify_holes ();
               Format.printf "\x0C[goals]\x0C\n%!";
@@ -322,21 +325,23 @@ let rec interact_pg () : unit =
                   Format.printf "\n\n%!")
                 [ !holes ];
               Format.printf "\x0C[data]\x0C\n%!";
-              if List.exists Parser.Command.parenthesized cmds then Format.printf "parenthesized\n"
+              if Parser.Command.parenthesized cmd then Format.printf "parenthesized\n"
               else Format.printf "unparenthesized\n";
               Format.printf "%s\n" (Origin.to_string (Origin.current ()));
               Mlist.miter
                 (fun [ (h, s, e) ] -> Format.printf "%d %d %d\n" h (s - offset) (e - offset))
                 [ newholes ];
               Format.printf "\x0C[reformat]\x0C\n%!";
-              ToChannel.pretty 1.0 (Display.columns ()) stdout (Execute.pp_interactive prews cmds)
+              let pcmd, wcmd = Parser.Command.pp_command cmd in
+              ToChannel.pretty 1.0 (Display.columns ()) stdout
+                (pp_ws `None prews ^^ pcmd ^^ pp_ws `None wcmd)
         with Sys.Break -> Reporter.fatal Break);
     interact_pg ()
   with End_of_file -> ()
 
 let () =
   try
-    (* Note that the mode theory is not installed here: the type theory isn't fixed until the leading "option" commands of the first source have been read.  See Top.install_options. *)
+    (* Note that the mode theory is not installed here: the type theory isn't fixed until the "option" command of the first source, if any, has been read.  See Top.install_options. *)
     let use_ansi = if !use_ansi then Some true else None in
     run_top ?use_ansi ~install_hott:Hott.install @@ fun () ->
     (* Note: run_top executes the input files, so here we only have to do the interaction. *)

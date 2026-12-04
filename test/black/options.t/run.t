@@ -1,8 +1,8 @@
-The type theory in force is determined by the "option" commands at the beginning of a
+The type theory in force is determined by the "option" command at the beginning of a
 source file, rather than by command-line flags.  A file specifies a *complete* set of
-options: the absence of an "option parametric" command asserts higher observational type
-theory just as positively as its presence asserts parametricity, and the absence of an
-"option modal" command asserts the trivial mode theory.  All the sources loaded in a single
+options: the absence of a "parametric" setting asserts higher observational type theory
+just as positively as its presence asserts parametricity, and the absence of a "modal"
+setting asserts the trivial mode theory.  All the sources loaded in a single
 run must therefore agree.
 
 A file declaring nothing gets the default theory.
@@ -138,14 +138,63 @@ partway through a run.
 
   $ narya late.ny
    ￫ error[E2323]
-   ￮ 'option' commands must come at the beginning of a file,
+   ￮ an 'option' command must come at the beginning of a file,
      before any other command: the type theory can't change partway through a
      run
   
   [1]
 
-The "option" block ends at the first command that depends on the type theory, even if that
-command fails.
+Several settings are joined with "and" in a single "option" command; there can't be two.
+
+  $ narya twooptions.ny
+   ￫ error[E2323]
+   ￮ there can be only one 'option' command: join all the settings with 'and'
+  
+  [1]
+
+The reformatter puts each "and" on a new line, keeping comments.
+
+  $ cat oneline.ny > oneline2.ny
+
+  $ narya oneline2.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ cat oneline2.ny
+  option parametric p (rel, Br) ≔ 2
+  and modal ≔ spatial
+  
+  axiom A : Type
+  
+  echo A⁽ᵖ⁾
+
+  $ cat comments.ny > comments2.ny
+
+  $ narya comments2.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ cat comments2.ny
+  option {` the direction `} parametric p (rel, Br) ≔ 2 {` after the first setting `}
+  ` a line comment before and
+  and {` after and `} modal ≔ spatial ` at the end
+  
+  axiom A : Type
+  
+  echo A⁽ᵖ⁾
+
+  $ cp comments2.ny comments3.ny
+
+  $ narya comments3.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ diff comments2.ny comments3.ny
+
+A command that fails after the "option" command doesn't affect the type theory.
 
   $ narya failfirst.ny
    ￫ error[E0300]
@@ -158,14 +207,14 @@ command fails.
   
   [1]
 
-Commands that don't depend on the type theory can come before the "option" commands.
+Commands that don't depend on the type theory can come before the "option" command.
 
   $ narya displayfirst.ny
   Br A
     : Type⁽ᵖ⁾ A A
   
 
-A file can consist only of "option" commands, and then it fixes the type theory for the
+A file can consist only of an "option" command, and then it fixes the type theory for the
 rest of the run.
 
   $ narya onlyoptions.ny -e 'axiom A : Type echo Br A'
@@ -181,12 +230,12 @@ rest of the run.
   
   [1]
 
-Two "option" commands in the same file must also agree.
+The settings of an "option" command must also agree.
 
   $ narya selfconflict.ny
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'selfconflict.ny' and
-     an earlier 'option' command in it: arity (2 vs. 1)
+     an earlier setting in it: arity (2 vs. 1)
   
   [1]
 
@@ -224,7 +273,7 @@ there is.
   $ narya baddiscrete.ny
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'baddiscrete.ny' and
-     an earlier 'option' command in it: direction letter (q vs. p)
+     an earlier setting in it: direction letter (q vs. p)
   
   [1]
 
@@ -322,39 +371,29 @@ Files imported interactively use the same type theory.
   Br A
     : Type⁽ᵖ⁾ A A
 
-In ProofGeneral, the "option" commands at the beginning of a buffer are sent together, and
-fix the type theory at once.  They can't be undone: the only way to change the type theory
-is to restart Narya.
+In ProofGeneral, the "option" command fixes the type theory at once.  It can't be undone: the
+only way to change the type theory is to restart Narya.
 
-  $ printf 'option parametric p ≔ 2\n` the modes\noption modal ≔ spatial\n\f\naxiom A : Type\n\f\necho A⁽ᵖ⁾\n\f\nundo 2\n\f\n' | narya -proofgeneral | pgfilter
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2 and modal ≔ spatial' 'axiom A : Type' 'echo A⁽ᵖ⁾' 'undo 2' | narya -proofgeneral | pgfilter
    ￮ axiom A assumed
   A⁽ᵖ⁾
     : Type⁽ᵖ⁾ A A
    ￮ not enough commands to undo
 
-So a later "option" command can't add anything to them...
+So there can't be another "option" command...
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'option modal ≔ spatial' | narya -proofgeneral | pgfilter
-   ￮ conflicting type theory options between interactive input and
-     the options already in force: mode theory (spatial vs. trivial)
+   ￮ there can be only one 'option' command: join all the settings with 'and'
 
 ...and it can't follow a command that depends on the type theory.
 
-  $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'axiom A : Type' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
+  $ printf '%s\n\f\n' 'axiom A : Type' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
    ￮ axiom A assumed
-   ￮ 'option' commands must come at the beginning of a file,
+   ￮ an 'option' command must come at the beginning of a file,
      before any other command: the type theory can't change partway through a
      run
 
-Nothing else can be sent together with them.
-
-  $ printf 'option parametric p ≔ 2\naxiom A : Type\n\f\naxiom A : Type\n\f\necho A⁽ᵉ⁾\n\f\n' | narya -proofgeneral | pgfilter
-   ￮ too many commands: enter one at a time
-   ￮ axiom A assumed
-  Id A
-    : Type⁽ᵉ⁾ A A
-
-If they fail, they have no effect, and can be corrected.
+If it fails, it has no effect, and can be corrected.
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2 (external)' 'option parametric p ≔ 2' 'axiom A : Type' 'echo A⁽ᵖ⁾' | narya -proofgeneral | pgfilter
    ￮ invalid type theory options:
@@ -363,9 +402,9 @@ If they fail, they have no effect, and can be corrected.
   A⁽ᵖ⁾
     : Type⁽ᵖ⁾ A A
 
-  $ printf 'option parametric p ≔ 2\noption parametric d ≔ 2\n\f\noption parametric d ≔ 2\n\f\naxiom A : Type\n\f\necho A⁽ᵈ⁾\n\f\n' | narya -proofgeneral | pgfilter
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2 and parametric d ≔ 2' 'option parametric d ≔ 2' 'axiom A : Type' 'echo A⁽ᵈ⁾' | narya -proofgeneral | pgfilter
    ￮ conflicting type theory options between interactive input and
-     an earlier 'option' command in it: direction letter (d vs. p)
+     an earlier setting in it: direction letter (d vs. p)
    ￮ axiom A assumed
   A⁽ᵈ⁾
     : Type⁽ᵈ⁾ A A

@@ -6,7 +6,7 @@ The combination of options
 .. code-block:: none
 
    option parametric d ≔ 1 (external)
-   option modal ≔ tconn (discrete ≔ d)
+   and modal ≔ tconn (discrete ≔ d)
 
 is closely related to `displayed type theory <https://arxiv.org/abs/2311.18781>`_ (dTT), and as such can be selected with the single command
 

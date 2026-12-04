@@ -239,7 +239,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
             | _ -> Reporter.fatal (Invalid_variable [ x ]))
           (String.split_on_char ',' str)
     | None -> () );
-  (* The type theory itself isn't installed here: it isn't known until the leading "option" commands of the first source have been read.  See [install_options] below and Execute.fix_options. *)
+  (* The type theory itself isn't installed here: it isn't known until the "option" command of the first source, if any, has been read.  See [install_options] below and Execute.fix_options. *)
   Reporter.run
     ~emit:(fun d ->
       if !verbose || d.severity = Error || d.severity = Warning then
@@ -282,6 +282,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
           imported = Execute.Filenames.empty;
           actions = false;
           source = "the command line";
+          total = false;
         }
     @@ fun () ->
     Mbwd.miter
@@ -311,7 +312,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
     Scope.set_visible (Execute.Loaded.get_scope ());
     if interactive then (
       Origin.set_interactive ();
-      (* For messages about the "option" commands of interactive input. *)
+      (* For messages about the "option" command of interactive input. *)
       Execute.Loading.modify (fun s -> { s with source = "interactive input" }));
     f ()
   with Failure str -> fatal (Anomaly ("failure: " ^ str))

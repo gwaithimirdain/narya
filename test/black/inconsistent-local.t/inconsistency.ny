@@ -1,5 +1,5 @@
 option parametric p (rel, Br) ≔ 2
-option modal ≔ inconsistent local
+and modal ≔ inconsistent local
 
 def ∇ (A :∇| Disc) : Type ≔ sig ( (_ :□| _) .∇ : A )
 

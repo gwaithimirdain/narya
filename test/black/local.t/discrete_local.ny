@@ -1,5 +1,5 @@
 option parametric p (rel, Br) ≔ 2
-option modal ≔ local (discrete ≔ p)
+and modal ≔ local (discrete ≔ p)
 
 ` In the discrete variant, ∇ is not tangible, so it can't appear in the
 ` argument of a datatype; but the rest of the normalization is the same.

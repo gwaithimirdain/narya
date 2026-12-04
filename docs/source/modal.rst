@@ -23,7 +23,7 @@ The currently available mode theories are summarized in the :ref:`List of mode t
 
    option modal ≔ composable functors
 
-This command can also be given a parenthesized, comma-separated list of clauses that customize the mode theory, as described below.  Like all option commands, it must appear in *every* file that uses that mode theory.  A file without an ``option modal`` command defaults to the ``trivial`` mode theory, which has one mode and only the identity modality and modal cell.
+This command can also be given a parenthesized, comma-separated list of clauses that customize the mode theory, as described below.  Like all options, it must appear in *every* file that uses that mode theory; it can be combined with a ``parametric`` setting as in ``option parametric p ≔ 2 and modal ≔ composable functors``.  A file without a ``modal`` setting defaults to the ``trivial`` mode theory, which has one mode and only the identity modality and modal cell.
 
 For illustration purposes, in the rest of this section we will use the following example mode theories:
 

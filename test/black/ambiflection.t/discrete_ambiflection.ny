@@ -1,5 +1,5 @@
 option parametric p (rel, Br) ≔ 1
-option modal ≔ ambiflection (discrete ≔ p)
+and modal ≔ ambiflection (discrete ≔ p)
 
 ` △□ is a *discrete* self-adjoint (co)monad on Type: working under a △□ lock filters out the
 ` parametric dimension, exactly like -discrete-ambiflector's ♮ (of which △□ here is the two-mode

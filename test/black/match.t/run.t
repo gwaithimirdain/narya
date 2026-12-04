@@ -639,7 +639,7 @@ Boundary patterns must be followed by the pattern they belong to.
 
 An argument of a constructor that is modally filtered down to dimension zero has only one face, so in a higher-dimensional match with ↦ it is named by a single variable, which is not a cube variable.
 
-  $ narya -e 'option parametric p (rel, Br) ≔ 2 option modal ≔ coreflector (discrete ≔ p) def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]' -e 'def D : Type ≔ data [ c. (x :♭| ℕ) (y : ℕ) ]' -e 'def h (d0 d1 : D) (d2 : Br D d0 d1) : ℕ ≔ match d2 [ c. x {y0} {y1} y2 ↦ x ]' -e 'about h'
+  $ narya -e 'option parametric p (rel, Br) ≔ 2 and modal ≔ coreflector (discrete ≔ p) def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]' -e 'def D : Type ≔ data [ c. (x :♭| ℕ) (y : ℕ) ]' -e 'def h (d0 d1 : D) (d2 : Br D d0 d1) : ℕ ≔ match d2 [ c. x {y0} {y1} y2 ↦ x ]' -e 'about h'
   d0 d1 d2 ↦ match d2 [ c. x {y0} {y1} y2 ↦ x ]
     : (d0 : D) (d1 : D) (d2 : D⁽ᵖ⁾ d0 d1) → ℕ
   

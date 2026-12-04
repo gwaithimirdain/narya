@@ -48,7 +48,7 @@ In fact, Narya's ``external`` flag is a little more permissive than this.  Follo
 .. code-block:: none
 
    option parametric p (rel, Br) ≔ 2 (external)
-   option modal ≔ adjunction (discrete ≔ p)
+   and modal ≔ adjunction (discrete ≔ p)
 
 we can compute bridges of any ``△□``-modal object.
 
