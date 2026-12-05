@@ -360,22 +360,17 @@ let name_of c =
 
 (* Check that a new name isn't one that belongs to the type theory, and whether it will shadow something else in the export namespace, warning if so. *)
 let check_name name loc =
-  (match Trie.find_singleton name !theory_names with
-  | Some ((_, oldloc), _) ->
-      let extra_remarks =
-        match oldloc with
-        | Some loc -> [ Asai.Diagnostic.loctext ~loc "defined by the type theory" ]
-        | None -> [] in
-      fatal ?loc ~extra_remarks (Redefining_theory_name name)
-  | None -> ());
-  match resolve_export name with
-  | Some ((_, oldloc), ()) ->
-      let extra_remarks =
-        match oldloc with
-        | Some loc -> [ Asai.Diagnostic.loctext ~loc "previous definition" ]
-        | None -> [] in
-      emit ?loc ~extra_remarks (Redefining_constant name)
-  | None -> ()
+  match Trie.find_singleton name !theory_names with
+  | Some _ -> fatal ?loc (Redefining_theory_name name)
+  | None -> (
+      match resolve_export name with
+      | Some ((_, oldloc), ()) ->
+          let extra_remarks =
+            match oldloc with
+            | Some loc -> [ Asai.Diagnostic.loctext ~loc "previous definition" ]
+            | None -> [] in
+          emit ?loc ~extra_remarks (Redefining_constant name)
+      | None -> ())
 
 (* Marshal a trie, and original names, to a channel. *)
 let to_channel chan trie flags =

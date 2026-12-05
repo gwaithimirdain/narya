@@ -393,20 +393,14 @@ The names of the bootstrap belong to the type theory, so they can't be redefined
    ￭ $TESTCASE_ROOT/redef.ny
    1 | def isBisim : Type ≔ sig ()
      ^ can't redefine isBisim, which belongs to the type theory
-   ￭ visible bootstrap
-   1 | def isBisim (A : Type) (B : Type) (R : A → B → Type) : Type ≔ codata [
-     ^ defined by the type theory
   
   [1]
 
   $ narya -e 'axiom A : Type section S ≔ def glue : Type ≔ A end'
    ￫ error[E2102]
    ￭ command-line exec string
-    1 | axiom A : Type section S ≔ def glue : Type ≔ A end
-      ^ can't redefine glue, which belongs to the type theory
-   ￭ visible bootstrap
-   11 | def glue (A : Type) (B : Type) (R : A → B → Type) (Rb : isBisim A B R)
-      ^ defined by the type theory
+   1 | axiom A : Type section S ≔ def glue : Type ≔ A end
+     ^ can't redefine glue, which belongs to the type theory
   
   [1]
 
