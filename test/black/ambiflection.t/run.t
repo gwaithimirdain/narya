@@ -108,7 +108,9 @@ The nonparametric ambiflection mode theory currently requires -parametric.
 
   $ narya -e "option modal ≔ ambiflection (discrete ≔ p) echo 1"
    ￫ error[E2325]
-   ￮ 'discrete' clause names direction p, but there is no 'parametric' setting
+   ￭ command-line exec string
+   1 | option modal ≔ ambiflection (discrete ≔ p) echo 1
+     ^ 'discrete' clause names direction p, but there is no 'parametric' setting
   
   [1]
 

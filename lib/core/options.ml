@@ -17,6 +17,7 @@ type t = {
   refl_char : char;
   refl_names : string list;
   internal : bool;
+  (* Mode theory *)
   theory : Theories.name;
   (* Renamings of the modes, modalities, and modal cells of the mode theory.  Empty means "leave them all at their defaults"; renaming is all-or-nothing per kind. *)
   modes : string list;
@@ -39,41 +40,6 @@ let defaults =
     modalcells = [];
     transparencies = [];
   }
-
-(* What one setting of an "option" command specifies.  The settings are bundled into packages rather than being individually selectable: a "parametric" setting specifies the arity, the direction names, and internality all at once, and a "modal" setting specifies the mode theory together with any renaming of its modes, modalities, and cells.  This is because those settings are not independent -- some mode theories are compatible only with certain arities, or only with external parametricity -- so allowing a file to specify one without the others would suggest a polymorphism that doesn't exist.  An abbreviation like "dtt" specifies both packages. *)
-type parametric = { arity : int; refl_char : char; refl_names : string list; internal : bool }
-
-type modal = {
-  mode_theory : Theories.name;
-  (* The direction of parametricity named by a "discrete" clause, which must be the one declared by the "parametric" setting. *)
-  discrete : char option;
-  mode_names : string list;
-  modality_names : string list;
-  modalcell_names : string list;
-  (* Sorted by modality name. *)
-  modality_transparencies : (string * Modality.transparency) list;
-}
-
-type setting = { parametric : parametric option; modal : modal option }
-
-(* Fill in the packages specified by some settings, which must specify each package at most once, with the defaults for those they don't specify. *)
-let of_settings (parametric : parametric option) (modal : modal option) : t =
-  let t =
-    match parametric with
-    | None -> defaults
-    | Some { arity; refl_char; refl_names; internal } ->
-        { defaults with hott = false; arity; refl_char; refl_names; internal } in
-  match modal with
-  | None -> t
-  | Some m ->
-      {
-        t with
-        theory = m.mode_theory;
-        modes = m.mode_names;
-        modalities = m.modality_names;
-        modalcells = m.modalcell_names;
-        transparencies = m.modality_transparencies;
-      }
 
 (* Descriptions of the individual fields, for reporting disagreements.  Each entry gives the name of the field, how to display one of its values, and how to extract it from a specification. *)
 type field = Field : string * ('a -> string) * (t -> 'a) -> field

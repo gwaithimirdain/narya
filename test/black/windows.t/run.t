@@ -434,13 +434,17 @@ There can be one clause for each generating modality, but only one.
 
   $ narya -e 'option modal ≔ functor (transparent ○ ≔ any, transparent ○ ≔ none) axiom A : DomType'
    ￫ error[E2320]
-   ￮ invalid 'option modal': duplicate transparency for modality '○'
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ any, transparent ○ ≔ none) axiom A : DomType
+     ^ invalid 'option modal': duplicate transparency for modality '○'
   
   [1]
 
   $ narya -e 'option modal ≔ functor (transparent ○ ≔ opaque) axiom A : DomType'
    ￫ error[E2320]
-   ￮ invalid 'option modal': unknown transparency 'opaque'
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ opaque) axiom A : DomType
+     ^ invalid 'option modal': unknown transparency 'opaque'
   
   [1]
 

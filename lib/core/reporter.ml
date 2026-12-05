@@ -328,7 +328,7 @@ module Code = struct
     | Conflicting_options : string * string * string list -> t
     | Invalid_options : string list -> t
     | Option_not_at_start : [ `After_command | `Repeated ] -> t
-    | Repeated_option_setting : [ `Parametric | `Modal ] -> t
+    | Option_clause_conflict : t
     | Discrete_direction : char * char option -> t
     | No_such_hole : int -> t
     | Invalid_split : [ `Term | `Goal ] * string -> t
@@ -521,7 +521,7 @@ module Code = struct
     | Conflicting_options _ -> Error
     | Invalid_options _ -> Error
     | Option_not_at_start _ -> Error
-    | Repeated_option_setting _ -> Error
+    | Option_clause_conflict -> Error
     | Discrete_direction _ -> Error
     | No_such_hole _ -> Error
     | Invalid_split _ -> Error
@@ -727,7 +727,7 @@ module Code = struct
     | Conflicting_options _ -> "E2321"
     | Invalid_options _ -> "E2322"
     | Option_not_at_start _ -> "E2323"
-    | Repeated_option_setting _ -> "E2324"
+    | Option_clause_conflict -> "E2324"
     | Discrete_direction _ -> "E2325"
     (* chdir *)
     | Directory_changed _ -> "I2310"
@@ -1311,18 +1311,13 @@ module Code = struct
             (String.concat ", " diffs)
       | Invalid_options msgs -> textf "invalid type theory options:@ %s" (String.concat ", " msgs)
       | Option_not_at_start `After_command ->
-          textf
-            "an 'option' command must come at the beginning of a file,@ before any other command:@ the@ type@ theory@ can't@ change@ partway@ through@ a@ run"
-      | Repeated_option_setting what ->
-          textf "an 'option' command can specify %s only once"
-            (match what with
-            | `Parametric -> "parametricity"
-            | `Modal -> "the mode theory")
+          textf "an 'option' command must precede any other command"
+      | Option_clause_conflict -> textf "'option' clause conflict"
       | Discrete_direction (named, Some declared) ->
-          textf "'discrete' clause names direction %c,@ but the direction of parametricity is %c"
+          textf "'discrete' clause names direction %c, but the direction of parametricity is %c"
             named declared
       | Discrete_direction (named, None) ->
-          textf "'discrete' clause names direction %c,@ but there is no 'parametric' setting" named
+          textf "'discrete' clause names direction %c, but there is no 'parametric' setting" named
       | Option_not_at_start `Repeated ->
           textf "there can be only one 'option' command:@ join all the settings with 'and'"
       | No_such_hole i -> textf "no open hole numbered %d" i

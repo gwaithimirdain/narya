@@ -150,9 +150,7 @@ partway through a run.
 
   $ narya late.ny
    ￫ error[E2323]
-   ￮ an 'option' command must come at the beginning of a file,
-     before any other command: the type theory can't change partway through a
-     run
+   ￮ an 'option' command must precede any other command
   
   [1]
 
@@ -246,7 +244,11 @@ An "option" command can specify parametricity, or the mode theory, only once.
 
   $ narya selfconflict.ny
    ￫ error[E2324]
-   ￮ an 'option' command can specify parametricity only once
+   ￭ $TESTCASE_ROOT/selfconflict.ny
+   1 | option parametric p ≔ 1
+     ^ first clause
+   2 | and parametric p ≔ 2
+     ^ 'option' clause conflict
   
   [1]
 
@@ -267,14 +269,18 @@ is selected by a clause naming that direction rather than by a name of its own.
 
   $ narya -e 'option modal ≔ discrete tconn'
    ￫ error[E2320]
-   ￮ invalid 'option modal':
-     the discrete variant of a mode theory is selected by a 'discrete' clause, as in 'tconn (discrete ≔ p)'
+   ￭ command-line exec string
+   1 | option modal ≔ discrete tconn
+     ^ invalid 'option modal':
+       select modal discreteness by a 'discrete' clause, as in 'tconn (discrete ≔ p)'
   
   [1]
 
   $ narya -e 'option modal ≔ trivial (discrete ≔ p)'
    ￫ error[E2320]
-   ￮ invalid 'option modal': the trivial mode theory has no discrete variant
+   ￭ command-line exec string
+   1 | option modal ≔ trivial (discrete ≔ p)
+     ^ invalid 'option modal': the trivial mode theory has no discrete variant
   
   [1]
 
@@ -283,8 +289,9 @@ there is.
 
   $ narya baddiscrete.ny
    ￫ error[E2325]
-   ￮ 'discrete' clause names direction q,
-     but the direction of parametricity is p
+   ￭ $TESTCASE_ROOT/baddiscrete.ny
+   2 | and modal ≔ tconn (discrete ≔ q)
+     ^ 'discrete' clause names direction q, but the direction of parametricity is p
   
   [1]
 
@@ -423,9 +430,7 @@ So there can't be another "option" command...
 
   $ printf '%s\n\f\n' 'axiom A : Type' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
    ￮ axiom A assumed
-   ￮ an 'option' command must come at the beginning of a file,
-     before any other command: the type theory can't change partway through a
-     run
+   ￮ an 'option' command must precede any other command
 
 If it fails, it has no effect, and can be corrected.
 
@@ -437,7 +442,10 @@ If it fails, it has no effect, and can be corrected.
     : Type⁽ᵖ⁾ A A
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2 and parametric d ≔ 2' 'option parametric d ≔ 2' 'axiom A : Type' 'echo A⁽ᵈ⁾' | narya -proofgeneral | pgfilter
-   ￮ an 'option' command can specify parametricity only once
+   1 | option parametric p ≔ 2 and parametric d ≔ 2
+     ^ first clause
+     ^ 'option' clause conflict
+  30 48
    ￮ axiom A assumed
   A⁽ᵈ⁾
     : Type⁽ᵈ⁾ A A

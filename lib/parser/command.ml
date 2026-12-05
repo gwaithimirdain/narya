@@ -135,9 +135,9 @@ module Command = struct
     (* An "option" command sets the type theory (see Core.Options), as a list of settings joined by "and", such as "option parametric p ≔ 2 and modal ≔ spatial".  There can be only one, and unlike a "display" command, it can only appear at the very beginning of a file, before any command that checks anything, since the internal design doesn't allow the type theory to change partway through a run. *)
     | Option of {
         wsoption : Whitespace.t list;
-        first : option_setting;
+        first : option_setting located;
         (* The other settings, each with the whitespace following the "and" that introduces it. *)
-        rest : (Whitespace.t list * option_setting) list;
+        rest : (Whitespace.t list * option_setting located) list;
       }
     | Undo of { wsundo : Whitespace.t list; count : int; wscount : Whitespace.t list }
     | Section of {
@@ -158,200 +158,172 @@ module Command = struct
     | Bof of Whitespace.t list
     | Eof
 
-  (* One setting of an "option" command.  Its arguments are stored as the raw words that were parsed, together with their whitespace, so that the command can be reformatted faithfully; the meaning extracted from them is stored alongside in [options]. *)
-  and option_setting = {
-    (* The name of the setting: "parametric", "modal", or an abbreviation like "dtt". *)
-    what : string;
-    wswhat : Whitespace.t list;
-    args : option_args;
-    (* What this setting specifies. *)
-    setting : Options.setting;
-  }
-
   (* The arguments of a setting in an "option" command. *)
-  and option_args =
+  and option_setting =
     (* A direction of parametricity: "parametric p (rel, Br) ≔ 2 (external)".  The letter naming the direction comes first, followed by its reflexivity names if any; the arity comes after the ≔, followed by any flags. *)
-    | Direction of {
-        letter : string;
+    | Parametric of {
+        wsparametric : Whitespace.t list;
+        letter : string located;
         wsletter : Whitespace.t list;
         names : option_parens option;
         wscoloneq : Whitespace.t list;
-        arity : string;
+        arity : string located;
         wsarity : Whitespace.t list;
         flags : option_parens option;
       }
     (* A mode theory: "modal ≔ adjunction (modes ≔ Type Disc, modalities ≔ tri box)".  The name of the theory, which can be several words, comes first, followed by any renaming of its modes, modalities, and cells. *)
     | Modal of {
+        wsmodal : Whitespace.t list;
         wscoloneq : Whitespace.t list;
-        theory : (string * Whitespace.t list) list;
+        theory : (string * Whitespace.t list) list located;
         fields : option_parens option;
       }
-    (* An option that takes no arguments, such as the abbreviation "dtt", and anything whose name we don't recognize. *)
-    | Noargs
+    (* Abbreviations *)
+    | Dtt of { wsdtt : Whitespace.t list }
 
   (* A parenthesized comma-separated list of clauses, such as "(rel, Br)" or "(modes ≔ Type Disc, modalities ≔ tri box)". *)
   and option_parens = {
     wslparen : Whitespace.t list;
-    clauses : option_clause list;
+    clauses : option_clause located list;
     wsrparen : Whitespace.t list;
   }
 
   (* One clause of such a list: either a bare list of words, or, like a field of a labeled tuple, a label followed by a ≔ and then words.  Each word is stored with the whitespace that followed it, the label with the whitespace that followed its ≔, and the clause with the whitespace that followed the comma introducing it (empty for the first clause). *)
   and option_clause = {
     wscomma : Whitespace.t list;
-    label : ((string * Whitespace.t list) list * Whitespace.t list) option;
-    words : (string * Whitespace.t list) list;
+    label : ((string located * Whitespace.t list) list * Whitespace.t list) option;
+    words : (string located * Whitespace.t list) list;
   }
 end
 
 include Command
 
-(* Interpret the name and arguments of a setting of an "option" command as the packages of options it specifies (see Core.Options.setting). *)
-let interpret_option (what : string) (args : option_args) : Options.setting =
-  let invalid msg = fatal (Invalid_option (what, msg)) in
-  (* An unlabeled parenthesized list, such as the reflexivity names "(rel, Br)": for interpretation we need only one word from each clause. *)
+(* Interpret the name and arguments of a setting of an "option" command as the packages of options it specifies (see Core.Options.setting).  Parametricity must be specified before modal type theory, so that the direction letter is present to be indicated for discreteness. *)
+let interpret_option (o : Options.t) (args : option_setting located) : Options.t =
+  let args = args.value in
+  let invalid loc msg =
+    let what =
+      match args with
+      | Parametric _ -> "parametric"
+      | Modal _ -> "modal"
+      | Dtt _ -> "dtt" in
+    fatal ?loc (Invalid_option (what, msg)) in
+  (* An unlabeled parenthesized list, such as the reflexivity names "(rel, Br)": for interpretation we need only one word in each clause. *)
   let parens_words = function
     | Some (p : option_parens) ->
         List.map
-          (fun (c : option_clause) ->
-            match (c.label, c.words) with
+          (fun (c : option_clause located) ->
+            match (c.value.label, c.value.words) with
             | None, [ (w, _) ] -> w
-            | _ -> invalid "expected a comma-separated list of words")
+            | _ -> invalid c.loc "expected a comma-separated list of words")
           p.clauses
     | None -> [] in
-  match (what, args) with
-  | "parametric", Direction { letter; names; arity; flags; _ } ->
-      (* The absence of an "option parametric" command asserts higher observational type theory, so its presence is what turns parametricity on.
-
-         The arity and the letter are both required by the syntax, with no defaults, because they are properties of a *direction* of parametricity rather than of the theory as a whole.  Once parametricity is multidirectional, an "option parametric" command will add a direction on top of the fibrant one rather than configuring the unique one, and each added direction will carry its own arity and letter; there would be nothing sensible for them to default to.  The reflexivity names, by contrast, may reasonably be left out, in which case the direction has none: there is no default set to fall back on, since names like refl/Id/ap belong to the fibrant direction rather than to an arbitrary added one. *)
-      if String.length letter <> 1 || letter.[0] < 'a' || letter.[0] > 'z' then
-        invalid "the letter of a direction must be a single lowercase letter";
+  match args with
+  | Parametric { letter; names; arity; flags; _ } ->
+      (* The absence of an "option parametric" command asserts higher observational type theory, so its presence is what turns parametricity on.  The arity and the letter are both required by the syntax, with no defaults, because they are properties of a *direction* of parametricity rather than of the theory as a whole.  Once parametricity is multidirectional, an "option parametric" command will add a direction on top of the fibrant one rather than configuring the unique one, and each added direction will carry its own arity and letter; there would be nothing sensible for them to default to.  The reflexivity names, by contrast, may reasonably be left out, in which case the direction has none: there is no default set to fall back on, since names like refl/Id/ap belong to the fibrant direction rather than to an arbitrary added one. *)
+      if String.length letter.value <> 1 || letter.value.[0] < 'a' || letter.value.[0] > 'z' then
+        invalid letter.loc "the letter of a direction must be a single lowercase letter";
       let arity =
-        match int_of_string_opt arity with
+        match int_of_string_opt arity.value with
         | Some n -> n
-        | None -> invalid (Printf.sprintf "arity '%s' is not a number" arity) in
+        | None -> invalid arity.loc (Printf.sprintf "arity '%s' is not a number" arity.value) in
       let internal =
         List.fold_left
           (fun _ w ->
-            match w with
+            match w.value with
             | "internal" -> true
             | "external" -> false
-            | w -> invalid (Printf.sprintf "unknown flag '%s'" w))
+            | _ -> invalid w.loc (Printf.sprintf "unknown flag '%s'" w.value))
           true (parens_words flags) in
-      {
-        parametric =
-          Some { arity; refl_char = letter.[0]; refl_names = parens_words names; internal };
-        modal = None;
-      }
-  | "modal", Modal { theory; fields; _ } ->
-      (* The name of the mode theory comes first; the labeled clauses that may follow it say which directions of parametricity it is discrete for, and rename its modes, modalities, and cells.  The absence of an "option modal" command asserts the trivial mode theory, so there is no point in an "option modal" with no theory named. *)
+      let refl_char = letter.value.[0] in
+      let refl_names = List.map (fun (x : _ located) -> x.value) (parens_words names) in
+      { o with hott = false; arity; refl_char; refl_names; internal }
+  | Modal { theory; fields; _ } ->
+      (* The name of the mode theory comes first; the labeled clauses that may follow it say which directions of parametricity it is discrete for, and rename its modes, modalities, and cells. *)
       let modes = ref [] and modalities = ref [] and modalcells = ref [] in
       let discrete = ref None in
       (* Unlike the other clauses, a "transparent" clause names the generating modality it applies to, and there can be one for each of them. *)
       let transparencies = ref [] in
       List.iter
-        (fun (c : option_clause) ->
-          let xs = List.map fst c.words in
-          match c.label with
-          | Some ([ ("discrete", _) ], _) -> discrete := Some xs
-          | Some ([ ("modes", _) ], _) -> modes := xs
-          | Some ([ ("modalities", _) ], _) -> modalities := xs
-          | Some ([ ("modalcells", _) ], _) -> modalcells := xs
-          | Some ([ ("transparent", _); (m, _) ], _) -> (
-              if List.mem_assoc m !transparencies then
-                invalid (Printf.sprintf "duplicate transparency for modality '%s'" m);
+        (fun (c : option_clause located) ->
+          let xs = List.map fst c.value.words in
+          match c.value.label with
+          | Some ([ ({ value = "discrete"; _ }, _) ], _) -> discrete := Some (c.loc, xs)
+          | Some ([ ({ value = "modes"; _ }, _) ], _) -> modes := xs
+          | Some ([ ({ value = "modalities"; _ }, _) ], _) -> modalities := xs
+          | Some ([ ({ value = "modalcells"; _ }, _) ], _) -> modalcells := xs
+          | Some ([ ({ value = "transparent"; _ }, _); (m, _) ], _) -> (
+              if List.mem_assoc m.value !transparencies then
+                invalid c.loc (Printf.sprintf "duplicate transparency for modality '%s'" m.value);
               match xs with
               | [ x ] -> (
-                  match Options.Modality.transparency_of_string x with
-                  | Some t -> transparencies := (m, t) :: !transparencies
-                  | None -> invalid (Printf.sprintf "unknown transparency '%s'" x))
+                  match Options.Modality.transparency_of_string x.value with
+                  | Some t -> transparencies := (m.value, t) :: !transparencies
+                  | None -> invalid x.loc (Printf.sprintf "unknown transparency '%s'" x.value))
               | _ ->
-                  invalid
-                    "a 'transparent' clause must name one transparency: none, singleton, nonrecursive, finitary, or any"
+                  invalid c.loc
+                    "unknown or missing transparency: must be none, singleton, nonrecursive, finitary, or any"
               )
           | Some (l, _) ->
-              invalid (Printf.sprintf "unknown clause '%s'" (String.concat " " (List.map fst l)))
-          | None -> invalid "expected a labeled clause, as in '(modes ≔ Type Disc)'")
+              invalid c.loc
+                (Printf.sprintf "unknown clause '%s'"
+                   (String.concat " " (List.map (fun x -> (fst x).value) l)))
+          | None -> invalid c.loc "expected a labeled clause, as in '(modes ≔ Type Disc)'")
         (match fields with
         | Some f -> f.clauses
         | None -> []);
-      let name = List.map fst theory in
+      let name = List.map fst theory.value in
       let base =
         match Options.Theories.find name with
-        | Some e when Options.Theories.is_discrete e ->
-            invalid
-              (Printf.sprintf
-                 "the discrete variant of a mode theory is selected by a 'discrete' clause, as in '%s (discrete ≔ p)'"
-                 (Options.Theories.to_string (Option.get e.discrete_of)))
-        | Some e -> e
+        | Some e ->
+            if Options.Theories.is_discrete e then
+              invalid theory.loc
+                (Printf.sprintf
+                   "select modal discreteness by a 'discrete' clause, as in '%s (discrete ≔ p)'"
+                   (Options.Theories.to_string (Option.get e.discrete_of)))
+            else e
         | None ->
-            invalid (Printf.sprintf "unknown mode theory '%s'" (Options.Theories.to_string name))
-      in
+            invalid theory.loc
+              (Printf.sprintf "unknown mode theory '%s'" (Options.Theories.to_string name)) in
       (* Being discrete is a property a mode theory has *relative to a direction of parametricity*, so a "discrete" clause names the direction, as in "tconn (discrete ≔ p)".  Since there is only one direction so far, naming it here amounts to asserting what its letter is, which is what we record, to be checked against the "parametric" setting that declares the direction (see combine_settings).  When parametricity becomes multidirectional, this will instead have to record *which* of the declared directions the theory is discrete for. *)
-      let mode_theory, discrete =
+      let theory =
         match !discrete with
-        | None -> (base.name, None)
-        | Some [ letter ] -> (
-            if String.length letter <> 1 || letter.[0] < 'a' || letter.[0] > 'z' then
-              invalid "the letter of a direction must be a single lowercase letter";
+        | None -> base.name
+        | Some (loc, [ letter ]) -> (
+            if String.length letter.value <> 1 || letter.value.[0] < 'a' || letter.value.[0] > 'z'
+            then invalid letter.loc "the letter of a direction must be a single lowercase letter";
             match Options.Theories.find_discrete base with
-            | Some e -> (e.name, Some letter.[0])
             | None ->
-                invalid
+                invalid loc
                   (Printf.sprintf "the %s mode theory has no discrete variant"
-                     (Options.Theories.to_string base.name)))
-        | Some _ -> invalid "a 'discrete' clause must name exactly one direction of parametricity"
-      in
+                     (Options.Theories.to_string base.name))
+            | Some e ->
+                if o.hott then fatal ?loc:letter.loc (Discrete_direction (letter.value.[0], None))
+                else if o.refl_char <> letter.value.[0] then
+                  fatal ?loc:letter.loc (Discrete_direction (letter.value.[0], Some o.refl_char))
+                else e.name)
+        | Some (loc, _) ->
+            invalid loc "a 'discrete' clause must name exactly one direction of parametricity" in
       {
-        parametric = None;
-        modal =
-          Some
-            {
-              mode_theory;
-              discrete;
-              mode_names = !modes;
-              modality_names = !modalities;
-              modalcell_names = !modalcells;
-              (* The overrides are sorted by modality name, so that the same set of them compares equal however it was written. *)
-              modality_transparencies = List.sort compare !transparencies;
-            };
+        o with
+        theory;
+        modes = List.map (fun (x : _ located) -> x.value) !modes;
+        modalities = List.map (fun (x : _ located) -> x.value) !modalities;
+        modalcells = List.map (fun (x : _ located) -> x.value) !modalcells;
+        (* The overrides are sorted by modality name, so that the same set of them compares equal however it was written. *)
+        transparencies = List.sort compare !transparencies;
       }
   (* Abbreviations, which expand to a combination of the above. *)
-  | "dtt", Noargs ->
+  | Dtt _ ->
       {
-        parametric = Some { arity = 1; refl_char = 'd'; refl_names = []; internal = false };
-        modal =
-          Some
-            {
-              mode_theory = [ "discrete"; "tconn" ];
-              discrete = Some 'd';
-              mode_names = [];
-              modality_names = [];
-              modalcell_names = [];
-              modality_transparencies = [];
-            };
+        o with
+        hott = false;
+        arity = 1;
+        refl_char = 'd';
+        refl_names = [];
+        internal = false;
+        theory = [ "discrete"; "tconn" ];
       }
-  | _, _ -> fatal (Invalid_option (what, "unknown option"))
-
-(* Combine the settings of an "option" command into a complete specification of the type theory.  Each package can be specified only once, and the direction named by a "discrete" clause must be the one that is declared. *)
-let combine_settings (settings : Options.setting list) : Options.t =
-  let once kind x y =
-    match (x, y) with
-    | Some _, Some _ -> fatal (Repeated_option_setting kind)
-    | Some x, None | None, Some x -> Some x
-    | None, None -> None in
-  let parametric, modal =
-    List.fold_left
-      (fun (p, m) (s : Options.setting) -> (once `Parametric p s.parametric, once `Modal m s.modal))
-      (None, None) settings in
-  (match modal with
-  | Some { discrete = Some letter; _ } -> (
-      match parametric with
-      | Some p when p.refl_char = letter -> ()
-      | Some p -> fatal (Discrete_direction (letter, Some p.refl_char))
-      | None -> fatal (Discrete_direction (letter, None)))
-  | _ -> ());
-  Options.of_settings parametric modal
 
 module Parse = struct
   open Parse
@@ -1005,10 +977,13 @@ module Parse = struct
 
   (* A single word in an "option" command.  Anything that lexes as an atomic identifier is allowed, including numerals (for "arity") and the unicode names of modes and modalities. *)
   let option_word =
-    step "" (fun state _ (tok, ws) ->
-        match tok with
-        | Ident [ x ] -> Some ((x, ws), state)
-        | _ -> None)
+    let* wloc, (w, ws) =
+      located
+        (step "" (fun state _ (tok, ws) ->
+             match tok with
+             | Ident [ x ] -> Some ((x, ws), state)
+             | _ -> None)) in
+    return (locate (Range.convert wloc) w, ws)
 
   let option_words =
     let* w = option_word in
@@ -1031,48 +1006,53 @@ module Parse = struct
   (* A parenthesized comma-separated list of clauses, such as "(rel, Br)" or "(modes ≔ Type Disc, modalities ≔ tri box)". *)
   let option_parens =
     let* wslparen = token LParen in
-    let* first = option_clause [] in
+    let* floc, first = located (option_clause []) in
+    let first = locate (Range.convert floc) first in
     let* rest =
       zero_or_more
         (let* wscomma = token (Op ",") in
-         option_clause wscomma) in
+         let* rloc, rest = located (option_clause wscomma) in
+         return (locate (Range.convert rloc) rest)) in
     let* wsrparen = token RParen in
     return { Command.wslparen; clauses = first :: rest; wsrparen }
 
   (* "option parametric" declares a direction of parametricity, so it has its own syntax naming that direction rather than a list of clauses. *)
-  let option_direction =
+  let option_parametric wsparametric =
     let* letter, wsletter = option_word in
     let* names = optional option_parens in
     let* wscoloneq = token Coloneq in
     let* arity, wsarity = option_word in
     let* flags = optional option_parens in
-    return (Command.Direction { letter; wsletter; names; wscoloneq; arity; wsarity; flags })
+    return
+      (Command.Parametric
+         { wsparametric; letter; wsletter; names; wscoloneq; arity; wsarity; flags })
 
   (* "option modal" names a mode theory, which can be several words, and may then rename its modes, modalities, and cells. *)
-  let option_modal =
+  let option_modal wsmodal =
     let* wscoloneq = token Coloneq in
-    let* theory = option_words in
+    let* tloc, theory = located option_words in
+    let theory = locate (Range.convert tloc) (List.map (fun (x, w) -> (x.value, w)) theory) in
     let* fields = optional option_parens in
-    return (Command.Modal { wscoloneq; theory; fields })
+    return (Command.Modal { wsmodal; wscoloneq; theory; fields })
 
   let option_setting =
     let* what, wswhat = option_word in
-    let* args =
-      match what with
-      | "parametric" -> option_direction
-      | "modal" -> option_modal
-      | _ -> return Command.Noargs in
-    let setting = interpret_option what args in
-    return { Command.what; wswhat; args; setting }
+    match what.value with
+    | "parametric" -> option_parametric wswhat
+    | "modal" -> option_modal wswhat
+    | "dtt" -> return (Command.Dtt { wsdtt = wswhat })
+    | _ -> fatal ?loc:what.loc (Invalid_option (what.value, "unknown option"))
 
   let option =
     let* wsoption = token Option in
-    let* first = option_setting in
+    let* firstloc, first = located option_setting in
     let* rest =
       zero_or_more
         (let* wsand = token And in
-         let* setting = option_setting in
+         let* sloc, setting = located option_setting in
+         let setting = locate (Range.convert sloc) setting in
          return (wsand, setting)) in
+    let first = locate (Range.convert firstloc) first in
     return (Command.Option { wsoption; first; rest })
 
   let undo =
@@ -1875,7 +1855,17 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       (None, [])
   | Option { first; rest; _ } ->
       (* This fixes the type theory (see Execute.declare_option), so it isn't undoable: the only way to change the type theory is to restart Narya. *)
-      declare_option (combine_settings (first.setting :: List.map (fun (_, s) -> s.setting) rest));
+      (match first :: List.map snd rest with
+      | [] -> ()
+      | ([ _ ] | [ { value = Parametric _; _ }; { value = Modal _; _ } ]) as settings ->
+          declare_option (List.fold_left interpret_option Options.defaults settings)
+      | [ ({ value = Modal _; _ } as m); ({ value = Parametric _; _ } as p) ] ->
+          (* Parametric must come first, to declare the letter for disceteness to refer to. *)
+          declare_option (List.fold_left interpret_option Options.defaults [ p; m ])
+      | { loc = loc1; _ } :: { loc = loc2; _ } :: _ ->
+          fatal
+            ~extra_remarks:[ locate_opt loc1 (Asai.Diagnostic.text "first clause") ]
+            ?loc:loc2 Option_clause_conflict);
       (None, [])
   | Undo { count; _ } -> (
       match Origin.undo ~count () with
@@ -2151,23 +2141,23 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
           let n = List.length p.clauses in
           List.concat
             (List.mapi
-               (fun i (c : option_clause) ->
+               (fun i (c : option_clause located) ->
                  let closing, wsclosing =
                    if i = n - 1 then (Token.pp RParen, p.wsrparen)
-                   else (Token.pp (Op ","), (List.nth p.clauses (i + 1)).wscomma) in
+                   else (Token.pp (Op ","), (List.nth p.clauses (i + 1)).value.wscomma) in
                  let label =
-                   match c.label with
+                   match c.value.label with
                    | None -> []
                    | Some (words, wscoloneq) ->
-                       List.map (fun (w, ws) -> (utf8string w, ws)) words
+                       List.map (fun (w, ws) -> (utf8string w.value, ws)) words
                        @ [ (Token.pp Coloneq, wscoloneq) ] in
-                 let m = List.length c.words in
+                 let m = List.length c.value.words in
                  let words =
                    List.mapi
                      (fun j (w, ws) ->
-                       if j = m - 1 then (utf8string w ^^ pp_ws `None ws ^^ closing, wsclosing)
-                       else (utf8string w, ws))
-                     c.words in
+                       if j = m - 1 then (utf8string w.value ^^ pp_ws `None ws ^^ closing, wsclosing)
+                       else (utf8string w.value, ws))
+                     c.value.words in
                  (* The opening parenthesis prefixes the very first word inside it. *)
                  match label @ words with
                  | (d, ws) :: rest when i = 0 ->
@@ -2175,19 +2165,21 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
                  | items -> items)
                p.clauses) in
         (* The words of one setting, beginning with the "option" or "and" that introduces it. *)
-        let items tok wstok { what; wswhat; args; _ } =
-          [ (Token.pp tok, wstok); (utf8string what, wswhat) ]
-          @
+        let items tok wstok args =
           match args with
-          | Direction { letter; wsletter; names; wscoloneq; arity; wsarity; flags } ->
+          | Parametric { wsparametric; letter; wsletter; names; wscoloneq; arity; wsarity; flags }
+            ->
               let pnames = Option.fold ~none:[] ~some:pp_parens names in
               let pflags = Option.fold ~none:[] ~some:pp_parens flags in
-              ((utf8string letter, wsletter) :: pnames)
-              @ ((Token.pp Coloneq, wscoloneq) :: (utf8string arity, wsarity) :: pflags)
-          | Modal { wscoloneq; theory; fields } ->
-              ((Token.pp Coloneq, wscoloneq) :: List.map (fun (w, ws) -> (utf8string w, ws)) theory)
+              [ (Token.pp tok, wstok); (utf8string "parametric", wsparametric) ]
+              @ ((utf8string letter.value, wsletter) :: pnames)
+              @ ((Token.pp Coloneq, wscoloneq) :: (utf8string arity.value, wsarity) :: pflags)
+          | Modal { wsmodal; wscoloneq; theory; fields } ->
+              [ (Token.pp tok, wstok); (utf8string "modal", wsmodal) ]
+              @ (Token.pp Coloneq, wscoloneq)
+                :: List.map (fun (w, ws) -> (utf8string w, ws)) theory.value
               @ Option.fold ~none:[] ~some:pp_parens fields
-          | Noargs -> [] in
+          | Dtt { wsdtt } -> [ (Token.pp tok, wstok); (utf8string "dtt", wsdtt) ] in
         let rec go = function
           | [] -> (empty, [])
           | [ (d, ws) ] ->
@@ -2205,8 +2197,8 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
               let d, ws = go first_items in
               all
                 (doc ^^ group (nest 2 d) ^^ pp_ws `Hard (Whitespace.normalize_no_blanks ws))
-                (items And wsand setting) more in
-        let doc, rest = all empty (items Option wsoption first) rest in
+                (items And wsand setting.value) more in
+        let doc, rest = all empty (items Option wsoption first.value) rest in
         (indent, doc, rest)
     | Section { wssection; prefix; wsprefix; wscoloneq } ->
         let ws, rest = Whitespace.split wscoloneq in
