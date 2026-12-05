@@ -30,9 +30,13 @@ Two files given on the command line must agree with each other.
   Br A
     : Type⁽ᵖ⁾ A A
   
-   ￫ error[E2321]
-   ￮ conflicting type theory options between file 'hott.ny' and the options already in force:
-     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
+   ￫ warning[E0110]
+   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
+  
+   ￫ error[E0300]
+   ￭ $TESTCASE_ROOT/hott.ny
+   5 | echo refl a
+     ^ unbound variable: refl
   
   [1]
 
@@ -76,11 +80,12 @@ by leaving something at its default value.
    ￫ warning[E0110]
    ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
-   ￫ error[E2321]
-   ￮ conflicting type theory options between file 'hott.ny' and the command line:
-     theory (higher observational type theory vs. parametricity)
+   ￫ warning[E0110]
+   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
   
-  [1]
+  refl a
+    : Id A a a
+  
 
   $ narya -parametric param.ny
    ￫ warning[E0110]
@@ -130,9 +135,13 @@ options it was compiled with.
   
 
   $ narya badimporter.ny
-   ￫ error[E2321]
-   ￮ conflicting type theory options between file 'hott.ny' and the options already in force:
-     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
+   ￫ warning[E0110]
+   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
+  
+   ￫ error[E0300]
+   ￭ $TESTCASE_ROOT/hott.ny
+   5 | echo refl a
+     ^ unbound variable: refl
   
   [1]
 
@@ -240,9 +249,13 @@ rest of the run.
   
 
   $ narya onlyoptions.ny hott.ny
-   ￫ error[E2321]
-   ￮ conflicting type theory options between file 'hott.ny' and the options already in force:
-     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
+   ￫ warning[E0110]
+   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
+  
+   ￫ error[E0300]
+   ￭ $TESTCASE_ROOT/hott.ny
+   5 | echo refl a
+     ^ unbound variable: refl
   
   [1]
 

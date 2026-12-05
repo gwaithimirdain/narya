@@ -59,11 +59,24 @@ error rather than a reason to recompile.
    ￫ warning[E0110]
    ￮ deprecated: type theory command line flags (-dtt); use 'option' commands
   
-   ￫ error[E2321]
-   ￮ conflicting type theory options between file 'two.ny' and the command line:
-     theory (higher observational type theory vs. parametricity), arity (2 vs. 1), direction letter (e vs. d), reflexivity names (refl,Id,ap vs. (none)), parametricity (internal vs. external), mode theory (trivial vs. discrete tconn)
+   ￫ warning[E0110]
+   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
   
-  [1]
+   ￫ info[I0003]
+   ￮ loading file: $TESTCASE_ROOT/one.ny
+  
+   ￫ warning[E0110]
+   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/one.ny (source)
+  
+   ￫ info[I0001]
+   ￮ axiom a0 assumed
+  
 
   $ narya two.ny
 
