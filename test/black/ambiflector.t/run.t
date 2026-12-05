@@ -60,18 +60,18 @@
 
 The composite unit-then-counit, id ⇒ ♮ ⇒ id, is "zero", not the identity: applying counit to a
 genuinely plain value (which needs the unit inserted first) does not typecheck.
-Note the very bad error message, which will be improved when we can print keys.
+The error message shows the inserted key as a composite of the unit η and the counit ε, i.e. zero (ø).
 
   $ narya -ambiflector ambiflector.ny -e "def roundtrip_bad (A : Type) (x : A) : A ≔ counit A x"
    ￫ error[E0401]
    ￭ command-line exec string
    1 | def roundtrip_bad (A : Type) (x : A) : A ≔ counit A x
      ^ term synthesized type
-         A
+         A #ε #η
        but is being checked against type
          A
        unequal head terms:
-         A
+         A #ε #η
        does not equal
          A
   
@@ -84,11 +84,11 @@ We get the same error here:
    ￭ command-line exec string
    1 | def zero (A : Type) (a : A) : A ≔ a #ø
      ^ term synthesized type
-         A
+         A #ø
        but is being checked against type
          A
        unequal head terms:
-         A
+         A #ø
        does not equal
          A
   

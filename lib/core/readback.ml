@@ -1071,9 +1071,10 @@ and readback_head : type mode s c z.
                       sort_of_field_val (Modality.src modality) value.tm (Lazy.force value.ty) fld
                   | None -> sort_of_val (Modality.src modality) (Lazy.force value.ty) in
                 Act (Kinetic, var, deg, (sort, canonical)) in
-          (* And if the key is nontrivial, we act by it; otherwise we leave it off. *)
+          (* And if the key is nontrivial, we act by it; otherwise we leave it off.  Trivial locks don't make the key trivial: an endomorphism of the identity modality, like the ambiflector's ø, need not be the identity. *)
           match (Modality.compare_id modality, plus_src, plus_tgt) with
-          | Eq, Plus_lock (Zero _, Zero), Plus_with_locks (Zero, Zero _) -> tm
+          | Eq, Plus_lock (Zero _, Zero), Plus_with_locks (Zero, Zero _) when Modalcell.is_id key ->
+              tm
           | _ -> Key { tm; cell = key; plus_tgt; plus_src })
       | Neq, _, _ ->
           fatal (Modality_mismatch (`Internal, "reading back var", Modalcell.vsrc key, modality))
