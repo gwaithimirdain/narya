@@ -53,9 +53,7 @@ compiled file
   
 
 A file declares its own type theory, so a command-line flag that disagrees with it is an
-error rather than a reason to recompile.  (Under the old flag-based scheme the same library
-could be compiled under several different type theories, one after another; now a file is
-compiled under exactly the one it declares.)
+error rather than a reason to recompile.
 
   $ narya -dtt -v two.ny
    ￫ warning[E0110]
