@@ -134,6 +134,7 @@ module Command = struct
       }
     (* An "option" command sets the type theory (see Core.Options), as a list of settings joined by "and", such as "option parametric p ≔ 2 and modal ≔ spatial".  There can be only one, and unlike a "display" command, it can only appear at the very beginning of a file, before any command that checks anything, since the internal design doesn't allow the type theory to change partway through a run. *)
     | Option of {
+        loc : Asai.Range.t;
         wsoption : Whitespace.t list;
         first : option_setting located;
         (* The other settings, each with the whitespace following the "and" that introduces it. *)
@@ -1044,7 +1045,7 @@ module Parse = struct
     | _ -> fatal ?loc:what.loc (Invalid_option (what.value, "unknown option"))
 
   let option =
-    let* wsoption = token Option in
+    let* optloc, wsoption = located (token Option) in
     let* firstloc, first = located option_setting in
     let* rest =
       zero_or_more
@@ -1053,7 +1054,7 @@ module Parse = struct
          let setting = locate (Range.convert sloc) setting in
          return (wsand, setting)) in
     let first = locate (Range.convert firstloc) first in
-    return (Command.Option { wsoption; first; rest })
+    return (Command.Option { loc = Range.convert optloc; wsoption; first; rest })
 
   let undo =
     let* wsundo = token Undo in
@@ -1319,7 +1320,8 @@ let pp_before_term (ws : Whitespace.t list) : PPrint.document =
 
 (* Most execution of commands we can do here, but there are a few things where we need to call out to the executable: noting when an effectual action like 'echo' is taken (for recording warnings in compiled files), loading another file, and recording a type theory option (whose accumulated value is per-file state belonging to the loader).  So this function takes a few callbacks as arguments. *)
 let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
-    ~(declare_option : Options.t -> unit) (cmd : Command.t) : int option * (int * int * int) list =
+    ~(declare_option : Options.t Asai.Range.located -> unit) (cmd : Command.t) :
+    int option * (int * int * int) list =
   (match (Origin.current (), needs_interactive cmd) with
   | Top, true | File _, true -> fatal (Forbidden_interactive_command (to_string cmd))
   | _ -> ());
@@ -1853,15 +1855,15 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
           Display.modify (fun s -> { s with variables });
           emit (Display_set ("variables", String.concat "," variables)));
       (None, [])
-  | Option { first; rest; _ } ->
-      (* This fixes the type theory (see Execute.declare_option), so it isn't undoable: the only way to change the type theory is to restart Narya. *)
+  | Option { loc; first; rest; _ } ->
+      (* This fixes the type theory, so it isn't undoable: the only way to change the type theory is to restart Narya. *)
       (match first :: List.map snd rest with
       | [] -> ()
       | ([ _ ] | [ { value = Parametric _; _ }; { value = Modal _; _ } ]) as settings ->
-          declare_option (List.fold_left interpret_option Options.defaults settings)
+          declare_option (locate loc (List.fold_left interpret_option Options.defaults settings))
       | [ ({ value = Modal _; _ } as m); ({ value = Parametric _; _ } as p) ] ->
           (* Parametric must come first, to declare the letter for disceteness to refer to. *)
-          declare_option (List.fold_left interpret_option Options.defaults [ p; m ])
+          declare_option (locate loc (List.fold_left interpret_option Options.defaults [ p; m ]))
       | { loc = loc1; _ } :: { loc = loc2; _ } :: _ ->
           fatal
             ~extra_remarks:[ locate_opt loc1 (Asai.Diagnostic.text "first clause") ]
@@ -2135,7 +2137,7 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
           | _ -> [] in
         (0, data.printed_term, rest)
     (* Unlike "display", "option" commands belong in source files, so they have to be reformatted faithfully.  We print the words exactly as they were parsed, each followed by its own whitespace, with the whitespace of the very last word split off and returned for the next command. *)
-    | Option { wsoption; first; rest } ->
+    | Option { wsoption; first; rest; loc = _ } ->
         (* The parentheses bind tightly to the words just inside them, and each comma to the word just before it; the whitespace that follows an opening parenthesis or a comma is stored with the word after it, so we pair each word's document with the whitespace introducing the *next* one. *)
         let pp_parens (p : option_parens) =
           let n = List.length p.clauses in

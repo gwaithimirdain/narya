@@ -154,45 +154,50 @@ end
 (* Fix the type theory options, if they haven't been fixed already, or check that they are the ones in force if they have.  This happens at the end of the option block of a source: when its "option" command is executed, or if it has none, just before the first command that depends on the type theory is parsed, or at the end of the source if there is no such command.
 
    A source specifies the options with its "option" command, which specifies a complete set of them (see Core.Options).  A *file* with no "option" command specifies the default options, since a file is self-describing: its silence asserts the default theory just as positively as an "option" command asserts another one.  But a string executed with -e, or input entered interactively or in ProofGeneral, with no "option" command, specifies nothing, accepting whatever options are in force.  If no options are in force yet, the specified options become the ones in force, and must be the same as those specified by the command-line flags, if any.  If nothing is specified, the command-line flags determine the options, or failing those the defaults. *)
-let fix_source_options ~(source : string) (declared : Options.t option) =
+let fix_source_options ~(source : string) (declared : Options.t Asai.Range.located option) =
   let flags = Flags.read () in
-  let conflict other ds = fatal (Conflicting_options (source, other, ds)) in
+  let conflict loc other ds = fatal ?loc (Conflicting_options (source, other, ds)) in
   match Options.installed () with
-  | None ->
-      let opts =
+  | None -> (
+      let loc, opts =
         match (declared, flags.cmdline) with
         | Some declared, Some cmdline -> (
-            match Options.disagreements declared cmdline with
-            | [] -> declared
-            | ds -> conflict "the command line" ds)
-        | Some opts, None | None, Some opts -> opts
-        | None, None -> Options.defaults in
-      (match Options.validate opts with
-      | Ok () -> ()
-      | Error msgs -> fatal (Invalid_options msgs));
-      flags.install opts;
-      flags.enter ()
+            match Options.disagreements declared.value cmdline with
+            | [] -> (declared.loc, declared.value)
+            | ds -> conflict declared.loc "the command line" ds)
+        | Some opts, None -> (opts.loc, opts.value)
+        | None, Some opts -> (None, opts)
+        | None, None -> (None, Options.defaults) in
+      match Options.validate opts with
+      | Error msgs -> fatal ?loc (Invalid_options msgs)
+      | Ok () ->
+          flags.install opts;
+          flags.enter ())
   | Some current ->
       Option.iter
-        (fun declared ->
-          match Options.disagreements declared current with
+        (fun (declared : _ Asai.Range.located) ->
+          match Options.disagreements declared.value current with
           | [] -> ()
-          | ds -> conflict "the options already in force" ds)
+          | ds -> conflict declared.loc "the options already in force" ds)
         declared;
       flags.enter ()
 
 (* End the option block of the current source, by its "option" command, given what it specifies, or by the first command that depends on the type theory (or the end of the source), fixing the type theory or checking that the source specifies the theory already in force.  We record that it has ended only once that has succeeded, so that if it fails in interactive mode it can be tried again. *)
-let end_option_block (declared : Options.t option) =
+let end_option_block (declared : Options.t Asai.Range.located option) =
   let { source; is_file; _ } : Loadstate.t = Loading.get () in
   let declared =
-    if is_file then Some (Option.value ~default:Options.defaults declared) else declared in
+    if is_file then
+      match declared with
+      | Some _ -> declared
+      | None -> Some (Asai.Range.locate_opt None Options.defaults)
+    else declared in
   fix_source_options ~source declared;
   Versioned.set Options.state `Closed
 
 (* Execute an "option" command, given the options it specifies.  Since there is only one, it fixes the type theory at once. *)
-let declare_option (opts : Options.t) =
+let declare_option (opts : Options.t Asai.Range.located) =
   match Versioned.get Options.state with
-  | `Closed -> fatal Option_not_at_start
+  | `Closed -> fatal ?loc:opts.loc Option_not_at_start
   | `Open -> end_option_block (Some opts)
 
 (* How a source treats the end of its option block.  Files and strings end it at the end of the source if not before.  Interactive and ProofGeneral input arrives one command at a time, each a separate source, so its option block can only end with an "option" command or a command that depends on the type theory. *)

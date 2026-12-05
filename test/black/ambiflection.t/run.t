@@ -118,8 +118,10 @@ And -external is not allowed with it.
 
   $ narya -e "option parametric p (rel, Br) ≔ 1 (external) and modal ≔ ambiflection (discrete ≔ p) echo 1"
    ￫ error[E2322]
-   ￮ invalid type theory options:
-     external parametricity requires a compatible mode theory, not discrete ambiflection
+   ￭ command-line exec string
+   1 | option parametric p (rel, Br) ≔ 1 (external) and modal ≔ ambiflection (discrete ≔ p) echo 1
+     ^ invalid type theory options:
+       external parametricity requires a compatible mode theory, not discrete ambiflection
   
   [1]
 
@@ -128,8 +130,10 @@ modality △□, the arity of parametricity must be 1.
 
   $ narya -e "option parametric p (rel, Br) ≔ 2 and modal ≔ ambiflection (discrete ≔ p) echo 1"
    ￫ error[E2322]
-   ￮ invalid type theory options:
-     the discrete ambiflection mode theory requires arity 1
+   ￭ command-line exec string
+   1 | option parametric p (rel, Br) ≔ 2 and modal ≔ ambiflection (discrete ≔ p) echo 1
+     ^ invalid type theory options:
+       the discrete ambiflection mode theory requires arity 1
   
   [1]
 

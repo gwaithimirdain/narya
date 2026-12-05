@@ -42,9 +42,11 @@ Two files given on the command line must agree with each other.
     : Id A a a
   
    ￫ error[E2321]
-   ￮ conflicting type theory options between file 'param.ny' and
-     the options already in force:
-     theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
+   ￭ $TESTCASE_ROOT/param.ny
+   1 | option parametric p (rel, Br) ≔ 2
+     ^ conflicting type theory options between file 'param.ny' and
+       the options already in force:
+       theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
   
   [1]
 
@@ -88,9 +90,11 @@ by leaving something at its default value.
    ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
    ￫ error[E2321]
-   ￮ conflicting type theory options between file 'param.ny' and
-     the command line:
-     direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
+   ￭ $TESTCASE_ROOT/param.ny
+   1 | option parametric p (rel, Br) ≔ 2
+     ^ conflicting type theory options between file 'param.ny' and
+       the command line:
+       direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
   
   [1]
 
@@ -99,8 +103,10 @@ by leaving something at its default value.
    ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
   
    ￫ error[E2321]
-   ￮ conflicting type theory options between file 'unary.ny' and
-     the command line: arity (1 vs. 2)
+   ￭ $TESTCASE_ROOT/unary.ny
+   1 | option parametric d ≔ 1
+     ^ conflicting type theory options between file 'unary.ny' and
+       the command line: arity (1 vs. 2)
   
   [1]
 
@@ -140,8 +146,10 @@ rather than depending on the order the settings were written in.
 
   $ narya needsparam.ny
    ￫ error[E2322]
-   ￮ invalid type theory options:
-     the discrete tconn mode theory requires arity 1
+   ￭ $TESTCASE_ROOT/needsparam.ny
+   1 | option modal ≔ tconn (discrete ≔ p) and parametric p ≔ 2
+     ^ invalid type theory options:
+       the discrete tconn mode theory requires arity 1
   
   [1]
 
@@ -150,7 +158,9 @@ partway through a run.
 
   $ narya late.ny
    ￫ error[E2323]
-   ￮ 'option' must precede any other command and be unique
+   ￭ $TESTCASE_ROOT/late.ny
+   3 | option parametric p ≔ 2
+     ^ 'option' must precede any other command and be unique
   
   [1]
 
@@ -158,7 +168,9 @@ Several settings are joined with "and" in a single "option" command; there can't
 
   $ narya twooptions.ny
    ￫ error[E2323]
-   ￮ 'option' must precede any other command and be unique
+   ￭ $TESTCASE_ROOT/twooptions.ny
+   2 | option modal ≔ spatial
+     ^ 'option' must precede any other command and be unique
   
   [1]
 
@@ -300,8 +312,11 @@ agreement.
 
   $ narya transparent.ny opaque.ny
    ￫ error[E2321]
-   ￮ conflicting type theory options between file 'opaque.ny' and
-     the options already in force: modality transparencies ((none) vs. ○=any)
+   ￭ $TESTCASE_ROOT/opaque.ny
+   1 | option modal ≔ functor
+     ^ conflicting type theory options between file 'opaque.ny' and
+       the options already in force:
+       modality transparencies ((none) vs. ○=any)
   
   [1]
 
@@ -358,9 +373,11 @@ it must specify exactly the options in force.
     : Type⁽ᵖ⁾ A A
   
    ￫ error[E2321]
-   ￮ conflicting type theory options between
-     the string 'command-line exec string' and the options already in force:
-     reflexivity names ((none) vs. rel,Br)
+   ￭ command-line exec string
+   1 | option parametric p ≔ 2 echo Br A
+     ^ conflicting type theory options between
+       the string 'command-line exec string' and the options already in force:
+       reflexivity names ((none) vs. rel,Br)
   
   [1]
 
@@ -451,19 +468,25 @@ only way to change the type theory is to restart Narya.
 So there can't be another "option" command...
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'option modal ≔ spatial' | narya -proofgeneral | pgfilter
-   ￮ 'option' must precede any other command and be unique
+   1 | option modal ≔ spatial
+     ^ 'option' must precede any other command and be unique
+  0 6
 
 ...and it can't follow a command that depends on the type theory.
 
   $ printf '%s\n\f\n' 'axiom A : Type' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
    ￮ axiom A assumed
-   ￮ 'option' must precede any other command and be unique
+   1 | option parametric p ≔ 2
+     ^ 'option' must precede any other command and be unique
+  0 6
 
 If it fails, it has no effect, and can be corrected.
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2 (external)' 'option parametric p ≔ 2' 'axiom A : Type' 'echo A⁽ᵖ⁾' | narya -proofgeneral | pgfilter
-   ￮ invalid type theory options:
-     external parametricity requires a compatible mode theory, not trivial
+   1 | option parametric p ≔ 2 (external)
+     ^ invalid type theory options:
+       external parametricity requires a compatible mode theory, not trivial
+  0 6
    ￮ axiom A assumed
   A⁽ᵖ⁾
     : Type⁽ᵖ⁾ A A
