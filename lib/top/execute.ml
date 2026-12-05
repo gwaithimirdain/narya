@@ -462,8 +462,7 @@ and load_string ?init_visible title content =
   let file = File.make (`Other title) in
   (* While executing it, the string is the current source, for messages about its options. *)
   let parent_source = (Loading.get ()).source in
-  Loading.modify (fun s ->
-      { s with source = Printf.sprintf "the string '%s'" title; is_file = false });
+  Loading.modify (fun s -> { s with source = title; is_file = false });
   let trie, _, _ =
     Fun.protect ~finally:(fun () -> Loading.modify (fun s -> { s with source = parent_source }))
     @@ fun () ->

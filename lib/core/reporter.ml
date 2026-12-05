@@ -1313,7 +1313,7 @@ module Code = struct
           textf "not re-executing echo/synth/show commands when loading compiled file %s" file
       | Invalid_option (what, msg) -> textf "invalid 'option %s':@ %s" what msg
       | Conflicting_options (src1, src2, diffs) ->
-          textf "conflicting type theory options between@ %s@ and@ %s:@ %s" src1 src2
+          textf "conflicting type theory options between %s and %s:@ %s" src1 src2
             (String.concat ", " diffs)
       | Invalid_options msgs -> textf "invalid type theory options:@ %s" (String.concat ", " msgs)
       | Option_not_at_start -> textf "'option' must precede any other command and be unique"

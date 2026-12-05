@@ -31,8 +31,7 @@ Two files given on the command line must agree with each other.
     : Type⁽ᵖ⁾ A A
   
    ￫ error[E2321]
-   ￮ conflicting type theory options between file 'hott.ny' and
-     the options already in force:
+   ￮ conflicting type theory options between file 'hott.ny' and the options already in force:
      theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
   
   [1]
@@ -44,8 +43,7 @@ Two files given on the command line must agree with each other.
    ￫ error[E2321]
    ￭ $TESTCASE_ROOT/param.ny
    1 | option parametric p (rel, Br) ≔ 2
-     ^ conflicting type theory options between file 'param.ny' and
-       the options already in force:
+     ^ conflicting type theory options between file 'param.ny' and the options already in force:
        theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
   
   [1]
@@ -79,8 +77,7 @@ by leaving something at its default value.
    ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
    ￫ error[E2321]
-   ￮ conflicting type theory options between file 'hott.ny' and
-     the command line:
+   ￮ conflicting type theory options between file 'hott.ny' and the command line:
      theory (higher observational type theory vs. parametricity)
   
   [1]
@@ -92,8 +89,7 @@ by leaving something at its default value.
    ￫ error[E2321]
    ￭ $TESTCASE_ROOT/param.ny
    1 | option parametric p (rel, Br) ≔ 2
-     ^ conflicting type theory options between file 'param.ny' and
-       the command line:
+     ^ conflicting type theory options between file 'param.ny' and the command line:
        direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
   
   [1]
@@ -105,8 +101,8 @@ by leaving something at its default value.
    ￫ error[E2321]
    ￭ $TESTCASE_ROOT/unary.ny
    1 | option parametric d ≔ 1
-     ^ conflicting type theory options between file 'unary.ny' and
-       the command line: arity (1 vs. 2)
+     ^ conflicting type theory options between file 'unary.ny' and the command line:
+       arity (1 vs. 2)
   
   [1]
 
@@ -135,8 +131,7 @@ options it was compiled with.
 
   $ narya badimporter.ny
    ￫ error[E2321]
-   ￮ conflicting type theory options between file 'hott.ny' and
-     the options already in force:
+   ￮ conflicting type theory options between file 'hott.ny' and the options already in force:
      theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
   
   [1]
@@ -246,8 +241,7 @@ rest of the run.
 
   $ narya onlyoptions.ny hott.ny
    ￫ error[E2321]
-   ￮ conflicting type theory options between file 'hott.ny' and
-     the options already in force:
+   ￮ conflicting type theory options between file 'hott.ny' and the options already in force:
      theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
   
   [1]
@@ -314,8 +308,7 @@ agreement.
    ￫ error[E2321]
    ￭ $TESTCASE_ROOT/opaque.ny
    1 | option modal ≔ functor
-     ^ conflicting type theory options between file 'opaque.ny' and
-       the options already in force:
+     ^ conflicting type theory options between file 'opaque.ny' and the options already in force:
        modality transparencies ((none) vs. ○=any)
   
   [1]
@@ -375,8 +368,7 @@ it must specify exactly the options in force.
    ￫ error[E2321]
    ￭ command-line exec string
    1 | option parametric p ≔ 2 echo Br A
-     ^ conflicting type theory options between
-       the string 'command-line exec string' and the options already in force:
+     ^ conflicting type theory options between command-line exec string and the options already in force:
        reflexivity names ((none) vs. rel,Br)
   
   [1]

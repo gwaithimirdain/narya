@@ -60,8 +60,7 @@ error rather than a reason to recompile.
    ￮ deprecated: type theory command line flags (-dtt); use 'option' commands
   
    ￫ error[E2321]
-   ￮ conflicting type theory options between file 'two.ny' and
-     the command line:
+   ￮ conflicting type theory options between file 'two.ny' and the command line:
      theory (higher observational type theory vs. parametricity), arity (2 vs. 1), direction letter (e vs. d), reflexivity names (refl,Id,ap vs. (none)), parametricity (internal vs. external), mode theory (trivial vs. discrete tconn)
   
   [1]
