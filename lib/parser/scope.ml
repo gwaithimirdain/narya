@@ -287,12 +287,16 @@ let import_subtree ?context_modifier ?context_visible ?modifier (path, ns) =
   M.exclusively @@ fun () ->
   unsafe_include_subtree ?context_modifier ?context_visible ?modifier ~export:false (path, ns)
 
-(* Add some names to the visible namespace of the current origin, but underneath the names already there, which shadow them.  This is for the names that belong to the type theory, such as those of the higher observational bootstrap, which a source sees when it enters the type theory (see Top.enter_theory), and which it may have shadowed already if it started with the names of the sources executed before it. *)
-let include_base base =
+(* The names that belong to the type theory in force, namely those defined by the higher observational bootstrap.  They are set when the type theory is installed, and each source sees them when it enters the type theory (see Top.enter_theory).  They can't be redefined (see check_name). *)
+let theory_names : trie ref = ref Trie.empty
+let set_theory_names names = theory_names := names
+
+(* Add the names that belong to the type theory to the visible namespace of the current origin, but underneath the names already there.  A source can't redefine these names, but if it started with the names of the sources executed before it, those may include other things with the same names, imported from elsewhere, which take precedence. *)
+let include_theory_names () =
   M.exclusively @@ fun () ->
   Versioned.modify scopes (fun s ->
-      let visible = Mod.union ~prefix:Emp base s.inner.visible in
-      let situation = Situation.add_users_to s.inner.situation base in
+      let visible = Mod.union ~prefix:Emp !theory_names s.inner.visible in
+      let situation = Situation.add_users_to s.inner.situation !theory_names in
       { s with inner = { s.inner with visible; situation } })
 
 let get_visible () = M.exclusively @@ fun () -> (Versioned.get scopes).inner.visible
@@ -354,8 +358,16 @@ let name_of c =
   (* TODO: Better to munge the original name. *)
   | None -> "_OUT_OF_SCOPE" :: Option.value ~default:[] (Hashtbl.find_opt original_names c)
 
-(* Check whether a new name will shadow something else in the export namespace, and warn if so. *)
+(* Check that a new name isn't one that belongs to the type theory, and whether it will shadow something else in the export namespace, warning if so. *)
 let check_name name loc =
+  (match Trie.find_singleton name !theory_names with
+  | Some ((_, oldloc), _) ->
+      let extra_remarks =
+        match oldloc with
+        | Some loc -> [ Asai.Diagnostic.loctext ~loc "defined by the type theory" ]
+        | None -> [] in
+      fatal ?loc ~extra_remarks (Redefining_theory_name name)
+  | None -> ());
   match resolve_export name with
   | Some ((_, oldloc), ()) ->
       let extra_remarks =

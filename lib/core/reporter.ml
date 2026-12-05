@@ -248,6 +248,7 @@ module Code = struct
     (* Raised by Names.lookup when an anonymous self-variable of a record being displayed with field-variable syntax is used directly rather than through a field; caught by the unparser to fall back to self-variable syntax.  A Bug because it should always be caught. *)
     | Self_used : t
     | Redefining_constant : string list -> t
+    | Redefining_theory_name : string list -> t
     | Invalid_constant_name : string list * string option -> t
     | Too_many_commands : t
     | Invalid_tightness : string -> t
@@ -458,6 +459,7 @@ module Code = struct
     | Evaluating_display_term _ -> Bug
     | Self_used -> Bug
     | Redefining_constant _ -> Warning
+    | Redefining_theory_name _ -> Error
     | Invalid_constant_name _ -> Error
     | Too_many_commands -> Error
     | Invalid_tightness _ -> Error
@@ -702,6 +704,7 @@ module Code = struct
     | Invalid_instant _ -> "E2003"
     (* def *)
     | Redefining_constant _ -> "E2100"
+    | Redefining_theory_name _ -> "E2102"
     | Invalid_constant_name _ -> "E2101"
     (* notation *)
     | Invalid_tightness _ -> "E2200"
@@ -1133,6 +1136,9 @@ module Code = struct
       | No_such_level i -> textf "@[<hov 2>no level variable@ %a@ in context@]" pp_printed (print i)
       | Redefining_constant name ->
           textf "redefining constant: %a" pp_printed (print (PString (String.concat "." name)))
+      | Redefining_theory_name name ->
+          textf "can't redefine %a,@ which belongs to the type theory" pp_printed
+            (print (PString (String.concat "." name)))
       | Invalid_constant_name (name, why) ->
           textf "invalid constant name: %a%a" pp_printed
             (print (PString (String.concat "." name)))

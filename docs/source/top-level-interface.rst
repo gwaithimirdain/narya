@@ -104,7 +104,7 @@ The optional ``PARAMS`` is a list of parameters of the form ``(x : PTY)``, or mo
 
 A family of constants can be defined mutually by using the ``and`` keyword to introduce the second and later ones (see :ref:`mutual definitions<Mutual definitions>`).
 
-If ``NAME`` already has a definition that will be exported from the current scope, a warning about redefinition is emitted.
+If ``NAME`` already has a definition that will be exported from the current scope, a warning about redefinition is emitted.  It is an error to redefine a name that belongs to the type theory, such as ``isBisim`` and ``glue`` in :ref:`Higher Observational Type Theory`.
 
 Axiom
 ^^^^^

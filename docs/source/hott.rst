@@ -60,7 +60,7 @@ That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as
 
 Note that it has four ordinary fields that are non-recursive, and one higher field that is recursive.  It is possible to prove that any equivalence gives rise to a bisimulation, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The fields of ``isBisim`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational; the corecursive higher field ``id`` is used to deal with higher degeneracies of ``glue``.
 
-The syntax of ``glue`` and ``isBisim`` is provisional and may change in the future.
+The syntax of ``glue`` and ``isBisim`` is provisional and may change in the future.  Since they belong to the type theory, these names can't be redefined, although they can still be used as the names of fields, constructors, and local variables.
 
 
 Equational reasoning

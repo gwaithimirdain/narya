@@ -386,14 +386,37 @@ it is the source that fixes the type theory.
     : (A : Type) (B : Type) (R : A → B → Type) → Type
   
 
-The names of the bootstrap belong to the type theory, not to the files that use it: a file
-doesn't export them, so a later string sees a file's own definition of such a name rather
-than the bootstrap's.
+The names of the bootstrap belong to the type theory, so they can't be redefined.
 
-  $ narya redef.ny -e 'echo isBisim'
+  $ narya redef.ny
+   ￫ error[E2102]
+   ￭ $TESTCASE_ROOT/redef.ny
+   1 | def isBisim : Type ≔ sig ()
+     ^ can't redefine isBisim, which belongs to the type theory
+   ￭ visible bootstrap
+   1 | def isBisim (A : Type) (B : Type) (R : A → B → Type) : Type ≔ codata [
+     ^ defined by the type theory
+  
+  [1]
+
+  $ narya -e 'axiom A : Type section S ≔ def glue : Type ≔ A end'
+   ￫ error[E2102]
+   ￭ command-line exec string
+    1 | axiom A : Type section S ≔ def glue : Type ≔ A end
+      ^ can't redefine glue, which belongs to the type theory
+   ￭ visible bootstrap
+   11 | def glue (A : Type) (B : Type) (R : A → B → Type) (Rb : isBisim A B R)
+      ^ defined by the type theory
+  
+  [1]
+
+Under parametricity there is no bootstrap, so those names are free.
+
+  $ narya -e 'option parametric p ≔ 2 def isBisim : Type ≔ sig () echo isBisim'
   isBisim
     : Type
   
+
 
 
 In interactive and ProofGeneral mode, the type theory is fixed by the first command that
