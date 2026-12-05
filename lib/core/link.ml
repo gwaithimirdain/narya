@@ -42,6 +42,8 @@ let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, 
   | Act (e, tm, s, sort) -> Act (e, term f tm, s, sort)
   | Key v -> Key { v with tm = term f v.tm }
   | Let (x, Modal (modality, al, v), body) -> Let (x, Modal (modality, al, term f v), term f body)
+  (* A tuple binder contains no terms, and field names are just strings. *)
+  | Let_tuple l -> Let_tuple { l with tm = term f l.tm; body = term f l.body }
   | Letonly { termctx = tc; env = e; tm = body; ty; abbreviable } ->
       Letonly
         { termctx = termctx f tc; env = env f e; tm = term f body; ty = term f ty; abbreviable }
