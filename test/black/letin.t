@@ -255,6 +255,7 @@ Let is allowed in case trees:
 Let can contain case trees:
 
   $ cat >letcase.ny <<EOF
+  > option modal ≔ spatial
   > def bool : Type := data [ true. | false. ]
   > axiom u : bool
   > EOF
@@ -531,7 +532,7 @@ In a hole, a let-bound variable whose value is its metavariable is displayed as 
 
 This also works for a modal let-bound variable used with a key.
 
-  $ narya -v -spatial letcase.ny -e 'def J (A : Type) (a : A) : A → Type ≔ data [ rfl. : J A a a ]' -e 'def t (b : bool) : bool ≔ let not :♭| bool → bool ≔ [ true. ↦ false. | false. ↦ true. ] in ((p ↦ true.) : J bool (not b) b → bool) ?'
+  $ narya -v letcase.ny -e 'def J (A : Type) (a : A) : A → Type ≔ data [ rfl. : J A a a ]' -e 'def t (b : bool) : bool ≔ let not :♭| bool → bool ≔ [ true. ↦ false. | false. ↦ true. ] in ((p ↦ true.) : J bool (not b) b → bool) ?'
    ￫ info[I0000]
    ￮ constant bool defined
   

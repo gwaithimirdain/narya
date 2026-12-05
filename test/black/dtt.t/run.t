@@ -1,4 +1,4 @@
-  $ narya -dtt -v sst.ny
+  $ narya -v sst.ny
    ￫ info[I0000]
    ￮ constant Gel defined
   
@@ -157,7 +157,7 @@
    ￮ constant sst.copair defined
   
 
-  $ narya -parametric -arity 2 -direction p -v sct.ny
+  $ narya -v sct.ny
    ￫ info[I0000]
    ￮ constant SCT defined
   
@@ -170,17 +170,17 @@
    ￫ info[I0000]
    ￮ constant 2s defined
   
-  $ narya -dtt -e "def foo (X:Type) : Type^^(d) X := X^^(d)"
+  $ narya -e "option dtt def foo (X:Type) : Type^^(d) X := X^^(d)"
    ￫ error[E1705]
    ￭ command-line exec string
-   1 | def foo (X:Type) : Type^^(d) X := X^^(d)
+   1 | option dtt def foo (X:Type) : Type^^(d) X := X^^(d)
      ^ use of id variable behind △□ lock requires a key
   
   [1]
 
 We check that a family of mutual definitions can apply external degeneracies to each other.  This was an issue once because they are temporarily defined as "axioms" during definition, and by default axioms don't admit external degeneracies.
 
-  $ narya -dtt -v -e "def X : Type ≔ Type and Y : (x : X) → X⁽ᵈ⁾ x ≔ ?"
+  $ narya -v -e "option dtt def X : Type ≔ Type and Y : (x : X) → X⁽ᵈ⁾ x ≔ ?"
    ￫ info[I0000]
    ￮ constants defined mutually, containing 1 hole:
        X
@@ -199,12 +199,12 @@ We check that a family of mutual definitions can apply external degeneracies to 
 
 General displayed coinductives
 
-  $ narya -dtt -v dcoind.ny
+  $ narya -v dcoind.ny
    ￫ info[I0000]
    ￮ constant dCoind defined
   
 
-  $ narya -dtt -v discrete.ny
+  $ narya -v discrete.ny
    ￫ info[I0000]
    ￮ constant eq defined
   
@@ -242,7 +242,7 @@ General displayed coinductives
    ￮ constant △◇ᵈ_eq defined
   
 
-  $ narya -v -dtt higher-display.ny
+  $ narya -v higher-display.ny
    ￫ info[I0000]
    ￮ constant ℕ defined
   

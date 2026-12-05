@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-reflector") -*- `}
+option modal ≔ reflector
 
 def ♯ (A :♯| Type) : Type ≔ data [ ♯. (_ :♯| A) ]
 

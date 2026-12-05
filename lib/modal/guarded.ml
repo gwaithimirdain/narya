@@ -40,6 +40,9 @@ struct
   let tgt = Timed.mode
   let name = ref "△"
 
+  (* △ is a left adjoint. *)
+  let transparency = `Nonrecursive
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -56,6 +59,9 @@ struct
   let tgt = Type.mode
   let name = ref "□"
 
+  (* □ is not a left adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -68,6 +74,9 @@ module LaterGen (Timed : Mode.Generated with module G := TimedGen) = struct
   let src = Timed.mode
   let tgt = Timed.mode
   let name = ref "▸"
+
+  (* ▸ is a left adjoint. *)
+  let transparency = `Nonrecursive
 
   type nonparametric = D.zero
 
@@ -396,26 +405,16 @@ struct
   (* The theory of modality properties is nested inside the cells module, so that installing both
      theories instantiates this functor -- and in particular Modalcell.generate, which allocates
      fresh generating 2-cells -- only once. *)
+
+  (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
     let tangible _ = true
 
-    (* Every modality that normalizes to △ (with no laters) is transparent. *)
-    let rec transparent_normal : type a m b. (a, m, b) Modality.t -> bool = function
-      | Path (Zero, _) -> true
-      | Path (Suc (m, g), mode) -> (
-          match Modality.Gen.compare g Triangle.modality with
-          | Eq -> true
-          | Neq -> (
-              match Modality.Gen.compare g Later.modality with
-              | Eq -> transparent_normal (Path (m, mode))
-              | Neq -> false))
-
-    let transparent m =
-      let (Normalize (m, _, _)) = normalize m in
-      transparent_normal m
-
-    let translucent _ = true
-    let pellucid _ = false
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
+     fun m ->
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 

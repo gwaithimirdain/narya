@@ -28,6 +28,7 @@ let rec batch p src =
         Parser.Command.execute
           ~action_taken:(fun _ -> ())
           ~get_file:(fun _ -> fatal (Anomaly "can't load files during bootstrapping"))
+          ~declare_option:(fun _ -> fatal (Anomaly "can't set options during bootstrapping"))
           cmd in
       let p, src = Parser.Command.Parse.restart_parse p src in
       batch p src
@@ -46,11 +47,9 @@ let get name =
 (* MODALTODO: We need to do all of this separately for each mode, and in the case of pi-types separately for each modality.  At present, choosing the trivial mode theory here means that we at least get correct fibrancy behavior for any unimodal theory and non-modal pi-types. *)
 
 let () =
-  Modal.Trivial.install [] [] [];
-
-  (* Wrap everything in the standard effect handlers *)
-  Top.hott := false;
-  Top.run_top ~install_hott:(fun () -> ()) ~interactive:false @@ fun () ->
+  (* Wrap everything in the standard effect handlers.  The trivial mode theory and the rest of the type theory are installed by run_top itself, once these options have been recorded. *)
+  Top.set_hott false;
+  Top.run_top ~interactive:false @@ fun () ->
   (* *)
 
   (* Load the visible bootstrap file, which defines isBisim and glue. *)
@@ -106,7 +105,7 @@ let () =
   | _ -> fatal (Anomaly "glue undefined"));
 
   (* Load the hidden isfibrant bootstrap file *)
-  let isfibrant_file = File.make (`Other "isfibrant bootstrap") in
+  let isfibrant_file = File.isfibrant_bootstrap in
   ( Origin.with_file ~holes_allowed:false isfibrant_file @@ fun () ->
     bootstrap "isfibrant bootstrap" isfibrant;
 
@@ -147,7 +146,7 @@ let () =
     | _ -> fatal (Anomaly "isFibrant has wrong shape") );
 
   (* Load the hidden bootstrap file.  This requires that types already *have* fibrancy fields, so it has to be a separate file from hott-isfibrant. *)
-  let fibrancy_file = File.make (`Other "fibrancy bootstrap") in
+  let fibrancy_file = File.fibrancy_bootstrap in
   ( Origin.with_file ~holes_allowed:false fibrancy_file @@ fun () ->
     bootstrap "fibrancy bootstrap" fibrancy;
 

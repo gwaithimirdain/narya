@@ -1,4 +1,4 @@
-  $ narya -v -ambiflector ambiflector.ny
+  $ narya -v ambiflector.ny
    ￫ info[I0000]
    ￮ constant counit defined
   
@@ -62,7 +62,7 @@ The composite unit-then-counit, id ⇒ ♮ ⇒ id, is "zero", not the identity: 
 genuinely plain value (which needs the unit inserted first) does not typecheck.
 Note the very bad error message, which will be improved when we can print keys.
 
-  $ narya -ambiflector ambiflector.ny -e "def roundtrip_bad (A : Type) (x : A) : A ≔ counit A x"
+  $ narya ambiflector.ny -e "def roundtrip_bad (A : Type) (x : A) : A ≔ counit A x"
    ￫ error[E0401]
    ￭ command-line exec string
    1 | def roundtrip_bad (A : Type) (x : A) : A ≔ counit A x
@@ -79,10 +79,10 @@ Note the very bad error message, which will be improved when we can print keys.
 
 We get the same error here:
 
-  $ narya -ambiflector -e "def zero (A : Type) (a : A) : A ≔ a #ø"
+  $ narya -e "option modal ≔ ambiflector def zero (A : Type) (a : A) : A ≔ a #ø"
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | def zero (A : Type) (a : A) : A ≔ a #ø
+   1 | option modal ≔ ambiflector def zero (A : Type) (a : A) : A ≔ a #ø
      ^ term synthesized type
          A
        but is being checked against type
@@ -96,27 +96,37 @@ We get the same error here:
 
 The nonparametric ambiflector mode theory currently requires -parametric.
 
-  $ narya -discrete-ambiflector discrete_ambiflector.ny
-  -discrete-ambiflector requires -parametric
+  $ narya -e "option modal ≔ ambiflector (discrete ≔ p) echo 1"
+   ￫ error[E2325]
+   ￭ command-line exec string
+   1 | option modal ≔ ambiflector (discrete ≔ p) echo 1
+     ^ 'discrete' clause names direction p, but there is no 'parametric' setting
+  
   [1]
 
 And -external is not allowed with it.
 
-  $ narya -parametric -direction p,rel,Br -arity 1 -discrete-ambiflector -external discrete_ambiflector.ny
-  -external requires a compatible mode theory
+  $ narya -e "option parametric p (rel, Br) ≔ 1 (external) and modal ≔ ambiflector (discrete ≔ p) echo 1"
+   ￫ error[E2322]
+   ￮ invalid type theory options:
+     external parametricity requires a compatible mode theory, not discrete ambiflector
+  
   [1]
 
 Since there is a 2-cell (the reflector unit) from the non-discrete identity modality to the
 discrete modality ♮, the arity of parametricity must be 1.
 
-  $ narya -parametric -direction p,rel,Br -discrete-ambiflector discrete_ambiflector.ny
-  -discrete-ambiflector requires -arity 1
+  $ narya -e "option parametric p (rel, Br) ≔ 2 and modal ≔ ambiflector (discrete ≔ p) echo 1"
+   ￫ error[E2322]
+   ￮ invalid type theory options:
+     the discrete ambiflector mode theory requires arity 1
+  
   [1]
 
 Under arity 1, using a ♮-locked argument filters out the parametric dimension, exactly as for
 -discrete-tconn's △◇.
 
-  $ narya -v -parametric -direction p,rel,Br -arity 1 -discrete-ambiflector discrete_ambiflector.ny
+  $ narya -v discrete_ambiflector.ny
    ￫ info[I0001]
    ￮ axiom X assumed
   
@@ -148,7 +158,7 @@ Under arity 1, using a ♮-locked argument filters out the parametric dimension,
 
 The zero key is displayed, since elaboration would insert the identity rather than zero; but an identity key isn't.
 
-  $ narya -ambiflector -e "axiom A : Type" -e "def z (b : A) : A ≔ b #ø" -e "about z" -e "def i (b : A) : A ≔ b" -e "about i"
+  $ narya -e "option modal ≔ ambiflector axiom A : Type" -e "def z (b : A) : A ≔ b #ø" -e "about z" -e "def i (b : A) : A ≔ b" -e "about i"
   b ↦ b #ø
     : (b : A) → A
   
@@ -160,10 +170,10 @@ A field variable used behind a lock is displayed with the key of its
 self-variable outside it, including in an unequal-heads message where the
 heads are compared at the head end of a spine that crosses a modal field.
 
-  $ narya -ambiflector field_var_key.ny
+  $ narya field_var_key.ny
    ￫ error[E0401]
    ￭ $TESTCASE_ROOT/field_var_key.ny
-   5 | def T : Type ≔ sig ( x : C, p : Id N ((x :♮| _) .fld) ((x :♮| _) .fld), q : Id N ((d .y :♮| _) .fld) ((d .y :♮| _) .fld), r : Id (Id N ((x :♮| _) .fld) ((x :♮| _) .fld)) p q )
+   7 | def T : Type ≔ sig ( x : C, p : Id N ((x :♮| _) .fld) ((x :♮| _) .fld), q : Id N ((d .y :♮| _) .fld) ((d .y :♮| _) .fld), r : Id (Id N ((x :♮| _) .fld) ((x :♮| _) .fld)) p q )
      ^ term synthesized type
          N⁽ᵉ⁾ ((d .y :♮| _) .fld) ((d .y :♮| _) .fld)
        but is being checked against type
@@ -175,10 +185,10 @@ heads are compared at the head end of a spine that crosses a modal field.
   
   [1]
 
-  $ narya -ambiflector -show-unique-keys field_var_key.ny
+  $ narya -show-unique-keys field_var_key.ny
    ￫ error[E0401]
    ￭ $TESTCASE_ROOT/field_var_key.ny
-   5 | def T : Type ≔ sig ( x : C, p : Id N ((x :♮| _) .fld) ((x :♮| _) .fld), q : Id N ((d .y :♮| _) .fld) ((d .y :♮| _) .fld), r : Id (Id N ((x :♮| _) .fld) ((x :♮| _) .fld)) p q )
+   7 | def T : Type ≔ sig ( x : C, p : Id N ((x :♮| _) .fld) ((x :♮| _) .fld), q : Id N ((d .y :♮| _) .fld) ((d .y :♮| _) .fld), r : Id (Id N ((x :♮| _) .fld) ((x :♮| _) .fld)) p q )
      ^ term synthesized type
          N⁽ᵉ⁾ ((d .y :♮| _) .fld) ((d .y :♮| _) .fld)
        but is being checked against type
@@ -195,7 +205,7 @@ inside the degeneracy and key, as the elaborator produces it.  So in
 self-variable syntax (here because a field name clashes with a parameter)
 they are displayed on the projection.
 
-  $ narya -ambiflector -show-implicits -show-unique-keys field_var_key_deg.ny -e "about T" -e "about T'"
+  $ narya -show-implicits -show-unique-keys field_var_key_deg.ny -e "about T" -e "about T'"
   sig (
     x : C,
     p : N⁽ᵉᵉᵉ⁾ {(x #η :♮| _) .fld} {(x #η :♮| _) .fld}

@@ -110,7 +110,7 @@ and g : A → A ≔ x ↦ x")
 (ert-deftest narya-pg-ignore-for-undo-count ()
   "Only commands that start with a query keyword are left out of undo counts."
   (narya-pg-test-with-buffer ""
-    (dolist (cmd '("echo a" "synth a" "about f" "\n  echo a"))
+    (dolist (cmd '("echo a" "synth a" "about f" "\n  echo a" "option parametric ≔ 1"))
       (should (proof-stringfn-match proof-ignore-for-undo-count cmd)))
     (dolist (cmd '("def f : A ≔ {` I thought about it `} a"
                    "def echoes : A ≔ a"
@@ -231,6 +231,100 @@ and g : A ≔ a
     (let ((response (narya-pg-test-response)))
       (should-not (string-match-p "redefining" response))
       (should (string-match-p "there is 1 open hole" response)))))
+
+(defconst narya-pg-test-options-buffer
+  "option parametric p (rel, Br) ≔ 2
+` The mode theory
+and modal ≔ spatial
+
+axiom A : Type
+
+axiom a : A
+"
+  "A buffer that begins with an \"option\" command.")
+
+(ert-deftest narya-pg-segments-options ()
+  "An \"option\" command with several settings is a single command."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (should (equal (narya-pg-test-segments)
+                   '((cmd "option parametric p (rel, Br) ≔ 2
+` The mode theory
+and modal ≔ spatial")
+                     (cmd "axiom A : Type")
+                     (cmd "axiom a : A"))))))
+
+(defmacro narya-pg-test-answering (answer &rest body)
+  "Run BODY, answering ANSWER to any `y-or-n-p' question, and return the questions asked."
+  (declare (indent 1))
+  `(let ((questions nil))
+     (cl-letf (((symbol-function 'y-or-n-p)
+                (lambda (prompt) (push prompt questions) ,answer)))
+       ,@body)
+     questions))
+
+(ert-deftest narya-pg-options ()
+  "A buffer can begin with an \"option\" command.
+ProofGeneral sends a \"chdir\" before them, which mustn't fix the type
+theory.  Later commands can be retracted and reprocessed as usual."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (narya-pg-test-process)
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))
+    (should (equal (narya-pg-test-take-sent)
+                   '("option parametric p (rel, Br) ≔ 2
+` The mode theory
+and modal ≔ spatial"
+                     "axiom A : Type"
+                     "axiom a : A")))
+    (narya-pg-test-retract-to "axiom A")
+    (should (equal (narya-pg-test-take-sent) '("undo 2")))
+    (narya-pg-test-process)
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
+
+(ert-deftest narya-pg-options-retract-refused ()
+  "Retracting the \"option\" command asks to restart Narya, and if not does nothing."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (narya-pg-test-process)
+    (let ((end (proof-unprocessed-begin)))
+      ;; Retracting them explicitly.
+      (should (narya-pg-test-answering nil
+                (should-error (narya-pg-test-retract-to nil) :type 'user-error)))
+      (should (equal (narya-pg-test-take-sent) nil))
+      (should (= (proof-unprocessed-begin) end))
+      ;; Editing them.
+      (goto-char (point-min))
+      (search-forward "spa")
+      (should (narya-pg-test-answering nil
+                (should-error (insert "x"))))
+      (should (string-match-p "≔ spatial\n" (buffer-string)))
+      (should (= (proof-unprocessed-begin) end))
+      (should (proof-shell-live-buffer)))))
+
+(ert-deftest narya-pg-options-retract-restarts ()
+  "Agreeing to restart Narya when retracting the \"option\" command kills it.
+Then the buffer can be processed again with different options."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (narya-pg-test-process)
+    (should (narya-pg-test-answering t
+              (narya-pg-test-retract-to nil)))
+    (should-not (proof-shell-live-buffer))
+    (should (proof-locked-region-empty-p))
+    (goto-char (point-min))
+    (search-forward "spatial")
+    (replace-match "cospatial")
+    (narya-pg-test-process)
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
+
+(ert-deftest narya-pg-options-before-query ()
+  "A query processes the \"option\" command first, so that it fixes the type theory."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (narya-process-option-block)
+    (narya-pg-test-wait)
+    (should (= (proof-unprocessed-begin)
+               (save-excursion (goto-char (point-min))
+                               (search-forward "spatial")
+                               (point))))
+    (proof-shell-invisible-command "echo Type⁽ᵖ⁾" t)
+    (should (string-match-p "Type⁽ᵖ⁾" (narya-pg-test-response)))))
 
 ;;; Solving holes
 

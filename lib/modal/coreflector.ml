@@ -44,6 +44,9 @@ struct
   let tgt = Testmode.mode
   let name = ref "♭"
 
+  (* ♭ is a coreflector, hence a right adjoint, so it preserves no more than the structure of a single-constructor datatype. *)
+  let transparency = `Singleton
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric

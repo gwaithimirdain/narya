@@ -1,0 +1,478 @@
+The type theory in force is determined by the "option" command at the beginning of a
+source file, rather than by command-line flags.  A file specifies a *complete* set of
+options: the absence of a "parametric" setting asserts higher observational type theory
+just as positively as its presence asserts parametricity, and the absence of a "modal"
+setting asserts the trivial mode theory.  All the sources loaded in a single
+run must therefore agree.
+
+A file declaring nothing gets the default theory.
+
+  $ narya hott.ny
+  refl a
+    : Id A a a
+  
+
+A file declaring parametricity gets that instead.
+
+  $ narya param.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+Two files given on the command line must agree with each other.
+
+  $ narya param.ny param2.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ narya param.ny hott.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'hott.ny' and
+     the options already in force:
+     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
+  
+  [1]
+
+  $ narya hott.ny param.ny
+  refl a
+    : Id A a a
+  
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'param.ny' and
+     the options already in force:
+     theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
+  
+  [1]
+
+Setting the type theory on the command line is deprecated: the type theory is a property of
+the code, so it belongs in the source.  The flags still work, and like an "option" command,
+if any are given they specify a *complete* set of options, those they don't mention taking
+their default values.  So they may agree with a file...
+
+  $ narya -parametric -direction p,rel,Br param.ny
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
+  
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ narya -parametric -arity 1 -direction d unary.ny
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-parametric -arity -direction); use 'option' commands
+  
+  A⁽ᵈ⁾
+    : Type⁽ᵈ⁾ A
+  
+
+...or conflict with it, including by conflicting with what the file's silence asserts, or
+by leaving something at its default value.
+
+  $ narya -parametric hott.ny
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
+  
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'hott.ny' and
+     the command line:
+     theory (higher observational type theory vs. parametricity)
+  
+  [1]
+
+  $ narya -parametric param.ny
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
+  
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'param.ny' and
+     the command line:
+     direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
+  
+  [1]
+
+  $ narya -parametric -direction d unary.ny
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
+  
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'unary.ny' and
+     the command line: arity (1 vs. 2)
+  
+  [1]
+
+An imported file must agree with the file importing it.
+
+  $ rm -f *.nyo
+
+  $ narya importer.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+  A
+    : Type
+  
+
+The second time, the imported file is loaded from its compiled version, which records the
+options it was compiled with.
+
+  $ narya importer.ny
+   ￫ warning[W2400]
+   ￮ not re-executing echo/synth/show commands when loading compiled file $TESTCASE_ROOT/param.nyo
+  
+  A
+    : Type
+  
+
+  $ narya badimporter.ny
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'hott.ny' and
+     the options already in force:
+     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
+  
+  [1]
+
+The whole set of options is validated at once, so the errors describe the configuration
+rather than depending on the order the settings were written in.
+
+  $ narya needsparam.ny
+   ￫ error[E2322]
+   ￮ invalid type theory options:
+     the discrete tconn mode theory requires arity 1
+  
+  [1]
+
+An "option" command must come before any other command, since the type theory can't change
+partway through a run.
+
+  $ narya late.ny
+   ￫ error[E2323]
+   ￮ an 'option' command must precede any other command
+  
+  [1]
+
+Several settings are joined with "and" in a single "option" command; there can't be two.
+
+  $ narya twooptions.ny
+   ￫ error[E2323]
+   ￮ there can be only one 'option' command: join all the settings with 'and'
+  
+  [1]
+
+The reformatter puts each "and" on a new line, keeping comments.
+
+  $ cat oneline.ny > oneline2.ny
+
+  $ narya oneline2.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ cat oneline2.ny
+  option parametric p (rel, Br) ≔ 2
+  and modal ≔ spatial
+  
+  axiom A : Type
+  
+  echo A⁽ᵖ⁾
+
+  $ cat comments.ny > comments2.ny
+
+  $ narya comments2.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ cat comments2.ny
+  option {` the direction `} parametric p (rel, Br) ≔ 2 {` after the first setting `}
+  ` a line comment before and
+  and {` after and `} modal ≔ spatial ` at the end
+  
+  axiom A : Type
+  
+  echo A⁽ᵖ⁾
+
+  $ cp comments2.ny comments3.ny
+
+  $ narya comments3.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ diff comments2.ny comments3.ny
+
+A command that fails after the "option" command doesn't affect the type theory.
+
+  $ narya failfirst.ny
+   ￫ error[E0300]
+   ￭ $TESTCASE_ROOT/failfirst.ny
+   3 | axiom B : C
+     ^ unbound variable: C
+  
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+  [1]
+
+Commands that don't depend on the type theory can come before the "option" command.
+
+  $ narya displayfirst.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+A file can consist only of an "option" command, and then it fixes the type theory for the
+rest of the run.
+
+  $ narya onlyoptions.ny -e 'axiom A : Type echo Br A'
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ narya onlyoptions.ny hott.ny
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'hott.ny' and
+     the options already in force:
+     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
+  
+  [1]
+
+An "option" command can specify parametricity, or the mode theory, only once.
+
+  $ narya selfconflict.ny
+   ￫ error[E2324]
+   ￭ $TESTCASE_ROOT/selfconflict.ny
+   1 | option parametric p ≔ 1
+     ^ first clause
+   2 | and parametric p ≔ 2
+     ^ 'option' clause conflict
+  
+  [1]
+
+Abbreviations expand to exactly the options they stand for.
+
+  $ narya dttshort.ny
+  A⁽ᵈ⁾
+    : Type⁽ᵈ⁾ A
+  
+
+  $ narya dttlong.ny
+  A⁽ᵈ⁾
+    : Type⁽ᵈ⁾ A
+  
+
+A mode theory is discrete relative to a *direction* of parametricity, so its discrete variant
+is selected by a clause naming that direction rather than by a name of its own.
+
+  $ narya -e 'option modal ≔ discrete tconn'
+   ￫ error[E2320]
+   ￭ command-line exec string
+   1 | option modal ≔ discrete tconn
+     ^ invalid 'option modal':
+       select modal discreteness by a 'discrete' clause, as in 'tconn (discrete ≔ p)'
+  
+  [1]
+
+  $ narya -e 'option modal ≔ trivial (discrete ≔ p)'
+   ￫ error[E2320]
+   ￭ command-line exec string
+   1 | option modal ≔ trivial (discrete ≔ p)
+     ^ invalid 'option modal': the trivial mode theory has no discrete variant
+  
+  [1]
+
+The direction named must be the one that the source declares, since that is the only one
+there is.
+
+  $ narya baddiscrete.ny
+   ￫ error[E2325]
+   ￭ $TESTCASE_ROOT/baddiscrete.ny
+   2 | and modal ≔ tconn (discrete ≔ q)
+     ^ 'discrete' clause names direction q, but the direction of parametricity is p
+  
+  [1]
+
+The transparency of a modality is part of the type theory too, so it is subject to the same
+agreement.
+
+  $ narya transparent.ny opaque.ny
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'opaque.ny' and
+     the options already in force: modality transparencies ((none) vs. ○=any)
+  
+  [1]
+
+The letter and the arity of a direction of parametricity are both required by the syntax,
+with no defaults: they are properties of the direction rather than of the theory as a whole.
+
+  $ narya noarity.ny
+   ￫ error[E0200]
+   ￭ $TESTCASE_ROOT/noarity.ny
+   3 | axiom A : Type
+     ^ parse error: invalid syntax
+  
+  [1]
+
+  $ narya noletter.ny
+   ￫ error[E0200]
+   ￭ $TESTCASE_ROOT/noletter.ny
+   1 | option parametric ≔ 2
+     ^ parse error: invalid syntax
+  
+  [1]
+
+Strings executed with -e are not complete artifacts, so a string with no "option" command
+accepts whatever type theory is in force, or the one given by the command-line flags.  A run
+with no source file at all can also set the type theory by putting an "option" command at
+the head of a string -- which is what the deprecated flags should be replaced by.
+
+  $ narya -parametric -e 'axiom A : Type echo Id A'
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
+  
+  Id A
+    : Type⁽ᵉ⁾ A A
+  
+
+  $ narya -e 'option parametric p (rel, Br) ≔ 2 axiom A : Type echo Br A'
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+Like that of a file, the "option" command of a string specifies a complete set of options, so
+it must specify exactly the options in force.
+
+  $ narya param.ny -e 'option parametric p (rel, Br) ≔ 2 echo Br A'
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ narya param.ny -e 'option parametric p ≔ 2 echo Br A'
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+   ￫ error[E2321]
+   ￮ conflicting type theory options between
+     the string 'command-line exec string' and the options already in force:
+     reflexivity names ((none) vs. rel,Br)
+  
+  [1]
+
+
+Under higher observational type theory, a string sees the names it defines, whether or not
+it is the source that fixes the type theory.
+
+  $ narya -e 'echo isBisim'
+  isBisim
+    : (A : Type) (B : Type) (R : A → B → Type) → Type
+  
+
+  $ narya -e 'axiom A : Type' -e 'echo isBisim'
+  isBisim
+    : (A : Type) (B : Type) (R : A → B → Type) → Type
+  
+
+  $ narya hott.ny -e 'echo isBisim'
+  refl a
+    : Id A a a
+  
+  isBisim
+    : (A : Type) (B : Type) (R : A → B → Type) → Type
+  
+
+The names of the bootstrap belong to the type theory, so they can't be redefined.
+
+  $ narya redef.ny
+   ￫ error[E2102]
+   ￭ $TESTCASE_ROOT/redef.ny
+   1 | def isBisim : Type ≔ sig ()
+     ^ can't redefine isBisim, which belongs to the type theory
+  
+  [1]
+
+  $ narya -e 'axiom A : Type section S ≔ def glue : Type ≔ A end'
+   ￫ error[E2102]
+   ￭ command-line exec string
+   1 | axiom A : Type section S ≔ def glue : Type ≔ A end
+     ^ can't redefine glue, which belongs to the type theory
+  
+  [1]
+
+Under parametricity there is no bootstrap, so those names are free.
+
+  $ narya -e 'option parametric p ≔ 2 def isBisim : Type ≔ sig () echo isBisim'
+  isBisim
+    : Type
+  
+
+
+
+In interactive and ProofGeneral mode, the type theory is fixed by the first command that
+depends on it.  We strip the ProofGeneral markup, to show only the messages.
+
+  $ pgfilter () { tr -d '\033\f' | sed -e 's/\[[0-9;]*m//g' -e '/^\[data\]/,/\[narya\]$/d' -e '/^\[/d' -e '/^ *$/d' -e '/￫/d'; }
+
+ProofGeneral sends a "chdir" before the first command, and may also send "display" and "show"
+commands.  These don't depend on the type theory, so the options can come after them.
+
+  $ printf '%s\n\f\n' 'chdir "."' 'display implicits ≔ off' 'show holes' 'option parametric p (rel, Br) ≔ 2' 'axiom A : Type' 'echo Br A' | narya -proofgeneral | pgfilter | grep -v -e directory -e TESTCASE -e '^  */'
+   ￮ display set implicits to off
+   ￮ no open holes
+   ￮ axiom A assumed
+  Br A
+    : Type⁽ᵖ⁾ A A
+
+Files imported interactively use the same type theory.
+
+  $ printf '%s\n\f\n' 'option parametric p (rel, Br) ≔ 2' 'import "param"' 'echo Br A' | narya -source-only -proofgeneral | pgfilter
+   ￮ loading file: $TESTCASE_ROOT/param.ny
+   ￮ axiom A assumed
+  Br A
+    : Type⁽ᵖ⁾ A A
+   ￮ file loaded: $TESTCASE_ROOT/param.ny (source)
+  Br A
+    : Type⁽ᵖ⁾ A A
+
+In ProofGeneral, the "option" command fixes the type theory at once.  It can't be undone: the
+only way to change the type theory is to restart Narya.
+
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2 and modal ≔ spatial' 'axiom A : Type' 'echo A⁽ᵖ⁾' 'undo 2' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+  A⁽ᵖ⁾
+    : Type⁽ᵖ⁾ A A
+   ￮ not enough commands to undo
+
+So there can't be another "option" command...
+
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'option modal ≔ spatial' | narya -proofgeneral | pgfilter
+   ￮ there can be only one 'option' command: join all the settings with 'and'
+
+...and it can't follow a command that depends on the type theory.
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+   ￮ an 'option' command must precede any other command
+
+If it fails, it has no effect, and can be corrected.
+
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2 (external)' 'option parametric p ≔ 2' 'axiom A : Type' 'echo A⁽ᵖ⁾' | narya -proofgeneral | pgfilter
+   ￮ invalid type theory options:
+     external parametricity requires a compatible mode theory, not trivial
+   ￮ axiom A assumed
+  A⁽ᵖ⁾
+    : Type⁽ᵖ⁾ A A
+
+  $ printf '%s\n\f\n' 'option parametric p ≔ 2 and parametric d ≔ 2' 'option parametric d ≔ 2' 'axiom A : Type' 'echo A⁽ᵈ⁾' | narya -proofgeneral | pgfilter
+   1 | option parametric p ≔ 2 and parametric d ≔ 2
+     ^ first clause
+     ^ 'option' clause conflict
+  30 48
+   ￮ axiom A assumed
+  A⁽ᵈ⁾
+    : Type⁽ᵈ⁾ A A

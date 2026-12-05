@@ -19,6 +19,9 @@ module ReflectorGen (Testmode : Mode.Generated with module G := TestmodeGen) = s
   let tgt = Testmode.mode
   let name = ref "♯"
 
+  (* ♯ is a right adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero

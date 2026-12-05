@@ -50,6 +50,9 @@ struct
   let tgt = BMode.mode
   let name = ref "▹"
 
+  (* ▹ is not a left adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -65,6 +68,9 @@ struct
   let src = AMode.mode
   let tgt = BMode.mode
   let name = ref "◃"
+
+  (* ◃ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 
@@ -82,6 +88,9 @@ struct
   let tgt = CMode.mode
   let name = ref "▸"
 
+  (* ▸ is not a left adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -97,6 +106,9 @@ struct
   let src = BMode.mode
   let tgt = CMode.mode
   let name = ref "◂"
+
+  (* ◂ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 

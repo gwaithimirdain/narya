@@ -47,6 +47,9 @@ module AmbGen (V : Variant) (Testmode : Mode.Generated with module G := Testmode
   let tgt = Testmode.mode
   let name = ref "♮"
 
+  (* ♮ is adjoint to itself, hence a left adjoint. *)
+  let transparency = `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -201,17 +204,15 @@ struct
         ^ "_"
         ^ string_of_int (Modality.length (Modalcell.vtgt c))
 
-  (* The theory of modality properties is nested inside the cells module, so that installing
-     both theories instantiates this functor -- and in particular Modalcell.generate, which
-     allocates fresh generating 2-cells -- only once. *)
+  (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
     let tangible _ = true
-    let pellucid _ = false
 
-    (* Every modality here (id or ♮, its only two normal forms) is a left adjoint, since ♮ is
-       adjoint to itself. *)
-    let transparent _ = true
-    let translucent _ = true
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
+     fun m ->
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 

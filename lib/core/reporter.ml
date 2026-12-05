@@ -232,7 +232,10 @@ module Code = struct
     | Modalcell_mismatch : string * ('a, 'm, 'n, 'b) Modalcell.t * ('c, 'r, 's, 'd) Modalcell.t -> t
     | Intangible_modality : ('a, 'm, 'b) Modality.t -> t
     | Nontransparent_window_modality :
-        ('a, 'm, 'b) Modality.t * bool * [ `Nonrecursive | `Recursive | `Unknown ]
+        ('a, 'm, 'b) Modality.t
+        * Modality.transparency
+        * bool
+        * [ `Nonrecursive | `Direct | `Recursive | `Unknown ]
         -> t
     (* A branch was omitted, and there is a pattern variable of empty type that would have refuted it, but its modal annotation is not one a match could use as a window. *)
     | Nonrefutable_modal_variable : ('a, 'm, 'b) Modality.t -> t
@@ -245,6 +248,7 @@ module Code = struct
     (* Raised by Names.lookup when an anonymous self-variable of a record being displayed with field-variable syntax is used directly rather than through a field; caught by the unparser to fall back to self-variable syntax.  A Bug because it should always be caught. *)
     | Self_used : t
     | Redefining_constant : string list -> t
+    | Redefining_theory_name : string list -> t
     | Invalid_constant_name : string list * string option -> t
     | Too_many_commands : t
     | Invalid_tightness : string -> t
@@ -319,8 +323,14 @@ module Code = struct
     | Invalid_filename : string -> t
     | No_such_file : string -> t
     | Cant_write_compiled_file : string -> t
-    | Incompatible_flags : string * string -> t
     | Actions_in_compiled_file : string -> t
+    (* Type theory options *)
+    | Invalid_option : string * string -> t
+    | Conflicting_options : string * string * string list -> t
+    | Invalid_options : string list -> t
+    | Option_not_at_start : [ `After_command | `Repeated ] -> t
+    | Option_clause_conflict : t
+    | Discrete_direction : char * char option -> t
     | No_such_hole : int -> t
     | Invalid_split : [ `Term | `Goal ] * string -> t
     | Forbidden_interactive_command : string -> t
@@ -449,6 +459,7 @@ module Code = struct
     | Evaluating_display_term _ -> Bug
     | Self_used -> Bug
     | Redefining_constant _ -> Warning
+    | Redefining_theory_name _ -> Error
     | Invalid_constant_name _ -> Error
     | Too_many_commands -> Error
     | Invalid_tightness _ -> Error
@@ -507,8 +518,13 @@ module Code = struct
     | Invalid_filename _ -> Error
     | No_such_file _ -> Error
     | Cant_write_compiled_file _ -> Warning
-    | Incompatible_flags _ -> Warning
     | Actions_in_compiled_file _ -> Warning
+    | Invalid_option _ -> Error
+    | Conflicting_options _ -> Error
+    | Invalid_options _ -> Error
+    | Option_not_at_start _ -> Error
+    | Option_clause_conflict -> Error
+    | Discrete_direction _ -> Error
     | No_such_hole _ -> Error
     | Invalid_split _ -> Error
     | Hole_solved _ -> Info
@@ -688,6 +704,7 @@ module Code = struct
     | Invalid_instant _ -> "E2003"
     (* def *)
     | Redefining_constant _ -> "E2100"
+    | Redefining_theory_name _ -> "E2102"
     | Invalid_constant_name _ -> "E2101"
     (* notation *)
     | Invalid_tightness _ -> "E2200"
@@ -705,10 +722,16 @@ module Code = struct
     | Circular_import _ -> "E2300"
     | Library_has_extension _ -> "W2301"
     | Invalid_filename _ -> "E2302"
-    | Incompatible_flags _ -> "W2303"
     | No_such_file _ -> "E2304"
     | Cant_write_compiled_file _ -> "W2305"
     | Library_modified _ -> "E2306"
+    (* option *)
+    | Invalid_option _ -> "E2320"
+    | Conflicting_options _ -> "E2321"
+    | Invalid_options _ -> "E2322"
+    | Option_not_at_start _ -> "E2323"
+    | Option_clause_conflict -> "E2324"
+    | Discrete_direction _ -> "E2325"
     (* chdir *)
     | Directory_changed _ -> "I2310"
     (* echo *)
@@ -1051,21 +1074,36 @@ module Code = struct
           textf "let-only lock %s doesn't match any suffix of context locks %s"
             (Modality.to_string lock) (Modality.to_string ctx_lock)
       | Intangible_modality m -> textf "modality %s is not tangible" (Modality.to_string m)
-      | Nontransparent_window_modality (m, _, `Recursive) ->
-          textf "window modality %s must be pellucid since the datatype has recursive constructors"
-            (Modality.to_string m)
-      | Nontransparent_window_modality (m, _, `Unknown) ->
+      | Nontransparent_window_modality (m, t, _, `Recursive) ->
           textf
-            "window modality %s must be pellucid since the datatype might have recursive constructors"
+            "window modality %s has transparency '%s', but a datatype with indirectly recursive constructors requires at least 'any'"
             (Modality.to_string m)
-      | Nontransparent_window_modality (m, false, `Nonrecursive) ->
-          textf "window modality %s must be pellucid or transparent" (Modality.to_string m)
-      | Nontransparent_window_modality (m, true, `Nonrecursive) ->
-          textf "window modality %s must be pellucid, transparent, or translucent"
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, _, `Direct) ->
+          textf
+            "window modality %s has transparency '%s', but a datatype with recursive constructors requires at least 'finitary'"
             (Modality.to_string m)
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, _, `Unknown) ->
+          textf
+            "window modality %s has transparency '%s', but a datatype that might have recursive constructors requires at least 'any'"
+            (Modality.to_string m)
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, false, `Nonrecursive) ->
+          textf
+            "window modality %s has transparency '%s', but a datatype with more than one constructor requires at least 'nonrecursive'"
+            (Modality.to_string m)
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, true, `Nonrecursive) ->
+          textf
+            "window modality %s has transparency '%s', but matching against a datatype requires at least 'singleton'"
+            (Modality.to_string m)
+            (Modality.string_of_transparency t)
       | Nonrefutable_modal_variable m ->
-          textf "refutation window modality %s must be pellucid or transparent"
+          textf
+            "refutation window modality %s has transparency '%s', but at least 'nonrecursive' is required"
             (Modality.to_string m)
+            (Modality.string_of_transparency (Modality.transparency m))
       | Missing_key (vdom, vcod) ->
           textf "use of %a variable behind %a lock requires a key" pp_printed
             (print (PString (Modality.to_string vdom)))
@@ -1098,6 +1136,9 @@ module Code = struct
       | No_such_level i -> textf "@[<hov 2>no level variable@ %a@ in context@]" pp_printed (print i)
       | Redefining_constant name ->
           textf "redefining constant: %a" pp_printed (print (PString (String.concat "." name)))
+      | Redefining_theory_name name ->
+          textf "can't redefine %a,@ which belongs to the type theory" pp_printed
+            (print (PString (String.concat "." name)))
       | Invalid_constant_name (name, why) ->
           textf "invalid constant name: %a%a" pp_printed
             (print (PString (String.concat "." name)))
@@ -1268,10 +1309,23 @@ module Code = struct
       | Directory_changed dir -> textf "current directory changed to@ %s" dir
       | No_such_file file -> textf "error opening file: %s" file
       | Cant_write_compiled_file file -> textf "can't write compiled file: %s" file
-      | Incompatible_flags (file, flags) ->
-          textf "file '%s' was compiled with incompatible flags %s, recompiling" file flags
       | Actions_in_compiled_file file ->
           textf "not re-executing echo/synth/show commands when loading compiled file %s" file
+      | Invalid_option (what, msg) -> textf "invalid 'option %s':@ %s" what msg
+      | Conflicting_options (src1, src2, diffs) ->
+          textf "conflicting type theory options between@ %s@ and@ %s:@ %s" src1 src2
+            (String.concat ", " diffs)
+      | Invalid_options msgs -> textf "invalid type theory options:@ %s" (String.concat ", " msgs)
+      | Option_not_at_start `After_command ->
+          textf "an 'option' command must precede any other command"
+      | Option_clause_conflict -> textf "'option' clause conflict"
+      | Discrete_direction (named, Some declared) ->
+          textf "'discrete' clause names direction %c, but the direction of parametricity is %c"
+            named declared
+      | Discrete_direction (named, None) ->
+          textf "'discrete' clause names direction %c, but there is no 'parametric' setting" named
+      | Option_not_at_start `Repeated ->
+          textf "there can be only one 'option' command:@ join all the settings with 'and'"
       | No_such_hole i -> textf "no open hole numbered %d" i
       | Invalid_split (which, str) ->
           textf "invalid split: %s belongs to a %s"

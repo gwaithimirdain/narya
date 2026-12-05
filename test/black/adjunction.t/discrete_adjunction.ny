@@ -1,4 +1,5 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-discrete-adjunction" "-parametric" "-external" "-direction" "p,rel,Br") -*- `}
+option parametric p (rel, Br) ≔ 2 (external)
+and modal ≔ adjunction (discrete ≔ p)
 
 def △ (A :△| Disc) : Type ≔ data [ △. (_ :△| A) ]
 

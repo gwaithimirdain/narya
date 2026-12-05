@@ -18,6 +18,10 @@ module File = struct
     Dynarray.add_last names filename;
     counter
 
+  (* The hidden bootstrap files of higher observational type theory.  We create them here, before any other file, so that they have the same identifiers in every run: in the one that compiles the bootstrap and in every one that loads it, whenever that happens.  This matters because the fibrancy data loaded with the bootstrap refers to constants in these files by their identifiers without relinking them. *)
+  let isfibrant_bootstrap = make (`Other "isfibrant bootstrap")
+  let fibrancy_bootstrap = make (`Other "fibrancy bootstrap")
+
   (* Look up a file's identifier by name. *)
   let get filename = Hashtbl.find by_name filename
   let to_string file = Dynarray.get names file

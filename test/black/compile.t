@@ -52,29 +52,21 @@ compiled file
    ￮ axiom a0 assumed
   
 
-Files are recompiled if the flags change
+A file declares its own type theory, so a command-line flag that disagrees with it is an
+error rather than a reason to recompile.
 
   $ narya -dtt -v two.ny
-   ￫ warning[W2303]
-   ￮ file '$TESTCASE_ROOT/one.ny' was compiled with incompatible flags -arity 2 -direction e,refl,Id,ap -internal, recompiling
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-dtt); use 'option' commands
   
-   ￫ info[I0003]
-   ￮ loading file: $TESTCASE_ROOT/one.ny
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'two.ny' and
+     the command line:
+     theory (higher observational type theory vs. parametricity), arity (2 vs. 1), direction letter (e vs. d), reflexivity names (refl,Id,ap vs. (none)), parametricity (internal vs. external), mode theory (trivial vs. discrete tconn)
   
-   ￫ info[I0001]
-   ￮ axiom A assumed
-  
-   ￫ info[I0004]
-   ￮ file loaded: $TESTCASE_ROOT/one.ny (source)
-  
-   ￫ info[I0001]
-   ￮ axiom a0 assumed
-  
+  [1]
 
   $ narya two.ny
-   ￫ warning[W2303]
-   ￮ file '$TESTCASE_ROOT/one.ny' was compiled with incompatible flags -parametric -arity 1 -direction d -external, recompiling
-  
 
 Requiring a file multiple times
 

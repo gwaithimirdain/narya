@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-transparent-functor") -*- `}
+option modal ≔ functor (transparent ○ ≔ nonrecursive)
 
 ` A transparent modal operator preserves the empty type and binary disjoint
 ` unions, up to isomorphism.
