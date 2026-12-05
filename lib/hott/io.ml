@@ -27,6 +27,5 @@ let unmarshal chan =
   Fibrancy.fields := Istream.unmarshal chan;
   Fibrancy.pi := Istream.unmarshal chan;
   Fibrancy.glue := Istream.unmarshal chan;
-  let trie = Scope.from_istream chan f in
-  Scope.include_subtree ([], trie);
-  Scope.set_default trie
+  (* The names defined by the visible bootstrap file, which each source sees when it enters the type theory (see Top.enter_theory). *)
+  Scope.from_istream chan f

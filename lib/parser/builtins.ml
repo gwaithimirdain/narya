@@ -3552,7 +3552,7 @@ let () =
    Generating the state
  ******************** *)
 
-(* The universe notations are the only builtins that depend on the mode theory, which isn't known until the type theory options have been fixed (see Options).  So they are installed separately, by Options.install, rather than along with the rest of the builtins at startup. *)
+(* The universe notations are the only builtins that depend on the mode theory, which isn't known until the type theory options have been fixed (see Options).  So they are created separately, by Top.install_options, rather than along with the rest of the builtins at startup, and added to the notations of each source separately, by enter_universes, when it enters the type theory. *)
 let install_universes () =
   universes :=
     List.map
@@ -3579,8 +3579,10 @@ let install_universes () =
             is_case = (fun _ -> false);
           };
         (name, Mode.Wrap mode, universe))
-      (Mode.all ());
-  Scope.(List.iter (fun (_, _, u) -> Situation.add u) !universes)
+      (Mode.all ())
+
+(* Add the universe notations to the notations of the current source. *)
+let enter_universes () = Scope.(List.iter (fun (_, _, u) -> Situation.add u) !universes)
 
 let install () =
   Scope.(

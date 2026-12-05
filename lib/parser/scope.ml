@@ -74,20 +74,14 @@ type scope = {
 (* A Scope.t has an inner scope (the current file/section) and also maintains a stack of outer scopes. *)
 type t = { outer : scope Bwd.t; inner : scope }
 
-let default : t ref =
-  ref
-    {
-      outer = Emp;
-      inner =
-        { visible = Trie.empty; export = Trie.empty; prefix = Emp; situation = Situation.empty };
-    }
-
-let set_default trie =
-  let d = !default in
-  default := { d with inner = { d.inner with visible = trie; export = trie } }
+let default : t =
+  {
+    outer = Emp;
+    inner = { visible = Trie.empty; export = Trie.empty; prefix = Emp; situation = Situation.empty };
+  }
 
 (* The default scope is empty, but interactive instants inherit the scope of the previous instant.  (Command-line exec strings, stdin, and interactive mode also start with a scope that includes everything already executed, but this is handled separately.)  *)
-let scopes : t Versioned.t = Versioned.make ~default:(fun () -> !default) ~inherit_values:true
+let scopes : t Versioned.t = Versioned.make ~default:(fun () -> default) ~inherit_values:true
 
 (* Access the current notation situation.  *)
 
@@ -292,6 +286,14 @@ let include_subtree ?context_modifier ?context_visible ?context_export ?modifier
 let import_subtree ?context_modifier ?context_visible ?modifier (path, ns) =
   M.exclusively @@ fun () ->
   unsafe_include_subtree ?context_modifier ?context_visible ?modifier ~export:false (path, ns)
+
+(* Add some names to the visible namespace of the current origin, but underneath the names already there, which shadow them.  This is for the names that belong to the type theory, such as those of the higher observational bootstrap, which a source sees when it enters the type theory (see Top.enter_theory), and which it may have shadowed already if it started with the names of the sources executed before it. *)
+let include_base base =
+  M.exclusively @@ fun () ->
+  Versioned.modify scopes (fun s ->
+      let visible = Mod.union ~prefix:Emp base s.inner.visible in
+      let situation = Situation.add_users_to s.inner.situation base in
+      { s with inner = { s.inner with visible; situation } })
 
 let get_visible () = M.exclusively @@ fun () -> (Versioned.get scopes).inner.visible
 let get_export () = M.exclusively @@ fun () -> (Versioned.get scopes).inner.export

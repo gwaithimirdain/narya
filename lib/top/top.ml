@@ -155,7 +155,10 @@ let check_names modes modalities modalcells transparencies =
   | [] -> ()
   | errs -> Reporter.fatal (Invalid_options errs)
 
-(* Actually install a complete set of type theory options, fixing the theory for the rest of the run.  This is called by Execute.fix_options, just before the first command that isn't an "option" command.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it. *)
+(* The names that belong to the type theory in force, namely those defined by the higher observational bootstrap.  Each source sees them when it enters the type theory. *)
+let theory_names : Scope.trie ref = ref Yuujinchou.Trie.empty
+
+(* Actually install a complete set of type theory options, fixing the theory for the rest of the run.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations and the names of the bootstrap -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory. *)
 let install_options ~install_hott (opts : Options.t) =
   (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
   Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
@@ -170,14 +173,19 @@ let install_options ~install_hott (opts : Options.t) =
         (Invalid_options [ "unknown mode theory '" ^ Options.Theories.to_string opts.theory ^ "'" ]));
   Modal.Modality.override_transparencies opts.transparencies;
   check_names opts.modes opts.modalities opts.modalcells opts.transparencies;
-  (* The universe notations are named after the modes, so they can only be installed once the mode theory is. *)
+  (* The universe notations are named after the modes, so they can only be created once the mode theory is. *)
   Parser.Builtins.install_universes ();
   Options.set_installed opts;
-  if opts.hott then install_hott () else Check.gel_ok := true
+  if opts.hott then theory_names := install_hott () else Check.gel_ok := true
+
+(* Enter the type theory in force in the current source, at the end of its option block: add the universe notations and the names of the bootstrap to its scope.  This happens in every source, whether or not it was the one that installed the type theory. *)
+let enter_theory () =
+  Parser.Builtins.enter_universes ();
+  Scope.include_base !theory_names
 
 (* This function is called to wrap whatever "interactive mode" is implemented by the caller.  It sets up the environment and all the effect handlers based on the global flags, loads all the files and strings specified in the global flags, and then runs the callback. *)
-let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = true) ~install_hott f
-    =
+let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = true)
+    ?(install_hott = fun () -> Yuujinchou.Trie.empty) f =
   Check.Oracle.run ~ask:(fun _ -> Ok ()) @@ fun () ->
   Lexer.Specials.run ?onechar_ops ?ascii_symbols ?digit_vars @@ fun () ->
   Parser.Unparse.install ();
@@ -268,6 +276,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
         {
           cmdline = !cmdline_options;
           install = install_options ~install_hott;
+          enter = enter_theory;
           source_only = !source_only;
           no_write_compiled = !no_write_compiled;
           top_files;
@@ -347,11 +356,11 @@ module Pauseable (R : Signatures.Type) = struct
     with Halt -> cont := None
 
   (* We initialize the setup by calling run_top inside the effect handler. *)
-  let init ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ~install_hott f =
+  let init ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?install_hott f =
     (* First we discontinue any existing continuation, to avoid leaks. *)
     halt ();
     try
-      run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ~install_hott @@ fun () ->
+      run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?install_hott @@ fun () ->
       corun_top f
     with effect Yield output, k ->
       cont := Some k;

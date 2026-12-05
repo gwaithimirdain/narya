@@ -92,6 +92,8 @@ module FlagData = struct
     cmdline : Options.t option;
     (* Fix the type theory to the given options.  This is a callback because installing higher observational type theory means loading its bootstrap, which lives in a library that depends on this one. *)
     install : Options.t -> unit;
+    (* Enter the type theory in force in the current source, adding to its scope the parts of the theory that it sees, such as the universe notations. *)
+    enter : unit -> unit;
     (* Load files from source only (not compiled versions). *)
     source_only : bool;
     (* Don't write compiled versions of files to disk. *)
@@ -174,17 +176,18 @@ let fix_source_options ~(source : string) (declared : Options.t option) =
       (match Options.validate opts with
       | Ok () -> ()
       | Error msgs -> fatal (Invalid_options msgs));
-      (* We are no longer at the toplevel, but the type theory has to be visible in files that are imported later, and in interactive mode to survive an undo. *)
-      Origin.at_top (fun () -> flags.install opts)
+      flags.install opts;
+      flags.enter ()
   | Some current ->
       Option.iter
         (fun declared ->
           match Options.disagreements declared current with
           | [] -> ()
           | ds -> conflict "the options already in force" ds)
-        declared
+        declared;
+      flags.enter ()
 
-(* End the option block of the current source, by its "option" command, given what it specifies, or by the first command that depends on the type theory (or the end of the source), fixing the type theory or checking that the source specifies the theory already in force.  We record that it has ended only once that has succeeded, since installing the type theory discards it (see Origin.at_top), and so that if it fails in interactive mode it can be tried again. *)
+(* End the option block of the current source, by its "option" command, given what it specifies, or by the first command that depends on the type theory (or the end of the source), fixing the type theory or checking that the source specifies the theory already in force.  We record that it has ended only once that has succeeded, so that if it fails in interactive mode it can be tried again. *)
 let end_option_block how (declared : Options.t option) =
   let { source; is_file; _ } : Loadstate.t = Loading.get () in
   let declared =

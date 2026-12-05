@@ -93,9 +93,6 @@ module Origin = struct
   let nexts : (unit -> unit) list ref = ref []
   let prevs : (unit -> unit) list ref = ref []
 
-  (* Callbacks for making all the instants inherit from the toplevel anew. *)
-  let resets : (unit -> unit) list ref = ref []
-
   (* Callbacks for going back in time, to save the current state of versioned Dynarrays and restore it in case of failure. *)
   type rewinder = { wrap : 'a. Instant.t -> (unit -> 'a) -> unit -> 'a }
 
@@ -120,17 +117,6 @@ module Origin = struct
         List.iter (fun f -> f ()) !nexts;
         S.set (Present (Instant.next ()))
     | _ -> raise (Failure "Origin: can only switch to interactive mode from toplevel")
-
-  (* Change the toplevel state even though a file or interactive mode may have already begun, in such a way that all existing files and instants, and all files loaded in the future, see the change.  This discards any changes to inherited values that were made in any file or instant, so it can only be used when there haven't been any that matter.  It is used for installing the type theory, which is delayed until after the "option" commands at the start of the first source, and those don't change any inherited values except the record of the options declared, which installing the theory supersedes. *)
-  let at_top f =
-    if !speculating > 0 then raise (Failure "Origin: can't change the toplevel while speculating");
-    match S.get () with
-    | Top -> f ()
-    | Present _ | File _ ->
-        let x = S.run ~init:Top f in
-        List.iter (fun f -> f ()) !resets;
-        x
-    | Past _ -> raise (Failure "Origin: can't change the toplevel from the past")
 
   (* Move to the next instant. *)
   let next () =
@@ -344,12 +330,6 @@ module Versioned = struct
         Dynarray.add_last instants v)
       :: !Origin.nexts;
     Origin.prevs := (fun () -> Dynarray.remove_last instants) :: !Origin.prevs;
-    if inherit_values then
-      Origin.resets :=
-        (fun () ->
-          Dynarray.iteri (fun i _ -> Dynarray.set files i !top) files;
-          Dynarray.iteri (fun i _ -> Dynarray.set instants i !top) instants)
-        :: !Origin.resets;
     (* When rewinding to a past instant, we save the previous value in that instant, execute the code, and restore the original value in case of errors. *)
     Origin.rewinds :=
       {

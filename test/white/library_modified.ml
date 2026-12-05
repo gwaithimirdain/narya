@@ -22,7 +22,7 @@ let () =
   inputs := Snoc (Emp, `File "user.ny");
   let modified = ref false in
   (try
-     run_top ~use_ansi:false ~install_hott:(fun () -> ()) @@ fun () ->
+     run_top ~use_ansi:false @@ fun () ->
      (* Someone edits the imported file while we are running.  The edit keeps its size, and is
         probably made within the same second as the loading, so its modification time could fail
         to show it, but its contents do. *)

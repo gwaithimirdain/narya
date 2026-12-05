@@ -49,7 +49,7 @@ let get name =
 let () =
   (* Wrap everything in the standard effect handlers.  The trivial mode theory and the rest of the type theory are installed by run_top itself, once these options have been recorded. *)
   Top.set_hott false;
-  Top.run_top ~install_hott:(fun () -> ()) ~interactive:false @@ fun () ->
+  Top.run_top ~interactive:false @@ fun () ->
   (* *)
 
   (* Load the visible bootstrap file, which defines isBisim and glue. *)

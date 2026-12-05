@@ -386,6 +386,16 @@ it is the source that fixes the type theory.
     : (A : Type) (B : Type) (R : A → B → Type) → Type
   
 
+The names of the bootstrap belong to the type theory, not to the files that use it: a file
+doesn't export them, so a later string sees a file's own definition of such a name rather
+than the bootstrap's.
+
+  $ narya redef.ny -e 'echo isBisim'
+  isBisim
+    : Type
+  
+
+
 In interactive and ProofGeneral mode, the type theory is fixed by the first command that
 depends on it.  We strip the ProofGeneral markup, to show only the messages.
 
