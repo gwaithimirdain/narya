@@ -1,4 +1,5 @@
 open Bwd
+open Origin
 
 (* The "options" of a Narya session are the flags that determine its type theory: parametricity and its arity and direction, internal vs. external, the mode theory together with any renaming of its modes, modalities, and cells, and its possible discreteness.  These are distinguished from the *display* options (see Display), which only affect how output is printed and can be changed at any time with a "display" command, and from the *execution* options (like -source-only and the list of input files), which are properties of an invocation rather than of the code.
 
@@ -127,3 +128,7 @@ let get () =
   match !current with
   | Some t -> t
   | None -> failwith "type theory options not yet fixed"
+
+(* Whether the option block of the current source -- its "option" command, if any, which must come before any command that depends on the type theory -- is still open.  This is versioned so that each file has its own, and interactive instants inherit it from the previous one. *)
+let state : [ `Open | `Closed ] Versioned.t =
+  Versioned.make ~default:(fun () -> `Open) ~inherit_values:true

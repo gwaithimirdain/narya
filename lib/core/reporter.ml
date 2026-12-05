@@ -328,7 +328,7 @@ module Code = struct
     | Invalid_option : string * string -> t
     | Conflicting_options : string * string * string list -> t
     | Invalid_options : string list -> t
-    | Option_not_at_start : [ `After_command | `Repeated ] -> t
+    | Option_not_at_start : t
     | Option_clause_conflict : t
     | Discrete_direction : char * char option -> t
     | No_such_hole : int -> t
@@ -522,7 +522,7 @@ module Code = struct
     | Invalid_option _ -> Error
     | Conflicting_options _ -> Error
     | Invalid_options _ -> Error
-    | Option_not_at_start _ -> Error
+    | Option_not_at_start -> Error
     | Option_clause_conflict -> Error
     | Discrete_direction _ -> Error
     | No_such_hole _ -> Error
@@ -729,7 +729,7 @@ module Code = struct
     | Invalid_option _ -> "E2320"
     | Conflicting_options _ -> "E2321"
     | Invalid_options _ -> "E2322"
-    | Option_not_at_start _ -> "E2323"
+    | Option_not_at_start -> "E2323"
     | Option_clause_conflict -> "E2324"
     | Discrete_direction _ -> "E2325"
     (* chdir *)
@@ -1316,16 +1316,13 @@ module Code = struct
           textf "conflicting type theory options between@ %s@ and@ %s:@ %s" src1 src2
             (String.concat ", " diffs)
       | Invalid_options msgs -> textf "invalid type theory options:@ %s" (String.concat ", " msgs)
-      | Option_not_at_start `After_command ->
-          textf "an 'option' command must precede any other command"
+      | Option_not_at_start -> textf "'option' must precede any other command and be unique"
       | Option_clause_conflict -> textf "'option' clause conflict"
       | Discrete_direction (named, Some declared) ->
           textf "'discrete' clause names direction %c, but the direction of parametricity is %c"
             named declared
       | Discrete_direction (named, None) ->
           textf "'discrete' clause names direction %c, but there is no 'parametric' setting" named
-      | Option_not_at_start `Repeated ->
-          textf "there can be only one 'option' command:@ join all the settings with 'and'"
       | No_such_hole i -> textf "no open hole numbered %d" i
       | Invalid_split (which, str) ->
           textf "invalid split: %s belongs to a %s"

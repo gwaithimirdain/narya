@@ -150,7 +150,7 @@ partway through a run.
 
   $ narya late.ny
    ￫ error[E2323]
-   ￮ an 'option' command must precede any other command
+   ￮ 'option' must precede any other command and be unique
   
   [1]
 
@@ -158,7 +158,7 @@ Several settings are joined with "and" in a single "option" command; there can't
 
   $ narya twooptions.ny
    ￫ error[E2323]
-   ￮ there can be only one 'option' command: join all the settings with 'and'
+   ￮ 'option' must precede any other command and be unique
   
   [1]
 
@@ -451,13 +451,13 @@ only way to change the type theory is to restart Narya.
 So there can't be another "option" command...
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'option modal ≔ spatial' | narya -proofgeneral | pgfilter
-   ￮ there can be only one 'option' command: join all the settings with 'and'
+   ￮ 'option' must precede any other command and be unique
 
 ...and it can't follow a command that depends on the type theory.
 
   $ printf '%s\n\f\n' 'axiom A : Type' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
    ￮ axiom A assumed
-   ￮ an 'option' command must precede any other command
+   ￮ 'option' must precede any other command and be unique
 
 If it fails, it has no effect, and can be corrected.
 

@@ -151,12 +151,6 @@ module Loaded = struct
     Effect.perform (Add_to_files (filename, { trie; globals; file; old_imports; explicit }, digest))
 end
 
-(* Whether the option block of the current source -- its "option" command, if any, which must come before any command that depends on the type theory -- is still open, and if not, what ended it.  This is versioned so that each file has its own, and interactive instants inherit it from the previous one. *)
-module Declared = struct
-  let state : [ `Open | `Option | `Command ] Versioned.t =
-    Versioned.make ~default:(fun () -> `Open) ~inherit_values:true
-end
-
 (* Fix the type theory options, if they haven't been fixed already, or check that they are the ones in force if they have.  This happens at the end of the option block of a source: when its "option" command is executed, or if it has none, just before the first command that depends on the type theory is parsed, or at the end of the source if there is no such command.
 
    A source specifies the options with its "option" command, which specifies a complete set of them (see Core.Options).  A *file* with no "option" command specifies the default options, since a file is self-describing: its silence asserts the default theory just as positively as an "option" command asserts another one.  But a string executed with -e, or input entered interactively or in ProofGeneral, with no "option" command, specifies nothing, accepting whatever options are in force.  If no options are in force yet, the specified options become the ones in force, and must be the same as those specified by the command-line flags, if any.  If nothing is specified, the command-line flags determine the options, or failing those the defaults. *)
@@ -188,33 +182,32 @@ let fix_source_options ~(source : string) (declared : Options.t option) =
       flags.enter ()
 
 (* End the option block of the current source, by its "option" command, given what it specifies, or by the first command that depends on the type theory (or the end of the source), fixing the type theory or checking that the source specifies the theory already in force.  We record that it has ended only once that has succeeded, so that if it fails in interactive mode it can be tried again. *)
-let end_option_block how (declared : Options.t option) =
+let end_option_block (declared : Options.t option) =
   let { source; is_file; _ } : Loadstate.t = Loading.get () in
   let declared =
     if is_file then Some (Option.value ~default:Options.defaults declared) else declared in
   fix_source_options ~source declared;
-  Versioned.set Declared.state how
+  Versioned.set Options.state `Closed
 
 (* Execute an "option" command, given the options it specifies.  Since there is only one, it fixes the type theory at once. *)
 let declare_option (opts : Options.t) =
-  (match Versioned.get Declared.state with
-  | `Open -> ()
-  | `Option -> fatal (Option_not_at_start `Repeated)
-  | `Command -> fatal (Option_not_at_start `After_command));
-  end_option_block `Option (Some opts)
+  match Versioned.get Options.state with
+  | `Closed -> fatal Option_not_at_start
+  | `Open -> end_option_block (Some opts)
 
 (* How a source treats the end of its option block.  Files and strings end it at the end of the source if not before.  Interactive and ProofGeneral input arrives one command at a time, each a separate source, so its option block can only end with an "option" command or a command that depends on the type theory. *)
 type block = [ `File | `String | `Interactive ]
 
 (* What to do before parsing the next command of a source, while its option block is still open (see Parser.Command.Parse.restart_parse).  Until then we look ahead before parsing each command, and if it depends on the type theory we end the block, with no "option" command, so that the command can be parsed with the notations for the universes, which are named after the modes of the mode theory. *)
 let before_theory () =
-  match Versioned.get Declared.state with
-  | `Open -> Some (fun () -> end_option_block `Command None)
-  | `Option | `Command -> None
+  match Versioned.get Options.state with
+  | `Open -> Some (fun () -> end_option_block None)
+  | `Closed -> None
 
 (* Fix the type theory, if it hasn't been fixed already.  This is for when there is no input at all, and as a fallback for commands that are executed without having been parsed by a parser that ends the option block. *)
 let fix_options () =
-  if Options.installed () = None then fix_source_options ~source:(Loading.get ()).source None
+  if Option.is_none (Options.installed ()) then
+    fix_source_options ~source:(Loading.get ()).source None
 
 (* Parse a single command entered interactively or in ProofGeneral, fixing the type theory first if the command depends on it. *)
 let parse_interactive (content : string) =
@@ -500,8 +493,7 @@ and batch ~(block : block) renderer failed p src cdns ws =
   match Parser.Command.Parse.final p with
   | Eof -> (
       (* A file or string with nothing after its option block ends it at its end. *)
-      if block <> `Interactive && Versioned.get Declared.state = `Open then
-        end_option_block `Command None;
+      if block <> `Interactive && Versioned.get Options.state = `Open then end_option_block None;
       match renderer with
       | Some render -> render (pp_ws `Cut ws)
       | None -> ())
@@ -543,7 +535,7 @@ and execute_command cmd =
   let action_taken () = Loading.modify (fun s -> { s with actions = true }) in
   let get_file file = load_file file false in
   (* Any command that depends on the type theory ends the source's option block and fixes the type theory.  Normally the parser has already done that, before parsing the command (see before_theory). *)
-  if (not (Parser.Command.precedes_theory cmd)) && Versioned.get Declared.state = `Open then
-    end_option_block `Command None;
+  if (not (Parser.Command.precedes_theory cmd)) && Versioned.get Options.state = `Open then
+    end_option_block None;
   try Parser.Command.execute ~action_taken ~get_file ~declare_option cmd
   with Failure str -> fatal (Anomaly ("failure: " ^ str))
