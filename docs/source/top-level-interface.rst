@@ -45,7 +45,7 @@ Narya's type theory admits a number of variations, which are selected with the :
 - ``-modes X,Y,Z``, ``-modalities X,Y,Z``, and ``-modalcells X,Y,Z``: use the ``modes ≔ X,Y,Z``, ``modalities ≔ X,Y,Z``, and ``modalcells ≔ X,Y,Z`` parameters of ``option modal``.
 - ``-dtt``: use ``option dtt``.
 
-If any of these flags are given, then like an ``option`` command they specify a complete type theory, with anything they don't mention taking its default value.  So any file or string loaded must specify exactly the same type theory; for instance, ``-parametric`` alone means ``option parametric e (refl, Id, ap) ≔ 2``.
+If any of these flags are given, then like an ``option`` command they specify a complete type theory, with anything they don't mention taking its default value.  Any file or string loaded in the same run of Narya must specify exactly the same type theory.  (For backward compatibility, files that don't specify an ``option`` command can currently inherit type theory flags from the command line or from the file that imported them, but this is deprecated.  Please update all files using a non-default type theory to start with their own ``option`` command.)
 
 Execution
 ---------
@@ -86,7 +86,7 @@ Choose the type theory that Narya implements.  For details, see :ref:`Parametric
 
 Not all combinations of options are compatible.  The absence of a ``parametric`` setting indicates :ref:`Higher Observational Type Theory`, while the absence of a ``modal`` setting indicates the trivial mode theory.
 
-There can be only one type theory in a single run of Narya; to change the type theory you must restart it.  Thus, there can be only one option command, which must come at the beginning of a file, before any other commands (although it can be preceded by comments), and :ref:`imported <File imports>` files must contain the same option command.  Options are not inherited by imports; each file must specify them explicitly.  (In the future, it may be possible to translate between theories, for instance to import a file from the trivial mode theory to a nontrivial one.)
+There can be only one type theory in a single run of Narya; to change the type theory you must restart it.  Thus, there can be only one option command, which must come at the beginning of a file, before any other commands (although it can be preceded by comments), and :ref:`imported <File imports>` files must contain the same option command.  Currently options are inherited by imported files, but this is deprecated; please update all files to specify their own options explicitly.  (In the future, it may be possible to translate between theories, for instance to import a file from the trivial mode theory to a nontrivial one.)
 
 By contrast, command-line ``-e`` strings, standard input (``-``), and interactive mode (including Proof General) without an option command accept whatever options are already in force from other files or strings that may already have been executed.  They may also begin with an option command, which must then specify exactly the options already in force, if any.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command other than ``option``, ``chdir``, ``display``, ``show``, or ``undo`` is executed.  Thus, if several ``-e`` strings are given, the options must be specified in the first one.  In interactive mode, the ``option`` command fixes the type theory immediately.  It can't be undone: to change the type theory you must restart Narya.
 

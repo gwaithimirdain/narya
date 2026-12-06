@@ -5,6 +5,8 @@ open Origin
 
    Because the internal design doesn't allow the type theory to change partway through a run, the options must be fixed before any code is checked.  They can be specified in three ways: by command-line flags, by an "option" command at the beginning of a source, or by defaulting.  Every specification is *complete*: the absence of a "parametric" setting in an "option" command asserts higher observational type theory just as positively as its presence asserts parametricity, and the absence of a "modal" setting asserts the trivial mode theory; likewise for the absence of the corresponding command-line flags, if any are given.  A *file* with no "option" command at all specifies the default theory, while a string executed with -e or entered interactively that has none specifies nothing, accepting whatever theory is in force.  All the specifications encountered in a single run must be the same.
 
+   (Currently, for backward compatibility, a file with no option command inherits the options from the command line or from its importing file; but this is deprecated.)
+
    Thus a file is self-describing: running "narya foo.ny" uses the theory that foo.ny declares, and loading foo.ny from another file, or editing it in ProofGeneral, uses that same theory.  Command-line flags remain available but are deprecated, and when any file is loaded they can only agree with it or conflict with it. *)
 
 module Theories = Modal.Theories
