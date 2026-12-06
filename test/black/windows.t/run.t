@@ -312,7 +312,7 @@ recursively makes it permanent:
    ￫ error[E1715]
    ￭ command line fake-interact
    1 | def H : DomType ≔ data [ h. (_ : ?) ] solve 0 ≔ H def hbad (u : ○ H) : ○ H ≔ match u [ ○. w ↦ match (w :○| _) [ h. y ↦ ○. (h. y) ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with indirectly recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
   
 
 A datatype defined inside a hole solution that mentions its enclosing constant
@@ -436,8 +436,9 @@ of a type that is itself an instance of the family.
   [1]
 
 A datatype with a direct occurrence and an unsolved hole is at least finitary, and
-might be worse.  Solving the hole without occurrences makes it finitary, while an
-occurrence in the solution of a hole is always counted as indirect.
+might be worse.  Solving the hole without occurrences makes it finitary, as does
+solving it with exactly an instance of the family, while any other occurrence in
+the solution makes it indirect.
 
   $ narya -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]' 2>&1 | tail -4
    ￭ command line fake-interact
@@ -446,6 +447,12 @@ occurrence in the solution of a hole is always counted as indirect.
   
 
   $ narya -v -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] solve 0 ≔ ⊥ def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]' 2>&1 | tail -3
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+
+  $ narya -v -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] solve 0 ≔ D def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]' 2>&1 | tail -4
+  
    ￫ info[I0000]
    ￮ constant f defined
   
@@ -524,8 +531,8 @@ companion of the outer one.
   [1]
 
 An occurrence of the family hiding in another definition of the mutual block is
-found too.  It is indirect unless the other definition unfolds to exactly an
-instance of the family.
+found too.  It is indirect unless the other definition is exactly an instance of
+the family.
 
   $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def F : DomType ≔ D → D and D : DomType ≔ data [ z. | c. (_ : F) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | c. _ ↦ u ] ]'
    ￫ error[E1715]

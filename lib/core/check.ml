@@ -462,6 +462,12 @@ let refuting_window : type dom window mode. (dom, window, mode) Modality.t -> bo
 (* The recursion verdict of a datatype, given its node in the occurrence graph (see Recursion).  We traverse the graph through the summaries stored in Global, just as evaluation consults the definitions of constants and metavariables.  The datatype is recursive if its node lies on a cycle, and finitary if all the edges in its strongly connected component are direct.  If the traversal reaches an entity whose summary is not yet known, such as an unsolved hole or a constant still being checked, the verdict is not yet known either, but we can still say what it is so far: knowing more can only add edges.  Nothing is cached, so a later check after solving a hole can succeed. *)
 module VertexMap = Map.Make (Recursion.Target)
 
+(* The entity, if any, of which a value is an instance, judging from the head of its spine. *)
+let head_entity : type mode. (mode, kinetic) value -> Recursion.entity option = function
+  | Neu { head = Live (Const { name; _ }); _ } -> Some (Const name)
+  | Neu { head = Live (Meta { meta; _ }); _ } -> Some (Recursion.meta meta)
+  | _ -> None
+
 (* The node of the datatype that a type is an instance of, if any, found by unfolding its glued value. *)
 let rec node_of_value : type mode. (mode, kinetic) value -> Recursion.node option = function
   | Neu { head = Live _; value; _ } -> (
@@ -508,9 +514,7 @@ let recursion_of_node :
               (Recursion.IntMap.fold
                  (fun index _ acc -> (Recursion.Node { owner = e; index }, `Direct) :: acc)
                  s.nodes
-                 (Recursion.EntitySet.fold
-                    (fun e acc -> (Recursion.Whole e, `Direct) :: acc)
-                    s.leaves (edges `Indirect s.loose)))) in
+                 (edges `Direct s.edges.direct @ edges `Indirect s.edges.indirect))) in
   (* First we find everything reachable from the node, with the edges out of it. *)
   let unknown = ref false in
   let rec explore v reached =
@@ -656,6 +660,50 @@ and head_has_synth : type a. a check -> bool = function
 
 (* Check a term or case tree (depending on the energy: terms are kinetic, case trees are potential). *)
 let rec check : type mode a b s.
+    (mode, b, s) status ->
+    (mode, a, b) Ctx.t ->
+    a check located ->
+    (mode, kinetic) value ->
+    (mode, b, s) term =
+ fun status ctx tm ty ->
+  match status with
+  | Kinetic -> check_inner status ctx tm ty
+  | Potential _ -> (
+      (* Checking a case tree, we give each part of it its own occurrence-analysis scope, so that we can classify the occurrences in its leaves (see Recursion.argument_type).  A part is a leaf if its checked term is a realized kinetic one.  We evaluate it to find its head only if that might matter. *)
+      let ctm, dirt = Recursion.scope @@ fun () -> check_inner status ctx tm ty in
+      match ctm with
+      | Realize ktm ->
+          record_leaf ctx ktm dirt;
+          ctm
+      | _ ->
+          Recursion.record dirt;
+          ctm)
+
+(* Record the dirt of a leaf of a case tree, classified according to its head (see Recursion.argument_type). *)
+and record_leaf : type mode a b.
+    (mode, a, b) Ctx.t -> (mode, b, kinetic) term -> Recursion.dirt -> unit =
+ fun ctx ktm dirt ->
+  if Recursion.has_once dirt then
+    let head = head_entity (eval_term (Ctx.env ctx) ktm) in
+    Recursion.record (Recursion.argument_type ~head dirt)
+  else Recursion.record dirt
+
+(* Check the whole definition of an entity, such as the solution of a hole.  If it is kinetic, it is a leaf in its entirety. *)
+and check_leaf : type mode a b s.
+    (mode, b, s) status ->
+    (mode, a, b) Ctx.t ->
+    a check located ->
+    (mode, kinetic) value ->
+    (mode, b, s) term =
+ fun status ctx tm ty ->
+  match status with
+  | Potential _ -> check status ctx tm ty
+  | Kinetic ->
+      let ctm, dirt = Recursion.scope @@ fun () -> check status ctx tm ty in
+      record_leaf ctx ctm dirt;
+      ctm
+
+and check_inner : type mode a b s.
     (mode, b, s) status ->
     (mode, a, b) Ctx.t ->
     a check located ->
@@ -5194,12 +5242,7 @@ and check_tel : type mode a b c ac.
             let cty = check Kinetic lctx ty (universe (Modality.src modality) D.zero) in
             (cty, eval_term (Ctx.env lctx) cty) in
           (* Each argument type gets its own occurrence-analysis scope, since whether the occurrences in it are direct depends on the type: an occurrence is direct if the type is exactly an instance of the entity that occurs, and that is the only occurrence in it (see Recursion.argument_type).  We ask the *evaluated* type, so that a type which reduces to such an instance, e.g. through a let-bound variable, counts as one too.  Its head is a constant or a metavariable, e.g. one bound by "let rec" or a hole; the instance can also be higher-dimensional, as in "Id D x y". *)
-          let head : Recursion.entity option =
-            match ety with
-            | Neu { head = Live (Const { name; _ }); _ } -> Some (Const name)
-            | Neu { head = Live (Meta { meta; _ }); _ } -> Some (Recursion.meta meta)
-            | _ -> None in
-          Recursion.record (Recursion.argument_type ~head argdirt);
+          Recursion.record (Recursion.argument_type ~head:(head_entity ety) argdirt);
           check_tel_ext ctx (Tel_prev (modality, plus, cty, ety)) x tys)
   | Same (x, tys) -> (
       match prev with

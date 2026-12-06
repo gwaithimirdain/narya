@@ -1606,7 +1606,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
         Global.with_owner_of meta @@ fun () ->
         Recursion.run_beingdefined beingdefined @@ fun () ->
         Recursion.with_resolution @@ fun () ->
-        Recursion.entity (Recursion.meta meta) @@ fun () -> Check.check status ctx ptm ety in
+        Recursion.entity (Recursion.meta meta) @@ fun () -> Check.check_leaf status ctx ptm ety
+      in
       Global.set_meta meta ~recursion ctm;
       (* Once the hole is defined, we can resolve the occurrences in its solution (see Recursion). *)
       List.iter (fun (e, s) -> Global.set_recursion e s) (summaries ());
