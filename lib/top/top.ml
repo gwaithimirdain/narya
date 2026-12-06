@@ -63,118 +63,6 @@ let set_refls str =
 (* This exception is raised when a fatal error occurs in loading the non-interactive inputs.  The caller should catch it and perform an appropriate kind of "exit".  *)
 exception Exit
 
-(* Whether a user-supplied name is usable as a single identifier token: nonempty, not starting with an underscore or a digit, and containing no dots or whitespace (which the lexer would split into separate tokens). *)
-let valid_name s =
-  s <> ""
-  && s.[0] <> '_'
-  && (not (s.[0] >= '0' && s.[0] <= '9'))
-  && (not (String.contains s '.'))
-  && not (String.exists (fun c -> c = ' ' || c = '\t' || c = '\n' || c = '\r') s)
-
-(* The distinct elements that appear more than once in a list. *)
-let duplicates names =
-  let seen = Hashtbl.create 16 and dups = Hashtbl.create 16 in
-  List.iter
-    (fun n -> if Hashtbl.mem seen n then Hashtbl.replace dups n () else Hashtbl.add seen n ())
-    names;
-  Hashtbl.fold (fun n () acc -> n :: acc) dups []
-
-(* Whether the nonempty string [s] can be written as a concatenation of one or more of the strings in [parts]. *)
-let is_concatenation s parts =
-  let parts = List.filter (fun p -> p <> "") parts in
-  let n = String.length s in
-  let dp = Array.make (n + 1) false in
-  dp.(0) <- true;
-  for i = 1 to n do
-    List.iter
-      (fun p ->
-        let lp = String.length p in
-        if i >= lp && dp.(i - lp) && String.sub s (i - lp) lp = p then dp.(i) <- true)
-      parts
-  done;
-  n > 0 && dp.(n)
-
-(* Sanity-check the names used to rename modes, modalities, and modal cells.  The three list arguments are the user-supplied names (empty if that kind was not renamed); the effective names of each kind (user-supplied ones plus any left at their defaults) are read back from the installed mode theory, so this must be called *after* installing it.  Because renaming is all-or-nothing per kind, checks that could be triggered by a theory's default names are only run for the kinds the user actually renamed. *)
-let check_names modes modalities modalcells transparencies =
-  let errors = ref [] in
-  let err fmt = Printf.ksprintf (fun s -> errors := s :: !errors) fmt in
-  (* 6. All user-supplied names must be valid single identifiers. *)
-  List.iter
-    (fun (kind, names) ->
-      List.iter
-        (fun name ->
-          if not (valid_name name) then err "%s name '%s' is not a valid identifier" kind name)
-        names)
-    [ ("mode", modes); ("modality", modalities); ("modal cell", modalcells) ];
-  (* 1. No user-supplied name may be a reserved word.  This is essential for modes, which appear in term position; we apply it to modalities and cells too, since a keyword there would also confuse the lexer. *)
-  List.iter
-    (fun (kind, names) ->
-      List.iter
-        (fun name ->
-          if Option.is_some (Lexer.get_reserved_word name) then
-            err "%s name '%s' is a reserved word" kind name)
-        names)
-    [ ("mode", modes); ("modality", modalities); ("modal cell", modalcells) ];
-  let eff_modalities = Modal.Modality.all_names () in
-  let eff_cells = Modal.Modalcell.all_names () in
-  (* Deduplicated cell names, for the cross-checks below that would otherwise report a duplicated name once per occurrence. *)
-  let uniq_cells = List.sort_uniq compare eff_cells in
-  (* 7. No two modes may share a name. *)
-  if modes <> [] then
-    List.iter
-      (fun n -> err "duplicate mode name '%s'" n)
-      (duplicates (List.map fst (Modal.Mode.all ())));
-  (* 2. No two modalities may share a name. *)
-  if modalities <> [] then
-    List.iter (fun n -> err "duplicate modality name '%s'" n) (duplicates eff_modalities);
-  (* 3. No two modal cells may share a name. *)
-  if modalcells <> [] then
-    List.iter (fun n -> err "duplicate modal cell name '%s'" n) (duplicates eff_cells);
-  (* 4. No modal cell may share a name with a modality, since the two are mixed in the parsing and printing of keys. *)
-  if modalities <> [] || modalcells <> [] then
-    List.iter
-      (fun c ->
-        if List.mem c eff_modalities then err "modal cell name '%s' is also a modality name" c)
-      uniq_cells;
-  (* 5. When modalities are printed as single characters with no separators, a modal cell name that is a concatenation of modality names would be ambiguous. *)
-  if modalcells <> [] && Modal.Modality.one_char () then
-    List.iter
-      (fun c ->
-        if (not (List.mem c eff_modalities)) && is_concatenation c eff_modalities then
-          err
-            "modal cell name '%s' is a concatenation of modality names, which is ambiguous when modalities are single characters"
-            c)
-      uniq_cells;
-  (* 8. A transparency can only be given for a modality that the mode theory actually generates. *)
-  List.iter
-    (fun (m, _) ->
-      if not (List.mem m eff_modalities) then
-        err "no generating modality named '%s', so it has no transparency" m)
-    transparencies;
-  match List.rev !errors with
-  | [] -> ()
-  | errs -> Reporter.fatal (Invalid_options errs)
-
-(* Actually install a complete set of type theory options, fixing the theory for the rest of the run.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations and the names of the bootstrap -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory. *)
-let install_options ~install_hott (opts : Options.t) =
-  (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
-  Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
-    ~internal:opts.internal ~hott:opts.hott;
-  (match Options.Theories.find opts.theory with
-  (* The installation functions signal a wrong number of user-supplied names by raising Failure.  That's a user error in the options, not a bug, so we report it as one; otherwise the enclosing handler would turn it into an anomaly. *)
-  | Some e -> (
-      try e.install opts.modes opts.modalities opts.modalcells
-      with Failure msg -> Reporter.fatal (Invalid_options [ msg ]))
-  | None ->
-      Reporter.fatal
-        (Invalid_options [ "unknown mode theory '" ^ Options.Theories.to_string opts.theory ^ "'" ]));
-  Modal.Modality.override_transparencies opts.transparencies;
-  check_names opts.modes opts.modalities opts.modalcells opts.transparencies;
-  (* The universe notations are named after the modes, so they can only be created once the mode theory is. *)
-  Parser.Builtins.install_universes ();
-  Options.set_installed opts;
-  if opts.hott then Scope.set_theory_names (install_hott ()) else Check.gel_ok := true
-
 (* Enter the type theory in force in the current source, at the end of its option block: add the universe notations and the names of the bootstrap to its scope.  This happens in every source, whether or not it was the one that installed the type theory. *)
 let enter_theory () =
   Parser.Builtins.enter_universes ();
@@ -272,7 +160,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
       ~env:
         {
           cmdline = !cmdline_options;
-          install = install_options ~install_hott;
+          install_hott;
           enter = enter_theory;
           source_only = !source_only;
           no_write_compiled = !no_write_compiled;

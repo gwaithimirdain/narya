@@ -90,8 +90,8 @@ module FlagData = struct
   type t = {
     (* The type theory options specified by command-line flags, if any were given.  Like an "option" command, they specify a complete set of options, the ones they don't mention taking their default values.  So any source that specifies the options must specify the same ones; the flags determine the type theory only when no source does, as with -e, stdin, or interactive mode. *)
     cmdline : Options.t option;
-    (* Fix the type theory to the given options.  This is a callback because installing higher observational type theory means loading its bootstrap, which lives in a library that depends on this one. *)
-    install : Options.t -> unit;
+    (* Callback to maybe install the HOTT bootstrap. *)
+    install_hott : unit -> Scope.trie;
     (* Enter the type theory in force in the current source, adding to its scope the parts of the theory that it sees, such as the universe notations. *)
     enter : unit -> unit;
     (* Load files from source only (not compiled versions). *)
@@ -151,6 +151,26 @@ module Loaded = struct
     Effect.perform (Add_to_files (filename, { trie; globals; file; old_imports; explicit }, digest))
 end
 
+(* Actually install a complete set of type theory options, fixing the theory for the rest of the run.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations and the names of the bootstrap -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory. *)
+let install_options install_hott (opts : Options.t) =
+  (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
+  Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
+    ~internal:opts.internal ~hott:opts.hott;
+  (match Options.Theories.find opts.theory with
+  (* The installation functions signal a wrong number of user-supplied names by raising Failure.  That's a user error in the options, not a bug, so we report it as one; otherwise the enclosing handler would turn it into an anomaly. *)
+  | Some e -> (
+      try e.install opts.modes opts.modalities opts.modalcells
+      with Failure msg -> Reporter.fatal (Invalid_options [ msg ]))
+  | None ->
+      Reporter.fatal
+        (Invalid_options [ "unknown mode theory '" ^ Options.Theories.to_string opts.theory ^ "'" ]));
+  Modal.Modality.override_transparencies opts.transparencies;
+  Rename.check_names opts.modes opts.modalities opts.modalcells opts.transparencies;
+  (* The universe notations are named after the modes, so they can only be created once the mode theory is. *)
+  Parser.Builtins.install_universes ();
+  Options.set_installed opts;
+  if opts.hott then Scope.set_theory_names (install_hott ()) else Check.gel_ok := true
+
 (* Fix the type theory options, if they haven't been fixed already, or check that they are the ones in force if they have.  This happens at the end of the option block of a source: when its "option" command is executed, or if it has none, just before the first command that depends on the type theory is parsed, or at the end of the source if there is no such command.
 
    A source specifies the options with its "option" command, which specifies a complete set of them (see Core.Options).  A *file* with no "option" command ([`Omitted]) is meant to specify the default options, since a file is self-describing.  But for backwards compatibility with the deprecated command-line flags, it can still inherit other options from the flags, or from the file that imports it (which must itself have the options in force, whether by specifying them or inheriting them), with a deprecation warning.  It can't inherit them from a sibling source given earlier on the command line: that never worked, so there is nothing to be compatible with.  A string executed with -e, or input entered interactively or in ProofGeneral, with no "option" command ([`None]), specifies nothing, accepting whatever options are in force.  If no options are in force yet, the specified options become the ones in force, and must be the same as those specified by the command-line flags, if any.  If nothing is specified, the command-line flags determine the options, or failing those the defaults. *)
@@ -178,7 +198,7 @@ let fix_source_options ~(source : string)
       match Options.validate opts with
       | Error msgs -> fatal ?loc (Invalid_options msgs)
       | Ok () ->
-          flags.install opts;
+          install_options flags.install_hott opts;
           flags.enter ())
   | Some current ->
       (match declared with
