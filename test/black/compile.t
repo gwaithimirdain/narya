@@ -52,8 +52,8 @@ compiled file
    ￮ axiom a0 assumed
   
 
-A file declares its own type theory, so a command-line flag that disagrees with it is an
-error rather than a reason to recompile.
+A file with no "option" command inherits the options from command-line flags, with a
+deprecation warning, so the compiled file, which records other options, is recompiled.
 
   $ narya -dtt -v two.ny
    ￫ warning[E0110]

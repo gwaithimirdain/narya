@@ -54,8 +54,8 @@ module Loadstate = struct
     actions : bool;
     (* A description of the current source, for error messages about conflicting options. *)
     source : string;
-    (* Whether the current source is a file, so that if it has no "option" command it specifies the default type theory options (see fix_source_options). *)
-    is_file : bool;
+    (* Whether the current source is a file, and if so whether it was given on the command line or imported by another source, which determines what it may inherit if it has no "option" command (see fix_source_options). *)
+    file_role : [ `Top | `Imported ] option;
   }
 end
 
@@ -153,11 +153,15 @@ end
 
 (* Fix the type theory options, if they haven't been fixed already, or check that they are the ones in force if they have.  This happens at the end of the option block of a source: when its "option" command is executed, or if it has none, just before the first command that depends on the type theory is parsed, or at the end of the source if there is no such command.
 
-   A source specifies the options with its "option" command, which specifies a complete set of them (see Core.Options).  A *file* with no "option" command specifies the default options, since a file is self-describing: its silence asserts the default theory just as positively as an "option" command asserts another one.  But a string executed with -e, or input entered interactively or in ProofGeneral, with no "option" command, specifies nothing, accepting whatever options are in force.  If no options are in force yet, the specified options become the ones in force, and must be the same as those specified by the command-line flags, if any.  If nothing is specified, the command-line flags determine the options, or failing those the defaults. *)
+   A source specifies the options with its "option" command, which specifies a complete set of them (see Core.Options).  A *file* with no "option" command ([`Omitted]) is meant to specify the default options, since a file is self-describing.  But for backwards compatibility with the deprecated command-line flags, it can still inherit other options from the flags, or from the file that imports it (which must itself have the options in force, whether by specifying them or inheriting them), with a deprecation warning.  It can't inherit them from a sibling source given earlier on the command line: that never worked, so there is nothing to be compatible with.  A string executed with -e, or input entered interactively or in ProofGeneral, with no "option" command ([`None]), specifies nothing, accepting whatever options are in force.  If no options are in force yet, the specified options become the ones in force, and must be the same as those specified by the command-line flags, if any.  If nothing is specified, the command-line flags determine the options, or failing those the defaults. *)
 let fix_source_options ~(source : string)
-    (declared : [ `Some of Options.t Asai.Range.located | `None | `Omitted ]) =
+    (declared :
+      [ `Some of Options.t Asai.Range.located | `None | `Omitted of [ `Top | `Imported ] ]) =
   let flags = Flags.read () in
   let conflict loc other ds = fatal ?loc (Conflicting_options (source, other, ds)) in
+  let inherit_options opts =
+    if opts <> Options.defaults then
+      emit (Deprecated "inheriting parametric or modal type theory: use an 'option' command") in
   match Options.installed () with
   | None -> (
       let loc, opts =
@@ -169,11 +173,9 @@ let fix_source_options ~(source : string)
         | `Some opts, None -> (opts.loc, opts.value)
         | `None, Some opts -> (None, opts)
         | `None, None -> (None, Options.defaults)
-        | `Omitted, None -> (None, Options.defaults)
-        | `Omitted, Some opts ->
-            if opts <> Options.defaults then
-              emit
-                (Deprecated "inheriting parametric or modal type theory: use an 'option' command");
+        | `Omitted _, None -> (None, Options.defaults)
+        | `Omitted _, Some opts ->
+            inherit_options opts;
             (None, opts) in
       match Options.validate opts with
       | Error msgs -> fatal ?loc (Invalid_options msgs)
@@ -187,19 +189,23 @@ let fix_source_options ~(source : string)
           | [] -> ()
           | ds -> conflict declared.loc "the options already in force" ds)
       | `None -> ()
-      | `Omitted ->
-          if current <> Options.defaults then
-            emit (Deprecated "inheriting parametric or modal type theory: use an 'option' command"));
+      | `Omitted `Imported -> inherit_options current
+      (* If there are command-line flags, the options in force must be the ones they specify, since everything that specified options so far had to agree with them.  Otherwise they were specified by a sibling source. *)
+      | `Omitted `Top when Option.is_some flags.cmdline -> inherit_options current
+      | `Omitted `Top -> (
+          match Options.disagreements Options.defaults current with
+          | [] -> ()
+          | ds -> conflict None "the options already in force" ds));
       flags.enter ()
-(* (Asai.Range.locate_opt None Options.defaults) *)
 
 (* End the option block of the current source, by its "option" command, given what it specifies, or by the first command that depends on the type theory (or the end of the source), fixing the type theory or checking that the source specifies the theory already in force.  We record that it has ended only once that has succeeded, so that if it fails in interactive mode it can be tried again. *)
 let end_option_block (declared : Options.t Asai.Range.located option) =
-  let { source; is_file; _ } : Loadstate.t = Loading.get () in
+  let { source; file_role; _ } : Loadstate.t = Loading.get () in
   let declared =
-    match declared with
-    | Some ds -> `Some ds
-    | None -> if is_file then `Omitted else `None in
+    match (declared, file_role) with
+    | Some ds, _ -> `Some ds
+    | None, Some role -> `Omitted role
+    | None, None -> `None in
   fix_source_options ~source declared;
   Versioned.set Options.state `Closed
 
@@ -392,7 +398,7 @@ and load_file ?(check_imports = true) filename top =
               imported = Filenames.empty;
               actions = false;
               source;
-              is_file = true;
+              file_role = Some (if top then `Top else `Imported);
             }
         @@ fun () ->
         (* If there's a compiled version, and we aren't in source-only mode, and this file wasn't specified explicitly on the command-line, we try loading the compiled version. *)
@@ -471,7 +477,7 @@ and load_string ?init_visible title content =
   let file = File.make (`Other title) in
   (* While executing it, the string is the current source, for messages about its options. *)
   let parent_source = (Loading.get ()).source in
-  Loading.modify (fun s -> { s with source = title; is_file = false });
+  Loading.modify (fun s -> { s with source = title; file_role = None });
   let trie, _, _ =
     Fun.protect ~finally:(fun () -> Loading.modify (fun s -> { s with source = parent_source }))
     @@ fun () ->

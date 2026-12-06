@@ -3,7 +3,9 @@ source file, rather than by command-line flags.  A file specifies a *complete* s
 options: the absence of a "parametric" setting asserts higher observational type theory
 just as positively as its presence asserts parametricity, and the absence of a "modal"
 setting asserts the trivial mode theory.  All the sources loaded in a single
-run must therefore agree.
+run must therefore agree.  (For backwards compatibility, a file with no "option" command
+can still inherit other options from the command-line flags or from the file importing
+it, with a deprecation warning.)
 
 A file declaring nothing gets the default theory.
 
@@ -30,13 +32,9 @@ Two files given on the command line must agree with each other.
   Br A
     : Type⁽ᵖ⁾ A A
   
-   ￫ warning[E0110]
-   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
-  
-   ￫ error[E0300]
-   ￭ $TESTCASE_ROOT/hott.ny
-   5 | echo refl a
-     ^ unbound variable: refl
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'hott.ny' and the options already in force:
+     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
   
   [1]
 
@@ -73,8 +71,8 @@ their default values.  So they may agree with a file...
     : Type⁽ᵈ⁾ A
   
 
-...or conflict with it, including by conflicting with what the file's silence asserts, or
-by leaving something at its default value.
+...or conflict with it, including by leaving something at its default value.  A file with no
+"option" command inherits the options from the flags, with a deprecation warning.
 
   $ narya -parametric hott.ny
    ￫ warning[E0110]
@@ -133,6 +131,9 @@ options it was compiled with.
   A
     : Type
   
+
+An imported file with no "option" command inherits the options of the file importing it,
+with a deprecation warning, so here hott.ny is checked in the wrong theory.
 
   $ narya badimporter.ny
    ￫ warning[E0110]
@@ -249,13 +250,9 @@ rest of the run.
   
 
   $ narya onlyoptions.ny hott.ny
-   ￫ warning[E0110]
-   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
-  
-   ￫ error[E0300]
-   ￭ $TESTCASE_ROOT/hott.ny
-   5 | echo refl a
-     ^ unbound variable: refl
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'hott.ny' and the options already in force:
+     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
   
   [1]
 

@@ -290,7 +290,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
           imported = Execute.Filenames.empty;
           actions = false;
           source = "the command line";
-          is_file = false;
+          file_role = None;
         }
     @@ fun () ->
     Mbwd.miter
