@@ -18,8 +18,10 @@ Passing the wrong number of modal cell names is an error.
 
   $ narya -e "option modal ≔ adjunction (modalcells ≔ onlyone) echo 1"
    ￫ error[E2322]
-   ￮ invalid type theory options:
-     wrong number of modal cell names for adjunction mode theory
+   ￭ command-line exec string
+   1 | option modal ≔ adjunction (modalcells ≔ onlyone) echo 1
+     ^ invalid type theory options:
+       wrong number of modal cell names for adjunction mode theory
   
   [1]
 
@@ -27,8 +29,10 @@ A locally posetal theory has no nameable cells, so any -modalcells names are rej
 
   $ narya -e 'option modal ≔ spatial (modalcells ≔ x) def foo : Type ≔ Type'
    ￫ error[E2322]
-   ￮ invalid type theory options:
-     wrong number of modal cell names for spatial mode theory
+   ￭ command-line exec string
+   1 | option modal ≔ spatial (modalcells ≔ x) def foo : Type ≔ Type
+     ^ invalid type theory options:
+       wrong number of modal cell names for spatial mode theory
   
   [1]
 
@@ -45,7 +49,10 @@ and no name may be an invalid identifier.
 
   $ narya -e 'option modal ≔ adjunction (modalities ≔ _x □) def foo : Type ≔ Type'
    ￫ error[E2322]
-   ￮ invalid type theory options: modality name '_x' is not a valid identifier
+   ￭ command-line exec string
+   1 | option modal ≔ adjunction (modalities ≔ _x □) def foo : Type ≔ Type
+     ^ invalid type theory options:
+       modality name '_x' is not a valid identifier
   
   [1]
 
@@ -53,7 +60,9 @@ No two modalities, and no two modal cells, may share a name.
 
   $ narya -e 'option modal ≔ adjunction (modalcells ≔ A A) def foo : Type ≔ Type'
    ￫ error[E2322]
-   ￮ invalid type theory options: duplicate modal cell name 'A'
+   ￭ command-line exec string
+   1 | option modal ≔ adjunction (modalcells ≔ A A) def foo : Type ≔ Type
+     ^ invalid type theory options: duplicate modal cell name 'A'
   
   [1]
 
@@ -62,7 +71,10 @@ are mixed in the parsing of keys.
 
   $ narya -e 'option modal ≔ adjunction (modalcells ≔ △ eps) def foo : Type ≔ Type'
    ￫ error[E2322]
-   ￮ invalid type theory options: modal cell name '△' is also a modality name
+   ￭ command-line exec string
+   1 | option modal ≔ adjunction (modalcells ≔ △ eps) def foo : Type ≔ Type
+     ^ invalid type theory options:
+       modal cell name '△' is also a modality name
   
   [1]
 
@@ -71,7 +83,9 @@ concatenation of modality names, which would be ambiguous.
 
   $ narya -e 'option modal ≔ adjunction (modalcells ≔ △□ eps) def foo : Type ≔ Type'
    ￫ error[E2322]
-   ￮ invalid type theory options:
-     modal cell name '△□' is a concatenation of modality names, which is ambiguous when modalities are single characters
+   ￭ command-line exec string
+   1 | option modal ≔ adjunction (modalcells ≔ △□ eps) def foo : Type ≔ Type
+     ^ invalid type theory options:
+       modal cell name '△□' is a concatenation of modality names, which is ambiguous when modalities are single characters
   
   [1]

@@ -33,7 +33,7 @@ let is_concatenation s parts =
   n > 0 && dp.(n)
 
 (* Sanity-check the names used to rename modes, modalities, and modal cells.  The three list arguments are the user-supplied names (empty if that kind was not renamed); the effective names of each kind (user-supplied ones plus any left at their defaults) are read back from the installed mode theory, so this must be called *after* installing it.  Because renaming is all-or-nothing per kind, checks that could be triggered by a theory's default names are only run for the kinds the user actually renamed. *)
-let check_names modes modalities modalcells transparencies =
+let check_names loc modes modalities modalcells transparencies =
   let errors = ref [] in
   let err fmt = Printf.ksprintf (fun s -> errors := s :: !errors) fmt in
   (* 6. All user-supplied names must be valid single identifiers. *)
@@ -91,4 +91,4 @@ let check_names modes modalities modalcells transparencies =
     transparencies;
   match List.rev !errors with
   | [] -> ()
-  | errs -> Reporter.fatal (Invalid_options errs)
+  | errs -> Reporter.fatal ?loc (Invalid_options errs)

@@ -423,8 +423,10 @@ The modality is named as the user writes it, so a renaming applies to the clause
 
   $ narya -e 'option modal ≔ functor (modalities ≔ c, transparent ○ ≔ any) axiom A : DomType'
    ￫ error[E2322]
-   ￮ invalid type theory options:
-     no generating modality named '○', so it has no transparency
+   ￭ command-line exec string
+   1 | option modal ≔ functor (modalities ≔ c, transparent ○ ≔ any) axiom A : DomType
+     ^ invalid type theory options:
+       no generating modality named '○', so it has no transparency
   
   [1]
 
