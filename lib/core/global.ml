@@ -207,6 +207,21 @@ let set : type mode.
       | Neq -> fatal (Anomaly "Global.set: mode mismatch"))
   | _ -> fatal (Anomaly "Global.set: constant not defined")
 
+(* Replace the edges out of an entity in the occurrence graph, once its occurrences have been resolved (see Recursion).  We only replace edges that have already been stored, so as not to give any to an entity whose definition failed. *)
+let set_recursion : Recursion.entity -> Recursion.summary -> unit =
+ fun e s ->
+  match e with
+  | Const c -> (
+      match Constant.Table.find_opt c constants with
+      | Some (Ok (Definition ({ recursion = Some _; _ } as d))) ->
+          consttable_add c (Ok (Definition { d with recursion = Some s }))
+      | _ -> ())
+  | Meta (Wrap m) -> (
+      match Metatable.find_opt m metas with
+      | Some (Ok ({ recursion = Some _; _ } as d)) ->
+          metatable_add m (Ok { d with recursion = Some s })
+      | _ -> ())
+
 (* Add a new constant, but make it an error to access it. *)
 let add_error c e = consttable_add c (Error e)
 

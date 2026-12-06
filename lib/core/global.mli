@@ -54,6 +54,7 @@ val set :
   unit
 
 val find_summary : Recursion.entity -> Recursion.summary option
+val set_recursion : Recursion.entity -> Recursion.summary -> unit
 val add_error : Constant.t -> Reporter.Code.t -> unit
 
 val add_meta :

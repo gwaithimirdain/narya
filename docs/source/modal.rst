@@ -293,7 +293,15 @@ A datatype is *recursive* if it refers to itself through the constructor argumen
    def X : Type ≔ data [ x. (_ : Y) ]
    and Y : Type ≔ data [ y. ]
 
-neither ``X`` nor ``Y`` is recursive, since ``Y`` does not refer back to ``X``; but if it did, they would both be recursive, with all their recursive occurrences direct.  A datatype can also refer to itself through some other definition in the same block that is not a datatype, as in ``def F : Type ≔ D → D and D : Type ≔ data [ d. (_ : F) ]``; such an occurrence is (at present) always counted as indirect, even if the other definition is exactly an instance of the datatype, as in ``def F : Type ≔ D``.  An occurrence of a datatype defined by an earlier command, or by a ``let rec`` that has already ended, is not recursive at all.
+neither ``X`` nor ``Y`` is recursive, since ``Y`` does not refer back to ``X``; but if it did, they would both be recursive, with all their recursive occurrences direct.  A datatype can also refer to itself through some other definition in the same block that is not a datatype, as in ``def F : Type ≔ D → D and D : Type ≔ data [ d. (_ : F) ]``; such an occurrence is indirect, unless the other definition computes to exactly an instance of the datatype, as in ``def F : Type ≔ D``.  A type family defined by a case tree whose branches are different datatypes is analyzed one branch at a time: an occurrence that computes to one particular branch refers only to that branch's datatype.  Thus in
+
+.. code-block:: none
+
+   def T (b : Bool) : Type ≔ match b [
+   | true. ↦ data [ t. (_ : T false.) ]
+   | false. ↦ data [ f. ] ]
+
+neither ``T true.`` nor ``T false.`` is recursive; but an occurrence such as ``T x`` with ``x`` a variable, which doesn't compute to a datatype, counts as referring to all the branches.  An occurrence of a datatype defined by an earlier command, or by a ``let rec`` that has already ended, is not recursive at all.
 
 A datatype with an unsolved :ref:`hole<Holes>` in its constructor types might turn out to be recursive, so until that hole is solved it can only be matched on under a window with transparency ``any``.  Once the hole is solved, any recursive occurrence in its solution counts as indirect, even if the solution is exactly an instance of the datatype.
 

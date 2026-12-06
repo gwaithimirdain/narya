@@ -2,9 +2,11 @@ open Origin
 
 (* This module implements occurrence analysis of the currently-being-defined constants and metavariables, in order to detect recursive datatypes and classify their recursion.  (It does not check positivity.)  In the future it should also be usable for checking strict positivity of recursive occurrences, by additionally tracking the positions in which occurrences appear (e.g. flipping polarity when the typechecker descends into the domain of a pi-type).
 
-   We build an *occurrence graph*.  Its vertices are "entities", i.e. constants and metavariables whose definitions are (or will be) case trees, and the datatype declarations ("nodes") that are leaves of those case trees.  An entity has an edge to each of its nodes and to each hole that is a leaf of its case tree, and also to each entity occurring anywhere else in its definition (its "loose" occurrences).  A node has an edge to each entity occurring in the argument types of its constructors.  A datatype is recursive if its node lies on a cycle.
+   We build an *occurrence graph*.  Its vertices are "entities", i.e. constants and metavariables whose definitions are (or will be) case trees, and the datatype declarations ("nodes") that are leaves of those case trees.  An entity has an edge to each of its nodes and to each hole that is a leaf of its case tree, and also to each occurrence anywhere else in its definition (its "loose" occurrences).  A node has an edge to each occurrence in the argument types of its constructors.  A datatype is recursive if its node lies on a cycle.
 
-   Edges are also classified as direct or indirect.  An occurrence in an argument type of a constructor is *direct* if it is the whole argument type, that type being exactly an instance of the entity; then the constructor takes some fixed number of recursive arguments.  An occurrence anywhere else is *indirect*, such as the one in "sup. (a : A) (f : B a → W)", where the constructor takes a whole B-indexed family of them.  An entity's edges to its own nodes and leaf holes are direct, while its loose occurrences are (for now) all indirect.  A datatype is finitary if all the edges in its strongly connected component are direct, which is enough for it to be matched inside a window whose modality has transparency [`Finitary].
+   An occurrence of an entity, such as "T true." for a constant T defined by a match on a boolean argument, may be an instance of one particular node of it, here the datatype in the branch for "true.".  Then the edge goes to that node, rather than to the whole entity.  Since that can only be known once the entity has been defined, we resolve occurrences to nodes at the end of the command that defines it, by evaluating the occurrence and unfolding the result to a datatype.  Until then (and if the evaluation is stuck, as for "T b" with b a variable), the edge goes to the whole entity, meaning all of its nodes, leaves, and loose occurrences.  Unfolding also looks through other definitions, e.g. an occurrence of "F" where F is defined to be a datatype D is an instance of the node of D.
+
+   Edges are also classified as direct or indirect.  An occurrence in an argument type of a constructor is *direct* if it is the whole argument type, that type being exactly an instance of the entity; then the constructor takes some fixed number of recursive arguments.  An occurrence anywhere else is *indirect*, such as the one in "sup. (a : A) (f : B a → W)", where the constructor takes a whole B-indexed family of them.  An entity's edges to its own nodes and leaf holes are direct, while its loose occurrences are all indirect.  A datatype is finitary if all the edges in its strongly connected component are direct, which is enough for it to be matched inside a window whose modality has transparency [`Finitary].
 
    The detection happens *during* typechecking, rather than by a separate traversal of checked terms afterwards: the typechecker records occurrences as it resolves constant references, creates holes, and refers to let-bound variables whose values contained occurrences.  A separate traversal could not be correct, since a checked constructor type contains only a variable reference when it mentions a let-bound value: the occurrences hide in the value of that variable, which lives outside the data node.  When an entity has been checked, its edges are stored with its definition in Global, so that the graph can be traversed whenever a verdict is needed (see Check.recursion_of_node), just as evaluation consults the definitions of constants and metavariables.  In particular, an unsolved hole is an entity that has no stored edges yet, and so is a constant whose definition is still being checked; a datatype that can reach such an entity has a verdict that is not yet known. *)
 
@@ -24,6 +26,7 @@ module Entity = struct
 end
 
 module EntitySet = Set.Make (Entity)
+module EntityMap = Map.Make (Entity)
 module IntMap = Map.Make (Int)
 
 let meta : type mode a b s. (mode, a, b, s) Meta.t -> entity = fun m -> Meta (Wrap m)
@@ -31,24 +34,44 @@ let meta : type mode a b s. (mode, a, b, s) Meta.t -> entity = fun m -> Meta (Wr
 (* A datatype declaration, numbered among those that are leaves of the definition of its owner. *)
 type node = { owner : entity; index : int }
 
+let compare_node x y =
+  let c = Entity.compare x.owner y.owner in
+  if c = 0 then Int.compare x.index y.index else c
+
+(* The target of an edge: a whole entity, or one of its nodes. *)
+type target = Whole of entity | Node of node
+
+module Target = struct
+  type t = target
+
+  let compare x y =
+    match (x, y) with
+    | Whole x, Whole y -> Entity.compare x y
+    | Whole _, Node _ -> -1
+    | Node _, Whole _ -> 1
+    | Node x, Node y -> compare_node x y
+end
+
+module TargetSet = Set.Make (Target)
+
 (* The recursion verdict of a datatype, so far as is known (see Check.recursion_of_node). *)
 type known = [ `Nonrecursive | `Direct ]
 
 (* The edges out of a node. *)
-type edges = { direct : EntitySet.t; indirect : EntitySet.t }
+type edges = { direct : TargetSet.t; indirect : TargetSet.t }
 
 (* The edges out of an entity, stored with its definition: the edges out of each of its nodes (a node that failed to typecheck is omitted), its leaf holes, and its loose occurrences. *)
-type summary = { nodes : edges IntMap.t; leaves : EntitySet.t; loose : EntitySet.t }
+type summary = { nodes : edges IntMap.t; leaves : EntitySet.t; loose : TargetSet.t }
 
-let empty_summary = { nodes = IntMap.empty; leaves = EntitySet.empty; loose = EntitySet.empty }
+let empty_summary = { nodes = IntMap.empty; leaves = EntitySet.empty; loose = TargetSet.empty }
 
 (* Whether an entity has no outgoing edges at all, except to its own nodes, which have none.  Such an entity can't lie on a cycle, so occurrences of it need not be recorded. *)
 let is_inert : summary -> bool =
  fun { nodes; leaves; loose } ->
-  EntitySet.is_empty loose
+  TargetSet.is_empty loose
   && EntitySet.is_empty leaves
   && IntMap.for_all
-       (fun _ { direct; indirect } -> EntitySet.is_empty direct && EntitySet.is_empty indirect)
+       (fun _ { direct; indirect } -> TargetSet.is_empty direct && TargetSet.is_empty indirect)
        nodes
 
 (* When "linking" a marshaled term unpickled from a compiled file, the constants and metavariables in nodes and summaries must have their file autonumbers replaced along with all the others occurring in terms (see Link). *)
@@ -57,67 +80,134 @@ let link_entity : (File.t -> File.t) -> entity -> entity =
   | Const c -> Const (Constant.remake f c)
   | Meta (Wrap m) -> Meta (Wrap (Meta.remake f m))
 
-let link_set : (File.t -> File.t) -> EntitySet.t -> EntitySet.t =
- fun f s -> EntitySet.map (link_entity f) s
-
 let link_node : (File.t -> File.t) -> node -> node =
  fun f { owner; index } -> { owner = link_entity f owner; index }
+
+let link_targets : (File.t -> File.t) -> TargetSet.t -> TargetSet.t =
+ fun f s ->
+  TargetSet.map
+    (function
+      | Whole e -> Whole (link_entity f e)
+      | Node n -> Node (link_node f n))
+    s
 
 let link_summary : (File.t -> File.t) -> summary -> summary =
  fun f { nodes; leaves; loose } ->
   {
-    leaves = link_set f leaves;
     nodes =
       IntMap.map
-        (fun { direct; indirect } -> { direct = link_set f direct; indirect = link_set f indirect })
+        (fun { direct; indirect } ->
+          { direct = link_targets f direct; indirect = link_targets f indirect })
         nodes;
-    loose = link_set f loose;
+    leaves = EntitySet.map (link_entity f) leaves;
+    loose = link_targets f loose;
   }
 
-(* The occurrences in a term, which we call its "dirt".  While checking, occurrences are not yet classified as direct or indirect, since that depends on where the term ends up.  So we keep track of the entities that occur exactly *once*, unclassified: one of them may turn out to be the head of the whole argument type of a constructor, which is then an instance of it, and that occurrence is direct (see [argument_type]).  All other occurrences are indirect, including a second occurrence of the same entity, since at most one of them can be the head of the type.  Classified direct occurrences only arise in the argument telescope of a constructor. *)
-type dirt = { once : EntitySet.t; direct : EntitySet.t; indirect : EntitySet.t }
+(* An occurrence of an entity, with a way to find out, once it has been defined, which node (if any) the occurrence is an instance of.  A "bare" occurrence has no such way, and its target is the whole entity.  An occurrence at the head of an application is first recorded on its own, with a way to resolve it that doesn't know the arguments; we remember that it can be replaced by one that does (see [resolve_head]). *)
+type occurrence = { entity : entity; resolve : (unit -> node option) option; headless : bool }
 
-let clean : dirt = { once = EntitySet.empty; direct = EntitySet.empty; indirect = EntitySet.empty }
-let occurrence : entity -> dirt = fun e -> { clean with once = EntitySet.singleton e }
+let bare : entity -> occurrence = fun entity -> { entity; resolve = None; headless = false }
+
+(* The occurrences in a term, which we call its "dirt".  While checking, occurrences are not yet classified as direct or indirect, since that depends on where the term ends up.  So we keep track of the entities that occur exactly *once*, unclassified: one of them may turn out to be the head of the whole argument type of a constructor, which is then an instance of it, and that occurrence is direct (see [argument_type]).  All other occurrences are indirect, including a second occurrence of the same entity, since at most one of them can be the head of the type.  Classified direct occurrences only arise in the argument telescope of a constructor. *)
+type dirt = { once : occurrence EntityMap.t; direct : occurrence list; indirect : occurrence list }
+
+let clean : dirt = { once = EntityMap.empty; direct = []; indirect = [] }
+let occurrence : occurrence -> dirt = fun o -> { clean with once = EntityMap.singleton o.entity o }
 
 let is_clean : dirt -> bool =
+ fun { once; direct; indirect } -> EntityMap.is_empty once && direct = [] && indirect = []
+
+let values : occurrence EntityMap.t -> occurrence list =
+ fun m -> EntityMap.fold (fun _ o acc -> o :: acc) m []
+
+(* The entity of a dirt consisting of exactly one occurrence, if it is so. *)
+let single : dirt -> entity option =
  fun { once; direct; indirect } ->
-  EntitySet.is_empty once && EntitySet.is_empty direct && EntitySet.is_empty indirect
+  match (EntityMap.bindings once, direct, indirect) with
+  | [ (e, _) ], [], [] -> Some e
+  | _ -> None
 
-let link_dirt : (File.t -> File.t) -> dirt -> dirt =
- fun f { once; direct; indirect } ->
-  { once = link_set f once; direct = link_set f direct; indirect = link_set f indirect }
-
-(* Combine the dirts of two parts of a term. *)
+(* Combine the dirts of two parts of a term.  An entity stays unclassified if it occurs exactly once in total. *)
 let merge : dirt -> dirt -> dirt =
  fun x y ->
   if is_clean x then y
   else if is_clean y then x
   else
-    let twice = EntitySet.inter x.once y.once in
-    let indirect = EntitySet.union twice (EntitySet.union x.indirect y.indirect) in
-    let once = EntitySet.diff (EntitySet.union x.once y.once) indirect in
-    { once; direct = EntitySet.union x.direct y.direct; indirect }
-
-(* All the occurrences in a dirt. *)
-let all : dirt -> EntitySet.t =
- fun { once; direct; indirect } -> EntitySet.union once (EntitySet.union direct indirect)
+    let indirect = x.indirect @ y.indirect in
+    let elsewhere = EntitySet.of_list (List.map (fun o -> o.entity) indirect) in
+    let add e o (once, indirect) =
+      match EntityMap.find_opt e once with
+      | Some o' -> (EntityMap.remove e once, o :: o' :: indirect)
+      | None ->
+          if EntitySet.mem e elsewhere then (once, o :: indirect)
+          else (EntityMap.add e o once, indirect) in
+    let once, indirect =
+      EntityMap.fold add y.once (EntityMap.fold add x.once (EntityMap.empty, indirect)) in
+    { once; direct = x.direct @ y.direct; indirect }
 
 (* Classify the dirt of a single constructor argument type, given the entity of which that type is an instance, if any.  If that entity occurs exactly once, that occurrence must be the head of the type, so it is direct; all the other occurrences are indirect. *)
 let argument_type : head:entity option -> dirt -> dirt =
  fun ~head d ->
   match head with
-  | Some h when EntitySet.mem h d.once ->
+  | Some h when EntityMap.mem h d.once ->
       {
-        once = EntitySet.empty;
-        direct = EntitySet.add h d.direct;
-        indirect = EntitySet.union (EntitySet.remove h d.once) d.indirect;
+        once = EntityMap.empty;
+        direct = EntityMap.find h d.once :: d.direct;
+        indirect = values (EntityMap.remove h d.once) @ d.indirect;
       }
-  | _ -> { once = EntitySet.empty; direct = d.direct; indirect = EntitySet.union d.once d.indirect }
+  | _ -> { once = EntityMap.empty; direct = d.direct; indirect = values d.once @ d.indirect }
 
-(* The edges of a node, given the dirt of its constructor telescopes.  There shouldn't be any unclassified occurrence left, but if there is, it is conservatively indirect. *)
-let edges_of_dirt : dirt -> edges =
- fun d -> { direct = d.direct; indirect = EntitySet.union d.once d.indirect }
+(* Give the occurrence of an entity at the head of an application a way to resolve it, namely by evaluating the whole application.  It was recorded when the head was synthesized; if the entity occurs more than once, we don't know which one is the head, but it doesn't matter which such occurrence of the entity we choose, since they all have the same way to resolve. *)
+let resolve_head : entity -> (unit -> node option) -> dirt -> dirt =
+ fun e r d ->
+  let resolved = { entity = e; resolve = Some r; headless = false } in
+  match EntityMap.find_opt e d.once with
+  | Some { headless = true; _ } -> { d with once = EntityMap.add e resolved d.once }
+  | _ ->
+      let rec go = function
+        | [] -> None
+        | { entity; headless = true; _ } :: rest when Entity.equal entity e ->
+            Some (resolved :: rest)
+        | o :: rest -> Option.map (fun rest -> o :: rest) (go rest) in
+      Option.fold ~none:d ~some:(fun indirect -> { d with indirect }) (go d.indirect)
+
+(* The edges of a node before resolution, given the dirt of its constructor telescopes.  There shouldn't be any unclassified occurrence left, but if there is, it is conservatively indirect. *)
+type raw_edges = { raw_direct : occurrence list; raw_indirect : occurrence list }
+
+let raw_edges : dirt -> raw_edges =
+ fun d -> { raw_direct = d.direct; raw_indirect = values d.once @ d.indirect }
+
+type raw_summary = {
+  raw_nodes : raw_edges IntMap.t;
+  raw_leaves : EntitySet.t;
+  raw_loose : occurrence list;
+}
+
+(* Compute a summary from a raw one, given a way to find the target of each occurrence. *)
+let summarize : (occurrence -> target) -> raw_summary -> summary =
+ fun target { raw_nodes; raw_leaves; raw_loose } ->
+  let targets os = TargetSet.of_list (List.map target os) in
+  {
+    nodes =
+      IntMap.map
+        (fun { raw_direct; raw_indirect } ->
+          { direct = targets raw_direct; indirect = targets raw_indirect })
+        raw_nodes;
+    leaves = raw_leaves;
+    loose = targets raw_loose;
+  }
+
+(* The target of an occurrence, unresolved or resolved. *)
+let unresolved : occurrence -> target = fun o -> Whole o.entity
+
+let resolved : occurrence -> target =
+ fun o ->
+  match o.resolve with
+  | None -> Whole o.entity
+  | Some r -> (
+      match r () with
+      | Some n -> Node n
+      | None -> Whole o.entity)
 
 (* The set of constants currently being defined: those of the current "def" block, or, when solving a hole, those that were being defined when the hole was created.  Only occurrences of these constants are recorded: any other constant was defined by an earlier command, and so can't lie on a cycle with anything being defined now.  Metavariables are always recorded (unless they are inert), since they are all local to the current command or are holes. *)
 module BeingDefined = Algaeff.Reader.Make (struct
@@ -127,9 +217,14 @@ end)
 let () =
   BeingDefined.register_printer (function `Read -> Some "unhandled Recursion.BeingDefined effect")
 
-(* The entity frames record the nodes of each entity whose definition is being checked.  The scopes are a stack of dirt accumulators.  A scope is opened around checking anything whose occurrences we want to know about: the definition of each entity, the argument telescope of each datatype constructor, each argument type in it, and the value of each let binding.  Since these stacks are mutable state confined to a dynamic extent, we implement them as a reader effect holding mutable state.  And we make them speculable so that holes in speculative branches don't persist. *)
-type frame = { entity : entity; next : int; nodes : edges IntMap.t; leaves : EntitySet.t }
-type stack = { scopes : dirt list; frames : frame list }
+(* The entity frames record the nodes of each entity whose definition is being checked.  The scopes are a stack of dirt accumulators.  A scope is opened around checking anything whose occurrences we want to know about: the definition of each entity, the argument telescope of each datatype constructor, each argument type in it, and the value of each let binding.  The pending list, if any, collects the raw summaries of the entities checked so far in the current command, to be resolved at its end.  Since these are mutable state confined to a dynamic extent, we implement them as a reader effect holding mutable state.  And we make them speculable so that holes in speculative branches don't persist. *)
+type frame = { entity : entity; next : int; nodes : raw_edges IntMap.t; leaves : EntitySet.t }
+
+type stack = {
+  scopes : dirt list;
+  frames : frame list;
+  pending : (entity * raw_summary) list option;
+}
 
 module Collector = Algaeff.Reader.Make (struct
   type t = stack Speculable.t
@@ -142,12 +237,13 @@ let () =
 let run : type a. (unit -> a) -> a =
  fun f ->
   BeingDefined.run ~env:Constant.Map.empty @@ fun () ->
-  Collector.run ~env:(Speculable.make { scopes = []; frames = [] }) f
+  Collector.run ~env:(Speculable.make { scopes = []; frames = []; pending = None }) f
 
 let run_beingdefined : type a. unit Constant.Map.t -> (unit -> a) -> a =
  fun beingdefined f -> BeingDefined.run ~env:beingdefined f
 
 let beingdefined () = BeingDefined.read ()
+let is_beingdefined : Constant.t -> bool = fun c -> Constant.Map.mem c (BeingDefined.read ())
 
 (* Record dirt into the innermost active scope, if any. *)
 let record : dirt -> unit =
@@ -160,8 +256,10 @@ let record : dirt -> unit =
         | top :: rest -> { st with scopes = merge v top :: rest })
 
 (* Called by the typechecker when it resolves a reference to a constant. *)
-let record_const : Constant.t -> unit =
- fun c -> if Constant.Map.mem c (BeingDefined.read ()) then record (occurrence (Const c))
+let record_const : Constant.t -> (unit -> node option) -> unit =
+ fun c r ->
+  if is_beingdefined c then
+    record (occurrence { entity = Const c; resolve = Some r; headless = true })
 
 (* Called by the typechecker when it creates a hole.  A hole in a case tree is a leaf of the entity being checked; otherwise it is an occurrence like any other. *)
 let record_hole : type mode a b s. leaf:bool -> (mode, a, b, s) Meta.t -> unit =
@@ -176,7 +274,7 @@ let record_hole : type mode a b s. leaf:bool -> (mode, a, b, s) Meta.t -> unit =
               st with
               frames = { frame with leaves = EntitySet.add (meta m) frame.leaves } :: frames;
             })
-  else record (occurrence (meta m))
+  else record (occurrence (bare (meta m)))
 
 (* Run a callback in a new scope, returning its result along with the dirt of that scope.  The dirt is *not* merged into the enclosing scope: the caller decides what to do with it, such as remembering it as the dirt of a let-bound variable, to be recorded when that variable is used, or classifying it with [argument_type] and recording the result.  We pop the scope even if the callback raises (e.g. a fatal error that will be caught and recovered from by Reporter.try_with, as when accumulating errors in the constructors of a datatype), to keep the stack balanced. *)
 let scope : type a. (unit -> a) -> a * dirt =
@@ -196,12 +294,13 @@ let scope : type a. (unit -> a) -> a * dirt =
       let _ = pop () in
       raise e
 
-(* Check the definition of an entity, returning the summary of its edges to be stored with it.  The occurrences in it are not recorded in any enclosing scope; the caller decides how to refer to the entity itself. *)
+(* Check the definition of an entity, returning the summary of its edges to be stored with it.  The occurrences in it are not resolved yet; if we are inside [with_resolution], they will be resolved at its end.  The occurrences in it are not recorded in any enclosing scope; the caller decides how to refer to the entity itself. *)
 let entity : type a. entity -> (unit -> a) -> a * summary =
  fun e f ->
   let s = Collector.read () in
   Speculable.modify s (fun st ->
       {
+        st with
         scopes = clean :: st.scopes;
         frames =
           { entity = e; next = 0; nodes = IntMap.empty; leaves = EntitySet.empty } :: st.frames;
@@ -210,11 +309,36 @@ let entity : type a. entity -> (unit -> a) -> a * summary =
     let st = Speculable.get s in
     match (st.scopes, st.frames) with
     | v :: scopes, frame :: frames ->
-        Speculable.set s { scopes; frames };
-        { nodes = frame.nodes; leaves = frame.leaves; loose = all v }
+        let raw =
+          {
+            raw_nodes = frame.nodes;
+            raw_leaves = frame.leaves;
+            raw_loose = values v.once @ v.direct @ v.indirect;
+          } in
+        let pending = Option.map (fun p -> (e, raw) :: p) st.pending in
+        Speculable.set s { scopes; frames; pending };
+        summarize unresolved raw
     | _ -> empty_summary in
   match f () with
   | result -> (result, pop ())
+  | exception e ->
+      let _ = pop () in
+      raise e
+
+(* Run a callback that checks some definitions, returning also a function to resolve their occurrences, to be called once the definitions are stored.  It returns the resulting summaries for the caller to store. *)
+let with_resolution : type a. (unit -> a) -> a * (unit -> (entity * summary) list) =
+ fun f ->
+  let s = Collector.read () in
+  let old = (Speculable.get s).pending in
+  Speculable.modify s (fun st -> { st with pending = Some [] });
+  let pop () =
+    let st = Speculable.get s in
+    Speculable.set s { st with pending = old };
+    Option.value st.pending ~default:[] in
+  match f () with
+  | result ->
+      let pending = pop () in
+      (result, fun () -> List.rev_map (fun (e, raw) -> (e, summarize resolved raw)) pending)
   | exception e ->
       let _ = pop () in
       raise e
@@ -230,8 +354,8 @@ let new_node () : node =
   | [] -> Reporter.fatal (Anomaly "datatype outside of any definition")
 
 (* Record the edges of a node once its constructors have been checked. *)
-let finish_node : node -> edges -> unit =
- fun node edges ->
+let finish_node : node -> dirt -> unit =
+ fun node d ->
   let s = Collector.read () in
   Speculable.modify s (fun st ->
       {
@@ -240,11 +364,11 @@ let finish_node : node -> edges -> unit =
           List.map
             (fun frame ->
               if Entity.equal frame.entity node.owner then
-                { frame with nodes = IntMap.add node.index edges frame.nodes }
+                { frame with nodes = IntMap.add node.index (raw_edges d) frame.nodes }
               else frame)
             st.frames;
       })
 
 (* The dirt with which to refer to an entity whose summary is known: none if it is inert. *)
-let dirt_of_summary : entity -> summary -> dirt =
- fun e s -> if is_inert s then clean else occurrence e
+let dirt_of_summary : occurrence -> summary -> dirt =
+ fun o s -> if is_inert s then clean else occurrence o

@@ -460,45 +460,57 @@ let refuting_window : type dom window mode. (dom, window, mode) Modality.t -> bo
       | `Singleton | `None -> false)
 
 (* The recursion verdict of a datatype, given its node in the occurrence graph (see Recursion).  We traverse the graph through the summaries stored in Global, just as evaluation consults the definitions of constants and metavariables.  The datatype is recursive if its node lies on a cycle, and finitary if all the edges in its strongly connected component are direct.  If the traversal reaches an entity whose summary is not yet known, such as an unsolved hole or a constant still being checked, the verdict is not yet known either, but we can still say what it is so far: knowing more can only add edges.  Nothing is cached, so a later check after solving a hole can succeed. *)
-type vertex = Vnode of Recursion.node | Ventity of Recursion.entity
+module VertexMap = Map.Make (Recursion.Target)
 
-module Vertex = struct
-  type t = vertex
+(* The node of the datatype that a type is an instance of, if any, found by unfolding its glued value. *)
+let rec node_of_value : type mode. (mode, kinetic) value -> Recursion.node option = function
+  | Neu { head = Live _; value; _ } -> (
+      match force_eval value with
+      | Val (Canonical { canonical = Data { node; _ }; _ }) -> Some node
+      | Realize v -> node_of_value v
+      | _ -> None)
+  | _ -> None
 
-  let compare x y =
-    match (x, y) with
-    | Vnode x, Vnode y ->
-        let c = Recursion.Entity.compare x.owner y.owner in
-        if c = 0 then Int.compare x.index y.index else c
-    | Vnode _, Ventity _ -> -1
-    | Ventity _, Vnode _ -> 1
-    | Ventity x, Ventity y -> Recursion.Entity.compare x y
-end
+(* A way to resolve an occurrence (see Recursion): evaluate the term in which it occurs, in the environment where it occurs, and find the node it is an instance of.  This happens once everything in the current command has been defined, so evaluation must be done afresh, rather than using a value computed during typechecking whose glued value might have been forced too early.  If evaluation fails, the occurrence remains unresolved. *)
+let node_resolver : type mode b.
+    (mode, D.zero, b) env -> (mode, b, kinetic) term -> unit -> Recursion.node option =
+ fun env tm () ->
+  Reporter.try_with ~fatal:(fun _ -> None) @@ fun () -> node_of_value (eval_term env tm)
 
-module VertexMap = Map.Make (Vertex)
+let meta_occurrence : type mode b x s.
+    (mode, D.zero, b) env -> (mode, x, b, s) Meta.t -> Recursion.occurrence =
+ fun env meta ->
+  {
+    entity = Recursion.meta meta;
+    resolve = Some (node_resolver env (Meta (meta, Kinetic)));
+    headless = true;
+  }
 
 let recursion_of_node :
     Recursion.node -> [ Recursion.known | `Recursive | `Unknown of Recursion.known ] =
  fun node ->
-  let edges kind s = Recursion.EntitySet.fold (fun e acc -> (Ventity e, kind) :: acc) s [] in
+  let edges kind s = Recursion.TargetSet.fold (fun t acc -> (t, kind) :: acc) s [] in
   (* The edges out of a vertex, if they are known. *)
-  let successors : vertex -> (vertex * [ `Direct | `Indirect ]) list option = function
-    | Vnode { owner; index } -> (
+  let successors : Recursion.target -> (Recursion.target * [ `Direct | `Indirect ]) list option =
+    function
+    | Node { owner; index } -> (
         match Global.find_summary owner with
         | None -> None
         | Some s -> (
             match Recursion.IntMap.find_opt index s.nodes with
             | None -> None
             | Some { direct; indirect } -> Some (edges `Direct direct @ edges `Indirect indirect)))
-    | Ventity e -> (
+    | Whole e -> (
         match Global.find_summary e with
         | None -> None
         | Some s ->
             Some
               (Recursion.IntMap.fold
-                 (fun index _ acc -> (Vnode { owner = e; index }, `Direct) :: acc)
+                 (fun index _ acc -> (Recursion.Node { owner = e; index }, `Direct) :: acc)
                  s.nodes
-                 (edges `Direct s.leaves @ edges `Indirect s.loose))) in
+                 (Recursion.EntitySet.fold
+                    (fun e acc -> (Recursion.Whole e, `Direct) :: acc)
+                    s.leaves (edges `Indirect s.loose)))) in
   (* First we find everything reachable from the node, with the edges out of it. *)
   let unknown = ref false in
   let rec explore v reached =
@@ -511,7 +523,7 @@ let recursion_of_node :
       | Some out ->
           List.fold_left (fun reached (w, _) -> explore w reached) (VertexMap.add v out reached) out
   in
-  let start = Vnode node in
+  let start = Recursion.Node node in
   let reached = explore start VertexMap.empty in
   (* Then we find which of those can reach the node back, by iterating backwards along edges.  These form its strongly connected component, if the node itself is among them. *)
   let rec back component =
@@ -528,7 +540,7 @@ let recursion_of_node :
   let known =
     let returns =
       VertexMap.exists
-        (fun _ out -> List.exists (fun (w, _) -> Vertex.compare w start = 0) out)
+        (fun _ out -> List.exists (fun (w, _) -> Recursion.Target.compare w start = 0) out)
         reached in
     if not returns then `Nonrecursive
     else
@@ -1350,7 +1362,7 @@ and kinetic_of_potential : type mode a b.
   let cv, recursion = Recursion.entity (Recursion.meta meta) @@ fun () -> check tmstatus ctx tm ty in
   Global.set_meta meta ~recursion cv;
   (* Finally, we return the metavariable, which is an occurrence of it. *)
-  Recursion.record (Recursion.dirt_of_summary (Recursion.meta meta) recursion);
+  Recursion.record (Recursion.dirt_of_summary (meta_occurrence (Ctx.env ctx) meta) recursion);
   Term.Meta (meta, Kinetic)
 
 and synth_or_check_let : type mode a b s p.
@@ -1402,7 +1414,8 @@ and synth_or_check_let : type mode a b s p.
                   Recursion.entity (Recursion.meta meta) @@ fun () -> check tmstatus lctx vtm evty
                 in
                 Global.set_meta meta ~recursion cv;
-                Recursion.record (Recursion.dirt_of_summary (Recursion.meta meta) recursion);
+                Recursion.record
+                  (Recursion.dirt_of_summary (meta_occurrence (Ctx.env lctx) meta) recursion);
                 (cv, evty)
             | _ ->
                 (* Otherwise, we just synthesize the term.  But first we bind the meta to a specific error value, so that if it is referred to before we have installed its type below, the user gets a meaningful bug report. *)
@@ -1416,7 +1429,8 @@ and synth_or_check_let : type mode a b s p.
                 in
                 (* Now the type is already installed and we can just set the value. *)
                 Global.set_meta meta ~recursion sv;
-                Recursion.record (Recursion.dirt_of_summary (Recursion.meta meta) recursion);
+                Recursion.record
+                  (Recursion.dirt_of_summary (meta_occurrence (Ctx.env lctx) meta) recursion);
                 (sv, svty) in
           (* We turn that metavariable into a value. *)
           let head = Live (Value.Meta { meta; env = Ctx.env lctx; ins = zero_ins D.zero }) in
@@ -1519,7 +1533,9 @@ and make_letrec_metas : type mode a b c ac v.
               (* Then we extend the context by an alias for that metavariable, and continue to the next one. *)
               let tm = eval_term (Ctx.env ctx) (Meta (meta, Kinetic)) in
               let actx =
-                Ctx.ext_alias ~dirt:(dirt_of_meta meta) ctx (Modality.id mode) x
+                Ctx.ext_alias
+                  ~dirt:(dirt_of_meta (Ctx.env ctx) meta)
+                  ctx (Modality.id mode) x
                   { tm; ty = Lazy.from_val ety } in
               Letrec_meta { name = x; meta; ty = cty } :: make_letrec_metas block actx tel vtms))
   | Same _, _ -> fatal (Anomaly "shared types in let-rec")
@@ -1546,7 +1562,9 @@ and check_letrec_bindings : type mode a b c ac.
         let tm = eval_term (Ctx.env actx) (Meta (meta, Kinetic)) in
         let ty = eval_term (Ctx.env actx) ty in
         aliases
-          (Ctx.ext_alias ~dirt:(dirt_of_meta meta) actx (Modality.id mode) name
+          (Ctx.ext_alias
+             ~dirt:(dirt_of_meta (Ctx.env actx) meta)
+             actx (Modality.id mode) name
              { tm; ty = Lazy.from_val ty })
           ac metas in
   (* We have to use a local recursive function here becuase we rebuild the *entire* context in each case using the original [ac], but the values of [a] and [c] change through the recursion. *)
@@ -1586,7 +1604,8 @@ and letrec_body_ctx : type mode a b c ac b' s.
       let tm = eval_term env (Meta (meta, Kinetic)) in
       let ty = eval_term env ty in
       let newctx =
-        Ctx.ext_let ~dirt:(dirt_of_meta meta) ctx modality name { tm; ty = Lazy.from_val ty } in
+        Ctx.ext_let ~dirt:(dirt_of_meta env meta) ctx modality name { tm; ty = Lazy.from_val ty }
+      in
       let newplus = plus_with_locks_dim plus D.zero modality in
       let (Letrec_body_ctx (bodyctx, wrap)) = letrec_body_ctx env newctx ac newplus metas in
       let v = weaken_gen (plus_no_lock mode) (Meta (meta, Kinetic)) plus in
@@ -1779,12 +1798,13 @@ and check_letonly_term : type mode a b mn.
   | Pos _, _ -> fatal ?loc:tm.loc (Nonsynthesizing "bound term of higher-dimensional let-only")
 
 (* The "dirt" of a context variable bound to a let-rec metavariable: a reference to it is an occurrence of the metavariable, unless it has been defined and turned out to be inert. *)
-and dirt_of_meta : type mode x a s. (mode, x, a, s) Meta.t -> Recursion.dirt =
- fun meta ->
-  let e = Recursion.meta meta in
-  match Global.find_summary e with
-  | Some s -> Recursion.dirt_of_summary e s
-  | None -> Recursion.occurrence e
+and dirt_of_meta : type mode x a s.
+    (mode, D.zero, a) env -> (mode, x, a, s) Meta.t -> Recursion.dirt =
+ fun env meta ->
+  let o = meta_occurrence env meta in
+  match Global.find_summary o.entity with
+  | Some s -> Recursion.dirt_of_summary o s
+  | None -> Recursion.occurrence o
 
 (* Check a match statement without an explicit motive supplied by the user.  This means if the discriminee is a well-behaved variable, it can be a variable match; otherwise it reverts back to a non-dependent match. *)
 and check_implicit_match : type mode a b.
@@ -2745,7 +2765,7 @@ and check_data : type mode a b i.
   match (raw_constrs, status) with
   | [], Potential _ ->
       (* The occurrences in the argument types of the constructors are the edges out of the node of this datatype.  If a constructor failed, we don't know them all, so we leave the node unfinished, making its verdict unknown. *)
-      if ok then Recursion.finish_node node (Recursion.edges_of_dirt dirt);
+      if ok then Recursion.finish_node node dirt;
       Canonical
         (Data
            {
@@ -3840,7 +3860,7 @@ and synth : type mode a b s.
                 fatal (Missing_key (modality, lock))))
     | Const name, _ -> (
         (* If this is one of the constants currently being defined, record the occurrence in any active occurrence-analysis scope (e.g. an argument type of a datatype constructor, or the value of a let binding). *)
-        Recursion.record_const name;
+        Recursion.record_const name (node_resolver (Ctx.env ctx) (Const name));
         let (Definition { mode; ty; _ }) = Global.find_const name in
         match Modal.Mode.compare mode (Ctx.mode ctx) with
         | Eq -> (realize status (Const name), eval_term (Emp (mode, D.zero)) ty)
@@ -4412,7 +4432,7 @@ and synth : type mode a b s.
         let (sv, svty), recursion =
           Recursion.entity (Recursion.meta meta) @@ fun () -> synth ~synthed tmstatus ctx tm in
         Global.set_meta meta ~recursion sv;
-        Recursion.record (Recursion.dirt_of_summary (Recursion.meta meta) recursion);
+        Recursion.record (Recursion.dirt_of_summary (meta_occurrence (Ctx.env ctx) meta) recursion);
         (Term.Meta (meta, Kinetic), svty)
     | Match { tm; window; sort = `Explicit motive; branches; refutables = _; highers }, Potential _
       -> synth_dep_match ?synthed status ctx tm window branches highers motive
@@ -4904,6 +4924,28 @@ and synth_inst : type mode a b n.
 
 (* If the head of an application spine doesn't fully synthesize, i.e. it is a possibly-degenerated abstraction, we inspect the arguments and ascriptions in the abstraction to see if we can get types for all the arguments.  Then we can try to synthesize the body of the abstraction, or check it if we are checking the whole application against a (non-dependent) output type. *)
 and synth_or_check_apps : type mode a b.
+    (mode, a, b) Ctx.t ->
+    a check located ->
+    (Asai.Range.t option * a check option located * [ `Implicit | `Explicit ] located) list ->
+    (mode, kinetic) value option ->
+    (mode, b, kinetic) term * (mode, kinetic) value =
+ fun ctx fn args ty ->
+  let head =
+    match fn.value with
+    | Synth (Const c) when Recursion.is_beingdefined c -> Some (Recursion.Const c)
+    | Synth (Var ix) -> (
+        match Ctx.lookup ctx ix with
+        | Aliased { dirt; _ } | Found (Lookup { dirt; _ }) -> Recursion.single dirt)
+    | _ -> None in
+  match head with
+  | None -> synth_or_check_apps_of ctx fn args ty
+  | Some e ->
+      (* If the head is an occurrence of an entity, the occurrence can be resolved by evaluating the whole application (see Recursion). *)
+      let (stm, sty), dirt = Recursion.scope @@ fun () -> synth_or_check_apps_of ctx fn args ty in
+      Recursion.record (Recursion.resolve_head e (node_resolver (Ctx.env ctx) stm) dirt);
+      (stm, sty)
+
+and synth_or_check_apps_of : type mode a b.
     (mode, a, b) Ctx.t ->
     a check located ->
     (Asai.Range.t option * a check option located * [ `Implicit | `Explicit ] located) list ->

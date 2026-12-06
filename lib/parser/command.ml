@@ -1602,11 +1602,14 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       let ctx = Norm.eval_ctx termctx in
       let ety = Norm.eval_term (Ctx.env ctx) ty in
       (* The metavariables created, such as by let-bindings, have the same owner as the hole. *)
-      let ctm, recursion =
+      let (ctm, recursion), summaries =
         Global.with_owner_of meta @@ fun () ->
         Recursion.run_beingdefined beingdefined @@ fun () ->
+        Recursion.with_resolution @@ fun () ->
         Recursion.entity (Recursion.meta meta) @@ fun () -> Check.check status ctx ptm ety in
       Global.set_meta meta ~recursion ctm;
+      (* Once the hole is defined, we can resolve the occurrences in its solution (see Recursion). *)
+      List.iter (fun (e, s) -> Global.set_recursion e s) (summaries ());
       (* Whether the term needs parentheses was decided when parsing it. *)
       if data.parenthesized then data.tm <- Wrap (parenthesize tm);
       (Some offset, fun h -> Some (Code.Hole_solved h))

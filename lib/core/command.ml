@@ -164,7 +164,12 @@ let check_defs (defs : (Constant.t Lazy.t * defconst Lazy.t) list) : printable l
     match defs with
     | [] ->
         (* The bodies are checked knowing the set of all the constants of this mutual block, so that occurrences of them in datatype constructor types can be detected as recursive.  (This set must contain exactly the being-defined constants, since real axioms appearing in constructor types are not recursion.) *)
-        Recursion.run_beingdefined beingdefined @@ fun () -> check_terms (Bwd.to_list defineds)
+        Recursion.run_beingdefined beingdefined @@ fun () ->
+        (* Once they are all defined, we can resolve the occurrences in them (see Recursion). *)
+        let names, summaries =
+          Recursion.with_resolution @@ fun () -> check_terms (Bwd.to_list defineds) in
+        List.iter (fun (e, s) -> Global.set_recursion e s) (summaries ());
+        names
     | (const, defconst) :: defs -> (
         match
           Reporter.mortalize ~fallback:(fun () -> None) @@ fun () ->
