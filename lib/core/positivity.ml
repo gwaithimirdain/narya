@@ -65,31 +65,15 @@ let record_const : Constant.t -> unit =
 let record_hole : type mode a b s. (mode, a, b, s) Meta.t -> unit =
  fun m -> record (`Unknown (Meta.WrapSet.singleton (Wrap m)))
 
-(* Run a callback in a new scope, returning its result along with the verdict of that scope.  The verdict is also merged into the enclosing scope, since anything containing occurrences is itself something containing occurrences.  We pop the scope even if the callback raises (e.g. a fatal error that will be caught and recovered from by Reporter.try_with, as when accumulating errors in the constructors of a datatype), to keep the stack balanced. *)
-let scope : type a. (unit -> a) -> a * recursion =
- fun f ->
-  Speculable.modify collector (fun frames -> (`Nonrecursive, 0) :: frames);
-  let pop () =
-    match Speculable.get collector with
-    | (v, _) :: rest ->
-        Speculable.set collector rest;
-        record v;
-        v
-    | [] -> `Nonrecursive in
-  match f () with
-  | result -> (result, pop ())
-  | exception e ->
-      let _ = pop () in
-      raise e
-
-(* Like [scope], but the verdict is *not* merged into the enclosing scope: the caller adjusts it first, with [argument_type], and records the result itself.  We also return the number of occurrences recorded, which is what tells the caller whether the head of the type accounts for all of them. *)
-let unmerged_scope : type a. (unit -> a) -> a * recursion * int =
- fun f ->
+(* Run a callback in a new scope, returning its result along with the verdict of that scope.  If [merge] is true, the verdict is also merged into the enclosing scope, since anything containing occurrences is itself something containing occurrences.  We pop the scope even if the callback raises (e.g. a fatal error that will be caught and recovered from by Reporter.try_with, as when accumulating errors in the constructors of a datatype), to keep the stack balanced.  If [merge] is false, the verdict is not merged into the enclosing scope: the caller is expectod to adjust it first, with [argument_type], and record the result itself.  We also return the number of occurrences recorded, which is what tells the caller whether the head of the type accounts for all of them. *)
+let scope : type a. ?merge:bool -> (unit -> a) -> a * recursion * int =
+ fun ?(merge = true) f ->
   Speculable.modify collector (fun frames -> (`Nonrecursive, 0) :: frames);
   let pop () =
     match Speculable.get collector with
     | (v, n) :: rest ->
         Speculable.set collector rest;
+        if merge then record v;
         (v, n)
     | [] -> (`Nonrecursive, 0) in
   match f () with
