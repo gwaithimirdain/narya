@@ -286,7 +286,7 @@ In principle, a window modality can be applied to *any* match: the datatype does
 
 * ``any``: The modality can be a window for any match at all.  This is a very strong property: it implies that the modal operator preserves all recursive datatypes.  The only nonidentity modality in the standard mode theories with this transparency by default is ``△`` in ``tconn``; this is semantically justified because it is the inverse image of a locally connected geometric morphism, so it preserves both colimits and function-types, out of which inductive types are constructed (at least in Grothendieck topoi) by transfinite iteration.  (Some additional modalities have this transparency in :ref:`discrete mode theories <Modal parametric discreteness>`.)
 
-A datatype with an unsolved :ref:`hole<Holes>` in its constructor types might turn out to be recursive, so until that hole is solved it can only be matched on under a window with transparency ``any``.
+A datatype with an unsolved :ref:`hole<Holes>` in its constructor types might turn out to be recursive, so until that hole is solved it can only be matched on under a window with transparency ``any``.  Once the hole is solved, any recursive occurrence in its solution counts as indirect, even if the solution is exactly an instance of the datatype.
 
 Each mode theory specifies a default transparency for each of its *generating* modalities, but you can override any of these with a ``transparent`` clause in the ``option modal`` command.  For instance,
 

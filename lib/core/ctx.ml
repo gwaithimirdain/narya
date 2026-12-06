@@ -253,7 +253,7 @@ module Ordered = struct
         result : [ `Var of level option * ('k, 'n) sface | `Field of 'field ];
         value : 'dom normal;
         (* Whether the value of this (let-bound) variable contains occurrences of currently-being-defined constants (see Recursion); free variables are always clean. *)
-        dirt : Recursion.t;
+        dirt : Recursion.dirt;
         insert : ('a, 'modality, 'n, 'an) insert;
         modality : ('dom, 'modality, 'cod) Modality.t;
         plus : ('an, 'cod, 'm, 'mode, 'anm) plus_with_locks;
@@ -265,7 +265,7 @@ module Ordered = struct
     | Found : ('mode, 'b, 'field) lookup -> ('mode, 'b, 'field) looked_up
     | Aliased : {
         value : 'dom normal;
-        dirt : Recursion.t;
+        dirt : Recursion.dirt;
         modality : ('dom, 'modality, 'cod) Modality.t;
         plus : ('b, 'cod, 'm, 'mode, 'bm) plus_with_locks;
       }
@@ -522,7 +522,7 @@ module Ordered = struct
 
   (* Extend a context by one new variable with an assigned value.  The optional ?dirt records whether that value contains occurrences of currently-being-defined constants. *)
   let ext_let : type dom modality mode a b.
-      ?dirt:Recursion.t ->
+      ?dirt:Recursion.dirt ->
       (mode, a, b) t ->
       (dom, modality, mode) Modality.t ->
       string option ->

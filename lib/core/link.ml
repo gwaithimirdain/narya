@@ -225,6 +225,6 @@ let metadef : type mode x y z.
     match data.tm with
     | `Defined tm -> `Defined (term f tm)
     | x -> x in
-  let recursion = Recursion.link f data.recursion in
+  let recursion = Recursion.link_dirt f data.recursion in
   let owner = Option.map (Constant.remake f) data.owner in
   { data with tm; termctx; ty; recursion; owner }

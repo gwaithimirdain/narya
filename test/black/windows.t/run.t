@@ -414,6 +414,62 @@ of a type that is itself an instance of the family.
   
   [1]
 
+A datatype with a direct occurrence and an unsolved hole is at least finitary, and
+might be worse.  Solving the hole without occurrences makes it finitary, while an
+occurrence in the solution of a hole is always counted as indirect.
+
+  $ narya -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]' 2>&1 | tail -4
+   ￭ command line fake-interact
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with recursive constructors that might be indirectly recursive requires at least 'any'
+  
+
+  $ narya -v -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] solve 0 ≔ ⊥ def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]' 2>&1 | tail -3
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+
+  $ narya -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] solve 0 ≔ D → D def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]' 2>&1 | tail -4
+   ￭ command line fake-interact
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] solve 0 ≔ D → D def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+
+The same goes for a hole in an index of an instance of the family.
+
+  $ narya -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ data [ c. (_ : D ?) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | tail -4
+   ￭ command line fake-interact
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ data [ c. (_ : D ?) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with recursive constructors that might be indirectly recursive requires at least 'any'
+  
+
+  $ narya -v -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ data [ c. (_ : D ?) ] solve 0 ≔ A def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | tail -3
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+
+  $ narya -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ data [ c. (_ : D ?) ] solve 0 ≔ D A def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | tail -4
+   ￭ command line fake-interact
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ data [ c. (_ : D ?) ] solve 0 ≔ D A def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+
+A let-bound instance of the family is direct, but not if there is another occurrence
+in its indices.
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ let Z ≔ D A in data [ c. (_ : Z) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | tail -3
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ let Z ≔ D (D A) in data [ c. (_ : Z) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]'
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ let Z ≔ D (D A) in data [ c. (_ : Z) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]
+
 The modality is named as the user writes it, so a renaming applies to the clause too.
 
   $ narya -v -e 'option modal ≔ functor (modalities ≔ c, transparent c ≔ any) axiom A : DomType'

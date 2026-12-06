@@ -459,33 +459,38 @@ let refuting_window : type dom window mode. (dom, window, mode) Modality.t -> bo
       | `Any | `Finitary | `Nonrecursive -> true
       | `Singleton | `None -> false)
 
-(* Resolve the recursion verdict of a datatype by chasing the recorded verdicts of any blocking metavariables through Global, just as evaluation of a term containing metavariables consults their definitions.  A hole that has been solved has the verdict of its solution recorded; a still-unsolved hole remains unknown (and is treated conservatively as recursive by the window check, but nothing is cached, so a later check after solving it can succeed). *)
-let rec chase_recursion : Recursion.t -> [ `Nonrecursive | `Direct | `Recursive | `Unknown ] =
-  function
-  | `Nonrecursive -> `Nonrecursive
-  | `Direct -> `Direct
-  | `Recursive -> `Recursive
-  | `Unknown ms ->
-      Meta.WrapSet.fold
-        (fun (Meta.Wrap m) acc ->
-          match acc with
-          | `Recursive -> `Recursive
-          | `Nonrecursive | `Direct | `Unknown -> (
-              let (df : _ Metadef.t) = Global.find_meta m in
-              match df.tm with
-              | `Defined _ -> (
-                  match (chase_recursion df.recursion, acc) with
-                  | `Recursive, _ | _, `Recursive -> `Recursive
-                  (* As in Recursion.merge, a direct occurrence together with something still unknown has to be rounded up rather than left unknown. *)
-                  | `Direct, `Unknown | `Unknown, `Direct -> `Recursive
-                  | `Direct, (`Direct | `Nonrecursive) | `Nonrecursive, `Direct -> `Direct
-                  | `Unknown, (`Unknown | `Nonrecursive) | `Nonrecursive, `Unknown -> `Unknown
-                  | `Nonrecursive, `Nonrecursive -> `Nonrecursive)
-              | `Axiom | `Undefined -> (
-                  match acc with
-                  | `Direct -> `Recursive
-                  | _ -> `Unknown)))
-        ms `Nonrecursive
+(* Resolve the recursion verdict of a datatype by chasing the recorded verdicts of any blocking metavariables through Global, just as evaluation of a term containing metavariables consults their definitions.  A hole that has been solved has the dirt of its solution recorded; a still-unsolved hole remains unknown (and is treated conservatively as recursive by the window check, but nothing is cached, so a later check after solving it can succeed).  Since we don't remember where in a constructor type a hole was, any occurrence in its solution counts as indirect.  (It is also already counted as indirect when the solution is checked, unless it is the whole solution.) *)
+let rec chase_holes : Meta.WrapSet.t -> [ `Nonrecursive | `Recursive | `Unknown ] =
+ fun ms ->
+  Meta.WrapSet.fold
+    (fun (Meta.Wrap m) acc ->
+      match acc with
+      | `Recursive -> `Recursive
+      | (`Nonrecursive | `Unknown) as acc -> (
+          let (df : _ Metadef.t) = Global.find_meta m in
+          let r =
+            match df.tm with
+            | `Defined _ -> (
+                match df.recursion with
+                | `Nonrecursive -> `Nonrecursive
+                | `Occurrence | `Direct | `Recursive | `Unknown ((`Occurrence | `Direct), _) ->
+                    `Recursive
+                | `Unknown (`Nonrecursive, ms) -> chase_holes ms)
+            | `Axiom | `Undefined -> `Unknown in
+          match (acc, r) with
+          | _, `Recursive -> `Recursive
+          | `Unknown, _ | _, `Unknown -> `Unknown
+          | `Nonrecursive, `Nonrecursive -> `Nonrecursive))
+    ms `Nonrecursive
+
+let chase_recursion : Recursion.t -> [ Recursion.known | `Recursive | `Unknown of Recursion.known ]
+    = function
+  | (`Nonrecursive | `Direct | `Recursive) as v -> v
+  | `Unknown (k, ms) -> (
+      match chase_holes ms with
+      | `Recursive -> `Recursive
+      | `Nonrecursive -> (k :> [ Recursion.known | `Recursive | `Unknown of Recursion.known ])
+      | `Unknown -> `Unknown k)
 
 (* What can be matched against inside a window depends on the transparency of its modality: [`Any] allows any datatype, [`Finitary] one whose recursive occurrences are all direct, [`Nonrecursive] only one with no recursive constructors at all, [`Singleton] only one that in addition has a single constructor, and [`None] nothing at all.  The identity window modality is always allowed; as the empty composite its transparency is [`Any] anyway, but we special-case it so that mode theories don't have to worry about it. *)
 let check_window_transparency : type dom window mode k a.
@@ -1707,7 +1712,7 @@ and check_letonly_term : type mode a b mn.
   | Pos _, _ -> fatal ?loc:tm.loc (Nonsynthesizing "bound term of higher-dimensional let-only")
 
 (* The "dirt" of a context variable bound to a let-rec metavariable: if the metavariable is still undefined, it is currently being defined, so a reference to it is a recursive occurrence; once it is defined, we use the recursion verdict that was recorded when its value was checked. *)
-and dirt_of_meta : type mode x a s. (mode, x, a, s) Meta.t -> Recursion.t =
+and dirt_of_meta : type mode x a s. (mode, x, a, s) Meta.t -> Recursion.dirt =
  fun meta ->
   let df = Global.find_meta meta in
   match df.tm with
@@ -2743,8 +2748,9 @@ and check_data : type mode a b i.
                         ))
                 | _ -> fatal ?loc:output.loc err)
             | _ -> fatal ?loc:output.loc err in
-          check_data ~recursive:(Recursion.merge recursive crec) ~hints ~tyfam status ctx ty
-            num_indices checked_constrs raw_constrs
+          check_data
+            ~recursive:(Recursion.add_constructor recursive crec)
+            ~hints ~tyfam status ctx ty num_indices checked_constrs raw_constrs
       | None, None -> (
           (* If the output wasn't supplied, there can't be any indices. *)
           match num_indices with
@@ -2761,8 +2767,9 @@ and check_data : type mode a b i.
                   readback_neu ~canonical:`Canonical newctx (head_of_potential head) current_apps
                 in
                 (crec, checked_constrs |> Abwd.add c (Telescope.pis args output)) in
-              check_data ~recursive:(Recursion.merge recursive crec) ~hints ~tyfam status ctx ty
-                Fwn.zero checked_constrs raw_constrs
+              check_data
+                ~recursive:(Recursion.add_constructor recursive crec)
+                ~hints ~tyfam status ctx ty Fwn.zero checked_constrs raw_constrs
           | Suc _ ->
               mortal (Missing_constructor_type c);
               check_data ~recursive:`Recursive ~hints ~tyfam status ctx ty num_indices
@@ -5065,8 +5072,8 @@ and check_tel : type mode a b c ac.
           if not (Modality.tangible modality) then fatal (Intangible_modality modality);
           let (Locked (plus, lctx)) = Ctx.lock ctx modality in
           (* The type is recorded as Failed if it fails to typecheck, or if it typechecks with a failed part that evaluating it needs to inspect right away. *)
-          let (cty, ety), argrec, occurrences =
-            Recursion.unmerged_scope @@ fun () ->
+          let (cty, ety), argrec =
+            Recursion.scope ~merged:false @@ fun () ->
             Reporter.mortalize ~fallback:(fun () ->
                 (Term.Failed Kinetic, failed_type (Modality.src modality)))
             @@ fun () ->
@@ -5078,7 +5085,7 @@ and check_tel : type mode a b c ac.
             | Neu { head = Live (Const { name; _ }); _ } ->
                 Constant.Map.mem name (Recursion.beingdefined ())
             | _ -> false in
-          Recursion.record (Recursion.argument_type ~instance ~occurrences argrec);
+          Recursion.record (Recursion.argument_type ~instance argrec :> Recursion.dirt);
           check_tel_ext ctx (Tel_prev (modality, plus, cty, ety)) x tys)
   | Same (x, tys) -> (
       match prev with

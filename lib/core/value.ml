@@ -60,12 +60,12 @@ module rec Value : sig
   module Binding : sig
     type 'mode t
 
-    val make : ?dirt:Recursion.t -> level option -> 'mode Value.normal -> 'mode t
+    val make : ?dirt:Recursion.dirt -> level option -> 'mode Value.normal -> 'mode t
     val level : 'mode t -> level option
     val value : 'mode t -> 'mode Value.normal
     val value_opt : 'mode t -> 'mode Value.normal option
-    val dirt : 'mode t -> Recursion.t
-    val set_dirt : 'mode t -> Recursion.t -> unit
+    val dirt : 'mode t -> Recursion.dirt
+    val set_dirt : 'mode t -> Recursion.dirt -> unit
     val unknown : unit -> 'mode t
     val specify : 'mode t -> level option -> 'mode Value.normal -> unit
     val delay : 'mode t -> 'mode t
@@ -343,7 +343,7 @@ end = struct
       | Unknown
       | Delayed of level option * 'mode Value.normal
 
-    type 'mode t = { state : 'mode state ref; mutable dirt : Recursion.t }
+    type 'mode t = { state : 'mode state ref; mutable dirt : Recursion.dirt }
 
     let make ?(dirt = `Nonrecursive) i x = { state = ref (Known (i, x)); dirt }
 
