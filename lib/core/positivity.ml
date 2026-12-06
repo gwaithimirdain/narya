@@ -34,31 +34,21 @@ end)
 let () =
   BeingDefined.register_printer (function `Read -> Some "unhandled Positivity.BeingDefined effect")
 
-(* The collector is a stack of verdict accumulators for nested scopes.  A scope is opened around checking anything whose occurrences we want to know about: the argument telescope of each datatype constructor, each argument type in it, and the value of each let or letrec binding.  Along with the verdict, each frame counts the occurrences recorded into it, which is how [argument_type] can tell whether the head of a type accounts for all of them.  Since the stack is mutable state confined to a dynamic extent, we implement it as a reader effect holding mutable state.  And we make it speculable so that holes in speculative branches don't persist. *)
+(* The collector is a stack of verdict accumulators for nested scopes.  A scope is opened around checking anything whose occurrences we want to know about: the argument telescope of each datatype constructor, each argument type in it, and the value of each let or letrec binding.  Along with the verdict, each frame counts the occurrences recorded into it, which is how [argument_type] can tell whether the head of a type accounts for all of them.  We make this speculable so that recursive occurrences in discarded speculations don't persist. *)
 type stack = (recursion * int) list Speculable.t
 
-module Collector = Algaeff.Reader.Make (struct
-  type t = stack
-end)
+let collector : stack = Speculable.make []
 
-let () =
-  Collector.register_printer (function `Read -> Some "unhandled Positivity.Collector effect")
-
-(* Install handlers for both effects.  This is done once at top level with an empty being-defined set; the callers that know a real being-defined set (checking a "def" block, or solving a hole) re-wrap with "run_beingdefined" below. *)
-let run : type a. (unit -> a) -> a =
- fun f ->
-  BeingDefined.run ~env:Constant.Map.empty @@ fun () -> Collector.run ~env:(Speculable.make []) f
-
-let run_beingdefined : type a. unit Constant.Map.t -> (unit -> a) -> a =
- fun beingdefined f -> BeingDefined.run ~env:beingdefined f
+(* Install handlers for the beingdefined effect.  This is done once at top level with an empty being-defined set, and again later from callers that know a real being-defined set (checking a "def" block, or solving a hole). *)
+let run : type a. ?beingdefined:unit Constant.Map.t -> (unit -> a) -> a =
+ fun ?(beingdefined = Constant.Map.empty) f -> BeingDefined.run ~env:beingdefined f
 
 let beingdefined () = BeingDefined.read ()
 
 (* Record a verdict into the innermost active scope, if any.  Anything but [`Nonrecursive] counts as an occurrence. *)
 let record : recursion -> unit =
  fun v ->
-  let s = Collector.read () in
-  Speculable.modify s (function
+  Speculable.modify collector (function
     | [] -> []
     | (top, n) :: rest ->
         ( merge v top,
@@ -78,12 +68,11 @@ let record_hole : type mode a b s. (mode, a, b, s) Meta.t -> unit =
 (* Run a callback in a new scope, returning its result along with the verdict of that scope.  The verdict is also merged into the enclosing scope, since anything containing occurrences is itself something containing occurrences.  We pop the scope even if the callback raises (e.g. a fatal error that will be caught and recovered from by Reporter.try_with, as when accumulating errors in the constructors of a datatype), to keep the stack balanced. *)
 let scope : type a. (unit -> a) -> a * recursion =
  fun f ->
-  let s = Collector.read () in
-  Speculable.modify s (fun frames -> (`Nonrecursive, 0) :: frames);
+  Speculable.modify collector (fun frames -> (`Nonrecursive, 0) :: frames);
   let pop () =
-    match Speculable.get s with
+    match Speculable.get collector with
     | (v, _) :: rest ->
-        Speculable.set s rest;
+        Speculable.set collector rest;
         record v;
         v
     | [] -> `Nonrecursive in
@@ -96,12 +85,11 @@ let scope : type a. (unit -> a) -> a * recursion =
 (* Like [scope], but the verdict is *not* merged into the enclosing scope: the caller adjusts it first, with [argument_type], and records the result itself.  We also return the number of occurrences recorded, which is what tells the caller whether the head of the type accounts for all of them. *)
 let unmerged_scope : type a. (unit -> a) -> a * recursion * int =
  fun f ->
-  let s = Collector.read () in
-  Speculable.modify s (fun frames -> (`Nonrecursive, 0) :: frames);
+  Speculable.modify collector (fun frames -> (`Nonrecursive, 0) :: frames);
   let pop () =
-    match Speculable.get s with
+    match Speculable.get collector with
     | (v, n) :: rest ->
-        Speculable.set s rest;
+        Speculable.set collector rest;
         (v, n)
     | [] -> (`Nonrecursive, 0) in
   match f () with
