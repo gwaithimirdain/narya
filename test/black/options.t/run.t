@@ -78,8 +78,9 @@ their default values.  So they may agree with a file...
    ￫ warning[E0110]
    ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
-   ￫ warning[E0110]
-   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
+   ￫ warning[E2326]
+   ￮ deprecated: file 'hott.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
   
   refl a
     : Id A a a
@@ -106,6 +107,18 @@ their default values.  So they may agree with a file...
    1 | option parametric d ≔ 1
      ^ conflicting type theory options between file 'unary.ny' and the command line:
        arity (1 vs. 2)
+  
+  [1]
+
+Higher observational type theory's direction can't be renamed.
+
+  $ narya -direction p,rel,Br -e 'axiom A : Type'
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-direction); use 'option' commands
+  
+   ￫ error[E2322]
+   ￮ invalid type theory options:
+     renaming the direction requires 'option parametric'
   
   [1]
 
@@ -136,8 +149,9 @@ An imported file with no "option" command inherits the options of the file impor
 with a deprecation warning, so here hott.ny is checked in the wrong theory.
 
   $ narya badimporter.ny
-   ￫ warning[E0110]
-   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
+   ￫ warning[E2326]
+   ￮ deprecated: file 'hott.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
   
    ￫ error[E0300]
    ￭ $TESTCASE_ROOT/hott.ny

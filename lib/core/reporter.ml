@@ -328,6 +328,7 @@ module Code = struct
     | Invalid_option : string * string -> t
     | Conflicting_options : string * string * string list -> t
     | Invalid_options : string list -> t
+    | Inherited_options : string -> t
     | Option_not_at_start : t
     | Option_clause_conflict : t
     | Discrete_direction : char * char option -> t
@@ -522,6 +523,7 @@ module Code = struct
     | Invalid_option _ -> Error
     | Conflicting_options _ -> Error
     | Invalid_options _ -> Error
+    | Inherited_options _ -> Warning
     | Option_not_at_start -> Error
     | Option_clause_conflict -> Error
     | Discrete_direction _ -> Error
@@ -732,6 +734,7 @@ module Code = struct
     | Option_not_at_start -> "E2323"
     | Option_clause_conflict -> "E2324"
     | Discrete_direction _ -> "E2325"
+    | Inherited_options _ -> "E2326"
     (* chdir *)
     | Directory_changed _ -> "I2310"
     (* echo *)
@@ -1316,6 +1319,10 @@ module Code = struct
           textf "conflicting type theory options between %s and %s:@ %s" src1 src2
             (String.concat ", " diffs)
       | Invalid_options msgs -> textf "invalid type theory options:@ %s" (String.concat ", " msgs)
+      | Inherited_options src ->
+          textf
+            "deprecated: %s inherits a parametric or modal type theory:@ give it an 'option' command"
+            src
       | Option_not_at_start -> textf "'option' must precede any other command and be unique"
       | Option_clause_conflict -> textf "'option' clause conflict"
       | Discrete_direction (named, Some declared) ->

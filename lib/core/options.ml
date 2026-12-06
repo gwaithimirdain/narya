@@ -91,7 +91,10 @@ let validate (t : t) : (unit, string list) result =
   if t.arity < 0 || t.arity > 9 then err "arity %d is outside the supported range [0,9]" t.arity;
   if t.hott then begin
     if t.arity <> 2 then err "higher observational type theory requires arity 2";
-    if not t.internal then err "external parametricity requires 'option parametric'"
+    if not t.internal then err "external parametricity requires 'option parametric'";
+    (* Higher observational type theory's direction can't be renamed: an "option" command can't express that, so the only way to ask for it is the deprecated -direction flag without -parametric.  Rejecting it also means that options differing from the defaults are always parametric or modal. *)
+    if t.refl_char <> defaults.refl_char || t.refl_names <> defaults.refl_names then
+      err "renaming the direction requires 'option parametric'"
   end;
   Option.iter
     (fun (e : Theories.entry) ->

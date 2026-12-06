@@ -159,9 +159,7 @@ let fix_source_options ~(source : string)
       [ `Some of Options.t Asai.Range.located | `None | `Omitted of [ `Top | `Imported ] ]) =
   let flags = Flags.read () in
   let conflict loc other ds = fatal ?loc (Conflicting_options (source, other, ds)) in
-  let inherit_options opts =
-    if opts <> Options.defaults then
-      emit (Deprecated "inheriting parametric or modal type theory: use an 'option' command") in
+  let inherit_options opts = if opts <> Options.defaults then emit (Inherited_options source) in
   match Options.installed () with
   | None -> (
       let loc, opts =

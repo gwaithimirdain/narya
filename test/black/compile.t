@@ -59,14 +59,16 @@ deprecation warning, so the compiled file, which records other options, is recom
    ￫ warning[E0110]
    ￮ deprecated: type theory command line flags (-dtt); use 'option' commands
   
-   ￫ warning[E0110]
-   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
+   ￫ warning[E2326]
+   ￮ deprecated: file 'two.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
   
    ￫ info[I0003]
    ￮ loading file: $TESTCASE_ROOT/one.ny
   
-   ￫ warning[E0110]
-   ￮ deprecated: inheriting parametric or modal type theory: use an 'option' command
+   ￫ warning[E2326]
+   ￮ deprecated: file 'one.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
   
    ￫ info[I0001]
    ￮ axiom A assumed
