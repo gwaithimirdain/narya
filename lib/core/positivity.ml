@@ -9,14 +9,6 @@ open Origin
    Occurrences are also classified as direct or indirect.  An occurrence is *direct* if it is the whole argument type of a constructor, that type being exactly an instance of a family currently being defined; then the constructor takes some fixed number of recursive arguments.  An occurrence anywhere else is *indirect*, such as the one in "sup. (a : A) (f : B a → W)", where the constructor takes a whole B-indexed family of them.  A datatype all of whose occurrences are direct is finitary, which is enough for it to be matched inside a window whose modality has transparency [`Finitary]; [`Direct] records that, and [`Recursive] a datatype with at least one indirect occurrence. *)
 type recursion = [ `Nonrecursive | `Direct | `Recursive | `Unknown of Meta.WrapSet.t ]
 
-(* When "linking" a marshaled term unpickled from a compiled file, the metavariables in an `Unknown verdict must have their file autonumbers replaced along with all the other metavariables occurring in terms (see Link).  (Compiled files can't contain unsolved holes, but an `Unknown verdict blocked on since-solved holes is never rewritten, so it can appear in a compiled file.) *)
-let link_recursion : (File.t -> File.t) -> recursion -> recursion =
- fun f -> function
-  | `Nonrecursive -> `Nonrecursive
-  | `Direct -> `Direct
-  | `Recursive -> `Recursive
-  | `Unknown ms -> `Unknown (Meta.WrapSet.map (fun (Meta.Wrap m) -> Meta.Wrap (Meta.remake f m)) ms)
-
 let merge : recursion -> recursion -> recursion =
  fun x y ->
   match (x, y) with
