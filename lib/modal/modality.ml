@@ -7,6 +7,34 @@ module StringMap = Map.Make (String)
 
 type ('a, 'm, 'b) gen = PK : 'a Mode.t * int * 'b Mode.t -> ('a, unit, 'b) gen
 
+(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it.  [`Any] allows any datatype, [`Finitary] one whose recursive occurrences are all direct, so that each constructor has only a fixed number of recursive arguments, [`Nonrecursive] one with no recursive constructors at all, [`Singleton] one that in addition has only a single constructor, and [`None] nothing at all.  The values are thus linearly ordered, and the transparency of a composite modality is the minimum of those of its generating factors.  In particular the identity, being the empty composite, is [`Any], which is also what the typechecker special-cases it as. *)
+type transparency = [ `None | `Singleton | `Nonrecursive | `Finitary | `Any ]
+
+let string_of_transparency : transparency -> string = function
+  | `None -> "none"
+  | `Singleton -> "singleton"
+  | `Nonrecursive -> "nonrecursive"
+  | `Finitary -> "finitary"
+  | `Any -> "any"
+
+let transparency_of_string : string -> transparency option = function
+  | "none" -> Some `None
+  | "singleton" -> Some `Singleton
+  | "nonrecursive" -> Some `Nonrecursive
+  | "finitary" -> Some `Finitary
+  | "any" -> Some `Any
+  | _ -> None
+
+let transparency_rank : transparency -> int = function
+  | `None -> 0
+  | `Singleton -> 1
+  | `Nonrecursive -> 2
+  | `Finitary -> 3
+  | `Any -> 4
+
+let min_transparency (x : transparency) (y : transparency) : transparency =
+  if transparency_rank x <= transparency_rank y then x else y
+
 module Gen = struct
   module Obj = Mode
 
@@ -28,6 +56,12 @@ module Gen = struct
    fun (PK (_, i, _)) -> Dynarray.get names i
 
   let nonparametric : D.wrapped Dynarray.t = Dynarray.create ()
+
+  (* The transparency of each generating modality: its generator's default, unless the user overrides it. *)
+  let transparencies : transparency Dynarray.t = Dynarray.create ()
+
+  let transparency : type src gen tgt. (src, gen, tgt) t -> transparency =
+   fun (PK (_, i, _)) -> Dynarray.get transparencies i
 
   let src_uniq : type a1 m b1 a2 b2. (a1, m, b1) t -> (a2, m, b2) t -> (a1, a2) Eq.t =
    fun m n ->
@@ -184,6 +218,9 @@ module type Generator = sig
   val tgt : tgt Mode.t
   val name : string ref
 
+  (* The default transparency of this generator.  It may depend on other options, such as whether parametricity is internal, so a mode theory should only compute it once those are set, i.e. when the theory is installed. *)
+  val transparency : transparency
+
   (* Which directions this generator forbids parametricity in *)
   type nonparametric
 
@@ -206,6 +243,7 @@ module Generate (G : Generator) = struct
   let () =
     Dynarray.add_last Gen.names !G.name;
     Dynarray.add_last Gen.nonparametric (Wrap G.nonparametric);
+    Dynarray.add_last Gen.transparencies G.transparency;
     Gen.by_name := StringMap.add !G.name (Wrap modality : Gen.all_wrapped) !Gen.by_name
 end
 
@@ -237,19 +275,17 @@ let compare_id : type x m y. (x, m, y) t -> (m * y, x id * x) Eq.compare =
 
 module type Theory = sig
   val tangible : ('a, 'm, 'b) t -> bool
-  val pellucid : ('a, 'm, 'b) t -> bool
-  val transparent : ('a, 'm, 'b) t -> bool
-  val translucent : ('a, 'm, 'b) t -> bool
+
+  (* Reduce a modality to an isomorphic normal form.  This is what transparency is computed from, so that a generating factor which the theory's isomorphisms cancel doesn't restrict what can be matched under the composite. *)
+  val normalize : ('a, 'm, 'b) t -> ('a, 'b) wrapped
 end
 
-(* By default, all modalities are tangible and translucent, but none (except identities, which are special-cased in the typechecker) are pellucid or transparent. *)
+(* By default, all modalities are tangible, and none of them reduce: a theory with nontrivial isomorphisms between composites overrides [normalize] with its own. *)
 let theory : (module Theory) ref =
   ref
     (module struct
       let tangible _ = true
-      let pellucid _ = false
-      let transparent _ = false
-      let translucent _ = true
+      let normalize : type a m b. (a, m, b) t -> (a, b) wrapped = fun m -> Modality.Wrap m
     end : Theory)
 
 let choose_theory (t : (module Theory)) = theory := t
@@ -258,17 +294,23 @@ let tangible m =
   let module T = (val !theory) in
   T.tangible m
 
-let pellucid m =
-  let module T = (val !theory) in
-  T.pellucid m
+(* Apply the user's overrides, from an "option modal" command, of the default transparencies of the installed mode theory's generating modalities.  They are keyed by the name of the generator, as the user writes it and hence after any renaming.  A name that isn't a generator is ignored here; the caller reports it. *)
+let override_transparencies (overrides : (string * transparency) list) : unit =
+  Dynarray.iteri
+    (fun i name -> Option.iter (Dynarray.set Gen.transparencies i) (List.assoc_opt name overrides))
+    Gen.names
 
-let transparent m =
-  let module T = (val !theory) in
-  T.transparent m
+(* The transparency of a composite modality is the minimum of those of its generating factors, taken after normalizing it. *)
+let rec transparency_of_normal : type a m b. (a, m, b) t -> transparency = function
+  | Path (Zero, _) -> `Any
+  | Path (Suc (ms, g), mode) ->
+      min_transparency (Gen.transparency g) (transparency_of_normal (Path (ms, mode)))
 
-let translucent m =
+let transparency : type a m b. (a, m, b) t -> transparency =
+ fun m ->
   let module T = (val !theory) in
-  T.translucent m
+  let (Modality.Wrap m) = T.normalize m in
+  transparency_of_normal m
 
 let one_char_ref = ref true
 let one_char () = !one_char_ref

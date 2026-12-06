@@ -1,4 +1,5 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-direction" "p,rel,Br" "-arity" "1" "-discrete-tconn") -*- `}
+option parametric p (rel, Br) ≔ 1
+and modal ≔ tconn (discrete ≔ p)
 
 axiom X : Type
 axiom A : Type

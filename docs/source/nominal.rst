@@ -1,7 +1,11 @@
 Nominal type theory
 ===================
 
-Nullary parametricity (arity 0) is a form of nominal type theory: its intended model is the "constructive Schanuel topos" over a base, consisting of presheaves on the category of finite sets and monomorphisms.  From the nominal perspective, an *n*-dimensional term is regarded as depending on *n* variables or "names", with ``rel`` acting as weakening and ``sym`` permuting the names.  Thus we generally combine ``-arity 0`` with ``-direction w,wk`` for weakening.
+Nullary parametricity (arity 0) is a form of nominal type theory: its intended model is the "constructive Schanuel topos" over a base, consisting of presheaves on the category of finite sets and monomorphisms.  From the nominal perspective, an *n*-dimensional term is regarded as depending on *n* variables or "names", with ``rel`` acting as weakening and ``sym`` permuting the names.  Thus we generally use the letter ``w`` and the name ``wk``, for weakening:
+
+.. code-block:: none
+
+   option parametric w (wk) ≔ 0
 
 It is curious that observational nullary parametricity gives us something akin to a "nominal" type theory without any explicit reference to *names* at all.  Rather, the *dimension* of an object indicates how many "names" it depends on, and permutation of those names is accomplished explicitly by ``sym`` and other permutations.  For example, the fresh quantifier ``И`` of nominal type theory can be defined using :ref:`Higher coinductive types`:
 

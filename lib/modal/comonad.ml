@@ -63,6 +63,9 @@ module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := Testmod
   let tgt = Testmode.mode
   let name = ref "♭"
 
+  (* ♭ is a right adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric

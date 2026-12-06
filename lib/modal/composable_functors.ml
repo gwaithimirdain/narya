@@ -37,6 +37,9 @@ struct
   let tgt = BMode.mode
   let name = ref "○"
 
+  (* ○ is not a left adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -52,6 +55,9 @@ struct
   let src = BMode.mode
   let tgt = CMode.mode
   let name = ref "▱"
+
+  (* ▱ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 
@@ -105,6 +111,6 @@ let install modes modalities modalcells =
   | [] -> ()
   | _ -> failwith "wrong number of modality names for composed functors mode theory");
   Modality.set_one_char true modalities;
-  let module _ = Modality.Generate (F) in
-  let module _ = Modality.Generate (G) in
+  let module F' = Modality.Generate (F) in
+  let module G' = Modality.Generate (G) in
   Modalcell.choose_theory (module Composedcell : Modalcell.Theory)

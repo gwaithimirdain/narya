@@ -32,27 +32,20 @@ Formatting output
 - ``-variables X,Y,Z``: Set the default variable names (see :ref:`Default names`)
 - ``-display-size N``: Truncate displayed terms at around ``N`` subterms (default 2000), or never if ``N=∞`` (see :ref:`Display`)
 
-Controlling parametricity
-^^^^^^^^^^^^^^^^^^^^^^^^^
+Type theory flags (deprecated)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-These options are discussed under :ref:`Parametricity`.
+Narya's type theory admits a number of variations, which are selected with the :ref:`option command<Option>`.  These variations used to be selected with the following command-line flags, which are now deprecated.  They should be changed to use ``option`` commands as follows:
 
-- ``-parametric``: Internal parametricity mode
-- ``-direction X``: Set the symbol and names for reflexivity
-- ``-arity N``: Set the arity of parametricity to N (1 ≤ N ≤ 9)
-- ``-internal`` and ``-external``: Set whether parametricity is internal (default) or external
+- ``-parametric``: use ``option parametric``.
+- ``-direction X,Y,Z`` and ``-arity N``: use ``option parametric X (Y,Z) ≔ N``.
+- ``-internal`` and ``-external``: suffix ``(internal)`` or ``(external)`` to ``option parametric``.
+- individual mode theory flags such as ``-adjunction``: use ``option modal ≔ adjunction``, etc.
+- discrete mode theory flags such as ``-discrete-adjunction``: use ``option modal ≔ adjunction (discrete ≔ X)`` where ``X`` is the parametricity letter.
+- ``-modes X,Y,Z``, ``-modalities X,Y,Z``, and ``-modalcells X,Y,Z``: use the ``modes ≔ X,Y,Z``, ``modalities ≔ X,Y,Z``, and ``modalcells ≔ X,Y,Z`` parameters of ``option modal``.
+- ``-dtt``: use ``option dtt``.
 
-Modal type theory options
-^^^^^^^^^^^^^^^^^^^^^^^^^
-
-These options are discussed under :ref:`Modal type theory` and :ref:`Modal parametric discreteness`.
-
-- Mode theory selection flags
-- ``-modes X``: Rename the modes (universes)
-- ``-modalities X``: Rename the modalities
-- ``-modalcells X``: Rename the modal cells
-
-- ``-dtt``: Poor man's dTT mode (``-parametric -arity 1 -direction d -external -discrete-tconn``)
+If any of these flags are given, then like an ``option`` command they specify a complete type theory, with anything they don't mention taking its default value.  Any file or string loaded in the same run of Narya must specify exactly the same type theory.  (For backward compatibility, files that don't specify an ``option`` command can currently inherit type theory flags from the command line or from the file that imported them, but this is deprecated.  Please update all files using a non-default type theory to start with their own ``option`` command.)
 
 Execution
 ---------
@@ -67,6 +60,37 @@ Commands
 
 In a file, conventionally each command begins on a new line, but this is not technically necessary since each command begins with a keyword that has no other meaning.  (Similarly, a command-line ``-e`` string may contain multiple commands as long as whitespace separates them.)  Indentation is not significant, but there is a built-in :ref:`code formatter` that is on by default, enforcing a uniform indentation style.  The available commands in a file or ``-e`` string are the following.
 
+Option
+^^^^^^
+
+.. code-block:: none
+
+   option SETTING
+   and SETTING
+   …
+
+where each ``SETTING`` is one of
+
+.. code-block:: none
+
+   parametric LETTER [(NAME, NAME, NAME)] ≔ ARITY [(internal)|(external)]?
+   modal ≔ THEORY [(CLAUSE, CLAUSE, …)]
+   dtt
+
+Choose the type theory that Narya implements.  For details, see :ref:`Parametricity`, :ref:`Modal type theory`, :ref:`Modal parametric discreteness`, :ref:`External parametricity`, and :ref:`Displayed type theory`.  For instance:
+
+.. code-block:: none
+
+   option parametric p (rel, Br) ≔ 2
+   and modal ≔ adjunction (discrete ≔ p)
+
+Not all combinations of options are compatible.  The absence of a ``parametric`` setting indicates :ref:`Higher Observational Type Theory`, while the absence of a ``modal`` setting indicates the trivial mode theory.
+
+There can be only one type theory in a single run of Narya; to change the type theory you must restart it.  Thus, there can be only one option command, which must come at the beginning of a file, before any other commands (although it can be preceded by comments), and :ref:`imported <File imports>` files must contain the same option command.  Currently options are inherited by imported files, but this is deprecated; please update all files to specify their own options explicitly.  (In the future, it may be possible to translate between theories, for instance to import a file from the trivial mode theory to a nontrivial one.)
+
+By contrast, command-line ``-e`` strings, standard input (``-``), and interactive mode (including Proof General) without an option command accept whatever options are already in force from other files or strings that may already have been executed.  They may also begin with an option command, which must then specify exactly the options already in force, if any.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command other than ``option``, ``chdir``, ``display``, ``show``, or ``undo`` is executed.  Thus, if several ``-e`` strings are given, the options must be specified in the first one.  In interactive mode, the ``option`` command fixes the type theory immediately.  It can't be undone: to change the type theory you must restart Narya.
+
+
 Def
 ^^^
 
@@ -80,7 +104,7 @@ The optional ``PARAMS`` is a list of parameters of the form ``(x : PTY)``, or mo
 
 A family of constants can be defined mutually by using the ``and`` keyword to introduce the second and later ones (see :ref:`mutual definitions<Mutual definitions>`).
 
-If ``NAME`` already has a definition that will be exported from the current scope, a warning about redefinition is emitted.
+If ``NAME`` already has a definition that will be exported from the current scope, a warning about redefinition is emitted.  It is an error to redefine a name that belongs to the type theory, such as ``isBisim`` and ``glue`` in :ref:`Higher Observational Type Theory`.
 
 Axiom
 ^^^^^
@@ -206,7 +230,12 @@ Undo
 
    undo N
 
-Undo the last ``N`` commands that modify the global state, rewinding to a previous situation.  This includes all commands except ``echo``, ``synth``, ``about``, ``show``, ``solve``, ``split``, and ``display``: those commands are skipped over when undoing.  (Of course ``solve`` does modify the global state, but it is not undoable because it doesn't affect the "processed position" in ProofGeneral; it exists "outside the timestream".)  The command ``undo`` itself is also not "undoable" and there is no "redo": after a command is undone, it is lost permanently from Narya's memory (although you can press Up-arrow or Meta+P to find it in the interactive history and re-execute it).  Following an ``undo`` with another ``undo`` will just undo additional commands: ``undo 1`` followed by ``undo 1`` is the same as ``undo 2``.
+Undo the last ``N`` commands that modify the global state, rewinding to a previous situation.  This includes all commands *except* the following:
+
+- ``echo``, ``synth``, ``about``, ``show``, ``split``, ``display``, and ``chdir``: those commands are skipped over when undoing because they do not modify the global state.
+- ``solve`` is also skipped over when undoing.  It does modify the global state, but it is not counted for undo because it doesn't affect the "processed position" in ProofGeneral; it exists "outside the timestream".
+- ``undo`` itself: there is no "redo".  After a command is undone, it is lost permanently from Narya's memory (although you can press Up-arrow or Meta+P to find it in the interactive history and re-execute it).  Following an ``undo`` with another ``undo`` will just undo additional commands: ``undo 1`` followed by ``undo 1`` is the same as ``undo 2``.
+- ``option``: trying to undo this is an error. Once the type theory options are set, they are fixed for the rest of the current run of Narya. To change them, you must restart Narya.
 
 Display
 ^^^^^^^
@@ -348,7 +377,7 @@ If you're going to be doing any substantial amount of coding in ProofGeneral (or
 Basic usage
 ^^^^^^^^^^^
 
-Once Narya's ProofGeneral mode is installed either :ref:`automatically<Automatic ProofGeneral installation>` or :ref:`manually<Manual ProofGeneral installation>`, it should start automatically when you open a file with the ``.ny`` extension.  When ProofGeneral mode is active, there is some initial segment of the buffer (which starts out empty) that has been processed (sent to Narya) and is highlighted with a background color (usually blue).  The unprocessed part of the buffer can be freely edited, and as you complete new commands you can process them as well one by one.  You can also undo or "retract" processed commands, removing them from the processed region.  If you edit any part of the processed region (except for editing inside an existing comment, or :ref:`filling a hole<solving holes>` with ``C-c C-SPC``), it will automatically be retracted (using Narya's ``undo`` command) up to the point where you are editing.
+Once Narya's ProofGeneral mode is installed either :ref:`automatically<Automatic ProofGeneral installation>` or :ref:`manually<Manual ProofGeneral installation>`, it should start automatically when you open a file with the ``.ny`` extension.  When ProofGeneral mode is active, there is some initial segment of the buffer (which starts out empty) that has been processed (sent to Narya) and is highlighted with a background color (usually blue).  The unprocessed part of the buffer can be freely edited, and as you complete new commands you can process them as well one by one.  You can also undo or "retract" processed commands, removing them from the processed region.  If you edit any part of the processed region (except for editing inside an existing comment, or :ref:`filling a hole<solving holes>` with ``C-c C-SPC``), it will automatically be retracted (using Narya's ``undo`` command) up to the point where you are editing.  The exception is the ``option`` command at the beginning of a file, which fixes the :ref:`type theory<Option>`.  It can't be undone, so retracting it, or editing it after it has been processed, requires restarting Narya: ProofGeneral will ask whether to do that, and otherwise do nothing.  Commands like ``C-c C-v`` that send something to Narya without processing the buffer first process the ``option`` command, if the buffer hasn't been processed at all yet.
 
 In addition to the main window displaying your source file, there will normally be two other windows in split-screen labeled "goals" and "response" (although this can be customized with the Emacs variables ``proof-three-window-enable`` and ``proof-three-window-mode-policy``).  The "response" window displays Narya's informational and error messages.  The "goals" window displays the contexts and types of holes whenever relevant.
 

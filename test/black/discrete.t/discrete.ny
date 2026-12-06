@@ -1,4 +1,5 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-direction" "p,rel,Br" "-discrete-coreflector") -*- `}
+option parametric p (rel, Br) ≔ 2
+and modal ≔ coreflector (discrete ≔ p)
 
 ` The modality ♭ is a *discrete* comonad: working under a ♭ lock filters
 ` out the parametric dimensions.  We set up the usual comonad structure, plus a

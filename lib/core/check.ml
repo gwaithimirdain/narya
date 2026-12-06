@@ -454,46 +454,56 @@ let refuting_window : type dom window mode. (dom, window, mode) Modality.t -> bo
  fun mu ->
   match Modality.compare_id mu with
   | Eq -> true
-  | Neq -> Modality.pellucid mu || Modality.transparent mu
+  | Neq -> (
+      match Modality.transparency mu with
+      | `Any | `Finitary | `Nonrecursive -> true
+      | `Singleton | `None -> false)
 
 (* Resolve the recursion verdict of a datatype by chasing the recorded verdicts of any blocking metavariables through Global, just as evaluation of a term containing metavariables consults their definitions.  A hole that has been solved has the verdict of its solution recorded; a still-unsolved hole remains unknown (and is treated conservatively as recursive by the window check, but nothing is cached, so a later check after solving it can succeed). *)
-let rec chase_recursion : Positivity.recursion -> [ `Nonrecursive | `Recursive | `Unknown ] =
-  function
+let rec chase_recursion : Positivity.recursion -> [ `Nonrecursive | `Direct | `Recursive | `Unknown ]
+    = function
   | `Nonrecursive -> `Nonrecursive
+  | `Direct -> `Direct
   | `Recursive -> `Recursive
   | `Unknown ms ->
       Meta.WrapSet.fold
         (fun (Meta.Wrap m) acc ->
           match acc with
           | `Recursive -> `Recursive
-          | `Nonrecursive | `Unknown -> (
+          | `Nonrecursive | `Direct | `Unknown -> (
               let (df : _ Metadef.t) = Global.find_meta m in
               match df.tm with
               | `Defined _ -> (
                   match (chase_recursion df.recursion, acc) with
                   | `Recursive, _ | _, `Recursive -> `Recursive
-                  | `Unknown, _ | _, `Unknown -> `Unknown
+                  (* As in Positivity.merge, a direct occurrence together with something still unknown has to be rounded up rather than left unknown. *)
+                  | `Direct, `Unknown | `Unknown, `Direct -> `Recursive
+                  | `Direct, (`Direct | `Nonrecursive) | `Nonrecursive, `Direct -> `Direct
+                  | `Unknown, (`Unknown | `Nonrecursive) | `Nonrecursive, `Unknown -> `Unknown
                   | `Nonrecursive, `Nonrecursive -> `Nonrecursive)
-              | `Axiom | `Undefined -> `Unknown))
+              | `Axiom | `Undefined -> (
+                  match acc with
+                  | `Direct -> `Recursive
+                  | _ -> `Unknown)))
         ms `Nonrecursive
 
-(* The identity window modality is always allowed; we special-case that so that mode theories don't have to worry about explicitly marking it as pellucid.  A window modality is always allowed if it is pellucid.  Otherwise, the datatype being matched against must have no recursive constructors, and the modality must be transparent, unless the datatype also has exactly one constructor, in which case translucent suffices. *)
+(* What can be matched against inside a window depends on the transparency of its modality: [`Any] allows any datatype, [`Finitary] one whose recursive occurrences are all direct, [`Nonrecursive] only one with no recursive constructors at all, [`Singleton] only one that in addition has a single constructor, and [`None] nothing at all.  The identity window modality is always allowed; as the empty composite its transparency is [`Any] anyway, but we special-case it so that mode theories don't have to worry about it. *)
 let check_window_transparency : type dom window mode k a.
     (dom, window, mode) Modality.t -> (k, a) Abwd.t -> Positivity.recursion -> unit =
  fun window constrs recursive ->
   match Modality.compare_id window with
   | Eq -> ()
   | Neq -> (
-      if Modality.pellucid window then ()
-      else
-        let single =
-          match Abwd.bindings constrs with
-          | [ _ ] -> true
-          | _ -> false in
-        match chase_recursion recursive with
-        | `Nonrecursive when Modality.transparent window || (single && Modality.translucent window)
-          -> ()
-        | r -> fatal (Nontransparent_window_modality (window, single, r)))
+      let single =
+        match Abwd.bindings constrs with
+        | [ _ ] -> true
+        | _ -> false in
+      match (Modality.transparency window, chase_recursion recursive) with
+      | `Any, _ -> ()
+      | `Finitary, (`Nonrecursive | `Direct) -> ()
+      | `Nonrecursive, `Nonrecursive -> ()
+      | `Singleton, `Nonrecursive when single -> ()
+      | t, r -> fatal (Nontransparent_window_modality (window, t, single, r)))
 
 (* Report every constructor of a datatype as missing from an empty match that failed to refute anything, as a non-empty match would report each constructor it lacks. *)
 let missing_constructors : type a b. (Constr.t, a) Abwd.t -> b =
@@ -1296,7 +1306,7 @@ and synth_or_check_let : type mode a b s p.
       if not (Modality.tangible modality) then fatal (Intangible_modality modality);
       let (Locked (plus, lctx)) = Ctx.lock ctx modality in
       (* The bound value is checked in an occurrence-analysis scope, and the resulting verdict is stored as the "dirt" of the new variable's binding, so that references to the variable from datatype constructor types can detect occurrences of currently-being-defined constants hiding in its value.  If the bound value (or its ascribed type) fails to typecheck, we record it as Failed and go on to check the body. *)
-      let checked, dirt =
+      let checked, dirt, _ =
         Positivity.scope @@ fun () ->
         Reporter.mortalize ~fallback:(fun () -> None) @@ fun () ->
         Option.some
@@ -1478,7 +1488,7 @@ and check_letrec_bindings : type mode a b c ac.
         let ty = eval_term (Ctx.env ctx) ty in
         let tmstatus = Potential (Meta (meta, Ctx.env ctx), Emp, fun tm -> tm) in
         (* The bound value is checked in an occurrence-analysis scope, and the verdict is recorded on the metavariable, whence dirt_of_meta reads it as the "dirt" of the corresponding alias or variable. *)
-        let cv, recursion =
+        let cv, recursion, _ =
           Positivity.scope @@ fun () ->
           (* If the value fails to typecheck, we define the metavariable to be a failed term, so that the other values and the body can still use its type, but anything that needs its value fails silently.  (If the type of this variable failed, then so does checking its value against it, unless the value synthesizes, in which case we can still report errors in it.) *)
           Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
@@ -1609,7 +1619,7 @@ and check_letonly_clause : type mode a b ea eb k.
       let (Plus m_n) = D.plus n in
       let aenv = act_env venv (opt_op_of_opt_sface (Modality.sface_of_filter k kfilter)) in
       let vty = eval_term (lock_env aenv plus) cty in
-      let (ctm, args), dirt =
+      let (ctm, args), dirt, _ =
         Positivity.scope @@ fun () -> check_letonly_term lctx (D.plus_out m m_n) tm vty in
       (* The boundary of the bound term, together with the term itself, form the cube in the environment. *)
       let venv : (mode, k, (eb, _) snoc) Value.env =
@@ -2706,7 +2716,7 @@ and check_data : type mode a b i.
                 (`Recursive, checked_constrs |> Abwd.add c (Term.Failed Kinetic)))
             @@ fun () ->
             (* If some of the argument types fail, we go on to check the others and the output type, and then the constructor fails. *)
-            let Checked_tel (args, newctx), crec =
+            let Checked_tel (args, newctx), crec, _ =
               Positivity.scope @@ fun () -> check_tel ctx args in
             (* Note the type of each field is checked *kinetically*: it's not part of the case tree. *)
             let coutput = check Kinetic newctx output (universe (Ctx.mode ctx) D.zero) in
@@ -2744,7 +2754,7 @@ and check_data : type mode a b i.
                 Reporter.mortalize ~fallback:(fun () ->
                     (`Recursive, checked_constrs |> Abwd.add c (Term.Failed Kinetic)))
                 @@ fun () ->
-                let Checked_tel (args, newctx), crec =
+                let Checked_tel (args, newctx), crec, _ =
                   Positivity.scope @@ fun () -> check_tel ctx args in
                 if Telescope.has_failed args then fatal (Dependent "failed constructor argument");
                 (* In this case, the output of the constructor is the datatype itself. *)
@@ -5056,12 +5066,20 @@ and check_tel : type mode a b c ac.
           if not (Modality.tangible modality) then fatal (Intangible_modality modality);
           let (Locked (plus, lctx)) = Ctx.lock ctx modality in
           (* The type is recorded as Failed if it fails to typecheck, or if it typechecks with a failed part that evaluating it needs to inspect right away. *)
-          let cty, ety =
+          let (cty, ety), argrec, occurrences =
+            Positivity.scope ~merge:false @@ fun () ->
             Reporter.mortalize ~fallback:(fun () ->
                 (Term.Failed Kinetic, failed_type (Modality.src modality)))
             @@ fun () ->
             let cty = check Kinetic lctx ty (universe (Modality.src modality) D.zero) in
             (cty, eval_term (Ctx.env lctx) cty) in
+          (* Each argument type gets its own occurrence-analysis scope, since whether the occurrences in it are direct depends on the type: they are, if the type is exactly an instance of a family currently being defined and that instance is the only occurrence in it.  We ask the *evaluated* type, so that a type which reduces to such an instance, e.g. through a let-bound variable, counts as one too.  A family bound by "let rec", though, is a metavariable that is already defined (to a placeholder) while its own body is being checked, so we cannot recognize it here, and its occurrences are conservatively indirect. *)
+          let instance =
+            match ety with
+            | Neu { head = Live (Const { name; _ }); _ } ->
+                Constant.Map.mem name (Positivity.beingdefined ())
+            | _ -> false in
+          Positivity.record (Positivity.argument_type ~instance ~occurrences argrec);
           check_tel_ext ctx (Tel_prev (modality, plus, cty, ety)) x tys)
   | Same (x, tys) -> (
       match prev with

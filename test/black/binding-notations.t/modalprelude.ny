@@ -1,3 +1,5 @@
+option modal ≔ spatial
+
 axiom A : Type
 
 axiom B : A → Type

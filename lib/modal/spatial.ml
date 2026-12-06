@@ -47,6 +47,9 @@ module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := Testmod
   let tgt = Testmode.mode
   let name = ref "♭"
 
+  (* ♭ is a left adjoint. *)
+  let transparency = `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -61,6 +64,9 @@ module SharpGen (V : Variant) (Testmode : Mode.Generated with module G := Testmo
   let src = Testmode.mode
   let tgt = Testmode.mode
   let name = ref "♯"
+
+  (* ♯ is not a left adjoint, and in the discrete case it isn't even tangible. *)
+  let transparency = if V.tangible_sharp then `Singleton else `None
 
   type nonparametric = D.zero
 
@@ -289,22 +295,22 @@ struct
 
   (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
-    let pellucid _ = false
-
-    (* Modalities that normalize to to id or flat are transparent, since they are left adjoints. *)
-    let transparent : type a m b. (a, m, b) Modality.t -> bool =
+    (* In the discrete case, we cannot make sharp tangible, since then it would be either discrete (if nonparametric) or bridge-preserving (if not), and it is neither (it is codiscrete, as ensured by its negative definition using discreteness of flat).  So there, only the modalities that normalize to id or flat are tangible. *)
+    let tangible : type a m b. (a, m, b) Modality.t -> bool =
      fun m ->
+      V.tangible_sharp
+      ||
       match normalize m with
       | Normalize (Normal_id, _, _) | Normalize (Normal_flat, _, _) -> true
       | Normalize (Normal_sharp, _, _) -> false
 
-    (* In the discrete case, we cannot make sharp tangible, since then it would be either discrete (if nonparametric) or bridge-preserving (if not), and it is neither (it is codiscrete, as ensured by its negative definition using discreteness of flat). *)
-
-    let translucent : type a m b. (a, m, b) Modality.t -> bool =
-     fun m -> V.tangible_sharp || transparent m
-
-    let tangible : type a m b. (a, m, b) Modality.t -> bool =
-     fun m -> V.tangible_sharp || transparent m
+    (* Transparency is computed from the normal form, so we expose the normalization, converting the abstract normal form back into the modality it stands for. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
+     fun m ->
+      match normalize m with
+      | Normalize (Normal_id, _, _) -> Modality.Wrap (Modality.id Testmode.mode)
+      | Normalize (Normal_flat, _, _) -> Modality.Wrap flat
+      | Normalize (Normal_sharp, _, _) -> Modality.Wrap sharp
   end
 end
 

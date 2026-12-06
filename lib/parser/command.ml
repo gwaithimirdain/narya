@@ -132,7 +132,14 @@ module Command = struct
             `Variables of Whitespace.t list * (Whitespace.t list * string * Whitespace.t list) list
           ];
       }
-    | Option of { wsoption : Whitespace.t list; wscoloneq : Whitespace.t list; what : Empty.t }
+    (* An "option" command sets the type theory (see Core.Options), as a list of settings joined by "and", such as "option parametric p ≔ 2 and modal ≔ spatial".  There can be only one, and unlike a "display" command, it can only appear at the very beginning of a file, before any command that checks anything, since the internal design doesn't allow the type theory to change partway through a run. *)
+    | Option of {
+        loc : Asai.Range.t;
+        wsoption : Whitespace.t list;
+        first : option_setting located;
+        (* The other settings, each with the whitespace following the "and" that introduces it. *)
+        rest : (Whitespace.t list * option_setting located) list;
+      }
     | Undo of { wsundo : Whitespace.t list; count : int; wscount : Whitespace.t list }
     | Section of {
         wssection : Whitespace.t list;
@@ -151,16 +158,181 @@ module Command = struct
     | Quit of Whitespace.t list
     | Bof of Whitespace.t list
     | Eof
+
+  (* The arguments of a setting in an "option" command. *)
+  and option_setting =
+    (* A direction of parametricity: "parametric p (rel, Br) ≔ 2 (external)".  The letter naming the direction comes first, followed by its reflexivity names if any; the arity comes after the ≔, followed by any flags. *)
+    | Parametric of {
+        wsparametric : Whitespace.t list;
+        letter : string located;
+        wsletter : Whitespace.t list;
+        names : option_parens option;
+        wscoloneq : Whitespace.t list;
+        arity : string located;
+        wsarity : Whitespace.t list;
+        flags : option_parens option;
+      }
+    (* A mode theory: "modal ≔ adjunction (modes ≔ Type Disc, modalities ≔ tri box)".  The name of the theory, which can be several words, comes first, followed by any renaming of its modes, modalities, and cells. *)
+    | Modal of {
+        wsmodal : Whitespace.t list;
+        wscoloneq : Whitespace.t list;
+        theory : (string * Whitespace.t list) list located;
+        fields : option_parens option;
+      }
+    (* Abbreviations *)
+    | Dtt of { wsdtt : Whitespace.t list }
+
+  (* A parenthesized comma-separated list of clauses, such as "(rel, Br)" or "(modes ≔ Type Disc, modalities ≔ tri box)". *)
+  and option_parens = {
+    wslparen : Whitespace.t list;
+    clauses : option_clause located list;
+    wsrparen : Whitespace.t list;
+  }
+
+  (* One clause of such a list: either a bare list of words, or, like a field of a labeled tuple, a label followed by a ≔ and then words.  Each word is stored with the whitespace that followed it, the label with the whitespace that followed its ≔, and the clause with the whitespace that followed the comma introducing it (empty for the first clause). *)
+  and option_clause = {
+    wscomma : Whitespace.t list;
+    label : ((string located * Whitespace.t list) list * Whitespace.t list) option;
+    words : (string located * Whitespace.t list) list;
+  }
 end
 
 include Command
+
+(* Interpret the name and arguments of a setting of an "option" command as the packages of options it specifies (see Core.Options.setting).  Parametricity must be specified before modal type theory, so that the direction letter is present to be indicated for discreteness. *)
+let interpret_option (o : Options.t) (args : option_setting located) : Options.t =
+  let args = args.value in
+  let invalid loc msg =
+    let what =
+      match args with
+      | Parametric _ -> "parametric"
+      | Modal _ -> "modal"
+      | Dtt _ -> "dtt" in
+    fatal ?loc (Invalid_option (what, msg)) in
+  (* An unlabeled parenthesized list, such as the reflexivity names "(rel, Br)": for interpretation we need only one word in each clause. *)
+  let parens_words = function
+    | Some (p : option_parens) ->
+        List.map
+          (fun (c : option_clause located) ->
+            match (c.value.label, c.value.words) with
+            | None, [ (w, _) ] -> w
+            | _ -> invalid c.loc "expected a comma-separated list of words")
+          p.clauses
+    | None -> [] in
+  match args with
+  | Parametric { letter; names; arity; flags; _ } ->
+      (* The absence of an "option parametric" command asserts higher observational type theory, so its presence is what turns parametricity on.  The arity and the letter are both required by the syntax, with no defaults, because they are properties of a *direction* of parametricity rather than of the theory as a whole.  Once parametricity is multidirectional, an "option parametric" command will add a direction on top of the fibrant one rather than configuring the unique one, and each added direction will carry its own arity and letter; there would be nothing sensible for them to default to.  The reflexivity names, by contrast, may reasonably be left out, in which case the direction has none: there is no default set to fall back on, since names like refl/Id/ap belong to the fibrant direction rather than to an arbitrary added one. *)
+      if String.length letter.value <> 1 || letter.value.[0] < 'a' || letter.value.[0] > 'z' then
+        invalid letter.loc "the letter of a direction must be a single lowercase letter";
+      let arity =
+        match int_of_string_opt arity.value with
+        | Some n -> n
+        | None -> invalid arity.loc (Printf.sprintf "arity '%s' is not a number" arity.value) in
+      let internal =
+        List.fold_left
+          (fun _ w ->
+            match w.value with
+            | "internal" -> true
+            | "external" -> false
+            | _ -> invalid w.loc (Printf.sprintf "unknown flag '%s'" w.value))
+          true (parens_words flags) in
+      let refl_char = letter.value.[0] in
+      let refl_names = List.map (fun (x : _ located) -> x.value) (parens_words names) in
+      { o with hott = false; arity; refl_char; refl_names; internal }
+  | Modal { theory; fields; _ } ->
+      (* The name of the mode theory comes first; the labeled clauses that may follow it say which directions of parametricity it is discrete for, and rename its modes, modalities, and cells. *)
+      let modes = ref [] and modalities = ref [] and modalcells = ref [] in
+      let discrete = ref None in
+      (* Unlike the other clauses, a "transparent" clause names the generating modality it applies to, and there can be one for each of them. *)
+      let transparencies = ref [] in
+      List.iter
+        (fun (c : option_clause located) ->
+          let xs = List.map fst c.value.words in
+          match c.value.label with
+          | Some ([ ({ value = "discrete"; _ }, _) ], _) -> discrete := Some (c.loc, xs)
+          | Some ([ ({ value = "modes"; _ }, _) ], _) -> modes := xs
+          | Some ([ ({ value = "modalities"; _ }, _) ], _) -> modalities := xs
+          | Some ([ ({ value = "modalcells"; _ }, _) ], _) -> modalcells := xs
+          | Some ([ ({ value = "transparent"; _ }, _); (m, _) ], _) -> (
+              if List.mem_assoc m.value !transparencies then
+                invalid c.loc (Printf.sprintf "duplicate transparency for modality '%s'" m.value);
+              match xs with
+              | [ x ] -> (
+                  match Options.Modality.transparency_of_string x.value with
+                  | Some t -> transparencies := (m.value, t) :: !transparencies
+                  | None -> invalid x.loc (Printf.sprintf "unknown transparency '%s'" x.value))
+              | _ ->
+                  invalid c.loc
+                    "unknown or missing transparency: must be none, singleton, nonrecursive, finitary, or any"
+              )
+          | Some (l, _) ->
+              invalid c.loc
+                (Printf.sprintf "unknown clause '%s'"
+                   (String.concat " " (List.map (fun x -> (fst x).value) l)))
+          | None -> invalid c.loc "expected a labeled clause, as in '(modes ≔ Type Disc)'")
+        (match fields with
+        | Some f -> f.clauses
+        | None -> []);
+      let name = List.map fst theory.value in
+      let base =
+        match Options.Theories.find name with
+        | Some e ->
+            if Options.Theories.is_discrete e then
+              invalid theory.loc
+                (Printf.sprintf
+                   "select modal discreteness by a 'discrete' clause, as in '%s (discrete ≔ p)'"
+                   (Options.Theories.to_string (Option.get e.discrete_of)))
+            else e
+        | None ->
+            invalid theory.loc
+              (Printf.sprintf "unknown mode theory '%s'" (Options.Theories.to_string name)) in
+      (* Being discrete is a property a mode theory has *relative to a direction of parametricity*, so a "discrete" clause names the direction, as in "tconn (discrete ≔ p)".  Since there is only one direction so far, naming it here amounts to asserting what its letter is, which is what we record, to be checked against the "parametric" setting that declares the direction (see combine_settings).  When parametricity becomes multidirectional, this will instead have to record *which* of the declared directions the theory is discrete for. *)
+      let theory =
+        match !discrete with
+        | None -> base.name
+        | Some (loc, [ letter ]) -> (
+            if String.length letter.value <> 1 || letter.value.[0] < 'a' || letter.value.[0] > 'z'
+            then invalid letter.loc "the letter of a direction must be a single lowercase letter";
+            match Options.Theories.find_discrete base with
+            | None ->
+                invalid loc
+                  (Printf.sprintf "the %s mode theory has no discrete variant"
+                     (Options.Theories.to_string base.name))
+            | Some e ->
+                if o.hott then fatal ?loc:letter.loc (Discrete_direction (letter.value.[0], None))
+                else if o.refl_char <> letter.value.[0] then
+                  fatal ?loc:letter.loc (Discrete_direction (letter.value.[0], Some o.refl_char))
+                else e.name)
+        | Some (loc, _) ->
+            invalid loc "a 'discrete' clause must name exactly one direction of parametricity" in
+      {
+        o with
+        theory;
+        modes = List.map (fun (x : _ located) -> x.value) !modes;
+        modalities = List.map (fun (x : _ located) -> x.value) !modalities;
+        modalcells = List.map (fun (x : _ located) -> x.value) !modalcells;
+        (* The overrides are sorted by modality name, so that the same set of them compares equal however it was written. *)
+        transparencies = List.sort compare !transparencies;
+      }
+  (* Abbreviations, which expand to a combination of the above. *)
+  | Dtt _ ->
+      {
+        o with
+        hott = false;
+        arity = 1;
+        refl_char = 'd';
+        refl_names = [];
+        internal = false;
+        theory = [ "discrete"; "tconn" ];
+      }
 
 module Parse = struct
   open Parse
 
   (* The final result of parsing a command is the command together with its range: from the start of its first token to the end of its last one.  Since the whitespace and comments following a token are not part of its range, the range of a command doesn't include any comments after it, nor the token following it that the parser had to look at to know that the command was over.  Eof consumes no tokens, so it has no range. *)
   module C = Combinators (struct
-    type t = Asai.Range.t option * Command.t
+    (* The command is None only in the result of the parser that looks ahead past the option block of a source (see [pretheory_command] below), when the next command depends on the type theory and so hasn't been parsed. *)
+    type t = Asai.Range.t option * Command.t option
   end)
 
   open C.Basic
@@ -804,9 +976,85 @@ module Parse = struct
     | Ident [ "explicit" ] -> Some `Explicit
     | _ -> None
 
+  (* A single word in an "option" command.  Anything that lexes as an atomic identifier is allowed, including numerals (for "arity") and the unicode names of modes and modalities. *)
+  let option_word =
+    let* wloc, (w, ws) =
+      located
+        (step "" (fun state _ (tok, ws) ->
+             match tok with
+             | Ident [ x ] -> Some ((x, ws), state)
+             | _ -> None)) in
+    return (locate (Range.convert wloc) w, ws)
+
+  let option_words =
+    let* w = option_word in
+    let* ws = zero_or_more option_word in
+    return (w :: ws)
+
+  (* One clause of a parenthesized list: either a bare list of words, as in "(rel, Br)", or a label and a ≔ followed by words, as in "(modes ≔ Type Disc)".  We parse the words first and only then look for a ≔, so that the two cases don't have to be told apart in advance. *)
+  let option_clause wscomma =
+    let* words = option_words in
+    let* labeled =
+      optional
+        (let* wscoloneq = token Coloneq in
+         let* rest = option_words in
+         return (wscoloneq, rest)) in
+    match labeled with
+    | None -> return { Command.wscomma; label = None; words }
+    | Some (wscoloneq, rest) ->
+        return { Command.wscomma; label = Some (words, wscoloneq); words = rest }
+
+  (* A parenthesized comma-separated list of clauses, such as "(rel, Br)" or "(modes ≔ Type Disc, modalities ≔ tri box)". *)
+  let option_parens =
+    let* wslparen = token LParen in
+    let* floc, first = located (option_clause []) in
+    let first = locate (Range.convert floc) first in
+    let* rest =
+      zero_or_more
+        (let* wscomma = token (Op ",") in
+         let* rloc, rest = located (option_clause wscomma) in
+         return (locate (Range.convert rloc) rest)) in
+    let* wsrparen = token RParen in
+    return { Command.wslparen; clauses = first :: rest; wsrparen }
+
+  (* "option parametric" declares a direction of parametricity, so it has its own syntax naming that direction rather than a list of clauses. *)
+  let option_parametric wsparametric =
+    let* letter, wsletter = option_word in
+    let* names = optional option_parens in
+    let* wscoloneq = token Coloneq in
+    let* arity, wsarity = option_word in
+    let* flags = optional option_parens in
+    return
+      (Command.Parametric
+         { wsparametric; letter; wsletter; names; wscoloneq; arity; wsarity; flags })
+
+  (* "option modal" names a mode theory, which can be several words, and may then rename its modes, modalities, and cells. *)
+  let option_modal wsmodal =
+    let* wscoloneq = token Coloneq in
+    let* tloc, theory = located option_words in
+    let theory = locate (Range.convert tloc) (List.map (fun (x, w) -> (x.value, w)) theory) in
+    let* fields = optional option_parens in
+    return (Command.Modal { wsmodal; wscoloneq; theory; fields })
+
+  let option_setting =
+    let* what, wswhat = option_word in
+    match what.value with
+    | "parametric" -> option_parametric wswhat
+    | "modal" -> option_modal wswhat
+    | "dtt" -> return (Command.Dtt { wsdtt = wswhat })
+    | _ -> fatal ?loc:what.loc (Invalid_option (what.value, "unknown option"))
+
   let option =
-    let* _ = token Option in
-    fatal (Parse_error "option command not implemented")
+    let* optloc, wsoption = located (token Option) in
+    let* firstloc, first = located option_setting in
+    let* rest =
+      zero_or_more
+        (let* wsand = token And in
+         let* sloc, setting = located option_setting in
+         let setting = locate (Range.convert sloc) setting in
+         return (wsand, setting)) in
+    let first = locate (Range.convert firstloc) first in
+    return (Command.Option { loc = Range.convert optloc; wsoption; first; rest })
 
   let undo =
     let* wsundo = token Undo in
@@ -875,63 +1123,82 @@ module Parse = struct
   let located_command or_echo =
     let* rng, cmd = located (if or_echo then command_or_echo () else command ()) in
     match cmd with
-    | Eof -> return (None, cmd)
-    | _ -> return (Some (Range.convert_extent rng), cmd)
+    | Eof -> return (None, Some cmd)
+    | _ -> return (Some (Range.convert_extent rng), Some cmd)
+
+  (* The commands that don't depend on the type theory (see [precedes_theory] below), which can be parsed before it is fixed, along with the beginning and end of the source.  If the next command is anything else, we parse nothing and return None, leaving its first token in the lookahead so that a parser started afterwards with make_next sees it.  This works because every command begins with a keyword of its own (except an interactive echo without "echo", which depends on the type theory anyway), so its first token tells us whether it depends on the type theory, before we have to parse anything with notations that may not be installed yet, such as the universes, which are named after the modes of the mode theory. *)
+  let pretheory_command =
+    (let* rng, cmd = located (bof </> option </> chdir </> show </> display </> undo </> eof) in
+     match cmd with
+     | Eof -> return (None, Some cmd)
+     | _ -> return (Some (Range.convert_extent rng), Some cmd))
+    </> return (None, None)
 
   type open_source = Range.Data.t * [ `String of int * string | `File of In_channel.t ]
 
+  (* Run a parser on an open source, from where the previous parser left off. *)
+  let run_parser ((env, source) : open_source) (make : unit -> C.Lex_and_parse.t) :
+      C.Lex_and_parse.t * open_source =
+    Range.run ~env @@ fun () ->
+    let out, p =
+      match source with
+      | `String (n, content) ->
+          let n, p = C.Lex_and_parse.run_on_string_at n content (make ()) in
+          (`String (n, content), p)
+      | `File ic -> (`File ic, C.Lex_and_parse.run_on_channel ic (make ())) in
+    (C.ensure_success p, (env, out))
+
+  (* Start parsing a source.  The first command is always Bof. *)
   let start_parse ?(or_echo = false) source : C.Lex_and_parse.t * open_source =
-    let (env : Range.Data.t), run =
+    let src : open_source =
       match source with
       | `String src ->
           ( { source = `String src; length = Int64.of_int (String.length src.content) },
-            fun p ->
-              let n, p = C.Lex_and_parse.run_on_string_at 0 src.content p in
-              (`String (n, src.content), p) )
+            `String (0, src.content) )
       | `File name -> (
           try
             let ic = In_channel.open_text name in
-            ( { source = `File name; length = In_channel.length ic },
-              fun p -> (`File ic, C.Lex_and_parse.run_on_channel ic p) )
+            ({ source = `File name; length = In_channel.length ic }, `File ic)
           with Sys_error _ -> fatal (No_such_file name)) in
-    Range.run ~env @@ fun () ->
-    let p =
-      C.Lex_and_parse.make Lexer.Parser.start
-        (C.Basic.make_partial (Origin.current ()) (located_command or_echo)) in
-    let out, p = run p in
-    (C.ensure_success p, (env, out))
+    run_parser src @@ fun () ->
+    C.Lex_and_parse.make Lexer.Parser.start
+      (C.Basic.make_partial (Origin.current ()) (located_command or_echo))
 
-  let restart_parse ?(or_echo = false) (p : C.Lex_and_parse.t) ((env, source) : open_source) :
+  (* Parse the next command of a source.  If before_theory is supplied, the type theory may not have been fixed yet, so we first look ahead with [pretheory_command]; if the next command depends on the type theory, we call before_theory, which should fix it, and only then parse the command. *)
+  let restart_parse ?(or_echo = false) ?before_theory (p : C.Lex_and_parse.t) (src : open_source) :
       C.Lex_and_parse.t * open_source =
-    let run =
-      match source with
-      | `String (n, content) ->
-          fun p ->
-            let n, p = C.Lex_and_parse.run_on_string_at n content p in
-            (`String (n, content), p)
-      | `File ic -> fun p -> (`File ic, C.Lex_and_parse.run_on_channel ic p) in
-    Range.run ~env @@ fun () ->
-    let p =
-      C.Lex_and_parse.make_next p
-        (C.Basic.make_partial (Origin.current ()) (located_command or_echo)) in
-    let out, p = run p in
-    (C.ensure_success p, (env, out))
+    let next p parser () =
+      C.Lex_and_parse.make_next p (C.Basic.make_partial (Origin.current ()) parser) in
+    match before_theory with
+    | None -> run_parser src (next p (located_command or_echo))
+    | Some before_theory -> (
+        let p, src = run_parser src (next p pretheory_command) in
+        match C.Lex_and_parse.final p with
+        | _, Some _ -> (p, src)
+        | _, None ->
+            before_theory ();
+            run_parser src (next p (located_command or_echo)))
 
   (* The command that was parsed, and its range (see above).  The range of Bof is empty, and at the first token of the source. *)
-  let final_located p = C.Lex_and_parse.final p
+  let final_located p =
+    match C.Lex_and_parse.final p with
+    | rng, Some cmd -> (rng, cmd)
+    | _, None -> fatal (Anomaly "command not parsed after the option block")
+
   let final p = snd (final_located p)
   let has_consumed_end p = C.Lex_and_parse.has_consumed_end p
 end
 
-let parse_single (content : string) : Whitespace.t list * Command.t option =
+(* Parse a single command entered interactively.  See Parse.restart_parse for before_theory. *)
+let parse_single ?before_theory (content : string) : Whitespace.t list * Command.t option =
   let src : source = `String { content; title = None } in
   let p, src = Parse.start_parse ~or_echo:true src in
   match Parse.final p with
   | Bof ws ->
-      let p, src = Parse.restart_parse ~or_echo:true p src in
+      let p, src = Parse.restart_parse ~or_echo:true ?before_theory p src in
       let cmd = Parse.final p in
       if cmd <> Eof then
-        let p, _ = Parse.restart_parse ~or_echo:true p src in
+        let p, _ = Parse.restart_parse ~or_echo:true ?before_theory p src in
         let eof = Parse.final p in
         if eof = Eof then (ws, Some cmd) else Core.Reporter.fatal Too_many_commands
       else (ws, None)
@@ -958,7 +1225,7 @@ let to_string : Command.t -> string = function
   | Split _ -> "split"
   | Show _ -> "show"
   | Display _ -> "display"
-  | Option _ -> .
+  | Option _ -> "option"
   | Quit _ -> "quit"
   | Undo _ -> "undo"
   | Section _ -> "section"
@@ -972,9 +1239,18 @@ let needs_interactive : Command.t -> bool = function
   | Solve _ | Split _ | Show _ | Undo _ -> true
   | _ -> false
 
+(* Whether a command doesn't depend on the type theory, so that it can be executed before the type theory is fixed, and doesn't end the option block at the beginning of a source, so it can precede the "option" command.  In particular, ProofGeneral sends a "chdir" before the first command in a buffer.  These must be the commands parsed by Parse.pretheory_command. *)
+let precedes_theory : Command.t -> bool = function
+  | Option _ | Chdir _ | Display _ | Show _ | Undo _ -> true
+  | _ -> false
+
+let is_option : Command.t -> bool = function
+  | Option _ -> true
+  | _ -> false
+
 let condense : Command.t -> [ `Import | `Option | `None | `Bof ] = function
   | Import _ -> `Import
-  | Option _ -> .
+  | Option _ -> `Option
   | _ -> `None
 
 let tok t : observation = Token (t, ([], None))
@@ -1042,8 +1318,9 @@ let pp_before_term (ws : Whitespace.t list) : PPrint.document =
   | [] -> PPrint.empty
   | ws -> pp_ws ~space_before_starting_comment:0 `None ws
 
-(* Most execution of commands we can do here, but there are a couple things where we need to call out to the executable: noting when an effectual action like 'echo' is taken (for recording warnings in compiled files), and loading another file.  So this function takes a couple of callbacks as arguments. *)
-let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (cmd : Command.t) :
+(* Most execution of commands we can do here, but there are a few things where we need to call out to the executable: noting when an effectual action like 'echo' is taken (for recording warnings in compiled files), loading another file, and recording a type theory option (whose accumulated value is per-file state belonging to the loader).  So this function takes a few callbacks as arguments. *)
+let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
+    ~(declare_option : Options.t Asai.Range.located -> unit) (cmd : Command.t) :
     int option * (int * int * int) list =
   (match (Origin.current (), needs_interactive cmd) with
   | Top, true | File _, true -> fatal (Forbidden_interactive_command (to_string cmd))
@@ -1325,9 +1602,9 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
       let ctx = Norm.eval_ctx termctx in
       let ety = Norm.eval_term (Ctx.env ctx) ty in
       (* The metavariables created, such as by let-bindings, have the same owner as the hole. *)
-      let ctm, recursion =
+      let ctm, recursion, _ =
         Global.with_owner_of meta @@ fun () ->
-        Positivity.run_beingdefined beingdefined @@ fun () ->
+        Positivity.run ~beingdefined @@ fun () ->
         Positivity.scope @@ fun () -> Check.check status ctx ptm ety in
       Global.set_meta meta ~recursion ctm;
       (* Whether the term needs parentheses was decided when parsing it. *)
@@ -1578,7 +1855,20 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie) (c
           Display.modify (fun s -> { s with variables });
           emit (Display_set ("variables", String.concat "," variables)));
       (None, [])
-  | Option _ -> .
+  | Option { loc; first; rest; _ } ->
+      (* This fixes the type theory, so it isn't undoable: the only way to change the type theory is to restart Narya. *)
+      (match first :: List.map snd rest with
+      | [] -> ()
+      | ([ _ ] | [ { value = Parametric _; _ }; { value = Modal _; _ } ]) as settings ->
+          declare_option (locate loc (List.fold_left interpret_option Options.defaults settings))
+      | [ ({ value = Modal _; _ } as m); ({ value = Parametric _; _ } as p) ] ->
+          (* Parametric must come first, to declare the letter for disceteness to refer to. *)
+          declare_option (locate loc (List.fold_left interpret_option Options.defaults [ p; m ]))
+      | { loc = loc1; _ } :: { loc = loc2; _ } :: _ ->
+          fatal
+            ~extra_remarks:[ locate_opt loc1 (Asai.Diagnostic.text "first clause") ]
+            ?loc:loc2 Option_clause_conflict);
+      (None, [])
   | Undo { count; _ } -> (
       match Origin.undo ~count () with
       | `Ok ->
@@ -1846,7 +2136,72 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
           | [ (_, Wrap { value = Placeholder ws; _ }) ] -> ws
           | _ -> [] in
         (0, data.printed_term, rest)
-    | Option _ -> .
+    (* Unlike "display", "option" commands belong in source files, so they have to be reformatted faithfully.  We print the words exactly as they were parsed, each followed by its own whitespace, with the whitespace of the very last word split off and returned for the next command. *)
+    | Option { wsoption; first; rest; loc = _ } ->
+        (* The parentheses bind tightly to the words just inside them, and each comma to the word just before it; the whitespace that follows an opening parenthesis or a comma is stored with the word after it, so we pair each word's document with the whitespace introducing the *next* one. *)
+        let pp_parens (p : option_parens) =
+          let n = List.length p.clauses in
+          List.concat
+            (List.mapi
+               (fun i (c : option_clause located) ->
+                 let closing, wsclosing =
+                   if i = n - 1 then (Token.pp RParen, p.wsrparen)
+                   else (Token.pp (Op ","), (List.nth p.clauses (i + 1)).value.wscomma) in
+                 let label =
+                   match c.value.label with
+                   | None -> []
+                   | Some (words, wscoloneq) ->
+                       List.map (fun (w, ws) -> (utf8string w.value, ws)) words
+                       @ [ (Token.pp Coloneq, wscoloneq) ] in
+                 let m = List.length c.value.words in
+                 let words =
+                   List.mapi
+                     (fun j (w, ws) ->
+                       if j = m - 1 then (utf8string w.value ^^ pp_ws `None ws ^^ closing, wsclosing)
+                       else (utf8string w.value, ws))
+                     c.value.words in
+                 (* The opening parenthesis prefixes the very first word inside it. *)
+                 match label @ words with
+                 | (d, ws) :: rest when i = 0 ->
+                     (Token.pp LParen ^^ pp_ws `None p.wslparen ^^ d, ws) :: rest
+                 | items -> items)
+               p.clauses) in
+        (* The words of one setting, beginning with the "option" or "and" that introduces it. *)
+        let items tok wstok args =
+          match args with
+          | Parametric { wsparametric; letter; wsletter; names; wscoloneq; arity; wsarity; flags }
+            ->
+              let pnames = Option.fold ~none:[] ~some:pp_parens names in
+              let pflags = Option.fold ~none:[] ~some:pp_parens flags in
+              [ (Token.pp tok, wstok); (utf8string "parametric", wsparametric) ]
+              @ ((utf8string letter.value, wsletter) :: pnames)
+              @ ((Token.pp Coloneq, wscoloneq) :: (utf8string arity.value, wsarity) :: pflags)
+          | Modal { wsmodal; wscoloneq; theory; fields } ->
+              [ (Token.pp tok, wstok); (utf8string "modal", wsmodal) ]
+              @ (Token.pp Coloneq, wscoloneq)
+                :: List.map (fun (w, ws) -> (utf8string w, ws)) theory.value
+              @ Option.fold ~none:[] ~some:pp_parens fields
+          | Dtt { wsdtt } -> [ (Token.pp tok, wstok); (utf8string "dtt", wsdtt) ] in
+        let rec go = function
+          | [] -> (empty, [])
+          | [ (d, ws) ] ->
+              let ws, rest = Whitespace.split ws in
+              (d ^^ pp_ws `None ws, rest)
+          | (d, ws) :: items ->
+              let doc, rest = go items in
+              (d ^^ pp_ws `Nobreak ws ^^ doc, rest) in
+        (* Each "and" begins a new line. *)
+        let rec all doc first_items = function
+          | [] ->
+              let d, rest = go first_items in
+              (doc ^^ group (nest 2 d), rest)
+          | (wsand, setting) :: more ->
+              let d, ws = go first_items in
+              all
+                (doc ^^ group (nest 2 d) ^^ pp_ws `Hard (Whitespace.normalize_no_blanks ws))
+                (items And wsand setting.value) more in
+        let doc, rest = all empty (items Option wsoption first.value) rest in
+        (indent, doc, rest)
     | Section { wssection; prefix; wsprefix; wscoloneq } ->
         let ws, rest = Whitespace.split wscoloneq in
         (* Since we pp a command *after* executing it, the indent is too large for the 'section' command. *)

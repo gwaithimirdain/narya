@@ -1,6 +1,7 @@
 A group of variables in a pi-type sharing a domain, such as "(x y : A)", binds all of them at once.  Their domain is processed and typechecked only once, in the scope outside all of them.  In particular, it can't refer to the earlier variables of the same group.
 
   $ cat >pi.ny <<EOF
+  > option modal ≔ spatial
   > axiom A : Type
   > axiom B : Type
   > axiom a : A
@@ -54,7 +55,7 @@ A hole in the shared domain is created only once, and is shared by all the varia
 
 The same is true for a modal domain.
 
-  $ narya -v -spatial pi.ny -fake-interact 'def t : (x y :♭| ?) → Type ≔ ?  solve 0 ≔ A  echo t'
+  $ narya -v pi.ny -fake-interact 'def t : (x y :♭| ?) → Type ≔ ?  solve 0 ≔ A  echo t'
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -91,7 +92,7 @@ The same is true for a modal domain.
 
 When the hole is displayed in the type of a later variable, it is weakened by the earlier variables of the group, which may lie behind locks.
 
-  $ narya -spatial pi.ny -fake-interact 'def t : (x : A) (y z :♭| (u v :♭| ?) → A) → Type ≔ ?'
+  $ narya pi.ny -fake-interact 'def t : (x : A) (y z :♭| (u v :♭| ?) → A) → Type ≔ ?'
    ￫ info[I0000]
    ￮ constant t defined, containing 2 holes
   
@@ -125,7 +126,7 @@ A datatype constructor whose type is given as a pi-type takes the domains of tha
 
 When the domain is modal, the domains of the later variables are weakenings of the first one behind the lock, so their definitions are displayed as written.
 
-  $ narya -spatial pi.ny -e 'axiom F : Type → Type  def G (X : Type) : Type ≔ F X  def T (U :♭| Type) : Type ≔ (x y :♭| G U) (v w : U) → U  about T  echo T A  echo refl (T A)'
+  $ narya pi.ny -e 'axiom F : Type → Type  def G (X : Type) : Type ≔ F X  def T (U :♭| Type) : Type ≔ (x y :♭| G U) (v w : U) → U  about T  echo T A  echo refl (T A)'
   U ↦ (x :♭| G U) (y :♭| G U) (v : U) (w : U) → U
     : (U :♭| Type) → Type
   
@@ -299,7 +300,7 @@ The same goes for higher function-types, both instantiated and not.
         ((x : Id A) (y : Id A) ⇒ Id B x.2)
   
 
-  $ narya -spatial -e 'def T (U :♭| Type) : Type⁽ᵉ⁾ ((x y :♭| U) → U) ((x y :♭| U) → U) ≔ (x y :♭| Id U) ⇒ Id U  about T'
+  $ narya -e 'option modal ≔ spatial def T (U :♭| Type) : Type⁽ᵉ⁾ ((x y :♭| U) → U) ((x y :♭| U) → U) ≔ (x y :♭| Id U) ⇒ Id U  about T'
   U ↦ (x :♭| Id U) (y :♭| Id U) ⇒ Id U
     : (U :♭| Type)
       → Type⁽ᵉ⁾ ((x :♭| U) (y :♭| U) → U) ((x :♭| U) (y :♭| U) → U)
@@ -307,12 +308,12 @@ The same goes for higher function-types, both instantiated and not.
 
 With arity zero, a cube has no boundary, so an instantiated higher function-type can bind a group of explicit variables sharing a domain, each forming its own one-domain function-type.
 
-  $ narya -arity 0 -parametric -e 'axiom A : Type  axiom B : A → Type  axiom f : (x : A) (y : A) → B x  echo (A y : Id A .) →⁽ᵉ⁾ Id B y .  def q : (x y : Id A .) →⁽ᵉ⁾ Id B x . ≔ refl f  echo q'
-  (A′ : Id A .) (y : Id A .) →⁽ᵉ⁾ Id B y .
+  $ narya -e 'option parametric p (rel, Br) ≔ 0 axiom A : Type  axiom B : A → Type  axiom f : (x : A) (y : A) → B x  echo (A y : Br A .) →⁽ᵖ⁾ Br B y .  def q : (x y : Br A .) →⁽ᵖ⁾ Br B x . ≔ rel f  echo q'
+  (A′ : Br A .) (y : Br A .) →⁽ᵖ⁾ Br B y .
     : Type
   
-  ap f
-    : (x : Id A .) (y : Id A .) →⁽ᵉ⁾ Id B x .
+  rel f
+    : (x : Br A .) (y : Br A .) →⁽ᵖ⁾ Br B x .
   
 
 Otherwise that isn't allowed, since the later variables would have no boundaries.

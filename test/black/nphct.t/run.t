@@ -2,7 +2,7 @@ Higher coinductive types with filtering-modal (♭) parameters: the ♭ paramete
 not degenerated in the contexts of higher fields, so field types can refer to it
 directly, and its instances construct and project as expected.
 
-  $ narya -v -parametric -discrete-coreflector nphct.ny
+  $ narya -v nphct.ny
    ￫ info[I0000]
    ￮ constant ♭√ defined
   
@@ -44,22 +44,22 @@ Without the modality, an ordinary parameter IS degenerated in the higher field's
 context, so the same field type fails to check: the parameter A becomes a square
 of type Type⁽ᵉ⁾ A.0 A.1, which is not a Type.
 
-  $ narya -parametric -discrete-coreflector -e "def sqrt (A : Type) : Type ≔ codata [ x .root.e : A ]"
+  $ narya -e "option parametric p ≔ 2 and modal ≔ coreflector (discrete ≔ p) def sqrt (A : Type) : Type ≔ codata [ x .root.p : A ]"
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | def sqrt (A : Type) : Type ≔ codata [ x .root.e : A ]
+   1 | option parametric p ≔ 2 and modal ≔ coreflector (discrete ≔ p) def sqrt (A : Type) : Type ≔ codata [ x .root.p : A ]
      ^ term synthesized type
-         Type⁽ᵉ⁾ A.0 A.1
+         Type⁽ᵖ⁾ A.0 A.1
        but is being checked against type
          Type
        unequal head terms:
-         Type⁽ᵉ⁾
+         Type⁽ᵖ⁾
        does not equal
          Type
   
   [1]
 
-  $ narya -v -parametric -discrete-coreflector -direction p,rel,Br param_sqrt.ny
+  $ narya -v param_sqrt.ny
    ￫ info[I0000]
    ￮ constant eq defined
   
@@ -110,7 +110,7 @@ of type Type⁽ᵉ⁾ A.0 A.1, which is not a Type.
   
    ￫ hint[H0403]
    ￭ $TESTCASE_ROOT/param_sqrt.ny
-   108 |       [ .fst.p ↦ rfl. | .snd ↦ rfl. ],
+   109 |       [ .fst.p ↦ rfl. | .snd ↦ rfl. ],
        ^ comatch encountered outside case tree, wrapping in implicit let-binding
   
    ￫ info[I0000]

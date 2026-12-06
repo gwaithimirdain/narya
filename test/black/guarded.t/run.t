@@ -1,4 +1,4 @@
-  $ narya -v -guarded guarded.ny
+  $ narya -v guarded.ny
    ￫ info[I0000]
    ￮ constant ▸ defined
   
@@ -27,7 +27,7 @@
 
 There is no cell in the reverse direction of next, so a ▸-locked value cannot be used directly.
 
-  $ narya -guarded guarded.ny -e "def backwards (A : Timed) (x :▸| A) : A := x"
+  $ narya guarded.ny -e "def backwards (A : Timed) (x :▸| A) : A := x"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def backwards (A : Timed) (x :▸| A) : A := x
@@ -38,7 +38,7 @@ There is no cell in the reverse direction of next, so a ▸-locked value cannot 
 
 Nor is there a cell going from more laters to fewer.
 
-  $ narya -guarded guarded.ny -e "def backwards2 (A :▸| Timed) (x :▸▸| A) : ▸ A := x"
+  $ narya guarded.ny -e "def backwards2 (A :▸| Timed) (x :▸▸| A) : ▸ A := x"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def backwards2 (A :▸| Timed) (x :▸▸| A) : ▸ A := x

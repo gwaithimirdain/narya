@@ -52,14 +52,23 @@ compiled file
    ￮ axiom a0 assumed
   
 
-Files are recompiled if the flags change
+A file with no "option" command inherits the options from command-line flags, with a
+deprecation warning, so the compiled file, which records other options, is recompiled.
 
   $ narya -dtt -v two.ny
-   ￫ warning[W2303]
-   ￮ file '$TESTCASE_ROOT/one.ny' was compiled with incompatible flags -arity 2 -direction e,refl,Id,ap -internal, recompiling
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-dtt); use 'option' commands
+  
+   ￫ warning[E2326]
+   ￮ deprecated: file 'two.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
   
    ￫ info[I0003]
    ￮ loading file: $TESTCASE_ROOT/one.ny
+  
+   ￫ warning[E2326]
+   ￮ deprecated: file 'one.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
   
    ￫ info[I0001]
    ￮ axiom A assumed
@@ -72,9 +81,6 @@ Files are recompiled if the flags change
   
 
   $ narya two.ny
-   ￫ warning[W2303]
-   ￮ file '$TESTCASE_ROOT/one.ny' was compiled with incompatible flags -parametric -arity 1 -direction d -external, recompiling
-  
 
 Requiring a file multiple times
 

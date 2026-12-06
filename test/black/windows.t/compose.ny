@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-composable-functors") -*- `}
+option modal ≔ composable functors
 
 ` The modal operators associated to ○, ▱, and their composite ▱○.
 

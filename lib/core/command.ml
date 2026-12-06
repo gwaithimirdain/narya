@@ -161,7 +161,7 @@ let check_defs (defs : (Constant.t Lazy.t * defconst Lazy.t) list) : printable l
     match defs with
     | [] ->
         (* The bodies are checked knowing the set of all the constants of this mutual block, so that occurrences of them in datatype constructor types can be detected as recursive.  (This set must contain exactly the being-defined constants, since real axioms appearing in constructor types are not recursion.) *)
-        Positivity.run_beingdefined beingdefined @@ fun () -> check_terms (Bwd.to_list defineds)
+        Positivity.run ~beingdefined @@ fun () -> check_terms (Bwd.to_list defineds)
     | (const, defconst) :: defs -> (
         match
           Reporter.mortalize ~fallback:(fun () -> None) @@ fun () ->

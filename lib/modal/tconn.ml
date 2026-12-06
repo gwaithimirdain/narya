@@ -65,6 +65,9 @@ struct
   let tgt = Type.mode
   let name = ref "△"
 
+  (* △ is a left adjoint, and the inverse image of a locally connected geometric morphism, hence preserves everything. *)
+  let transparency = `Any
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -82,6 +85,9 @@ struct
   let tgt = Disc.mode
   let name = ref "□"
 
+  (* □ is a right adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -98,6 +104,9 @@ struct
   let src = Type.mode
   let tgt = Disc.mode
   let name = ref "◇"
+
+  (* ◇ is a left adjoint, and in the discrete external case, whose semantics is in (EI-)inverse diagrams with ◇ being evaluation at 0, it preserves everything. *)
+  let transparency = if V.dia_pellucid || not (Endpoints.internal ()) then `Any else `Nonrecursive
 
   type nonparametric = V.nonparametric
 
@@ -342,31 +351,16 @@ struct
     ^ string_of_int (Modality.length (Modalcell.vtgt m))
 
   (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
+
+  (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
     let tangible _ = true
 
-    (* All left adjoints are transparent (△, ◇, and △◇). *)
-    let rec transparent_normal : type a m b. (a, m, b) Modality.t -> bool = function
-      | Path (Zero, _) -> true
-      | Path (Suc (m, g), mode) -> (
-          match Modality.Gen.compare g Box.modality with
-          | Eq -> false
-          | Neq -> transparent_normal (Path (m, mode)))
-
-    let transparent m =
-      let (Normalize (m, _, _)) = normalize m in
-      transparent_normal m
-
-    (* △ is always pellucid since it is the inverse image of a locally connected geometric morphism.  Additionally, in the discrete and external case, where we have a specific semantics in mind in *(EI-)inverse* diagrams with ◇ being evaluation at 0, it is also pellucid. *)
-    let pellucid : type a m b. (a, m, b) Modality.t -> bool =
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
      fun m ->
-      if (not V.dia_pellucid) && Endpoints.internal () then
-        match Modality.compare m tri with
-        | Eq -> true
-        | Neq -> false
-      else transparent m
-
-    let translucent _ = true
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 

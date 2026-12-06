@@ -87,6 +87,15 @@ and branch : type mode a n. (File.t -> File.t) -> (mode, a, n) branch -> (mode, 
   | Branch b -> Branch { b with tm = term f b.tm }
   | Failed_branch -> Failed_branch
 
+and recursion : (File.t -> File.t) -> Positivity.recursion -> Positivity.recursion =
+ fun _ -> function
+  | `Nonrecursive -> `Nonrecursive
+  | `Direct -> `Direct
+  | `Recursive -> `Recursive
+  | `Unknown _ ->
+      (* This case can't currently happen: Unknown values are never written to compiled files, as they are only created by holes during interactive mode.  This may change once we have unification variables, which could result in an Unknown being written to a compile file.  In that case, the Unknown data should also store the ref cell of the unifier's value which contains its recursiveness verdict, and so here we can look that up and return it. *)
+      Reporter.fatal (Anomaly "Unknown recursion during linking")
+
 and canonical : type mode a. (File.t -> File.t) -> (mode, a) canonical -> (mode, a) canonical =
  fun f can ->
   match can with
@@ -96,7 +105,7 @@ and canonical : type mode a. (File.t -> File.t) -> (mode, a) canonical -> (mode,
           indices;
           evaldim;
           constrs = Abwd.map (term f) constrs;
-          recursive = Positivity.link_recursion f recursive;
+          recursive = recursion f recursive;
           hints;
           tyfam = term f tyfam;
         }
@@ -225,6 +234,6 @@ let metadef : type mode x y z.
     match data.tm with
     | `Defined tm -> `Defined (term f tm)
     | x -> x in
-  let recursion = Positivity.link_recursion f data.recursion in
+  let recursion = recursion f data.recursion in
   let owner = Option.map (Constant.remake f) data.owner in
   { data with tm; termctx; ty; recursion; owner }

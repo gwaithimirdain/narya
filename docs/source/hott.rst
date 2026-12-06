@@ -1,7 +1,7 @@
 Higher Observational Type Theory
 ================================
 
-Although Narya can be used for various different higher type theories, its primary *raison d'être* is Higher Observational Type Theory (HOTT), a computational version of Homotopy Type Theory (HoTT) in which the identity types are defined "observationally".  Narya's HOTT mode is the default, while the command-line flag ``-parametric`` switches it into :ref:`Parametricity` mode.  (In the future, we plan to allow multiple "directions" of higher-dimensionality, so that internal parametricity can coexist with HOTT.)
+Although Narya can be used for various different higher type theories, its primary *raison d'être* is Higher Observational Type Theory (HOTT), a computational version of Homotopy Type Theory (HoTT) in which the identity types are defined "observationally".  Narya's HOTT mode is the default, while the command ``option parametric`` at the beginning of a file switches it into :ref:`Parametricity` mode.  (In the future, we plan to allow multiple "directions" of higher-dimensionality, so that internal parametricity can coexist with HOTT.)
 
 Transport and lifting
 ^^^^^^^^^^^^^^^^^^^^^
@@ -60,7 +60,7 @@ That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as
 
 Note that it has four ordinary fields that are non-recursive, and one higher field that is recursive.  It is possible to prove that any equivalence gives rise to a bisimulation, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The fields of ``isBisim`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational; the corecursive higher field ``id`` is used to deal with higher degeneracies of ``glue``.
 
-The syntax of ``glue`` and ``isBisim`` is provisional and may change in the future.
+The syntax of ``glue`` and ``isBisim`` is provisional and may change in the future.  Since they belong to the type theory, these names can't be redefined, although they can still be used as the names of fields, constructors, and local variables.
 
 
 Equational reasoning

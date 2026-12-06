@@ -29,6 +29,9 @@ struct
   let tgt = CodMode.mode
   let name = ref "○"
 
+  (* ○ is not a left adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -45,6 +48,9 @@ struct
   let tgt = CodMode.mode
   let name = ref "▱"
 
+  (* ▱ is not a left adjoint. *)
+  let transparency = `Singleton
+
   type nonparametric = D.zero
 
   let nonparametric = D.zero
@@ -60,6 +66,9 @@ struct
   let src = DomMode.mode
   let tgt = CodMode.mode
   let name = ref "▹"
+
+  (* ▹ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 

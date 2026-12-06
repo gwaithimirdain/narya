@@ -58,6 +58,9 @@ module ShapeGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) =
   let tgt = Type.mode
   let name = ref "ʃ"
 
+  (* ʃ is a left adjoint. *)
+  let transparency = `Nonrecursive
+
   type nonparametric = V.nonparametric
 
   let nonparametric = V.nonparametric
@@ -70,6 +73,9 @@ module FlatGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) = 
   let src = Type.mode
   let tgt = Type.mode
   let name = ref "♭"
+
+  (* ♭ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = V.nonparametric
 
@@ -256,19 +262,16 @@ struct
   (* The theory of modality properties is nested inside the cells module, so that installing both
      theories instantiates this functor -- and in particular Modalcell.generate, which allocates
      fresh generating 2-cells -- only once. *)
+
+  (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
     let tangible _ = true
-    let pellucid _ = false
 
-    (* The left adjoints (the identity and ʃ) are transparent; ♭ is not. *)
-    let transparent : type a m b. (a, m, b) Modality.t -> bool =
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
      fun m ->
       let (Normalize (nf, _, _)) = normalize m in
-      match Modality.compare nf flat with
-      | Eq -> false
-      | Neq -> true
-
-    let translucent _ = true
+      Modality.Wrap nf
   end
 end
 
