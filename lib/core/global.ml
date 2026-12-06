@@ -314,7 +314,7 @@ let add_hole m loc ~vars ~termctx ~ty ~status ~li ~ri ~stops =
              local = None;
            });
       Holetable.add m
-        { status; vars; li; ri; stops; beingdefined = Positivity.beingdefined () }
+        { status; vars; li; ri; stops; beingdefined = Recursion.beingdefined () }
         holes;
       let s, e = Asai.Range.split loc in
       Speculable.set current_command

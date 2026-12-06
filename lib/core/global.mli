@@ -61,7 +61,7 @@ val add_meta_error : ('mode, 'a, 'b, 's) Meta.t -> Reporter.Code.t -> unit
 val set_meta :
   ('mode, 'a, 'b, 's) Meta.t ->
   ?termctx:('mode, 'a, 'b) termctx ->
-  ?recursion:Positivity.recursion ->
+  ?recursion:Recursion.t ->
   ('mode, 'b, 's) term ->
   unit
 

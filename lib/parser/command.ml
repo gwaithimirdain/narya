@@ -1604,8 +1604,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       (* The metavariables created, such as by let-bindings, have the same owner as the hole. *)
       let ctm, recursion =
         Global.with_owner_of meta @@ fun () ->
-        Positivity.run_beingdefined beingdefined @@ fun () ->
-        Positivity.scope @@ fun () -> Check.check status ctx ptm ety in
+        Recursion.run_beingdefined beingdefined @@ fun () ->
+        Recursion.scope @@ fun () -> Check.check status ctx ptm ety in
       Global.set_meta meta ~recursion ctm;
       (* Whether the term needs parentheses was decided when parsing it. *)
       if data.parenthesized then data.tm <- Wrap (parenthesize tm);

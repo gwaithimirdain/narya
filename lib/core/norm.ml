@@ -626,7 +626,7 @@ and apply_unfilled_data_index : type mode m j ij mk dom modl an k.
     (mode, kinetic) lazy_eval ->
     ((m, mode normal) CubeOf.t, j Fwn.suc, ij) Fillvec.t ->
     (Constr.t, (mode, m) dataconstr) Abwd.t ->
-    Positivity.recursion ->
+    Recursion.t ->
     hints ->
     k D.t ->
     (mk, m, D.zero) insertion ->

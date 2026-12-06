@@ -96,7 +96,7 @@ and canonical : type mode a. (File.t -> File.t) -> (mode, a) canonical -> (mode,
           indices;
           evaldim;
           constrs = Abwd.map (term f) constrs;
-          recursive = Positivity.link_recursion f recursive;
+          recursive = Recursion.link f recursive;
           hints;
           tyfam = term f tyfam;
         }
@@ -225,6 +225,6 @@ let metadef : type mode x y z.
     match data.tm with
     | `Defined tm -> `Defined (term f tm)
     | x -> x in
-  let recursion = Positivity.link_recursion f data.recursion in
+  let recursion = Recursion.link f data.recursion in
   let owner = Option.map (Constant.remake f) data.owner in
   { data with tm; termctx; ty; recursion; owner }

@@ -21,7 +21,7 @@ type ('mode, 'a, 'b, 's) t = {
   termctx : ('mode, 'a, 'b) termctx;
   ty : ('mode, 'b, kinetic) term;
   (* Whether the definition contains occurrences of constants that were being defined when the metavariable was created.  Meaningful only once the metavariable is defined; consulted when chasing the recursion verdicts of datatypes whose constructor types contain holes. *)
-  recursion : Positivity.recursion;
+  recursion : Recursion.t;
   (* For display purposes only, the constant in whose definition the metavariable was created (its "owner"), if any.  This is used to name a defined metavariable, and is remembered by a hole so that the metavariables created when solving it have the same owner. *)
   owner : Constant.t option;
   (* The name of the variable that a defined metavariable was bound to, if any; when it has an owner, this name has been made unique among the metavariables of that owner by adding primes (see Meta.local_name). *)
@@ -30,6 +30,6 @@ type ('mode, 'a, 'b, 's) t = {
 
 (* Define or redefine a metavariable, recording the recursion verdict of its definition if one is supplied. *)
 let define : type mode a b s.
-    ?recursion:Positivity.recursion -> (mode, b, s) term -> (mode, a, b, s) t -> (mode, a, b, s) t =
+    ?recursion:Recursion.t -> (mode, b, s) term -> (mode, a, b, s) t -> (mode, a, b, s) t =
  fun ?recursion tm m ->
   { m with tm = `Defined tm; recursion = Option.value recursion ~default:m.recursion }
