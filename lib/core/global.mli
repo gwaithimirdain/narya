@@ -9,6 +9,7 @@ type 'mode definition_args = {
   mode : 'mode Mode.t;
   ty : ('mode, 'mode emp, kinetic) term;
   tm : [ `Axiom | `Defined of ('mode, 'mode emp, potential) term ];
+  recursion : Recursion.summary option;
 }
 
 type definition = Definition : 'mode definition_args -> definition
@@ -44,7 +45,15 @@ val find_file : File.t -> origin_entry
 val add_file : File.t -> origin_entry -> unit
 val from_istream_origin : (File.t -> File.t) -> Istream.t -> Origin.t -> origin_entry
 val add : Constant.t -> definition -> unit
-val set : Constant.t -> 'mode Mode.t -> ('mode, 'mode emp, potential) term -> unit
+
+val set :
+  Constant.t ->
+  'mode Mode.t ->
+  ?recursion:Recursion.summary ->
+  ('mode, 'mode emp, potential) term ->
+  unit
+
+val find_summary : Recursion.entity -> Recursion.summary option
 val add_error : Constant.t -> Reporter.Code.t -> unit
 
 val add_meta :
@@ -61,7 +70,7 @@ val add_meta_error : ('mode, 'a, 'b, 's) Meta.t -> Reporter.Code.t -> unit
 val set_meta :
   ('mode, 'a, 'b, 's) Meta.t ->
   ?termctx:('mode, 'a, 'b) termctx ->
-  ?recursion:Recursion.dirt ->
+  ?recursion:Recursion.summary ->
   ('mode, 'b, 's) term ->
   unit
 

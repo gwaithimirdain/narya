@@ -1598,14 +1598,14 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       (* We set the hole location offset to the start of the text supplied by the user, so that ProofGeneral can create hole overlays in the right places when solving a hole and creating new holes.  If it isn't reformatting, ProofGeneral inserts that text verbatim, including any whitespace and comments before the term, so the offset is not necessarily the start of the term itself.  Instead, the text starts after the single space that ProofGeneral puts after the ≔, or directly at the term if there isn't even that space. *)
       let tmloc = ptm.loc <|> Anomaly "missing location in solve" in
       let offset = min (end_offset data.coloneqloc + 1) (begin_offset tmloc) in
-      (* Now we typecheck the supplied term, in an occurrence-analysis scope with the set of constants that were being defined when the hole was created, and record the resulting recursion verdict on the metavariable so that it can be chased by the window checks of datatypes whose constructor types contained this hole. *)
+      (* Now we typecheck the supplied term, with the set of constants that were being defined when the hole was created, as the definition of the hole in the occurrence graph (see Recursion), and record its summary on the metavariable. *)
       let ctx = Norm.eval_ctx termctx in
       let ety = Norm.eval_term (Ctx.env ctx) ty in
       (* The metavariables created, such as by let-bindings, have the same owner as the hole. *)
       let ctm, recursion =
         Global.with_owner_of meta @@ fun () ->
         Recursion.run_beingdefined beingdefined @@ fun () ->
-        Recursion.scope @@ fun () -> Check.check status ctx ptm ety in
+        Recursion.entity (Recursion.meta meta) @@ fun () -> Check.check status ctx ptm ety in
       Global.set_meta meta ~recursion ctm;
       (* Whether the term needs parentheses was decided when parsing it. *)
       if data.parenthesized then data.tm <- Wrap (parenthesize tm);

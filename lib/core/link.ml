@@ -90,13 +90,13 @@ and branch : type mode a n. (File.t -> File.t) -> (mode, a, n) branch -> (mode, 
 and canonical : type mode a. (File.t -> File.t) -> (mode, a) canonical -> (mode, a) canonical =
  fun f can ->
   match can with
-  | Data { indices; evaldim; constrs; recursive; hints; tyfam } ->
+  | Data { indices; evaldim; constrs; node; hints; tyfam } ->
       Data
         {
           indices;
           evaldim;
           constrs = Abwd.map (term f) constrs;
-          recursive = Recursion.link f recursive;
+          node = Recursion.link_node f node;
           hints;
           tyfam = term f tyfam;
         }
@@ -225,6 +225,6 @@ let metadef : type mode x y z.
     match data.tm with
     | `Defined tm -> `Defined (term f tm)
     | x -> x in
-  let recursion = Recursion.link_dirt f data.recursion in
+  let recursion = Option.map (Recursion.link_summary f) data.recursion in
   let owner = Option.map (Constant.remake f) data.owner in
   { data with tm; termctx; ty; recursion; owner }

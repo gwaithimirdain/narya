@@ -61,8 +61,8 @@ def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ]
 
 def R : DomType ≔ data [ r. (_ : R) ]
 
-` A mutual pair: X mentions its companion Y, so it is conservatively counted
-` as recursive, but Y itself is not.
+` A mutual pair: X mentions its companion Y, but Y doesn't mention X, so
+` neither is recursive.
 
 def X : DomType ≔ data [ x. (_ : Y) ]
 

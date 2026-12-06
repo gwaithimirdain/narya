@@ -60,12 +60,13 @@ let check_term (def : defined_const) : Constant.t =
       (* It's essential that we evaluate the type at this point, rather than sooner, so that the evaluation uses the *definitions* of previous constants in the mutual block and not just their types.  For the same reason, we need to re-evaluate the telescope of parameters.  If one of them failed, its variable has a failed type, but the term can still be checked. *)
       let ctx = eval_append (Ctx.empty mode) bplus params in
       let ety = eval_term (Ctx.env ctx) ty in
-      let tm =
-        Ctx.lam ctx
-          (check
-             (Potential (Constant (const, Ctx.mode ctx, D.zero), Ctx.apps ctx, Ctx.lam ctx))
-             ctx (Lazy.force tm) ety) in
-      Global.set const mode tm;
+      (* The definition of the constant is an entity in the occurrence graph (see Recursion). *)
+      let tm, recursion =
+        Recursion.entity (Const const) @@ fun () ->
+        check
+          (Potential (Constant (const, Ctx.mode ctx, D.zero), Ctx.apps ctx, Ctx.lam ctx))
+          ctx (Lazy.force tm) ety in
+      Global.set const mode ~recursion (Ctx.lam ctx tm);
       const
   | Defined_synth { const; params; tm } ->
       Meta.with_owner const @@ fun () ->
@@ -78,17 +79,18 @@ let check_term (def : defined_const) : Constant.t =
             | None -> fatal (Non_mode_synthesizing "synthesizing def")) in
       (* If some of the parameters fail to typecheck, we go on to check the others, and then the term, in a context where the failed ones are variables of failed type.  As for a checking constant, they are then Failed in the type of the constant.  If the term fails to synthesize, it has no type, so both it and its type (after the parameters) are Failed, so that an application of the constant can still check its arguments. *)
       let (Checked_tel (cparams, ctx)) = check_tel (Ctx.empty mode) params in
-      let ctm, cty =
-        Reporter.mortalize ~fallback:(fun () -> (Term.Failed Potential, Term.Failed Kinetic))
+      let ctm, cty, recursion =
+        Reporter.mortalize ~fallback:(fun () -> (Term.Failed Potential, Term.Failed Kinetic, None))
         @@ fun () ->
-        let ctm, ety =
+        let (ctm, ety), recursion =
+          Recursion.entity (Const const) @@ fun () ->
           synth
             (Potential (Constant (const, Ctx.mode ctx, D.zero), Ctx.apps ctx, Ctx.lam ctx))
             ctx tm in
-        (ctm, readback_val ctx ety) in
+        (ctm, readback_val ctx ety, Some recursion) in
       let ty = Telescope.pis cparams cty in
       let tm = Ctx.lam ctx ctm in
-      Global.add const (Definition { mode; ty; tm = `Defined tm });
+      Global.add const (Definition { mode; ty; tm = `Defined tm; recursion });
       const
 
 (* If checking the term of a constant fails, we define it to be a failed term, so that later constants in the mutual block can still use it, at its type, but anything that needs to inspect its value fails silently.  A synthesizing constant whose term fails is already defined as failed, with a failed type, by check_term; it only reaches here if we couldn't determine its mode, in which case it becomes an error. *)
@@ -147,7 +149,8 @@ let check_type (const : Constant.t Lazy.t) (defconst : defconst) : Constant.t * 
       let (Checked_type { mode; params = cparams; ty }) =
         check_type_of "checking def" const params ty in
       (* We set the type now; the value will be added later. *)
-      Global.add const (Definition { mode; ty = Telescope.pis cparams ty; tm = `Axiom });
+      Global.add const
+        (Definition { mode; ty = Telescope.pis cparams ty; tm = `Axiom; recursion = None });
       ( const,
         Defined_check { const; bplus = Raw.bplus_of_tel params; mode; params = cparams; ty; tm } )
   | Def_synth { params; tm } ->
@@ -185,7 +188,14 @@ let execute : t -> int option * (int -> Reporter.Code.t option) = function
       @@ fun () ->
         let (Axiom_type { params; ty }) = Lazy.force ty in
         let (Checked_type { mode; params; ty }) = check_type_of "axiom" name params ty in
-        Global.add name (Definition { mode; ty = Telescope.pis params ty; tm = `Axiom }) );
+        Global.add name
+          (Definition
+             {
+               mode;
+               ty = Telescope.pis params ty;
+               tm = `Axiom;
+               recursion = Some Recursion.empty_summary;
+             }) );
       (None, fun holes -> Some (Constant_assumed { name = PConstant name; holes }))
   | Def defs ->
       let names = check_defs defs in

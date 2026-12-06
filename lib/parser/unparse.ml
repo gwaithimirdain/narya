@@ -1120,7 +1120,7 @@ and unparse_canonical : type mode n lt ls rt rs.
     (lt, ls, rt, rs) parse located =
  fun vars c li ri ->
   match c with
-  | Data { indices; evaldim; constrs; recursive = _; tyfam = _; hints = _ } ->
+  | Data { indices; evaldim; constrs; node = _; tyfam = _; hints = _ } ->
       (* If the datatype has no indices and evaluation dimension zero, the output types of its constructors carry no information, so we omit them.  A positive evaluation dimension makes the constructors' types higher-dimensional, with the instantiation boundary of their outputs behaving like an index, so then we display them. *)
       let outputs =
         match (indices, D.compare_zero evaldim) with

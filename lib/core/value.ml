@@ -231,7 +231,7 @@ module rec Value : sig
     tyfam : ('mode, kinetic) lazy_eval;
     indices : (('m, 'mode normal) CubeOf.t, 'j, 'ij) Fillvec.t;
     constrs : (Constr.t, ('mode, 'm) dataconstr) Abwd.t;
-    recursive : Recursion.t;
+    node : Recursion.node;
     hints : hints;
   }
 
@@ -336,7 +336,7 @@ end = struct
 
   (* The binding of each variable in a context is a "level option * normal".  But instead of exposing this literally as a product type, we use an abstract type with a constructor "Binding.make" and accessors "Binding.level" and "Binding.value".  The reason is that in the "bind_some" machinery, we work with contexts where the binding of a variable is "known but not yet available" or "not yet computed".  So the internal implementation of Binding is actually a reference cell that usually stores a "Known" "level option * normal", but sometimes is Unknown or other times a Delayed "level option * normal".
 
-     A binding also carries a mutable "dirt" verdict recording whether its value contains occurrences of constants currently being defined (see Recursion).  This applies only to let-bound variables, whose values were typechecked, and to the free variables in the body of a let-only, which inherit the verdicts of their bound terms; other free variables are always clean.  It is mutable, separately from the state reference, so that letrec can pre-mark its bindings as recursive while checking their bodies and update them to the real verdict afterwards.  (Note that bind_some's "specify" installs computed values without computing their dirt; free pattern variables are clean in practice, but this could be revisited along with strict positivity.) *)
+     A binding also carries a mutable "dirt" recording the occurrences in its value of entities being defined (see Recursion).  This applies only to let-bound variables, whose values were typechecked, and to the free variables in the body of a let-only, which inherit the dirt of their bound terms; other free variables are always clean.  It is mutable, separately from the state reference, so that a let-only can set it after creating the bindings.  (Note that bind_some's "specify" installs computed values without computing their dirt; free pattern variables are clean in practice, but this could be revisited along with strict positivity.) *)
   module Binding = struct
     type 'mode state =
       | Known of level option * 'mode Value.normal
@@ -345,7 +345,7 @@ end = struct
 
     type 'mode t = { state : 'mode state ref; mutable dirt : Recursion.dirt }
 
-    let make ?(dirt = `Nonrecursive) i x = { state = ref (Known (i, x)); dirt }
+    let make ?(dirt = Recursion.clean) i x = { state = ref (Known (i, x)); dirt }
 
     let level b =
       match !(b.state) with
@@ -364,7 +364,7 @@ end = struct
 
     let dirt b = b.dirt
     let set_dirt b d = b.dirt <- d
-    let unknown () = { state = ref Unknown; dirt = `Nonrecursive }
+    let unknown () = { state = ref Unknown; dirt = Recursion.clean }
     let specify b i x = b.state := Known (i, x)
     let delay b = { state = ref (Delayed (level b, value b)); dirt = b.dirt }
 
@@ -573,7 +573,7 @@ end = struct
     (* All the constructors *)
     constrs : (Constr.t, ('mode, 'm) dataconstr) Abwd.t;
     (* Whether it has recursive constructors. *)
-    recursive : Recursion.t;
+    node : Recursion.node;
     (* Variable-name hints, for displaying anonymous variables of this type. *)
     hints : hints;
   }
