@@ -248,7 +248,7 @@
    ￫ info[I0000]
    ￮ constant mtchtup2 defined
   
-   ￫ warning[W1512]
+   ￫ info[I1512]
    ￭ $TESTCASE_ROOT/constants.ny
    188 |     cdr : Covec A n )]
        ^ can't yet check that record type Covec is not recursive (or that a function it uses terminates)
@@ -275,11 +275,6 @@
    ￮ constant coconcat defined
   
   $ narya constants.ny -e "def one_eq_zero : Id CN one zero := refl one" 
-   ￫ warning[W1512]
-   ￭ $TESTCASE_ROOT/constants.ny
-   188 |     cdr : Covec A n )]
-       ^ can't yet check that record type Covec is not recursive (or that a function it uses terminates)
-  
    ￫ error[E0401]
    ￭ command-line exec string
    1 | def one_eq_zero : Id CN one zero := refl one
@@ -300,11 +295,6 @@
   
   [1]
   $ narya constants.ny -e "def cplus_one_two_eq_two : Id CN (cplus one two) two := refl two"
-   ￫ warning[W1512]
-   ￭ $TESTCASE_ROOT/constants.ny
-   188 |     cdr : Covec A n )]
-       ^ can't yet check that record type Covec is not recursive (or that a function it uses terminates)
-  
    ￫ error[E0401]
    ￭ command-line exec string
    1 | def cplus_one_two_eq_two : Id CN (cplus one two) two := refl two
@@ -325,11 +315,6 @@
   
   [1]
   $ narya constants.ny -e "def ∞eta_bisim' : Id (Stream A → Stream A) (s ↦ s) (s ↦ ∞eta s) ≔ refl (s ↦ ∞eta s)"
-   ￫ warning[W1512]
-   ￭ $TESTCASE_ROOT/constants.ny
-   188 |     cdr : Covec A n )]
-       ^ can't yet check that record type Covec is not recursive (or that a function it uses terminates)
-  
    ￫ error[E0401]
    ￭ command-line exec string
    1 | def ∞eta_bisim' : Id (Stream A → Stream A) (s ↦ s) (s ↦ ∞eta s) ≔ refl (s ↦ ∞eta s)
@@ -346,11 +331,6 @@
   
   [1]
   $ narya constants.ny -e "def refl_nat_eq_sample : Id (ℕ → Id ((x:A)→B x) f f) (refl_nat_f) (refl_nat_f_cube) ≔ refl refl_nat_f"
-   ￫ warning[W1512]
-   ￭ $TESTCASE_ROOT/constants.ny
-   188 |     cdr : Covec A n )]
-       ^ can't yet check that record type Covec is not recursive (or that a function it uses terminates)
-  
    ￫ error[E0401]
    ￭ command-line exec string
    1 | def refl_nat_eq_sample : Id (ℕ → Id ((x:A)→B x) f f) (refl_nat_f) (refl_nat_f_cube) ≔ refl refl_nat_f

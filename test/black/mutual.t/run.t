@@ -54,7 +54,7 @@
    ￫ info[I0000]
    ￮ constant even_odd_type defined
   
-   ￫ warning[W1512]
+   ￫ info[I1512]
    ￭ $TESTCASE_ROOT/even_odd_rec_canonical.ny
    16 |   | suc. n ↦ sig (odd_suc : even_odd .even n)
       ^ can't yet check that record type even_odd is not recursive (or that a function it uses terminates)
@@ -91,7 +91,7 @@
    ￫ info[I0000]
    ￮ constant uu_el_type defined
   
-   ￫ warning[W1510]
+   ￫ info[I1510]
    ￭ $TESTCASE_ROOT/univ_sig.ny
    13 |   | pi. (A : uu_el .uu) (B : uu_el .el A → uu_el .uu)
       ^ can't yet check that type uu_el is strictly positive (or that a function it uses terminates)

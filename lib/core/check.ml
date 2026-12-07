@@ -693,7 +693,7 @@ let check_positivity :
             | Some e -> emit ?loc:(loc_of e) (Unchecked_positivity name)
             | None -> (
                 match record_warning with
-                | Some (loc, r) -> emit ?loc (Recursive_record (`Warning, r))
+                | Some (loc, r) -> emit ?loc (Recursive_record (`Info, r))
                 | None -> ()));
             VertexMap.union (fun _ () () -> Some ()) checked c.members)
       VertexMap.empty starts in
