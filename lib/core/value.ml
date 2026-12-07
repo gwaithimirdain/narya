@@ -238,6 +238,7 @@ module rec Value : sig
   and ('mode, 'm, 'n, 'a, 'et) codata_args = {
     eta : (potential, 'et) eta;
     opacity : opacity;
+    node : Recursion.node;
     hints : hints;
     env : ('mode, 'm, 'a) env;
     fields : ('mode * 'a * D.zero * 'n * 'et) Term.CodatafieldAbwd.t;
@@ -583,6 +584,8 @@ end = struct
     (* An eta flag and an opacity *)
     eta : (potential, 'et) eta;
     opacity : opacity;
+    (* Its vertex in the occurrence graph (see Recursion). *)
+    node : Recursion.node;
     (* Variable-name hints, for displaying anonymous variables of this type. *)
     hints : hints;
     (* The environment that it was evaluated in *)

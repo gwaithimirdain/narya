@@ -100,7 +100,7 @@ and canonical : type mode a. (File.t -> File.t) -> (mode, a) canonical -> (mode,
           hints;
           tyfam = term f tyfam;
         }
-  | Codata { eta; opacity; hints; evaldim; dim; plusdim; fields; fibrancy; is_glue } ->
+  | Codata { eta; opacity; node; hints; evaldim; dim; plusdim; fields; fibrancy; is_glue } ->
       let fibrancy =
         match fibrancy with
         | None -> None
@@ -123,6 +123,7 @@ and canonical : type mode a. (File.t -> File.t) -> (mode, a) canonical -> (mode,
         {
           eta;
           opacity;
+          node = Recursion.link_node f node;
           hints;
           evaldim;
           dim;

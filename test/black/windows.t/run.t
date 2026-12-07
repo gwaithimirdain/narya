@@ -494,7 +494,7 @@ in its indices.
    ￫ warning[W1510]
    ￭ command-line exec string
    1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ let Z ≔ D (D A) in data [ c. (_ : Z) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]
-     ^ can't yet check that datatype D is strictly positive (or that a function it uses terminates)
+     ^ can't yet check that type D is strictly positive (or that a function it uses terminates)
   
    ￫ error[E1715]
    ￭ command-line exec string

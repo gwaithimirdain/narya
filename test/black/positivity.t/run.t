@@ -39,7 +39,7 @@ A recursive occurrence in the domain of a function-type is an error.
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : D → ℕ) ]
-     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
   
   [1]
 
@@ -47,7 +47,7 @@ A recursive occurrence in the domain of a function-type is an error.
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : (D → ℕ) → ℕ) ]
-     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
   
   [1]
 
@@ -55,7 +55,7 @@ A recursive occurrence in the domain of a function-type is an error.
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : (ℕ → D) → ℕ) ]
-     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
   
   [1]
 
@@ -67,7 +67,7 @@ or a let rec.
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : E → ℕ) ] and E : Type ≔ data [ e. (_ : D) ]
-     ^ datatype E is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type E is not strictly positive: it occurs recursively in the domain of a function-type
   
   [1]
 
@@ -75,7 +75,7 @@ or a let rec.
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ let F ≔ D → ℕ in data [ c. (_ : F) ]
-     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
   
   [1]
 
@@ -83,7 +83,7 @@ or a let rec.
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def F : Type ≔ D → ℕ and D : Type ≔ data [ c. (_ : F) ]
-     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
   
   [1]
 
@@ -91,7 +91,7 @@ or a let rec.
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def Bool : Type ≔ data [ true. | false. ] def T (b : Bool) : Type ≔ match b [ false. ↦ data [ c. ] | true. ↦ data [ d. (_ : T true. → ℕ) ] ]
-     ^ datatype T is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type T is not strictly positive: it occurs recursively in the domain of a function-type
   
   [1]
 
@@ -99,7 +99,7 @@ or a let rec.
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : data [ d. (_ : D → ℕ) ]) ]
-     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
   
   [1]
 
@@ -107,7 +107,7 @@ or a let rec.
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def X : Type ≔ let rec D : Type ≔ data [ c. (_ : D → ℕ) ] in D
-     ^ datatype is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type is not strictly positive: it occurs recursively in the domain of a function-type
   
   [1]
 
@@ -120,7 +120,7 @@ A failed datatype is not defined.
    ￫ error[E1509]
    ￭ command line fake-interact
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : D → ℕ) ] axiom d : D
-     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
   
    ￫ error[E0300]
    ￭ command line fake-interact
@@ -146,7 +146,7 @@ A hole is checked when it is solved, and remains unsolved if that fails.
    ￫ error[E1509]
    ￭ command line fake-interact
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : ?) ] solve 0 ≔ D → ℕ solve 0 ≔ ℕ → D
-     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
   
    ￫ info[I0005]
    ￮ hole solved
@@ -178,28 +178,28 @@ function mentions the datatype.
    ￫ warning[W1510]
    ￭ command-line exec string
    1 | def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def Rose : Type ≔ data [ node. (_ : List Rose) ]
-     ^ can't yet check that datatype Rose is strictly positive (or that a function it uses terminates)
+     ^ can't yet check that type Rose is strictly positive (or that a function it uses terminates)
   
 
   $ narya -e 'def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def D : Type ≔ data [ c. (_ : List D → D) ]'
    ￫ warning[W1510]
    ￭ command-line exec string
    1 | def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def D : Type ≔ data [ c. (_ : List D → D) ]
-     ^ can't yet check that datatype D is strictly positive (or that a function it uses terminates)
+     ^ can't yet check that type D is strictly positive (or that a function it uses terminates)
   
 
   $ narya -e 'def D (A : Type) : Type ≔ data [ c. (_ : D (D A)) ]'
    ￫ warning[W1510]
    ￭ command-line exec string
    1 | def D (A : Type) : Type ≔ data [ c. (_ : D (D A)) ]
-     ^ can't yet check that datatype D is strictly positive (or that a function it uses terminates)
+     ^ can't yet check that type D is strictly positive (or that a function it uses terminates)
   
 
   $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def U : Type ≔ data [ u. | pi. (A : U) (B : El A → U) ] and El (X : U) : Type ≔ match X [ u. ↦ U | pi. A B ↦ (x : El A) → El (B x) ]'
    ￫ warning[W1510]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def U : Type ≔ data [ u. | pi. (A : U) (B : El A → U) ] and El (X : U) : Type ≔ match X [ u. ↦ U | pi. A B ↦ (x : El A) → El (B x) ]
-     ^ can't yet check that datatype U is strictly positive (or that a function it uses terminates)
+     ^ can't yet check that type U is strictly positive (or that a function it uses terminates)
   
 
 Recursive functions that don't involve a datatype are not checked.
@@ -222,4 +222,57 @@ Recursive functions that don't involve a datatype are not checked.
   
    ￫ info[I0005]
    ￮ hole solved
+  
+
+Codatatypes and record types are checked too, with their field types treated
+like constructor argument types.
+
+  $ narya -v -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def Stream (A : Type) : Type ≔ codata [ x .head : A | x .tail : Stream A ] def C : Type ≔ codata [ x .f : ℕ → C ] def S : Type ≔ codata [ (x : S) .head : ℕ | x .tail : S ] def D : Type ≔ data [ z. | c. (_ : R) ] and R : Type ≔ sig ( a : D, b : D )'
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant Stream defined
+  
+   ￫ info[I0000]
+   ￮ constant C defined
+  
+   ￫ info[I0000]
+   ￮ constant S defined
+  
+   ￫ info[I0000]
+   ￮ constants defined mutually:
+       D
+       R
+  
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def C : Type ≔ codata [ x .f : C → ℕ ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def C : Type ≔ codata [ x .f : C → ℕ ]
+     ^ type C is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def R : Type ≔ sig ( f : R → ℕ )'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def R : Type ≔ sig ( f : R → ℕ )
+     ^ type R is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : R) ] and R : Type ≔ sig ( f : D → ℕ )'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : R) ] and R : Type ≔ sig ( f : D → ℕ )
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def R : Type ≔ sig ( l : List R )'
+   ￫ warning[W1510]
+   ￭ command-line exec string
+   1 | def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def R : Type ≔ sig ( l : List R )
+     ^ can't yet check that type R is strictly positive (or that a function it uses terminates)
   

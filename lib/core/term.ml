@@ -239,6 +239,7 @@ module rec Term : sig
   and ('mode, 'm, 'n, 'mn, 'a, 'nh, 'ha, 'et) codata_args = {
     eta : (potential, 'et) eta;
     opacity : opacity;
+    node : Recursion.node;
     hints : hints;
     evaldim : 'm D.t;
     dim : 'n D.t;
@@ -611,6 +612,8 @@ end = struct
     (* An eta flag and its opacity *)
     eta : (potential, 'et) eta;
     opacity : opacity;
+    (* Its vertex in the occurrence graph (see Recursion). *)
+    node : Recursion.node;
     (* Variable-name hints, for displaying anonymous variables of this type. *)
     hints : hints;
     (* An evaluation dimension, an intrinsic dimension (like Gel), and their sum, which is the dimension of the self variable.  Typechecking only ever produces codatatypes of evaluation dimension zero, whose self variable therefore has just the intrinsic dimension; a positive evaluation dimension arises only from the readback of a codatatype *value* that has been substituted to a higher dimension, which is display-only (see below). *)

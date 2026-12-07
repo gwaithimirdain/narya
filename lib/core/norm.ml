@@ -1114,7 +1114,7 @@ and tyof_field : type src f mode m s i.
       (( head,
          Codata
            (type a et)
-           ({ env; fields; opacity = _; eta; hints = _ } : (src, m, n, a, et) codata_args),
+           ({ env; fields; opacity = _; node = _; eta; hints = _ } : (src, m, n, a, et) codata_args),
          codatains,
          tyargs ) :
         (hmode, kinetic) head
@@ -1187,7 +1187,8 @@ and tyof_field_withname : type src f mode a b.
     | `Int n -> `Int n in
   let errtm = PVal (ctx, tm) in
   match view_type ~severity:Asai.Diagnostic.Error ty "tyof_field" with
-  | Canonical (head, Codata { env; fields; opacity = _; eta; hints = _ }, codatains, tyargs) -> (
+  | Canonical
+      (head, Codata { env; fields; opacity = _; node = _; eta; hints = _ }, codatains, tyargs) -> (
       (* The type cannot have a nonidentity degeneracy applied to it (though it can be at a higher dimension). *)
       match is_id_ins codatains with
       | None -> fatal (No_such_field (`Degenerated_record eta, errfld))
@@ -1370,7 +1371,7 @@ and eval_canonical : type mode m a.
       | Some fibrancy ->
           let Eq = fibrancy.evaldim in
           let Eq = D.plus_uniq c.plusdim (D.zero_plus c.dim) in
-          eval_codata env c.eta c.opacity c.hints c.dim c.fields
+          eval_codata env c.eta c.opacity c.node c.hints c.dim c.fields
             (Fibrancy.Codata.finished (mode_env env) c.fields fibrancy c.is_glue)
       | _ -> fatal (Evaluating_display_term "codata"))
 
@@ -1379,17 +1380,18 @@ and eval_codata : type mode m a n et.
     (mode, m, a) env ->
     (potential, et) eta ->
     opacity ->
+    Recursion.node ->
     hints ->
     n D.t ->
     (mode * a * D.zero * n * et) CodatafieldAbwd.t ->
     (mode * (n * a * potential * no_eta)) Term.StructfieldAbwd.t ->
     (mode, potential) evaluation =
- fun env eta opacity hints n fields fibrancy_fields ->
+ fun env eta opacity node hints n fields fibrancy_fields ->
   let m = dim_env env in
   let (Plus (type mn) (m_n : (m, n, mn) D.plus)) = D.plus n in
   let mn = D.plus_out m m_n in
   let ins = id_ins m m_n in
-  let canonical = Codata { eta; opacity; hints; env; fields } in
+  let canonical = Codata { eta; opacity; node; hints; env; fields } in
   let tyargs = TubeOf.empty mn in
   let fields = eval_structfield_abwd env m m_n mn fibrancy_fields in
   Val (Canonical { mode = mode_env env; canonical; tyargs; ins; fields; inst_fields = Some fields })

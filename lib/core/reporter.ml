@@ -1272,17 +1272,17 @@ module Code = struct
           textf "missing type for constructor %s of indexed datatype" (Constr.to_string c)
       | Nonpositive_datatype None ->
           text
-            "datatype is not strictly positive: it occurs recursively in the domain of a function-type"
+            "type is not strictly positive: it occurs recursively in the domain of a function-type"
       | Nonpositive_datatype (Some d) ->
           textf
-            "datatype %a is not strictly positive: it occurs recursively in the domain of a function-type"
+            "type %a is not strictly positive: it occurs recursively in the domain of a function-type"
             pp_printed (print d)
       | Unchecked_positivity None ->
           text
-            "can't yet check that datatype is strictly positive (or that a function it uses terminates)"
+            "can't yet check that type is strictly positive (or that a function it uses terminates)"
       | Unchecked_positivity (Some d) ->
           textf
-            "can't yet check that datatype %a is strictly positive (or that a function it uses terminates)"
+            "can't yet check that type %a is strictly positive (or that a function it uses terminates)"
             pp_printed (print d)
       | Locked_variable -> text "variable not available inside external degeneracy"
       | Hidden_variable `Key -> text "variable hidden by key application"

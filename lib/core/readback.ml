@@ -1517,6 +1517,7 @@ and readback_codata : type mode a b cm cn ca cet iu ii iout.
        {
          eta = codata_args.eta;
          opacity = codata_args.opacity;
+         node = codata_args.node;
          hints = codata_args.hints;
          evaldim;
          dim = D.plus_right cm_cn;

@@ -472,7 +472,8 @@ let head_entity : type mode. (mode, kinetic) value -> Recursion.entity option = 
 let rec node_of_value : type mode. (mode, kinetic) value -> Recursion.node option = function
   | Neu { head = Live _; value; _ } -> (
       match force_eval value with
-      | Val (Canonical { canonical = Data { node; _ }; _ }) -> Some node
+      | Val (Canonical { canonical = Data { node; _ }; _ })
+      | Val (Canonical { canonical = Codata { node; _ }; _ }) -> Some node
       | Realize v -> node_of_value v
       | _ -> None)
   | _ -> None
@@ -1126,7 +1127,8 @@ and check_inner : type mode a b s.
                 fatal (Unimplemented "general higher-dimensional types in HOTT: use glue")
             | _ ->
                 let Eq = eq_of_ins_zero ins in
-                check_codata status ctx `Opaque Noeta hints tyargs Emp
+                codata_node @@ fun node ->
+                check_codata status ctx `Opaque Noeta node hints tyargs Emp
                   (Fibrancy.Codata.empty dim dim (Ctx.tctx ctx) Noeta
                      (readback_neu ctx (head_of_potential head) apps))
                   (Bwd.to_list fields))
@@ -1152,7 +1154,8 @@ and check_inner : type mode a b s.
                 match has_higher_fields with
                 | Some () -> fatal (Unimplemented "higher fields in record types: use codata")
                 | None ->
-                    check_codata status ctx opacity Eta hints tyargs Emp
+                    codata_node @@ fun node ->
+                    check_codata status ctx opacity Eta node hints tyargs Emp
                       (Fibrancy.Codata.empty dim dim (Ctx.tctx ctx) Eta
                          (readback_neu ctx (head_of_potential head) apps))
                       (Bwd.to_list fields)))
@@ -1167,7 +1170,8 @@ and check_inner : type mode a b s.
                 let Eq = eq_of_ins_zero ins in
                 let (Vars (af, vars)) =
                   vars_of_names (fun j -> Wrong_boundary_of_record j) xs.loc dim xs.value in
-                check_record status dim ctx opacity hints tyargs vars Emp Zero af Emp
+                codata_node @@ fun node ->
+                check_record status dim ctx opacity node hints tyargs vars Emp Zero af Emp
                   (Fibrancy.Codata.empty dim dim (Ctx.tctx ctx) Eta
                      (readback_neu ctx (head_of_potential head) apps))
                   None fields)
@@ -3091,12 +3095,37 @@ and get_indices : type mode hmode1 hmode2 a b any1 any2.
   | Some (Error why) -> fatal (Invalid_constructor_type (c, Right why))
   | Some (Ok ()) -> Vec.of_list tms
 
+(* A codatatype or record type declaration is a node in the occurrence graph (see Recursion), whose edges are the occurrences in its field types. *)
+and codata_node : type mode b.
+    (Recursion.node -> (mode, b, potential) term) -> (mode, b, potential) term =
+ fun f ->
+  let node = Recursion.new_node () in
+  let tm, dirt = Recursion.scope @@ fun () -> f node in
+  Recursion.finish_node node dirt;
+  tm
+
+(* Check the type of a field of a codatatype or record type, classifying the occurrences in it like those in a constructor argument type of a datatype (see check_tel).  However, a field of a codatatype is more like a function than like a component of a finite tuple, so its head is only positive rather than direct. *)
+and check_field_type : type mode a b et.
+    (potential, et) eta ->
+    (mode, a, b) Ctx.t ->
+    a check located ->
+    (mode, kinetic) value ->
+    (mode, b, kinetic) term =
+ fun eta ctx ty univ ->
+  let cty, dirt = Recursion.scope @@ fun () -> check Kinetic ctx ty univ in
+  let head = if Recursion.has_once dirt then head_entity (eval_term (Ctx.env ctx) cty) else None in
+  (match eta with
+  | Eta -> Recursion.record (Recursion.argument_type ~head dirt)
+  | Noeta -> Recursion.record (Recursion.codomain ~head dirt));
+  cty
+
 (* The common prefix of checking a codatatype or record type, which returns a (cube of) variables belonging to the up-until-now type so that later fields can refer to earlier ones.  It also dynamically binds the current constant or metavariable, if possible, to that value for recursive purposes.  Since this binding has to scope over the rest of the functions that are specific to codata or records, it uses CPS. *)
 and with_codata_so_far : type mode a b n c et.
     (mode, b, potential) status ->
     (potential, et) eta ->
     (mode, a, b) Ctx.t ->
     opacity ->
+    Recursion.node ->
     hints ->
     n D.t ->
     (D.zero, n, n, mode normal) TubeOf.t ->
@@ -3104,8 +3133,8 @@ and with_codata_so_far : type mode a b n c et.
     (mode, n, n, b, et) Fibrancy.Codata.t ->
     ((mode, n) self_vars -> (mode, b, potential) term -> c) ->
     c =
- fun (Potential (h, args, hyp)) eta ctx opacity hints dim tyargs checked_fields (Fibrancy fibrancy)
-     cont ->
+ fun (Potential (h, args, hyp)) eta ctx opacity node hints dim tyargs checked_fields
+     (Fibrancy fibrancy) cont ->
   let mode = Ctx.mode ctx in
   let domvars =
     (* We can always create a constant with the (0,0,0) insertion, even if its dimension is actually higher. *)
@@ -3113,7 +3142,8 @@ and with_codata_so_far : type mode a b n c et.
     let fibrancy_fields = Fibrancy.Codata.finish mode checked_fields fibrancy in
     (* The types of the self variable and its boundary: the codatatype-so-far and the boundary of the type being checked against. *)
     let selftys () =
-      let value = eval_codata (Ctx.env ctx) eta opacity hints dim checked_fields fibrancy_fields in
+      let value =
+        eval_codata (Ctx.env ctx) eta opacity node hints dim checked_fields fibrancy_fields in
       let prev_ety =
         Neu { head; args; value = ready value; ty = lazy (inst (universe mode dim) tyargs) } in
       TubeOf.plus_cube
@@ -3136,6 +3166,7 @@ and with_codata_so_far : type mode a b n c et.
          {
            eta;
            opacity;
+           node;
            hints;
            (* Typechecking a codatatype declaration produces one of evaluation dimension zero: its self variable has just the intrinsic dimension, and each higher field has just its declared type. *)
            evaldim = D.zero;
@@ -3152,25 +3183,29 @@ and check_codata : type mode a b n et.
     (mode, a, b) Ctx.t ->
     opacity ->
     (potential, et) eta ->
+    Recursion.node ->
     hints ->
     (D.zero, n, n, mode normal) TubeOf.t ->
     (mode * b * D.zero * n * et) Term.CodatafieldAbwd.t ->
     (mode, n, n, b, et) Fibrancy.Codata.t ->
     (Field.wrapped * a Raw.codatafield) list ->
     (mode, b, potential) term =
- fun status ctx opacity eta hints tyargs checked_fields fibrancy raw_fields ->
+ fun status ctx opacity eta node hints tyargs checked_fields fibrancy raw_fields ->
   let dim = TubeOf.inst tyargs in
   match raw_fields with
   | [] ->
-      with_codata_so_far status eta ctx opacity hints dim tyargs checked_fields fibrancy
+      with_codata_so_far status eta ctx opacity node hints dim tyargs checked_fields fibrancy
       @@ fun _ codataterm -> codataterm
   | (Wrap fld, Codatafield (x, lock, self_ty, rty)) :: raw_fields -> (
-      with_codata_so_far status eta ctx opacity hints dim tyargs checked_fields fibrancy
+      with_codata_so_far status eta ctx opacity node hints dim tyargs checked_fields fibrancy
       @@ fun (Self_vars { self }) _ ->
       (* If a type was given for the self variable, it must be equal to the current codatatype with its parameters. *)
       (match self_ty with
       | Some self_ty -> (
-          let cself_ty = check Kinetic ctx self_ty (universe (Ctx.mode ctx) D.zero) in
+          (* The occurrence of the codatatype itself here is not a recursive occurrence, so we discard it. *)
+          let cself_ty, _ =
+            Recursion.scope @@ fun () -> check Kinetic ctx self_ty (universe (Ctx.mode ctx) D.zero)
+          in
           let eself_ty = eval_term (Ctx.env ctx) cself_ty in
           let err : Code.t =
             Invalid_self_variable_type (fld, Left ("head must be current " ^ record_or_codata eta))
@@ -3247,13 +3282,14 @@ and check_codata : type mode a b n et.
                   | Some Eq ->
                       let newctx = Ctx.cube_vis lctx left x (self adj) in
                       (* Note the type of each field is checked *kinetically*: it's not part of the case tree. *)
-                      let cty = check Kinetic newctx rty (universe (Modality.src right) D.zero) in
+                      let cty =
+                        check_field_type eta newctx rty (universe (Modality.src right) D.zero) in
                       let entry =
                         CodatafieldAbwd.Entry (fld, Codatafield (x, adj, plus_lock, Lower cty))
                       in
                       ( Snoc (checked_fields, entry),
                         Fibrancy.Codata.add_field (Ctx.mode ctx) fibrancy entry )) in
-          check_codata status ctx opacity eta hints tyargs checked_fields fibrancy raw_fields
+          check_codata status ctx opacity eta node hints tyargs checked_fields fibrancy raw_fields
       | Pos _, Zero, Noeta ->
           (* Higher-dimensional field, currently requires a zero-dimensional codatatype (non-Gel). *)
           (* If the field fails to typecheck, we record its type as Failed. *)
@@ -3297,7 +3333,8 @@ and check_codata : type mode a b n et.
                       let fldtermctx = readback_ctx lctx in
                       (* Only then do we degenerate the whole thing by the field's intrinsic dimension, which makes the self variable into an i-dimensional cube along with the rest of the context. *)
                       let (Degctx (plusmap, degctx, _)) = degctx newctx i in
-                      let cty = check Kinetic degctx rty (universe (Modality.src right) D.zero) in
+                      let cty =
+                        check_field_type eta degctx rty (universe (Modality.src right) D.zero) in
                       (* Since the codatatype has evaluation dimension zero, that declared type is the field's only instance. *)
                       let entry =
                         CodatafieldAbwd.Entry
@@ -3308,7 +3345,7 @@ and check_codata : type mode a b n et.
                                 plus_lock,
                                 Higher (fldtermctx, singleton_fieldtype i plusmap cty) ) ) in
                       Snoc (checked_fields, entry)) in
-          check_codata status ctx opacity eta hints tyargs checked_fields fibrancy raw_fields
+          check_codata status ctx opacity eta node hints tyargs checked_fields fibrancy raw_fields
       | Pos _, Zero, Eta -> fatal (Unimplemented "higher fields in record types")
       | Pos _, Pos _, _ -> fatal (Unimplemented "higher fields in higher-dimensional codatatypes"))
 
@@ -3317,6 +3354,7 @@ and check_record : type mode a f1 f2 f af d acd b n.
     n D.t ->
     (mode, a, b) Ctx.t ->
     opacity ->
+    Recursion.node ->
     hints ->
     (D.zero, n, n, mode normal) TubeOf.t ->
     (N.zero, n, binder_name, f1) NICubeOf.t ->
@@ -3329,7 +3367,7 @@ and check_record : type mode a f1 f2 f af d acd b n.
     (mode, (b, (mode id, n) dim_entry) snoc, kinetic) term option ->
     (af, d, acd) Raw.tel ->
     (mode, b, potential) term =
- fun status dim ctx opacity hints tyargs vars ctx_fields fplus af checked_fields fibrancy prev
+ fun status dim ctx opacity node hints tyargs vars ctx_fields fplus af checked_fields fibrancy prev
      raw_fields ->
   match raw_fields with
   | Emp ->
@@ -3339,6 +3377,7 @@ and check_record : type mode a f1 f2 f af d acd b n.
            {
              eta = Eta;
              opacity;
+             node;
              hints;
              evaldim = D.zero;
              dim;
@@ -3349,20 +3388,20 @@ and check_record : type mode a f1 f2 f af d acd b n.
            })
   | Ext (None, _, _, _) | Same (None, _) -> fatal (Anomaly "unnamed field in check_record")
   | Ext (Some name, modality, rty, raw_fields) ->
-      check_record_field status dim ctx opacity hints tyargs vars ctx_fields fplus af checked_fields
-        fibrancy name
+      check_record_field status dim ctx opacity node hints tyargs vars ctx_fields fplus af
+        checked_fields fibrancy name
         (fun newctx ->
           match Modality.of_name_tgt (Ctx.mode ctx) modality.value with
           | Error e -> modality_fatal "field annotation" (e :> modality_error)
           | Ok (Wrap modality) -> (
               match Modality.compare_id modality with
               | Neq -> fatal (Unimplemented "modal record fields in telescope syntax")
-              | Eq -> check Kinetic newctx rty (universe (Ctx.mode ctx) D.zero)))
+              | Eq -> check_field_type Eta newctx rty (universe (Ctx.mode ctx) D.zero)))
         raw_fields
   (* A field sharing the type of the previous one, such as snd in "sig (fst snd : A)".  The field variables are projections of the self variable, so all the fields are checked in the same context, and we can reuse the checked type of the previous field.  If that failed to typecheck, it is Failed, its error has already been reported, and this field is Failed too. *)
   | Same (Some name, raw_fields) ->
-      check_record_field status dim ctx opacity hints tyargs vars ctx_fields fplus af checked_fields
-        fibrancy name
+      check_record_field status dim ctx opacity node hints tyargs vars ctx_fields fplus af
+        checked_fields fibrancy name
         (fun _ -> prev <|> Anomaly "shared type at the start of a record")
         raw_fields
 
@@ -3372,6 +3411,7 @@ and check_record_field : type mode a f1 f2 f af d acd b n.
     n D.t ->
     (mode, a, b) Ctx.t ->
     opacity ->
+    Recursion.node ->
     hints ->
     (D.zero, n, n, mode normal) TubeOf.t ->
     (N.zero, n, binder_name, f1) NICubeOf.t ->
@@ -3385,9 +3425,9 @@ and check_record_field : type mode a f1 f2 f af d acd b n.
     (mode, (b, (mode id, n) dim_entry) snoc, kinetic) term) ->
     (af N.suc, d, acd) Raw.tel ->
     (mode, b, potential) term =
- fun status dim ctx opacity hints tyargs vars ctx_fields fplus af checked_fields fibrancy name
+ fun status dim ctx opacity node hints tyargs vars ctx_fields fplus af checked_fields fibrancy name
      field_ty raw_fields ->
-  with_codata_so_far status Eta ctx opacity hints dim tyargs checked_fields fibrancy
+  with_codata_so_far status Eta ctx opacity node hints dim tyargs checked_fields fibrancy
   @@ fun (Self_vars { self }) _ ->
   let fld = Field.intern name D.zero in
   let add_field cty =
@@ -3405,7 +3445,7 @@ and check_record_field : type mode a f1 f2 f af d acd b n.
     let selfvars = self (Modalcell.id_adjunction (Ctx.mode ctx)) in
     let newctx = Ctx.vis_fields ctx vars selfvars ctx_fields fplus af in
     add_field (field_ty newctx) in
-  check_record status dim ctx opacity hints tyargs vars
+  check_record status dim ctx opacity node hints tyargs vars
     (Bwv.Snoc (ctx_fields, (fld, name, ())))
     (Suc fplus) (Suc af) checked_fields fibrancy (Some cty) raw_fields
 

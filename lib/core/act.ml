@@ -408,9 +408,9 @@ module Act = struct
             indices in
         let constrs = Abwd.map (fun con -> act_dataconstr con fa cell) constrs in
         Data { dim = dom_deg fa; tyfam; indices; constrs; node; hints }
-    | Codata { eta; opacity; hints; env; fields } ->
+    | Codata { eta; opacity; node; hints; env; fields } ->
         let env = act_env_deg env fa cell in
-        Codata { eta; opacity; hints; env; fields }
+        Codata { eta; opacity; node; hints; env; fields }
 
   and act_dataconstr : type mode mu1 mu2 cod m n.
       (mode, n) dataconstr ->
