@@ -248,7 +248,7 @@
    ￫ info[I0000]
    ￮ constant mtchtup2 defined
   
-   ￫ info[I1512]
+   ￫ hint[H1512]
    ￭ $TESTCASE_ROOT/constants.ny
    188 |     cdr : Covec A n )]
        ^ can't yet check that record type Covec is not recursive (or that a function it uses terminates)

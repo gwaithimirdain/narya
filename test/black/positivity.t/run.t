@@ -224,8 +224,8 @@ A hole is checked when it is solved, and remains unsolved if that fails.
    ￮ hole solved
   
 
-An occurrence that we can't classify yet is reported only as
-information (shown with -v): as an argument of
+An occurrence that we can't classify yet is reported only as a
+hint (shown with -v): as an argument of
 another type family, in an index, or in an argument of a function that the
 datatype is defined mutually with, such as in induction-recursion when that
 function mentions the datatype.
@@ -234,7 +234,7 @@ function mentions the datatype.
    ￫ info[I0000]
    ￮ constant List defined
   
-   ￫ info[I1510]
+   ￫ hint[H1510]
    ￭ command-line exec string
    1 | def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def Rose : Type ≔ data [ node. (_ : List Rose) ]
      ^ can't yet check that type Rose is strictly positive (or that a function it uses terminates)
@@ -247,7 +247,7 @@ function mentions the datatype.
    ￫ info[I0000]
    ￮ constant List defined
   
-   ￫ info[I1510]
+   ￫ hint[H1510]
    ￭ command-line exec string
    1 | def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def D : Type ≔ data [ c. (_ : List D → D) ]
      ^ can't yet check that type D is strictly positive (or that a function it uses terminates)
@@ -257,7 +257,7 @@ function mentions the datatype.
   
 
   $ narya -v -e 'def D (A : Type) : Type ≔ data [ c. (_ : D (D A)) ]'
-   ￫ info[I1510]
+   ￫ hint[H1510]
    ￭ command-line exec string
    1 | def D (A : Type) : Type ≔ data [ c. (_ : D (D A)) ]
      ^ can't yet check that type D is strictly positive (or that a function it uses terminates)
@@ -270,7 +270,7 @@ function mentions the datatype.
    ￫ info[I0000]
    ￮ constant ℕ defined
   
-   ￫ info[I1510]
+   ￫ hint[H1510]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def U : Type ≔ data [ u. | pi. (A : U) (B : El A → U) ] and El (X : U) : Type ≔ match X [ u. ↦ U | pi. A B ↦ (x : El A) → El (B x) ]
      ^ can't yet check that type U is strictly positive (or that a function it uses terminates)
@@ -401,13 +401,13 @@ A record type can't be recursive, except through a datatype or codatatype.
   
 
 A family of record types defined by recursion, or a recursive occurrence inside
-another type family, is reported only as information.
+another type family, is reported only as a hint.
 
   $ narya -v -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def Covec (A : Type) (n : ℕ) : Type ≔ match n [ zero. ↦ sig () | suc. n ↦ sig ( car : A, cdr : Covec A n ) ]'
    ￫ info[I0000]
    ￮ constant ℕ defined
   
-   ￫ info[I1512]
+   ￫ hint[H1512]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def Covec (A : Type) (n : ℕ) : Type ≔ match n [ zero. ↦ sig () | suc. n ↦ sig ( car : A, cdr : Covec A n ) ]
      ^ can't yet check that record type Covec is not recursive (or that a function it uses terminates)

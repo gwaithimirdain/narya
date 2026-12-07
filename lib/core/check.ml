@@ -580,7 +580,7 @@ let recursion_of_node :
   | ((`Nonrecursive | `Direct) as k), false ->
       (k :> [ Recursion.known | `Recursive | `Unknown of Recursion.known ])
 
-(* Check strict positivity of the datatypes defined by a command, given the summaries of the entities it defined and their located edges, and also any other vertices whose components must be checked (such as a hole that it solved).  A datatype is strictly positive if its component in the occurrence graph contains no negative edge.  However, a negative edge to a whole entity, rather than a node, doesn't definitely make it non-positive, since the entity might be a function, as in induction-recursion, whose justification is termination rather than positivity; so we only warn about that, and similarly about unknown edges.  A component that is blocked on an unsolved hole will be checked again when it is solved.  We check each component only once. *)
+(* Check strict positivity of the datatypes defined by a command, given the summaries of the entities it defined and their located edges, and also any other vertices whose components must be checked (such as a hole that it solved).  A datatype is strictly positive if its component in the occurrence graph contains no negative edge.  However, a negative edge to a whole entity, rather than a node, doesn't definitely make it non-positive, since the entity might be a function, as in induction-recursion, whose justification is termination rather than positivity; so we only give a hint about that, and similarly about unknown edges.  A component that is blocked on an unsolved hole will be checked again when it is solved.  We check each component only once. *)
 let check_positivity :
     (Recursion.entity * Recursion.summary) list ->
     Recursion.located list ->
@@ -607,7 +607,7 @@ let check_positivity :
   let name_of : Recursion.target -> printable option = function
     | Node { owner = Const c; _ } | Whole (Const c) -> Some (PConstant c)
     | _ -> None in
-  (* The datatype to name in a warning: a node of the component that has a name, if any. *)
+  (* The datatype to name in a hint: a node of the component that has a name, if any. *)
   let datatype_of (c : component) =
     let nodes =
       VertexMap.fold
@@ -656,7 +656,7 @@ let check_positivity :
              with
             | Some ((_, w, _) as e) -> fatal ?loc:(loc_of e) (Nonpositive_datatype (name_of w))
             | None -> ());
-            (* A record type can't be recursive by itself: it can be on a cycle only if the cycle passes through a datatype or codatatype, which is then what is recursive, while the record is just an abbreviation.  Otherwise its eta-expansion would never end.  As with positivity, a cycle of records that passes through a whole entity, such as a family of records defined by recursion, might be justified by termination of that recursion, and one that passes through an unknown edge might pass through another datatype (as in "sig (l : List R)"), so we only warn about these. *)
+            (* A record type can't be recursive by itself: it can be on a cycle only if the cycle passes through a datatype or codatatype, which is then what is recursive, while the record is just an abbreviation.  Otherwise its eta-expansion would never end.  As with positivity, a cycle of records that passes through a whole entity, such as a family of records defined by recursion, might be justified by termination of that recursion, and one that passes through an unknown edge might pass through another datatype (as in "sig (l : List R)"), so we only give a hint about these. *)
             let loc_in (rc : component) =
               List.find_map
                 (fun (l : Recursion.located) ->
@@ -664,24 +664,24 @@ let check_positivity :
                     l.loc
                   else None)
                 located in
-            let record_warning =
+            let record_hint =
               VertexMap.fold
-                (fun v () warning ->
+                (fun v () hint ->
                   if is_record v then
                     let rc =
                       component ~through:(fun w cls -> is_record w && cls <> Recursion.Unknown) v
                     in
                     if rc.cyclic then fatal ?loc:(loc_in rc) (Recursive_record (`Error, name_of v))
                     else
-                      match warning with
-                      | Some _ -> warning
+                      match hint with
+                      | Some _ -> hint
                       | None ->
                           let rc =
                             component ~through:(fun w _ -> (not (is_node w)) || is_record w) v in
                           if rc.cyclic then Some (loc_in rc, name_of v) else None
-                  else warning)
+                  else hint)
                 c.members None in
-            (* We give at most one warning for each component. *)
+            (* We give at most one hint for each component. *)
             (match
                List.find_opt
                  (fun (_, w, cls) ->
@@ -692,8 +692,8 @@ let check_positivity :
              with
             | Some e -> emit ?loc:(loc_of e) (Unchecked_positivity name)
             | None -> (
-                match record_warning with
-                | Some (loc, r) -> emit ?loc (Recursive_record (`Info, r))
+                match record_hint with
+                | Some (loc, r) -> emit ?loc (Recursive_record (`Hint, r))
                 | None -> ()));
             VertexMap.union (fun _ () () -> Some ()) checked c.members)
       VertexMap.empty starts in

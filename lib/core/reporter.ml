@@ -285,7 +285,7 @@ module Code = struct
     | Missing_constructor_type : Constr.t -> t
     | Nonpositive_datatype : printable option -> t
     | Unchecked_positivity : printable option -> t
-    | Recursive_record : [ `Error | `Info ] * printable option -> t
+    | Recursive_record : [ `Error | `Hint ] * printable option -> t
     | Locked_variable : t
     | Hidden_variable : [ `Key | `Lock ] -> t
     | Missing_key : ('dom1, 'mu1, 'cod1) Modality.t * ('dom2, 'mu2, 'cod2) Modality.t -> t
@@ -489,9 +489,9 @@ module Code = struct
     | Invalid_self_variable_type _ -> Error
     | Missing_constructor_type _ -> Error
     | Nonpositive_datatype _ -> Error
-    | Unchecked_positivity _ -> Info
+    | Unchecked_positivity _ -> Hint
     | Recursive_record (`Error, _) -> Error
-    | Recursive_record (`Info, _) -> Info
+    | Recursive_record (`Hint, _) -> Hint
     | Locked_variable -> Error
     | Hidden_variable _ -> Error
     | Missing_key _ -> Error
@@ -683,9 +683,9 @@ module Code = struct
     | Invalid_constructor_type _ -> "E1505"
     | Missing_constructor_type _ -> "E1506"
     | Nonpositive_datatype _ -> "E1509"
-    | Unchecked_positivity _ -> "I1510"
+    | Unchecked_positivity _ -> "H1510"
     | Recursive_record (`Error, _) -> "E1511"
-    | Recursive_record (`Info, _) -> "I1512"
+    | Recursive_record (`Hint, _) -> "H1512"
     | Lower_and_higher_methods_in_codata _ -> "E1507"
     | Invalid_self_variable_type _ -> "E1508"
     (* Tactics *)
@@ -1287,10 +1287,10 @@ module Code = struct
       | Recursive_record (`Error, Some r) ->
           textf "record type %a is recursive, other than through a datatype or codatatype"
             pp_printed (print r)
-      | Recursive_record (`Info, None) ->
+      | Recursive_record (`Hint, None) ->
           text
             "can't yet check that record type is not recursive (or that a function it uses terminates)"
-      | Recursive_record (`Info, Some r) ->
+      | Recursive_record (`Hint, Some r) ->
           textf
             "can't yet check that record type %a is not recursive (or that a function it uses terminates)"
             pp_printed (print r)
