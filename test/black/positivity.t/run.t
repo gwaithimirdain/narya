@@ -1,0 +1,225 @@
+Strictly positive datatypes are accepted without comment.
+
+  $ narya -v positivity.ny
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant List defined
+  
+   ￫ info[I0000]
+   ￮ constant Bool defined
+  
+   ￫ info[I0000]
+   ￮ constant Tree defined
+  
+   ￫ info[I0000]
+   ￮ constant W defined
+  
+   ￫ info[I0000]
+   ￮ constant Ord defined
+  
+   ￫ info[I0000]
+   ￮ constants defined mutually:
+       Even
+       Odd
+  
+   ￫ info[I0000]
+   ￮ constant T defined
+  
+   ￫ info[I0000]
+   ￮ constants defined mutually:
+       U
+       El
+  
+
+A recursive occurrence in the domain of a function-type is an error.
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : D → ℕ) ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : D → ℕ) ]
+     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : (D → ℕ) → ℕ) ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : (D → ℕ) → ℕ) ]
+     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : (ℕ → D) → ℕ) ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : (ℕ → D) → ℕ) ]
+     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+Also through a mutual definition, a let-binding, a definition that is not a
+datatype, a branch of a case tree, a datatype defined inside a constructor type,
+or a let rec.
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : E → ℕ) ] and E : Type ≔ data [ e. (_ : D) ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : E → ℕ) ] and E : Type ≔ data [ e. (_ : D) ]
+     ^ datatype E is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ let F ≔ D → ℕ in data [ c. (_ : F) ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ let F ≔ D → ℕ in data [ c. (_ : F) ]
+     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def F : Type ≔ D → ℕ and D : Type ≔ data [ c. (_ : F) ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def F : Type ≔ D → ℕ and D : Type ≔ data [ c. (_ : F) ]
+     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def Bool : Type ≔ data [ true. | false. ] def T (b : Bool) : Type ≔ match b [ false. ↦ data [ c. ] | true. ↦ data [ d. (_ : T true. → ℕ) ] ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def Bool : Type ≔ data [ true. | false. ] def T (b : Bool) : Type ≔ match b [ false. ↦ data [ c. ] | true. ↦ data [ d. (_ : T true. → ℕ) ] ]
+     ^ datatype T is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : data [ d. (_ : D → ℕ) ]) ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : data [ d. (_ : D → ℕ) ]) ]
+     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def X : Type ≔ let rec D : Type ≔ data [ c. (_ : D → ℕ) ] in D'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def X : Type ≔ let rec D : Type ≔ data [ c. (_ : D → ℕ) ] in D
+     ^ datatype is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+A failed datatype is not defined.
+
+  $ narya -fake-interact 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : D → ℕ) ] axiom d : D'
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ error[E1509]
+   ￭ command line fake-interact
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : D → ℕ) ] axiom d : D
+     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+   ￫ error[E0300]
+   ￭ command line fake-interact
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : D → ℕ) ] axiom d : D
+     ^ unbound variable: D
+  
+
+A hole is checked when it is solved, and remains unsolved if that fails.
+
+  $ narya -fake-interact 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : ?) ] solve 0 ≔ D → ℕ solve 0 ≔ ℕ → D'
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant D defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     ----------------------------------------------------------------------
+     Type
+  
+   ￫ error[E1509]
+   ￭ command line fake-interact
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : ?) ] solve 0 ≔ D → ℕ solve 0 ≔ ℕ → D
+     ^ datatype D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+   ￫ info[I0005]
+   ￮ hole solved
+  
+
+  $ narya -v -fake-interact 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ c. (_ : ?) ] solve 0 ≔ ℕ → D'
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant D defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     ----------------------------------------------------------------------
+     Type
+  
+   ￫ info[I0005]
+   ￮ hole solved
+  
+
+An occurrence that we can't classify yet gives a warning: as an argument of
+another type family, in an index, or in an argument of a function that the
+datatype is defined mutually with, such as in induction-recursion when that
+function mentions the datatype.
+
+  $ narya -e 'def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def Rose : Type ≔ data [ node. (_ : List Rose) ]'
+   ￫ warning[W1510]
+   ￭ command-line exec string
+   1 | def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def Rose : Type ≔ data [ node. (_ : List Rose) ]
+     ^ can't yet check that datatype Rose is strictly positive (or that a function it uses terminates)
+  
+
+  $ narya -e 'def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def D : Type ≔ data [ c. (_ : List D → D) ]'
+   ￫ warning[W1510]
+   ￭ command-line exec string
+   1 | def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def D : Type ≔ data [ c. (_ : List D → D) ]
+     ^ can't yet check that datatype D is strictly positive (or that a function it uses terminates)
+  
+
+  $ narya -e 'def D (A : Type) : Type ≔ data [ c. (_ : D (D A)) ]'
+   ￫ warning[W1510]
+   ￭ command-line exec string
+   1 | def D (A : Type) : Type ≔ data [ c. (_ : D (D A)) ]
+     ^ can't yet check that datatype D is strictly positive (or that a function it uses terminates)
+  
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def U : Type ≔ data [ u. | pi. (A : U) (B : El A → U) ] and El (X : U) : Type ≔ match X [ u. ↦ U | pi. A B ↦ (x : El A) → El (B x) ]'
+   ￫ warning[W1510]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def U : Type ≔ data [ u. | pi. (A : U) (B : El A → U) ] and El (X : U) : Type ≔ match X [ u. ↦ U | pi. A B ↦ (x : El A) → El (B x) ]
+     ^ can't yet check that datatype U is strictly positive (or that a function it uses terminates)
+  
+
+Recursive functions that don't involve a datatype are not checked.
+
+  $ narya -v -fake-interact 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def plus (x y : ℕ) : ℕ ≔ match y [ zero. ↦ x | suc. z ↦ ? ] solve 0 ≔ suc. (plus x z)'
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant plus defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     x : ℕ
+     z : ℕ
+     y ≔ suc. z : ℕ
+     ----------------------------------------------------------------------
+     ℕ
+  
+   ￫ info[I0005]
+   ￮ hole solved
+  

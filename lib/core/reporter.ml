@@ -283,6 +283,8 @@ module Code = struct
     | Invalid_constructor_type : Constr.t * (string, Unequal.t) Either.t -> t
     | Invalid_self_variable_type : 'i Field.t * (string, Unequal.t) Either.t -> t
     | Missing_constructor_type : Constr.t -> t
+    | Nonpositive_datatype : printable option -> t
+    | Unchecked_positivity : printable option -> t
     | Locked_variable : t
     | Hidden_variable : [ `Key | `Lock ] -> t
     | Missing_key : ('dom1, 'mu1, 'cod1) Modality.t * ('dom2, 'mu2, 'cod2) Modality.t -> t
@@ -485,6 +487,8 @@ module Code = struct
     | Invalid_constructor_type _ -> Error
     | Invalid_self_variable_type _ -> Error
     | Missing_constructor_type _ -> Error
+    | Nonpositive_datatype _ -> Error
+    | Unchecked_positivity _ -> Warning
     | Locked_variable -> Error
     | Hidden_variable _ -> Error
     | Missing_key _ -> Error
@@ -675,6 +679,8 @@ module Code = struct
     | Wrong_boundary_of_record _ -> "E1504"
     | Invalid_constructor_type _ -> "E1505"
     | Missing_constructor_type _ -> "E1506"
+    | Nonpositive_datatype _ -> "E1509"
+    | Unchecked_positivity _ -> "W1510"
     | Lower_and_higher_methods_in_codata _ -> "E1507"
     | Invalid_self_variable_type _ -> "E1508"
     (* Tactics *)
@@ -1264,6 +1270,20 @@ module Code = struct
                 (Field.to_string f) str pp_printed (print p1) pp_printed (print p2))
       | Missing_constructor_type c ->
           textf "missing type for constructor %s of indexed datatype" (Constr.to_string c)
+      | Nonpositive_datatype None ->
+          text
+            "datatype is not strictly positive: it occurs recursively in the domain of a function-type"
+      | Nonpositive_datatype (Some d) ->
+          textf
+            "datatype %a is not strictly positive: it occurs recursively in the domain of a function-type"
+            pp_printed (print d)
+      | Unchecked_positivity None ->
+          text
+            "can't yet check that datatype is strictly positive (or that a function it uses terminates)"
+      | Unchecked_positivity (Some d) ->
+          textf
+            "can't yet check that datatype %a is strictly positive (or that a function it uses terminates)"
+            pp_printed (print d)
       | Locked_variable -> text "variable not available inside external degeneracy"
       | Hidden_variable `Key -> text "variable hidden by key application"
       | Hidden_variable `Lock -> text "variable hidden by lock"

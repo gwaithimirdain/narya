@@ -168,7 +168,9 @@ let check_defs (defs : (Constant.t Lazy.t * defconst Lazy.t) list) : printable l
         (* Once they are all defined, we can resolve the occurrences in them (see Recursion). *)
         let names, summaries =
           Recursion.with_resolution @@ fun () -> check_terms (Bwd.to_list defineds) in
-        List.iter (fun (e, s) -> Global.set_recursion e s) (summaries ());
+        let summaries, located = summaries () in
+        List.iter (fun (e, s) -> Global.set_recursion e s) summaries;
+        Check.check_positivity summaries located [];
         names
     | (const, defconst) :: defs -> (
         match

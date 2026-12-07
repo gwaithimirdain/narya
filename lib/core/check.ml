@@ -488,80 +488,175 @@ let meta_occurrence : type mode b x s.
  fun env meta ->
   {
     entity = Recursion.meta meta;
+    loc = Reporter.get_loc ();
     resolve = Some (node_resolver env (Meta (meta, Kinetic)));
     headless = true;
   }
 
-let recursion_of_node :
-    Recursion.node -> [ Recursion.known | `Recursive | `Unknown of Recursion.known ] =
- fun node ->
-  let edges kind s = Recursion.TargetSet.fold (fun t acc -> (t, kind) :: acc) s [] in
+(* The strongly connected component of a vertex in the occurrence graph (see Recursion), so far as it is known: the vertices reachable from it, with the edges out of each, and which of them can reach it back.  It is cyclic if the vertex can reach itself; it is blocked if it can reach a vertex whose edges are not known (yet). *)
+type component = {
+  reached : (Recursion.target * Recursion.cls) list VertexMap.t;
+  members : unit VertexMap.t;
+  cyclic : bool;
+  blocked : bool;
+}
+
+let component : Recursion.target -> component =
+ fun start ->
   (* The edges out of a vertex, if they are known. *)
-  let successors : Recursion.target -> (Recursion.target * [ `Direct | `Indirect ]) list option =
-    function
+  let successors : Recursion.target -> (Recursion.target * Recursion.cls) list option = function
     | Node { owner; index } -> (
         match Global.find_summary owner with
         | None -> None
-        | Some s -> (
-            match Recursion.IntMap.find_opt index s.nodes with
-            | None -> None
-            | Some { direct; indirect } -> Some (edges `Direct direct @ edges `Indirect indirect)))
+        | Some s -> Option.map Recursion.edge_list (Recursion.IntMap.find_opt index s.nodes))
     | Whole e -> (
         match Global.find_summary e with
         | None -> None
         | Some s ->
             Some
               (Recursion.IntMap.fold
-                 (fun index _ acc -> (Recursion.Node { owner = e; index }, `Direct) :: acc)
-                 s.nodes
-                 (edges `Direct s.edges.direct @ edges `Indirect s.edges.indirect))) in
-  (* First we find everything reachable from the node, with the edges out of it. *)
-  let unknown = ref false in
+                 (fun index _ acc -> (Recursion.Node { owner = e; index }, Recursion.Direct) :: acc)
+                 s.nodes (Recursion.edge_list s.edges))) in
+  (* First we find everything reachable from the vertex, with the edges out of it. *)
+  let blocked = ref false in
   let rec explore v reached =
     if VertexMap.mem v reached then reached
     else
       match successors v with
       | None ->
-          unknown := true;
+          blocked := true;
           VertexMap.add v [] reached
       | Some out ->
           List.fold_left (fun reached (w, _) -> explore w reached) (VertexMap.add v out reached) out
   in
-  let start = Recursion.Node node in
   let reached = explore start VertexMap.empty in
-  (* Then we find which of those can reach the node back, by iterating backwards along edges.  These form its strongly connected component, if the node itself is among them. *)
-  let rec back component =
-    let component' =
+  (* Then we find which of those can reach the vertex back, by iterating backwards along edges.  These form its strongly connected component, if the vertex itself is among them. *)
+  let rec back members =
+    let members' =
       VertexMap.fold
-        (fun v out component ->
-          if VertexMap.mem v component then component
-          else if List.exists (fun (w, _) -> VertexMap.mem w component) out then
-            VertexMap.add v () component
-          else component)
-        reached component in
-    if VertexMap.cardinal component' = VertexMap.cardinal component then component
-    else back component' in
+        (fun v out members ->
+          if VertexMap.mem v members then members
+          else if List.exists (fun (w, _) -> VertexMap.mem w members) out then
+            VertexMap.add v () members
+          else members)
+        reached members in
+    if VertexMap.cardinal members' = VertexMap.cardinal members then members else back members'
+  in
+  let cyclic =
+    VertexMap.exists
+      (fun _ out -> List.exists (fun (w, _) -> Recursion.Target.compare w start = 0) out)
+      reached in
+  let members = if cyclic then back (VertexMap.singleton start ()) else VertexMap.empty in
+  { reached; members; cyclic; blocked = !blocked }
+
+(* The edges within a component. *)
+let component_edges : component -> (Recursion.target * Recursion.target * Recursion.cls) list =
+ fun c ->
+  VertexMap.fold
+    (fun v out acc ->
+      if VertexMap.mem v c.members then
+        List.fold_left
+          (fun acc (w, cls) -> if VertexMap.mem w c.members then (v, w, cls) :: acc else acc)
+          acc out
+      else acc)
+    c.reached []
+
+(* The recursion verdict of a datatype, for checking window transparency: it is recursive if its node lies on a cycle, and directly recursive if all the edges in its component are direct. *)
+let recursion_of_node :
+    Recursion.node -> [ Recursion.known | `Recursive | `Unknown of Recursion.known ] =
+ fun node ->
+  let c = component (Node node) in
   let known =
-    let returns =
-      VertexMap.exists
-        (fun _ out -> List.exists (fun (w, _) -> Recursion.Target.compare w start = 0) out)
-        reached in
-    if not returns then `Nonrecursive
-    else
-      let component = back (VertexMap.singleton start ()) in
-      if
-        VertexMap.for_all
-          (fun v out ->
-            (not (VertexMap.mem v component))
-            || List.for_all (fun (w, kind) -> kind = `Direct || not (VertexMap.mem w component)) out)
-          reached
-      then `Direct
-      else `Recursive in
-  match (known, !unknown) with
+    if not c.cyclic then `Nonrecursive
+    else if List.for_all (fun (_, _, cls) -> cls = Recursion.Direct) (component_edges c) then
+      `Direct
+    else `Recursive in
+  match (known, c.blocked) with
   | `Recursive, _ -> `Recursive
   | ((`Nonrecursive | `Direct) as k), true -> `Unknown k
   | ((`Nonrecursive | `Direct) as k), false ->
       (k :> [ Recursion.known | `Recursive | `Unknown of Recursion.known ])
+
+(* Check strict positivity of the datatypes defined by a command, given the summaries of the entities it defined and their located edges, and also any other vertices whose components must be checked (such as a hole that it solved).  A datatype is strictly positive if its component in the occurrence graph contains no negative edge.  However, a negative edge to a whole entity, rather than a node, doesn't definitely make it non-positive, since the entity might be a function, as in induction-recursion, whose justification is termination rather than positivity; so we only warn about that, and similarly about unknown edges.  A component that is blocked on an unsolved hole will be checked again when it is solved.  We check each component only once. *)
+let check_positivity :
+    (Recursion.entity * Recursion.summary) list ->
+    Recursion.located list ->
+    Recursion.target list ->
+    unit =
+ fun summaries located extra ->
+  let starts =
+    List.concat_map
+      (fun (e, (s : Recursion.summary)) ->
+        Recursion.IntMap.fold
+          (fun index _ acc -> Recursion.Node { owner = e; index } :: acc)
+          s.nodes [])
+      summaries
+    @ extra in
+  let name_of : Recursion.target -> printable option = function
+    | Node { owner = Const c; _ } | Whole (Const c) -> Some (PConstant c)
+    | _ -> None in
+  (* The datatype to name in a warning: a node of the component that has a name, if any. *)
+  let datatype_of (c : component) =
+    let nodes =
+      VertexMap.fold
+        (fun v () acc ->
+          match v with
+          | Recursion.Node _ -> v :: acc
+          | Whole _ -> acc)
+        c.members [] in
+    List.find_map name_of nodes in
+  let loc_of (v, w, cls) =
+    List.find_map
+      (fun (l : Recursion.located) ->
+        if
+          Recursion.Target.compare l.source v = 0
+          && Recursion.Target.compare l.target w = 0
+          && l.cls = cls
+        then Some l.loc
+        else None)
+      located
+    |> Option.join in
+  let _ =
+    List.fold_left
+      (fun checked start ->
+        if VertexMap.mem start checked then checked
+        else
+          let c = component start in
+          let has_node =
+            VertexMap.exists
+              (fun v () ->
+                match v with
+                | Recursion.Node _ -> true
+                | Whole _ -> false)
+              c.members in
+          (* A cycle without a datatype in it is just recursion of functions, which is a matter for termination checking. *)
+          if not (c.cyclic && has_node) then checked
+          else
+            let edges = component_edges c in
+            let name = datatype_of c in
+            (match
+               List.find_opt
+                 (fun (_, w, cls) ->
+                   match (cls, w) with
+                   | Recursion.Negative, Recursion.Node _ -> true
+                   | _ -> false)
+                 edges
+             with
+            | Some ((_, w, _) as e) -> fatal ?loc:(loc_of e) (Nonpositive_datatype (name_of w))
+            | None -> (
+                match
+                  List.find_opt
+                    (fun (_, w, cls) ->
+                      match (cls, w) with
+                      | Recursion.Unknown, _ | Negative, Recursion.Whole _ -> true
+                      | _ -> false)
+                    edges
+                with
+                | Some e -> emit ?loc:(loc_of e) (Unchecked_positivity name)
+                | None -> ()));
+            VertexMap.union (fun _ () () -> Some ()) checked c.members)
+      VertexMap.empty starts in
+  ()
 
 (* What can be matched against inside a window depends on the transparency of its modality: [`Any] allows any datatype, [`Finitary] one whose recursive occurrences are all direct, [`Nonrecursive] only one with no recursive constructors at all, [`Singleton] only one that in addition has a single constructor, and [`None] nothing at all.  The identity window modality is always allowed; as the empty composite its transparency is [`Any] anyway, but we special-case it so that mode theories don't have to worry about it. *)
 let check_window_transparency : type dom window mode k a.
@@ -3955,12 +4050,15 @@ and synth : type mode a b s.
             if not (Modality.tangible modality) then fatal (Intangible_modality modality);
             let (Locked (plus, lctx)) = Ctx.lock ctx modality in
             (* These user-level pi-types are always dimension zero, so the domain must be a zero-dimensional type.  It is shared by all the variables, so we check and evaluate it only once.  If it fails to typecheck, we record it as Failed and bind the variables at a failed type, as for a failed parameter (see check_tel), so as to go on and report any errors in the codomain. *)
-            let cdom, edom =
+            let (cdom, edom), domdirt =
+              Recursion.scope @@ fun () ->
               Reporter.mortalize
                 ~fallback:(fun () -> (Term.Failed Kinetic, failed_type (Modality.src modality)))
                 (fun () ->
                   let cdom = check Kinetic lctx dom (universe (Modality.src modality) D.zero) in
                   (cdom, eval_term (Ctx.env lctx) cdom)) in
+            (* Occurrences in the domain are negative, unless we don't know (see Recursion.domain). *)
+            Recursion.record (Recursion.domain ~head:(head_entity edom) domdirt);
             (* Each variable is bound at the same evaluated domain, since values don't change under weakening.  The domain *term* of each variable after the first lives in the context extended by the earlier ones and locked by the modality, so it is the weakening of the previous one under that lock. *)
             let rec bind : type a b c ac bm.
                 (mode, a, b) Ctx.t ->
@@ -3971,7 +4069,15 @@ and synth : type mode a b s.
                 (mode, b, kinetic) term =
              fun ctx plus_src cdom xs cod ->
               match xs with
-              | [] -> check Kinetic ctx cod (universe mode D.zero)
+              | [] ->
+                  (* Occurrences in the codomain are positive, unless we don't know (see Recursion.codomain). *)
+                  let ccod, coddirt =
+                    Recursion.scope @@ fun () -> check Kinetic ctx cod (universe mode D.zero) in
+                  let head =
+                    if Recursion.has_once coddirt then head_entity (eval_term (Ctx.env ctx) ccod)
+                    else None in
+                  Recursion.record (Recursion.codomain ~head coddirt);
+                  ccod
               | x :: xs ->
                   let newctx = Ctx.ext ctx modality x.value edom in
                   let (Locked (newplus, _)) = Ctx.lock newctx modality in

@@ -86,6 +86,11 @@
    ￫ info[I0000]
    ￮ constant uu_el_type defined
   
+   ￫ warning[W1510]
+   ￭ $TESTCASE_ROOT/univ_sig.ny
+   13 |   | pi. (A : uu_el .uu) (B : uu_el .el A → uu_el .uu)
+      ^ can't yet check that datatype uu_el is strictly positive (or that a function it uses terminates)
+  
    ￫ info[I0000]
    ￮ constant uu_el defined
   

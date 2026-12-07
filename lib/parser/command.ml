@@ -1610,7 +1610,10 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       in
       Global.set_meta meta ~recursion ctm;
       (* Once the hole is defined, we can resolve the occurrences in its solution (see Recursion). *)
-      List.iter (fun (e, s) -> Global.set_recursion e s) (summaries ());
+      let summaries, located = summaries () in
+      List.iter (fun (e, s) -> Global.set_recursion e s) summaries;
+      (* Solving the hole may complete a cycle through it, so we check its component too. *)
+      Check.check_positivity summaries located [ Whole (Recursion.meta meta) ];
       (* Whether the term needs parentheses was decided when parsing it. *)
       if data.parenthesized then data.tm <- Wrap (parenthesize tm);
       (Some offset, fun h -> Some (Code.Hole_solved h))
