@@ -59,6 +59,35 @@ A recursive occurrence in the domain of a function-type is an error.
   
   [1]
 
+The same goes for higher-dimensional function-types.
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ z. | c. (_ : {x₀ x₁ : D} (x₂ : Id D x₀ x₁) →⁽ᵉ⁾ Id ℕ zero. zero.) ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ z. | c. (_ : {x₀ x₁ : D} (x₂ : Id D x₀ x₁) →⁽ᵉ⁾ Id ℕ zero. zero.) ]
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def C : Type ≔ codata [ x .f : {y₀ y₁ : C} (y₂ : Id C y₀ y₁) →⁽ᵉ⁾ Id ℕ zero. zero. ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def C : Type ≔ codata [ x .f : {y₀ y₁ : C} (y₂ : Id C y₀ y₁) →⁽ᵉ⁾ Id ℕ zero. zero. ]
+     ^ type C is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -v -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ z. | c. (_ : {x₀ x₁ : ℕ} (x₂ : Id ℕ x₀ x₁) →⁽ᵉ⁾ Id D z. z.) ] def E : Type ≔ data [ z. | c. (f g : ℕ → E) (_ : ((x : Id ℕ) ⇒ Id E) f g) ]'
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant D defined
+  
+   ￫ info[I0000]
+   ￮ constant E defined
+  
+
 Also through a mutual definition, a let-binding, a definition that is not a
 datatype, a branch of a case tree, a datatype defined inside a constructor type,
 or a let rec.

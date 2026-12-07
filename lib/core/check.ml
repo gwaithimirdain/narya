@@ -3135,6 +3135,23 @@ and get_indices : type mode hmode1 hmode2 a b any1 any2.
   | Some (Error why) -> fatal (Invalid_constructor_type (c, Right why))
   | Some (Ok ()) -> Vec.of_list tms
 
+(* Check a domain or codomain of a function-type, in its own occurrence-analysis scope, and classify the occurrences in it according to its head (see Recursion.domain and Recursion.codomain).  The callback returns something from which we can extract the checked type. *)
+and function_part : type mode a b r.
+    [ `Domain | `Codomain ] ->
+    (mode, a, b) Ctx.t ->
+    (r -> (mode, b, kinetic) term) ->
+    (unit -> r) ->
+    r =
+ fun which ctx term_of f ->
+  let r, dirt = Recursion.scope f in
+  let head =
+    if Recursion.has_once dirt then head_entity (eval_term (Ctx.env ctx) (term_of r)) else None
+  in
+  (match which with
+  | `Domain -> Recursion.record (Recursion.domain ~head dirt)
+  | `Codomain -> Recursion.record (Recursion.codomain ~head dirt));
+  r
+
 (* A codatatype or record type declaration is a node in the occurrence graph (see Recursion), whose edges are the occurrences in its field types. *)
 and codata_node : type mode b et.
     (potential, et) eta ->
@@ -4158,13 +4175,8 @@ and synth : type mode a b s.
               match xs with
               | [] ->
                   (* Occurrences in the codomain are positive, unless we don't know (see Recursion.codomain). *)
-                  let ccod, coddirt =
-                    Recursion.scope @@ fun () -> check Kinetic ctx cod (universe mode D.zero) in
-                  let head =
-                    if Recursion.has_once coddirt then head_entity (eval_term (Ctx.env ctx) ccod)
-                    else None in
-                  Recursion.record (Recursion.codomain ~head coddirt);
-                  ccod
+                  function_part `Codomain ctx Fun.id @@ fun () ->
+                  check Kinetic ctx cod (universe mode D.zero)
               | x :: xs ->
                   let newctx = Ctx.ext ctx modality x.value edom in
                   let (Locked (newplus, _)) = Ctx.lock newctx modality in
@@ -4180,7 +4192,8 @@ and synth : type mode a b s.
         | Error e -> modality_fatal "synthesizing higher pi-type" (e :> modality_error)
         | Ok (Wrap (type dom modality) (modality : (dom, modality, mode) Modality.t)) -> (
             let (Locked (plus, lctx)) = Ctx.lock ctx modality in
-            let cdom, domty = synth Kinetic lctx dom in
+            (* As for an ordinary pi-type, occurrences in the domain are negative and those in the codomain positive, unless we don't know. *)
+            let cdom, domty = function_part `Domain lctx fst @@ fun () -> synth Kinetic lctx dom in
             let edom = eval_term (Ctx.env lctx) cdom in
             match view_type domty "higher pi domain" with
             | Canonical
@@ -4211,7 +4224,7 @@ and synth : type mode a b s.
                         (mode, b1, kinetic) term * (mode, kinetic) value =
                      fun ctx plus cdoms xs cod ->
                       match xs with
-                      | [] -> synth Kinetic ctx cod
+                      | [] -> function_part `Codomain ctx fst @@ fun () -> synth Kinetic ctx cod
                       | { value = x; loc = _ } :: xs -> (
                           let _, binds = dom_vars ctx modality edoms in
                           let newctx = Ctx.cube_vis ctx modality x binds in
@@ -4385,7 +4398,10 @@ and synth : type mode a b s.
                   | Emp -> fatal (Not_enough_domains k)
                   | Ext (x, _, dom, rest) ->
                       (* We check the domains against universe 0, since they should be fully instantiated. *)
-                      let cdom = check Kinetic xctx dom (universe (Modality.src modality) D.zero) in
+                      (* As for an ordinary pi-type, occurrences in the domains are negative and those in the codomain positive, unless we don't know. *)
+                      let cdom =
+                        function_part `Domain xctx Fun.id @@ fun () ->
+                        check Kinetic xctx dom (universe (Modality.src modality) D.zero) in
                       Entry (x, eval_term (Ctx.env xctx) cdom, dom.loc, rest)
                   (* A domain that shares the type of the previous one, which was checked in the scope outside both of them, has the same evaluated type. *)
                   | Same (x, rest) -> (
@@ -4464,6 +4480,7 @@ and synth : type mode a b s.
                   let xsv = Variables (D.zero, D.zero_plus k, xs) in
                   let newctx = Ctx.vis ctx modality D.zero (D.zero_plus k) xs binds af in
                   let ccod =
+                    function_part `Codomain newctx Fun.id @@ fun () ->
                     match extras with
                     (* We likewise check the codomain against universe 0. *)
                     | [] -> check Kinetic newctx cod (universe mode D.zero)
