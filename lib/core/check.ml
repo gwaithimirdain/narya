@@ -494,7 +494,7 @@ let meta_occurrence : type mode b x s.
     headless = true;
   }
 
-(* The strongly connected component of a vertex in the occurrence graph (see Recursion), so far as it is known: the vertices reachable from it, with the edges out of each, and which of them can reach it back.  It is cyclic if the vertex can reach itself; it is blocked if it can reach a vertex whose edges are not known (yet). *)
+(* The strongly connected component of a vertex in the occurrence graph (see Recursion), so far as it is known: the vertices reachable from it, with the edges out of each, and which of them can reach it back.  It is cyclic if the vertex can reach itself; it is blocked if it can reach a vertex whose edges are not known (yet).  Optionally, we can restrict to the subgraph of edges satisfying a predicate. *)
 type component = {
   reached : (Recursion.target * Recursion.cls) list VertexMap.t;
   members : unit VertexMap.t;
@@ -502,8 +502,9 @@ type component = {
   blocked : bool;
 }
 
-let component : Recursion.target -> component =
- fun start ->
+let component :
+    ?through:(Recursion.target -> Recursion.cls -> bool) -> Recursion.target -> component =
+ fun ?(through = fun _ _ -> true) start ->
   (* The edges out of a vertex, if they are known. *)
   let successors : Recursion.target -> (Recursion.target * Recursion.cls) list option = function
     | Node { owner; index } -> (
@@ -528,6 +529,7 @@ let component : Recursion.target -> component =
           blocked := true;
           VertexMap.add v [] reached
       | Some out ->
+          let out = List.filter (fun (w, cls) -> through w cls) out in
           List.fold_left (fun reached (w, _) -> explore w reached) (VertexMap.add v out reached) out
   in
   let reached = explore start VertexMap.empty in
@@ -593,6 +595,15 @@ let check_positivity :
           s.nodes [])
       summaries
     @ extra in
+  let is_node : Recursion.target -> bool = function
+    | Node _ -> true
+    | Whole _ -> false in
+  let is_record : Recursion.target -> bool = function
+    | Node { owner; index } -> (
+        match Global.find_summary owner with
+        | Some s -> Recursion.IntSet.mem index s.records
+        | None -> false)
+    | Whole _ -> false in
   let name_of : Recursion.target -> printable option = function
     | Node { owner = Const c; _ } | Whole (Const c) -> Some (PConstant c)
     | _ -> None in
@@ -644,16 +655,45 @@ let check_positivity :
                  edges
              with
             | Some ((_, w, _) as e) -> fatal ?loc:(loc_of e) (Nonpositive_datatype (name_of w))
+            | None -> ());
+            (* A record type can't be recursive by itself: it can be on a cycle only if the cycle passes through a datatype or codatatype, which is then what is recursive, while the record is just an abbreviation.  Otherwise its eta-expansion would never end.  As with positivity, a cycle of records that passes through a whole entity, such as a family of records defined by recursion, might be justified by termination of that recursion, and one that passes through an unknown edge might pass through another datatype (as in "sig (l : List R)"), so we only warn about these. *)
+            let loc_in (rc : component) =
+              List.find_map
+                (fun (l : Recursion.located) ->
+                  if VertexMap.mem l.source rc.members && VertexMap.mem l.target rc.members then
+                    l.loc
+                  else None)
+                located in
+            let record_warning =
+              VertexMap.fold
+                (fun v () warning ->
+                  if is_record v then
+                    let rc =
+                      component ~through:(fun w cls -> is_record w && cls <> Recursion.Unknown) v
+                    in
+                    if rc.cyclic then fatal ?loc:(loc_in rc) (Recursive_record (`Error, name_of v))
+                    else
+                      match warning with
+                      | Some _ -> warning
+                      | None ->
+                          let rc =
+                            component ~through:(fun w _ -> (not (is_node w)) || is_record w) v in
+                          if rc.cyclic then Some (loc_in rc, name_of v) else None
+                  else warning)
+                c.members None in
+            (* We give at most one warning for each component. *)
+            (match
+               List.find_opt
+                 (fun (_, w, cls) ->
+                   match (cls, w) with
+                   | Recursion.Unknown, _ | Negative, Recursion.Whole _ -> true
+                   | _ -> false)
+                 edges
+             with
+            | Some e -> emit ?loc:(loc_of e) (Unchecked_positivity name)
             | None -> (
-                match
-                  List.find_opt
-                    (fun (_, w, cls) ->
-                      match (cls, w) with
-                      | Recursion.Unknown, _ | Negative, Recursion.Whole _ -> true
-                      | _ -> false)
-                    edges
-                with
-                | Some e -> emit ?loc:(loc_of e) (Unchecked_positivity name)
+                match record_warning with
+                | Some (loc, r) -> emit ?loc (Recursive_record (`Warning, r))
                 | None -> ()));
             VertexMap.union (fun _ () () -> Some ()) checked c.members)
       VertexMap.empty starts in
@@ -1127,7 +1167,7 @@ and check_inner : type mode a b s.
                 fatal (Unimplemented "general higher-dimensional types in HOTT: use glue")
             | _ ->
                 let Eq = eq_of_ins_zero ins in
-                codata_node @@ fun node ->
+                codata_node Noeta @@ fun node ->
                 check_codata status ctx `Opaque Noeta node hints tyargs Emp
                   (Fibrancy.Codata.empty dim dim (Ctx.tctx ctx) Noeta
                      (readback_neu ctx (head_of_potential head) apps))
@@ -1154,7 +1194,7 @@ and check_inner : type mode a b s.
                 match has_higher_fields with
                 | Some () -> fatal (Unimplemented "higher fields in record types: use codata")
                 | None ->
-                    codata_node @@ fun node ->
+                    codata_node Eta @@ fun node ->
                     check_codata status ctx opacity Eta node hints tyargs Emp
                       (Fibrancy.Codata.empty dim dim (Ctx.tctx ctx) Eta
                          (readback_neu ctx (head_of_potential head) apps))
@@ -1170,7 +1210,7 @@ and check_inner : type mode a b s.
                 let Eq = eq_of_ins_zero ins in
                 let (Vars (af, vars)) =
                   vars_of_names (fun j -> Wrong_boundary_of_record j) xs.loc dim xs.value in
-                codata_node @@ fun node ->
+                codata_node Eta @@ fun node ->
                 check_record status dim ctx opacity node hints tyargs vars Emp Zero af Emp
                   (Fibrancy.Codata.empty dim dim (Ctx.tctx ctx) Eta
                      (readback_neu ctx (head_of_potential head) apps))
@@ -3096,12 +3136,19 @@ and get_indices : type mode hmode1 hmode2 a b any1 any2.
   | Some (Ok ()) -> Vec.of_list tms
 
 (* A codatatype or record type declaration is a node in the occurrence graph (see Recursion), whose edges are the occurrences in its field types. *)
-and codata_node : type mode b.
-    (Recursion.node -> (mode, b, potential) term) -> (mode, b, potential) term =
- fun f ->
+and codata_node : type mode b et.
+    (potential, et) eta ->
+    (Recursion.node -> (mode, b, potential) term) ->
+    (mode, b, potential) term =
+ fun eta f ->
   let node = Recursion.new_node () in
   let tm, dirt = Recursion.scope @@ fun () -> f node in
-  Recursion.finish_node node dirt;
+  Recursion.finish_node
+    ~record:
+      (match eta with
+      | Eta -> true
+      | Noeta -> false)
+    node dirt;
   tm
 
 (* Check the type of a field of a codatatype or record type, classifying the occurrences in it like those in a constructor argument type of a datatype (see check_tel).  However, a field of a codatatype is more like a function than like a component of a finite tuple, so its head is only positive rather than direct. *)

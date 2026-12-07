@@ -276,3 +276,62 @@ like constructor argument types.
    1 | def List (A : Type) : Type ≔ data [ nil. | cons. (_ : A) (_ : List A) ] def R : Type ≔ sig ( l : List R )
      ^ can't yet check that type R is strictly positive (or that a function it uses terminates)
   
+
+A record type can't be recursive, except through a datatype or codatatype.
+
+  $ narya -e 'def R : Type ≔ sig ( x : R )'
+   ￫ error[E1511]
+   ￭ command-line exec string
+   1 | def R : Type ≔ sig ( x : R )
+     ^ record type R is recursive, other than through a datatype or codatatype
+  
+  [1]
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def R : Type ≔ sig ( x : ℕ, f : ℕ → R )'
+   ￫ error[E1511]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def R : Type ≔ sig ( x : ℕ, f : ℕ → R )
+     ^ record type R is recursive, other than through a datatype or codatatype
+  
+  [1]
+
+  $ narya -e 'def R : Type ≔ sig ( x : S ) and S : Type ≔ sig ( y : R )'
+   ￫ error[E1511]
+   ￭ command-line exec string
+   1 | def R : Type ≔ sig ( x : S ) and S : Type ≔ sig ( y : R )
+     ^ record type R is recursive, other than through a datatype or codatatype
+  
+  [1]
+
+  $ narya -e 'def F : Type ≔ R and R : Type ≔ sig ( x : F )'
+   ￫ error[E1511]
+   ￭ command-line exec string
+   1 | def F : Type ≔ R and R : Type ≔ sig ( x : F )
+     ^ record type R is recursive, other than through a datatype or codatatype
+  
+  [1]
+
+  $ narya -v -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ z. | c. (_ : R) ] and R : Type ≔ sig ( a : D, b : D ) def C : Type ≔ codata [ x .f : R2 ] and R2 : Type ≔ sig ( a : C, b : ℕ )'
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constants defined mutually:
+       D
+       R
+  
+   ￫ info[I0000]
+   ￮ constants defined mutually:
+       C
+       R2
+  
+
+A family of record types defined by recursion, or a recursive occurrence inside
+another type family, gives only a warning.
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def Covec (A : Type) (n : ℕ) : Type ≔ match n [ zero. ↦ sig () | suc. n ↦ sig ( car : A, cdr : Covec A n ) ]'
+   ￫ warning[W1512]
+   ￭ command-line exec string
+   1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def Covec (A : Type) (n : ℕ) : Type ≔ match n [ zero. ↦ sig () | suc. n ↦ sig ( car : A, cdr : Covec A n ) ]
+     ^ can't yet check that record type Covec is not recursive (or that a function it uses terminates)
+  

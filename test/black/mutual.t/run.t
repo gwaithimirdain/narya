@@ -54,6 +54,11 @@
    ￫ info[I0000]
    ￮ constant even_odd_type defined
   
+   ￫ warning[W1512]
+   ￭ $TESTCASE_ROOT/even_odd_rec_canonical.ny
+   16 |   | suc. n ↦ sig (odd_suc : even_odd .even n)
+      ^ can't yet check that record type even_odd is not recursive (or that a function it uses terminates)
+  
    ￫ info[I0000]
    ￮ constant even_odd defined
   

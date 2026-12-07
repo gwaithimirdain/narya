@@ -285,6 +285,7 @@ module Code = struct
     | Missing_constructor_type : Constr.t -> t
     | Nonpositive_datatype : printable option -> t
     | Unchecked_positivity : printable option -> t
+    | Recursive_record : [ `Error | `Warning ] * printable option -> t
     | Locked_variable : t
     | Hidden_variable : [ `Key | `Lock ] -> t
     | Missing_key : ('dom1, 'mu1, 'cod1) Modality.t * ('dom2, 'mu2, 'cod2) Modality.t -> t
@@ -489,6 +490,8 @@ module Code = struct
     | Missing_constructor_type _ -> Error
     | Nonpositive_datatype _ -> Error
     | Unchecked_positivity _ -> Warning
+    | Recursive_record (`Error, _) -> Error
+    | Recursive_record (`Warning, _) -> Warning
     | Locked_variable -> Error
     | Hidden_variable _ -> Error
     | Missing_key _ -> Error
@@ -681,6 +684,8 @@ module Code = struct
     | Missing_constructor_type _ -> "E1506"
     | Nonpositive_datatype _ -> "E1509"
     | Unchecked_positivity _ -> "W1510"
+    | Recursive_record (`Error, _) -> "E1511"
+    | Recursive_record (`Warning, _) -> "W1512"
     | Lower_and_higher_methods_in_codata _ -> "E1507"
     | Invalid_self_variable_type _ -> "E1508"
     (* Tactics *)
@@ -1277,6 +1282,18 @@ module Code = struct
           textf
             "type %a is not strictly positive: it occurs recursively in the domain of a function-type"
             pp_printed (print d)
+      | Recursive_record (`Error, None) ->
+          text "record type is recursive, other than through a datatype or codatatype"
+      | Recursive_record (`Error, Some r) ->
+          textf "record type %a is recursive, other than through a datatype or codatatype"
+            pp_printed (print r)
+      | Recursive_record (`Warning, None) ->
+          text
+            "can't yet check that record type is not recursive (or that a function it uses terminates)"
+      | Recursive_record (`Warning, Some r) ->
+          textf
+            "can't yet check that record type %a is not recursive (or that a function it uses terminates)"
+            pp_printed (print r)
       | Unchecked_positivity None ->
           text
             "can't yet check that type is strictly positive (or that a function it uses terminates)"

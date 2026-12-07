@@ -246,6 +246,11 @@ General displayed coinductives
    ￫ info[I0000]
    ￮ constant ℕ defined
   
+   ￫ warning[W1512]
+   ￭ $TESTCASE_ROOT/higher-display.ny
+   10 |     ∂x : ∂ n A,
+      ^ can't yet check that record type ∂ is not recursive (or that a function it uses terminates)
+  
    ￫ info[I0000]
    ￮ constants defined mutually:
        ∂
