@@ -88,6 +88,32 @@ The same goes for higher-dimensional function-types.
    ￮ constant E defined
   
 
+And for modal function-types, while a modal argument is positive.
+
+  $ narya -e 'option modal ≔ spatial def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ z. | c. (_ : (x :♭| D) → ℕ) ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | option modal ≔ spatial def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ z. | c. (_ : (x :♭| D) → ℕ) ]
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -e 'option modal ≔ spatial def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ z. | c. (_ :♭| D → ℕ) ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | option modal ≔ spatial def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ z. | c. (_ :♭| D → ℕ) ]
+     ^ type D is not strictly positive: it occurs recursively in the domain of a function-type
+  
+  [1]
+
+  $ narya -v -e 'option modal ≔ spatial def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def D : Type ≔ data [ z. | c. (_ : (x :♭| ℕ) → D) | d. (_ :♭| D) ]'
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant D defined
+  
+
 Also through a mutual definition, a let-binding, a definition that is not a
 datatype, a branch of a case tree, a datatype defined inside a constructor type,
 or a let rec.
