@@ -496,6 +496,21 @@ Currently there is only one configuration option for the code formatter: whether
 It is possible to turn off the code formatter.  Unsetting the Emacs customization variable ``narya-reformat-commands`` will turn off reformatting in ProofGeneral, and the command-line option ``-no-reformat`` will turn off reformatting of input files.  However, if you don't like the way Narya reformats your code, I would appreciate it if you give me feedback about this rather than (or, at least, in addition to) turning it off entirely.  If ``narya-reformat-commands`` is turned off, you can manually reformat a command in the processed region with ``C-M-q``.  (Reformatting unprocessed commands would be too error-prone, as noted above: Narya wouldn't be able to tell which notations are in scope.)
 
 
+VS Code extension
+-----------------
+
+As an alternative to ProofGeneral, there is an *experimental* extension for VS Code called `narya-lsp <https://github.com/gwaithimirdain/narya-lsp>`_, which is developed in a separate repository; see :ref:`Installing VS Code extension` for how to install it.  It includes its own copy of Narya, and provides:
+
+- Errors reported as you write, with a panel for goals and messages.
+- Step-by-step processing and undo, as in ProofGeneral.
+- Commands to solve and split holes and to display their goals and contexts.
+- Suggestions for the hole under the cursor, and a search for terms that solve a hole.
+- Jumping to definitions, types on hover, and semantic highlighting.
+- Unicode input (e.g. ``\to`` for →) and reformatting.
+
+The keys, settings, and details of each feature are described in the extension's own `manual <https://github.com/gwaithimirdain/narya-lsp/blob/master/MANUAL.md>`_ rather than here.  Being experimental, the extension is likely to change substantially, and it may lag behind changes to Narya itself.  Most of the rest of this documentation describes interaction in terms of ProofGeneral, which remains the recommended interface.  Please report problems with the extension at `its own issue tracker <https://github.com/gwaithimirdain/narya-lsp/issues>`_.
+
+
 jsNarya
 -------
 

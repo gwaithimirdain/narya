@@ -14,6 +14,8 @@ In addition to installing the basic Narya executable, the following are highly r
 - :ref:`Installing ctags` for jumping to the definition of constants in a source tree.
 - Further :ref:`Configuration` options.
 
+If you prefer VS Code to Emacs, there is also an experimental :ref:`VS Code extension <Installing VS Code extension>`, which comes with its own copy of Narya and so does not require installing anything else.
+
 We have tried to make the installation process as easy and painless as possible.  If you run into any problems, please ask for help!  See :ref:`Support and community` for places to ask.
 
 
@@ -535,3 +537,19 @@ For Vim users
 ^^^^^^^^^^^^^
 
 Unfortunately, there is no analogue of ProofGeneral for Vim.  However, you can install the package `Evil <https://github.com/emacs-evil/evil>`_ to enable Vim-style key commands in Emacs.
+
+
+.. _Installing VS Code extension:
+
+Installing the VS Code extension
+--------------------------------
+
+There is an experimental extension for `VS Code <https://code.visualstudio.com/>`_ called `narya-lsp <https://github.com/gwaithimirdain/narya-lsp>`_, maintained in a separate repository.  Narya is built into the extension, so there is no need to install Narya separately, and none of the above instructions for Emacs and ProofGeneral are needed.
+
+The extension is not yet on the VS Code Marketplace.  To install it, download the ``.vsix`` file for your platform from its `releases page <https://github.com/gwaithimirdain/narya-lsp/releases>`_ and run
+
+.. code-block:: bash
+
+   code --install-extension narya-lsp-PLATFORM-VERSION.vsix
+
+Then open a file with the ``.ny`` extension.  There are packages for Linux (x86-64), MacOS (Apple silicon and Intel), and Windows (x86-64, not requiring WSL), although so far only the Linux one has been used much.  Each version of the extension contains one particular version of Narya, which may be older than the current ``master`` branch.  See the `narya-lsp README <https://github.com/gwaithimirdain/narya-lsp#readme>`_ for up-to-date instructions, and :ref:`here <VS Code extension>` for what the extension does.
