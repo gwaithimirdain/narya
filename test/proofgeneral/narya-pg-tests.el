@@ -303,16 +303,22 @@ and modal ≔ spatial"
   "Agreeing to restart Narya when retracting the \"option\" command kills it.
 Then the buffer can be processed again with different options."
   (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    ;; Process all of the buffer the first time, and part of it the second.
+    ;; In the latter case killing Narya retracts the buffer (since
+    ;; `proof-no-fully-processed-buffer' is set), which mustn't ask again.
     (narya-pg-test-process)
-    (should (narya-pg-test-answering t
-              (narya-pg-test-retract-to nil)))
-    (should-not (proof-shell-live-buffer))
-    (should (proof-locked-region-empty-p))
-    (goto-char (point-min))
-    (search-forward "spatial")
-    (replace-match "cospatial")
-    (narya-pg-test-process)
-    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
+    (dolist (partial '(nil t))
+      (when partial (narya-pg-test-retract-to "axiom a"))
+      (should (equal (narya-pg-test-answering t
+                       (narya-pg-test-retract-to nil))
+                     '("Retracting \"option\" commands requires restarting Narya.  Restart it? ")))
+      (should-not (proof-shell-live-buffer))
+      (should (proof-locked-region-empty-p))
+      (goto-char (point-min))
+      (search-forward (if partial "cospatial" "spatial"))
+      (replace-match (if partial "spatial" "cospatial"))
+      (narya-pg-test-process)
+      (should (string-match-p "axiom a assumed" (narya-pg-test-response))))))
 
 (ert-deftest narya-pg-options-before-query ()
   "A query processes the \"option\" command first, so that it fixes the type theory."
@@ -324,7 +330,11 @@ Then the buffer can be processed again with different options."
                                (search-forward "spatial")
                                (point))))
     (proof-shell-invisible-command "echo Type⁽ᵖ⁾" t)
-    (should (string-match-p "Type⁽ᵖ⁾" (narya-pg-test-response)))))
+    (should (string-match-p "Type⁽ᵖ⁾" (narya-pg-test-response)))
+    ;; Exiting Narya retracts the partly processed buffer, including the
+    ;; "option" command, without asking.
+    (should (equal (narya-pg-test-answering t (proof-shell-exit t)) nil))
+    (should (proof-locked-region-empty-p))))
 
 ;;; Messages issued before the first prompt
 

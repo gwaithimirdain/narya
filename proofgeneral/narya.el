@@ -828,16 +828,24 @@ shown with this response after all, by the advice
 ;; without restarting Narya.  When a retraction would retract it, we
 ;; offer to do that instead.  Otherwise we refuse, which also prevents an
 ;; edit in the locked region that would have caused the retraction.
+;;
+;; Killing Narya (whether by restarting it here or otherwise) deactivates
+;; scripting, which retracts a partly processed buffer (and with
+;; `proof-no-fully-processed-buffer', also a fully processed one).  Then we
+;; do nothing: Narya needn't be told, and the locked regions and holes are
+;; cleared once it's gone.  Asking again would restart Narya recursively.
 (define-advice proof-retract-target
     (:around (orig target undo-action displayflags) narya-options)
-  (if (and (eq proof-assistant-symbol 'narya)
-           (cl-some (lambda (ovl) (narya-option-command-p (overlay-get ovl 'cmd)))
-                    (overlays-in (span-start target) (proof-unprocessed-begin))))
-      (if (y-or-n-p "Retracting \"option\" commands requires restarting Narya.  Restart it? ")
-          ;; Killing the process removes the locked regions of all buffers.
-          (proof-shell-exit t)
-        (user-error "\"option\" commands can't be retracted without restarting Narya"))
-    (funcall orig target undo-action displayflags)))
+  (cond
+   ((not (and (eq proof-assistant-symbol 'narya)
+              (cl-some (lambda (ovl) (narya-option-command-p (overlay-get ovl 'cmd)))
+                       (overlays-in (span-start target) (proof-unprocessed-begin)))))
+    (funcall orig target undo-action displayflags))
+   (proof-shell-exit-in-progress nil)
+   ((y-or-n-p "Retracting \"option\" commands requires restarting Narya.  Restart it? ")
+    ;; Killing the process removes the locked regions of all buffers.
+    (proof-shell-exit t))
+   (t (user-error "\"option\" commands can't be retracted without restarting Narya"))))
 
 ;; Interactive commands
 
