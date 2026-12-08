@@ -448,6 +448,56 @@ For `after-change-functions' in Narya-mode buffers."
 
 (add-hook 'proof-state-change-hook #'narya-clear-error-highlights-on-visible-cmd)
   
+(defvar narya-startup-output nil
+  "Output printed by Narya before its first prompt that hasn't been shown yet.
+This consists of diagnostics, such as warnings about deprecated
+command-line flags, issued while Narya started up.  ProofGeneral ignores
+everything before the first prompt, so `narya-save-startup-output' saves
+it here, and `narya-display-response' shows it with the first response.")
+
+(defun narya-save-startup-output ()
+  "Save the output that Narya printed before its first prompt, if any.
+For `proof-shell-init-hook', which is run in the shell buffer once the
+first prompt has been seen and `proof-marker' set after it."
+  (when (eq proof-assistant-symbol 'narya)
+    (setq narya-startup-output
+          (save-excursion
+            (goto-char proof-marker)
+            (when (re-search-backward proof-shell-annotated-prompt-regexp nil t)
+              (let ((str (string-trim-right
+                          (buffer-substring-no-properties (point-min) (point)))))
+                (unless (string-blank-p str) str)))))))
+
+(add-hook 'proof-shell-init-hook #'narya-save-startup-output)
+
+(defun narya-display-response (flags str)
+  "Display the response STR, as `proof-shell-display-output-as-response' does.
+If there is output from Narya's startup that hasn't been shown, put it
+first.  It waits for a response that will actually be displayed, and
+skips those of commands flagged with `narya-no-startup-output', such as
+the \"chdir\" sent on activating scripting, whose response is
+immediately replaced by that of the next command."
+  (when (and narya-startup-output
+             (not (memq 'no-response-display flags))
+             (not (memq 'narya-no-startup-output flags)))
+    (setq str (if (string-blank-p str)
+                  narya-startup-output
+                (concat narya-startup-output "\n\n" str))
+          narya-startup-output nil))
+  (proof-shell-display-output-as-response flags str))
+
+(define-advice proof-add-to-queue
+    (:after (&rest _) narya-startup-output)
+  "Show Narya's startup output if this sends nothing to Narya.
+This happens if scripting was activated, sending the \"chdir\", to
+process only comments, as at the beginning of a buffer that starts with
+a comment.  Then there is no other response for the startup output to
+go with, so we display it again with the response to the \"chdir\"."
+  (when (and (eq proof-assistant-symbol 'narya)
+             narya-startup-output
+             (null proof-action-list))
+    (narya-display-response nil (or proof-shell-last-response-output ""))))
+
 (defun narya-handle-output (_cmd string)
   "Parse and handle Narya's output STRING.
 If called with an invisible command (such as `solve'), store hole data
@@ -488,7 +538,7 @@ handling in Proof General."
                     (byte-to-position (+ cmd-start-bytes end-byte)))))))
             ;; We nil it out so that subsequent invisible commands won't see it.
             (setq narya-current-error-start nil))
-          (proof-shell-display-output-as-response flags (substring string rstart rend)))
+          (narya-display-response flags (substring string rstart rend)))
       ;; If no errors, proceed with normal processing.
       ;; Check for the goals marker in the output, setting positions to slice
       ;; out goals and data sections.
@@ -577,7 +627,7 @@ handling in Proof General."
       ;; Handle the goals section output if `proof-shell-exec-loop` is active
       (when (proof-shell-exec-loop)
         (setq proof-shell-last-goals-output (substring string gstart gend))
-        (proof-shell-display-output-as-response flags (substring string rstart rend))
+        (narya-display-response flags (substring string rstart rend))
         (unless (memq 'no-goals-display flags)
           ;; In May 2025, pg-goals-display added a third argument.  For now, we stay backwards-compatible.
           (if (= (car (func-arity 'pg-goals-display)) 3)
@@ -727,10 +777,20 @@ handling in Proof General."
     (comment-region-default beg end arg)))
 
 (defun narya-chdir-to-current-file ()
-  "Change Narya's current directory to that of the current buffer file."
-  (proof-shell-invisible-command
-   (concat "chdir " (prin1-to-string (file-name-directory (buffer-file-name))))
-   t))
+  "Change Narya's current directory to that of the current buffer file.
+This is sent when scripting is activated.  Unless that was done
+interactively, as by `proof-toggle-active-scripting', it is usually just
+before a command whose response replaces the one to this, so it is
+flagged as not getting Narya's startup output; see
+`narya-display-response'.  If no command follows, the startup output is
+shown with this response after all, by the advice
+`proof-add-to-queue@narya-startup-output'."
+  (defvar activated-interactively)    ; bound by `proof-activate-scripting'
+  (apply #'proof-shell-invisible-command
+         (concat "chdir " (prin1-to-string (file-name-directory (buffer-file-name))))
+         t nil
+         (unless (and (boundp 'activated-interactively) activated-interactively)
+           '(narya-no-startup-output))))
 
 (defun narya-mode-extra-config ()
   (set (make-local-variable 'block-comment-start) "{` ")

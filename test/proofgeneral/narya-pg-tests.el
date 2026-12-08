@@ -326,6 +326,75 @@ Then the buffer can be processed again with different options."
     (proof-shell-invisible-command "echo Type⁽ᵖ⁾" t)
     (should (string-match-p "Type⁽ᵖ⁾" (narya-pg-test-response)))))
 
+;;; Messages issued before the first prompt
+
+(defconst narya-pg-test-deprecated-args '("-proofgeneral" "-arity" "2")
+  "Arguments for narya that make it warn about a deprecated flag on startup.")
+
+(ert-deftest narya-pg-startup-warning ()
+  "A warning issued before the first prompt is shown with the first response.
+It isn't shown again after the next command."
+  (narya-pg-test-with-buffer "axiom A : Type\n\naxiom a : A\n"
+    (let ((narya-prog-args narya-pg-test-deprecated-args))
+      (narya-pg-test-process)
+      (let ((response (narya-pg-test-response)))
+        (should (string-match-p "E0110" response))
+        (should (string-match-p "axiom a assumed" response)))
+      (proof-shell-invisible-command "echo A" t)
+      (should-not (string-match-p "E0110" (narya-pg-test-response))))))
+
+(ert-deftest narya-pg-startup-warning-query ()
+  "A warning issued before the first prompt is shown with the response to a query."
+  (narya-pg-test-with-buffer "axiom A : Type\n"
+    (let ((narya-prog-args narya-pg-test-deprecated-args))
+      (proof-shell-invisible-command "echo Type" t)
+      (let ((response (narya-pg-test-response)))
+        (should (string-match-p "E0110" response))
+        (should (string-match-p "Type" response))))))
+
+(ert-deftest narya-pg-startup-warning-comment ()
+  "A warning issued before the first prompt is shown on processing only a comment.
+Then it isn't shown again with the response to the next command."
+  (narya-pg-test-with-buffer "{` A comment `}\n\naxiom A : Type\n"
+    (let ((narya-prog-args narya-pg-test-deprecated-args))
+      (goto-char (point-min))
+      (search-forward "`}")
+      (setq narya-pg-test-sent nil)
+      (proof-assert-until-point)
+      (narya-pg-test-wait)
+      (should (equal (narya-pg-test-take-sent) nil))
+      (should (string-match-p "E0110" (narya-pg-test-response)))
+      (narya-pg-test-process)
+      (should (equal (narya-pg-test-take-sent) '("axiom A : Type")))
+      (let ((response (narya-pg-test-response)))
+        (should-not (string-match-p "E0110" response))
+        (should (string-match-p "axiom A assumed" response))))))
+
+(ert-deftest narya-pg-startup-warning-toggle ()
+  "A warning issued before the first prompt is shown on toggling scripting on.
+Then it isn't shown again with the response to the next command."
+  (narya-pg-test-with-buffer "axiom A : Type\n"
+    (let ((narya-prog-args narya-pg-test-deprecated-args))
+      (setq narya-pg-test-sent nil)
+      (call-interactively #'proof-toggle-active-scripting)
+      (narya-pg-test-wait)
+      (should (eq proof-script-buffer (current-buffer)))
+      (should (equal (narya-pg-test-take-sent) nil))
+      (should (string-match-p "E0110" (narya-pg-test-response)))
+      (narya-pg-test-process)
+      (should (equal (narya-pg-test-take-sent) '("axiom A : Type")))
+      (let ((response (narya-pg-test-response)))
+        (should-not (string-match-p "E0110" response))
+        (should (string-match-p "axiom A assumed" response))))))
+
+(ert-deftest narya-pg-no-startup-output ()
+  "Without anything printed before the first prompt, responses are unchanged."
+  (narya-pg-test-with-buffer "axiom A : Type\n\naxiom a : A\n"
+    (narya-pg-test-process)
+    (should-not narya-startup-output)
+    (should (string-prefix-p " ￫ info[I0001]\n ￮ axiom a assumed"
+                             (narya-pg-test-response)))))
+
 ;;; Solving holes
 
 (defun narya-pg-test-solve (term)
