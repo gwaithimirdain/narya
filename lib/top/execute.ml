@@ -238,7 +238,9 @@ let end_option_block (declared : Options.t Asai.Range.located option) =
 let declare_option (opts : Options.t Asai.Range.located) =
   match Versioned.get Options.state with
   | `Closed -> fatal ?loc:opts.loc Option_not_at_start
-  | `Open -> end_option_block (Some opts)
+  | `Open ->
+      end_option_block (Some opts);
+      emit (Options_set opts.value)
 
 (* How a source treats the end of its option block.  Files and strings end it at the end of the source if not before.  Interactive and ProofGeneral input arrives one command at a time, each a separate source, so its option block can only end with an "option" command or a command that depends on the type theory. *)
 type block = [ `File | `String | `Interactive ]

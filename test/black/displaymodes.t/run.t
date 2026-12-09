@@ -63,6 +63,9 @@ The flag -show-modes has the same effect, and -hide-modes is the default:
 It can also be turned off and toggled:
 
   $ narya -v -e "$TCONN" -e "$D" -e "display modes ≔ toggle" -e "echo D" -e "display modes ≔ toggle" -e "echo D" -e "display modes ≔ on" -e "echo D" -e "display modes ≔ off" -e "echo D"
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ tconn
+  
    ￫ info[I0001]
    ￮ axiom D assumed
   
@@ -108,6 +111,9 @@ definition containing it:
   > show holes
   > EOF
   $ narya -v -e "$TCONN" -fake-interact=hole.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ tconn
+  
    ￫ info[I0001]
    ￮ axiom k assumed
   

@@ -1,8 +1,14 @@
   $ rm -f *.nyo
 
   $ narya -v univalence.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0003]
    ￮ loading file: $TESTCASE_ROOT/isfibrant.ny
+  
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0000]
    ￮ constant isFibrant defined
@@ -63,6 +69,9 @@
   
    ￫ info[I0003]
    ￮ loading file: $TESTCASE_ROOT/bookhott.ny
+  
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0007]
    ￮ section eq opened
@@ -190,6 +199,9 @@
    ￫ info[I0003]
    ￮ loading file: $TESTCASE_ROOT/hott_bookhott.ny
   
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0000]
    ￮ constant Id_eq defined
   
@@ -210,6 +222,9 @@
   
    ￫ info[I0003]
    ￮ loading file: $TESTCASE_ROOT/fibrant_types.ny
+  
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0000]
    ￮ constant ⊤ defined
@@ -504,6 +519,9 @@
    ￫ info[I0003]
    ￮ loading file: $TESTCASE_ROOT/homotopy.ny
   
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0000]
    ￮ constant isContr defined
   
@@ -563,6 +581,9 @@
   
 
   $ narya -v univalence_ee.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0004]
    ￮ file loaded: $TESTCASE_ROOT/isfibrant.ny (compiled)
   
@@ -649,6 +670,9 @@
       (B12 (A12 .f .liftl a11) .f .trr (f10 (A12 .f .trl a11)))
   
   $ narya -v fibrant_sqrt.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0004]
    ￮ file loaded: $TESTCASE_ROOT/isfibrant.ny (compiled)
   

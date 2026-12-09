@@ -1,6 +1,9 @@
 Composition of modal operators is preserved up to isomorphism:
 
   $ narya -v compose.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ composable functors
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -43,6 +46,9 @@ A transparent modal operator preserves the empty type and binary disjoint
 unions up to isomorphism:
 
   $ narya -v preserve.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -357,6 +363,9 @@ Declaring ○ 'nonrecursive' is still not enough for a recursive datatype; 'any'
   [1]
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ any) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ any)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -373,6 +382,9 @@ instance of the family being defined.  ℕ is finitary; a W-type, whose construc
 whole B-indexed family of predecessors, is not.
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ finitary)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -417,6 +429,9 @@ of a type that is itself an instance of the family.
 The modality is named as the user writes it, so a renaming applies to the clause too.
 
   $ narya -v -e 'option modal ≔ functor (modalities ≔ c, transparent c ≔ any) axiom A : DomType'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (modalities ≔ c, transparent c ≔ any)
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   

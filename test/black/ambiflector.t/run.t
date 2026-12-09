@@ -1,4 +1,7 @@
   $ narya -v ambiflector.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ ambiflector
+  
    ￫ info[I0000]
    ￮ constant counit defined
   
@@ -131,6 +134,9 @@ Under arity 1, using a ♮-locked argument filters out the parametric dimension,
 -discrete-tconn's △◇.
 
   $ narya -v discrete_ambiflector.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 1, modal ≔ ambiflector (discrete ≔ p)
+  
    ￫ info[I0001]
    ￮ axiom X assumed
   

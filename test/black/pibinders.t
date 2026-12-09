@@ -19,6 +19,9 @@ A group of variables in a pi-type sharing a domain, such as "(x y : A)", binds a
 A hole in the shared domain is created only once, and is shared by all the variables.
 
   $ narya -v pi.ny -fake-interact 'def t : (x y : ?) → Type ≔ ?  solve 0 ≔ A  echo t'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -56,6 +59,9 @@ A hole in the shared domain is created only once, and is shared by all the varia
 The same is true for a modal domain.
 
   $ narya -v pi.ny -fake-interact 'def t : (x y :♭| ?) → Type ≔ ?  solve 0 ≔ A  echo t'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -152,6 +158,9 @@ The same goes for the parameters of a definition or axiom, and the arguments of 
   
 
   $ narya -v pi.ny -fake-interact 'def t (x y : ?) : Type ≔ Type  solve 0 ≔ A  echo t'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
