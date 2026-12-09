@@ -416,6 +416,17 @@ If the offer is declined, it isn't made again for the same values."
         (should (equal (narya-pg-test-answering nil (narya-pg-test-process)) nil))
         (should (equal narya-prog-args narya-pg-test-deprecated-args))))))
 
+(ert-deftest narya-pg-adds-proofgeneral-flag ()
+  "Narya is started with \"-proofgeneral\" even if `narya-prog-args' lacks it.
+The variable itself isn't changed."
+  (narya-pg-test-with-buffer "axiom A : Type\n\naxiom a : A\n"
+    (setq-local narya-prog-args '("-arity" "2"))
+    (narya-pg-test-process)
+    (should (equal (cdr (process-command (get-buffer-process proof-shell-buffer)))
+                   '("-proofgeneral" "-arity" "2")))
+    (should (equal narya-prog-args '("-arity" "2")))
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
+
 ;;; Messages issued before the first prompt
 
 (defconst narya-pg-test-deprecated-args '("-proofgeneral" "-arity" "2")

@@ -917,6 +917,19 @@ until one of the values changes."
             (setq narya-declined-prog-args nil))
         (setq narya-declined-prog-args (list narya-prog-args (cdr local)))))))
 
+;; Narya can only talk to ProofGeneral when given "-proofgeneral", so we
+;; make sure it is, even if `narya-prog-args' has been set (perhaps by
+;; local variables) without it.  We add it only while starting Narya,
+;; rather than changing the variable, which would then disagree with the
+;; local variables that set it (see `narya-check-prog-args').
+(define-advice proof-shell-start
+    (:around (orig &rest args) narya-proofgeneral-flag)
+  (if (and (eq proof-assistant-symbol 'narya)
+           (not (member "-proofgeneral" narya-prog-args)))
+      (let ((narya-prog-args (cons "-proofgeneral" narya-prog-args)))
+        (apply orig args))
+    (apply orig args)))
+
 ;; Each buffer may need Narya started differently: its "option" command
 ;; fixes the type theory, which a previous buffer may already have fixed
 ;; differently (or a query fixed with the default options), and
