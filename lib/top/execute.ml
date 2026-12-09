@@ -56,6 +56,8 @@ module Loadstate = struct
     source : string;
     (* Whether the current source is a file, and if so whether it was given on the command line or imported by another source, which determines what it may inherit if it has no "option" command (see fix_source_options). *)
     file_role : [ `Top | `Imported ] option;
+    (* Whether the current file, having no "option" command, inherited non-default options from the command line or the file importing it, which is deprecated.  Stored in compiled files to repeat the deprecation warning whenever they're loaded. *)
+    inherited_options : bool;
   }
 end
 
@@ -181,7 +183,10 @@ let fix_source_options ~(source : string)
       [ `Some of Options.t Asai.Range.located | `None | `Omitted of [ `Top | `Imported ] ]) =
   let flags = Flags.read () in
   let conflict loc other ds = fatal ?loc (Conflicting_options (source, other, ds)) in
-  let inherit_options opts = if opts <> Options.defaults then emit (Inherited_options source) in
+  let inherit_options opts =
+    if opts <> Options.defaults then (
+      emit (Inherited_options source);
+      Loading.modify (fun s -> { s with inherited_options = true })) in
   match Options.installed () with
   | None -> (
       let loc, opts =
@@ -295,6 +300,7 @@ let marshal (file : File.t) (filename : FilePath.filename) (digest : Digest.t) (
            Global.to_channel_origin chan (File file) [];
            Parser.Scope.to_channel chan trie [];
            Marshal.to_channel chan (Loading.get ()).actions [];
+           Marshal.to_channel chan (Loading.get ()).inherited_options [];
            Out_channel.output_string chan compiled_trailer;
            (* Closing flushes the channel, which can also fail. *)
            Out_channel.close chan
@@ -362,6 +368,9 @@ let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
               let trie = Parser.Scope.from_istream chan find_in_table in
               (* We check whether the compiled file had any actions, and issue a warning if so *)
               if (Istream.unmarshal chan : bool) then emit (Actions_in_compiled_file ofile);
+              (* And whether it inherited its options, which it would do again if loaded from source (since the options in force are the ones it was compiled with), so we give the same deprecation warning. *)
+              if (Istream.unmarshal chan : bool) then
+                emit (Inherited_options (Loading.get ()).source);
               (* We return the imports with their *new* file identifiers, since they will be stored with this file and copied into the imports of any file that imports it, hence also into its compiled file.  The old identifiers are only meaningful relative to the run that compiled this file, and in the current run they could belong to different files. *)
               Some (trie, unit_entry, Bwd.map (fun (_, ifile) -> (lookup ifile, ifile)) old_imports))
             else None
@@ -419,6 +428,7 @@ and load_file ?(check_imports = true) filename top =
               actions = false;
               source;
               file_role = Some (if top then `Top else `Imported);
+              inherited_options = false;
             }
         @@ fun () ->
         (* If there's a compiled version, and we aren't in source-only mode, and this file wasn't specified explicitly on the command-line, we try loading the compiled version. *)

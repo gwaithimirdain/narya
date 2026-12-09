@@ -160,6 +160,28 @@ with a deprecation warning, so here hott.ny is checked in the wrong theory.
   
   [1]
 
+The deprecation warning is repeated when such a file is loaded from its compiled version,
+since it would inherit the same options again if loaded from source.
+
+  $ rm -f *.nyo
+
+  $ narya inheritor.ny
+   ￫ warning[E2326]
+   ￮ deprecated: file 'noopts.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
+  
+  B
+    : Type
+  
+  $ narya inheritor.ny
+   ￫ warning[E2326]
+   ￮ deprecated: file 'noopts.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
+  
+  B
+    : Type
+  
+
 The whole set of options is validated at once, so the errors describe the configuration
 rather than depending on the order the settings were written in.
 

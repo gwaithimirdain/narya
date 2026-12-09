@@ -179,6 +179,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
           actions = false;
           source = "the command line";
           file_role = None;
+          inherited_options = false;
         }
     @@ fun () ->
     Mbwd.miter
