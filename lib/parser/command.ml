@@ -1604,7 +1604,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       (* The metavariables created, such as by let-bindings, have the same owner as the hole. *)
       let (ctm, recursion), summaries =
         Global.with_owner_of meta @@ fun () ->
-        Recursion.run_beingdefined beingdefined @@ fun () ->
+        Recursion.run ~beingdefined @@ fun () ->
         Recursion.with_resolution @@ fun () ->
         Recursion.entity (Recursion.meta meta) @@ fun () -> Check.check_leaf status ctx ptm ety
       in

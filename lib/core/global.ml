@@ -157,7 +157,7 @@ let link_definition f (Definition { mode; ty; tm; recursion }) =
     match tm with
     | `Axiom -> `Axiom
     | `Defined tm -> `Defined (Link.term f tm) in
-  let recursion = Option.map (Recursion.link_summary f) recursion in
+  let recursion = Option.map (Link.recursion_summary f) recursion in
   Definition { mode; ty; tm; recursion }
 
 type origin_entry =

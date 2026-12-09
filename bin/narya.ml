@@ -343,7 +343,9 @@ let () =
   try
     (* Note that the mode theory is not installed here: the type theory isn't fixed until the "option" command of the first source, if any, has been read.  See Top.install_options. *)
     let use_ansi = if !use_ansi then Some true else None in
-    run_top ?use_ansi ~install_hott:Hott.install @@ fun () ->
+    (* In ProofGeneral mode, messages issued while starting up, before the first prompt, are colored like all the later ones (see interact_pg); narya.el puts them in the response buffer. *)
+    run_top ?use_ansi:(if !proofgeneral then Some true else use_ansi) ~install_hott:Hott.install
+    @@ fun () ->
     (* Note: run_top executes the input files, so here we only have to do the interaction. *)
     Mbwd.miter
       (fun [ file ] ->

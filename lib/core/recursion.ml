@@ -74,30 +74,6 @@ let empty_summary = { nodes = IntMap.empty; edges = no_edges }
 let is_inert : summary -> bool =
  fun { nodes; edges } -> has_no_edges edges && IntMap.for_all (fun _ e -> has_no_edges e) nodes
 
-(* When "linking" a marshaled term unpickled from a compiled file, the constants and metavariables in nodes and summaries must have their file autonumbers replaced along with all the others occurring in terms (see Link). *)
-let link_entity : (File.t -> File.t) -> entity -> entity =
- fun f -> function
-  | Const c -> Const (Constant.remake f c)
-  | Meta (Wrap m) -> Meta (Wrap (Meta.remake f m))
-
-let link_node : (File.t -> File.t) -> node -> node =
- fun f { owner; index } -> { owner = link_entity f owner; index }
-
-let link_targets : (File.t -> File.t) -> TargetSet.t -> TargetSet.t =
- fun f s ->
-  TargetSet.map
-    (function
-      | Whole e -> Whole (link_entity f e)
-      | Node n -> Node (link_node f n))
-    s
-
-let link_edges : (File.t -> File.t) -> edges -> edges =
- fun f { direct; indirect } ->
-  { direct = link_targets f direct; indirect = link_targets f indirect }
-
-let link_summary : (File.t -> File.t) -> summary -> summary =
- fun f { nodes; edges } -> { nodes = IntMap.map (link_edges f) nodes; edges = link_edges f edges }
-
 (* An occurrence of an entity, with a way to find out, once it has been defined, which node (if any) the occurrence is an instance of.  A "bare" occurrence has no such way, and its target is the whole entity.  An occurrence at the head of an application is first recorded on its own, with a way to resolve it that doesn't know the arguments; we remember that it can be replaced by one that does (see [resolve_head]). *)
 type occurrence = { entity : entity; resolve : (unit -> node option) option; headless : bool }
 
@@ -214,7 +190,7 @@ end)
 let () =
   BeingDefined.register_printer (function `Read -> Some "unhandled Recursion.BeingDefined effect")
 
-(* The entity frames record the nodes of each entity whose definition is being checked.  The scopes are a stack of dirt accumulators.  A scope is opened around checking anything whose occurrences we want to know about: the definition of each entity, the argument telescope of each datatype constructor, each argument type in it, and the value of each let binding.  The pending list, if any, collects the raw summaries of the entities checked so far in the current command, to be resolved at its end.  Since these are mutable state confined to a dynamic extent, we implement them as a reader effect holding mutable state.  And we make them speculable so that holes in speculative branches don't persist. *)
+(* The entity frames record the nodes of each entity whose definition is being checked.  The scopes are a stack of dirt accumulators.  A scope is opened around checking anything whose occurrences we want to know about: the definition of each entity, the argument telescope of each datatype constructor, each argument type in it, and the value of each let binding.  The pending list, if any, collects the raw summaries of the entities checked so far in the current command, to be resolved at its end.  We make them speculable so that occurrences and holes in discarded speculations don't persist. *)
 type frame = { entity : entity; next : int; nodes : raw_edges IntMap.t; leaves : EntitySet.t }
 
 type stack = {
@@ -223,21 +199,11 @@ type stack = {
   pending : (entity * raw_summary) list option;
 }
 
-module Collector = Algaeff.Reader.Make (struct
-  type t = stack Speculable.t
-end)
+let collector : stack Speculable.t = Speculable.make { scopes = []; frames = []; pending = None }
 
-let () =
-  Collector.register_printer (function `Read -> Some "unhandled Recursion.Collector effect")
-
-(* Install handlers for both effects.  This is done once at top level with an empty being-defined set; the callers that know a real being-defined set (checking a "def" block, or solving a hole) re-wrap with "run_beingdefined" below. *)
-let run : type a. (unit -> a) -> a =
- fun f ->
-  BeingDefined.run ~env:Constant.Map.empty @@ fun () ->
-  Collector.run ~env:(Speculable.make { scopes = []; frames = []; pending = None }) f
-
-let run_beingdefined : type a. unit Constant.Map.t -> (unit -> a) -> a =
- fun beingdefined f -> BeingDefined.run ~env:beingdefined f
+(* Install handlers for the beingdefined effect.  This is done once at top level with an empty being-defined set, and again later from callers that know a real being-defined set (checking a "def" block, or solving a hole). *)
+let run : type a. ?beingdefined:unit Constant.Map.t -> (unit -> a) -> a =
+ fun ?(beingdefined = Constant.Map.empty) f -> BeingDefined.run ~env:beingdefined f
 
 let beingdefined () = BeingDefined.read ()
 let is_beingdefined : Constant.t -> bool = fun c -> Constant.Map.mem c (BeingDefined.read ())
@@ -246,8 +212,7 @@ let is_beingdefined : Constant.t -> bool = fun c -> Constant.Map.mem c (BeingDef
 let record : dirt -> unit =
  fun v ->
   if not (is_clean v) then
-    let s = Collector.read () in
-    Speculable.modify s (fun st ->
+    Speculable.modify collector (fun st ->
         match st.scopes with
         | [] -> st
         | top :: rest -> { st with scopes = merge v top :: rest })
@@ -262,8 +227,7 @@ let record_const : Constant.t -> (unit -> node option) -> unit =
 let record_hole : type mode a b s. leaf:bool -> (mode, a, b, s) Meta.t -> unit =
  fun ~leaf m ->
   if leaf then
-    let s = Collector.read () in
-    Speculable.modify s (fun st ->
+    Speculable.modify collector (fun st ->
         match st.frames with
         | [] -> st
         | frame :: frames ->
@@ -276,13 +240,12 @@ let record_hole : type mode a b s. leaf:bool -> (mode, a, b, s) Meta.t -> unit =
 (* Run a callback in a new scope, returning its result along with the dirt of that scope.  The dirt is *not* merged into the enclosing scope: the caller decides what to do with it, such as remembering it as the dirt of a let-bound variable, to be recorded when that variable is used, or classifying it with [argument_type] and recording the result.  We pop the scope even if the callback raises (e.g. a fatal error that will be caught and recovered from by Reporter.try_with, as when accumulating errors in the constructors of a datatype), to keep the stack balanced. *)
 let scope : type a. (unit -> a) -> a * dirt =
  fun f ->
-  let s = Collector.read () in
-  Speculable.modify s (fun st -> { st with scopes = clean :: st.scopes });
+  Speculable.modify collector (fun st -> { st with scopes = clean :: st.scopes });
   let pop () =
-    let st = Speculable.get s in
+    let st = Speculable.get collector in
     match st.scopes with
     | v :: scopes ->
-        Speculable.set s { st with scopes };
+        Speculable.set collector { st with scopes };
         v
     | [] -> clean in
   match f () with
@@ -294,8 +257,7 @@ let scope : type a. (unit -> a) -> a * dirt =
 (* Check the definition of an entity, returning the summary of its edges to be stored with it.  The occurrences in it are not resolved yet; if we are inside [with_resolution], they will be resolved at its end.  The occurrences in it are not recorded in any enclosing scope; the caller decides how to refer to the entity itself. *)
 let entity : type a. entity -> (unit -> a) -> a * summary =
  fun e f ->
-  let s = Collector.read () in
-  Speculable.modify s (fun st ->
+  Speculable.modify collector (fun st ->
       {
         st with
         scopes = clean :: st.scopes;
@@ -303,12 +265,12 @@ let entity : type a. entity -> (unit -> a) -> a * summary =
           { entity = e; next = 0; nodes = IntMap.empty; leaves = EntitySet.empty } :: st.frames;
       });
   let pop () =
-    let st = Speculable.get s in
+    let st = Speculable.get collector in
     match (st.scopes, st.frames) with
     | v :: scopes, frame :: frames ->
         let raw = { raw_nodes = frame.nodes; raw_leaves = frame.leaves; raw_edges = raw_edges v } in
         let pending = Option.map (fun p -> (e, raw) :: p) st.pending in
-        Speculable.set s { scopes; frames; pending };
+        Speculable.set collector { scopes; frames; pending };
         summarize unresolved raw
     | _ -> empty_summary in
   match f () with
@@ -320,12 +282,11 @@ let entity : type a. entity -> (unit -> a) -> a * summary =
 (* Run a callback that checks some definitions, returning also a function to resolve their occurrences, to be called once the definitions are stored.  It returns the resulting summaries for the caller to store. *)
 let with_resolution : type a. (unit -> a) -> a * (unit -> (entity * summary) list) =
  fun f ->
-  let s = Collector.read () in
-  let old = (Speculable.get s).pending in
-  Speculable.modify s (fun st -> { st with pending = Some [] });
+  let old = (Speculable.get collector).pending in
+  Speculable.modify collector (fun st -> { st with pending = Some [] });
   let pop () =
-    let st = Speculable.get s in
-    Speculable.set s { st with pending = old };
+    let st = Speculable.get collector in
+    Speculable.set collector { st with pending = old };
     Option.value st.pending ~default:[] in
   match f () with
   | result ->
@@ -337,19 +298,17 @@ let with_resolution : type a. (unit -> a) -> a * (unit -> (entity * summary) lis
 
 (* Allocate a new node for a datatype declaration that is a leaf of the entity currently being checked. *)
 let new_node () : node =
-  let s = Collector.read () in
-  let st = Speculable.get s in
+  let st = Speculable.get collector in
   match st.frames with
   | frame :: frames ->
-      Speculable.set s { st with frames = { frame with next = frame.next + 1 } :: frames };
+      Speculable.set collector { st with frames = { frame with next = frame.next + 1 } :: frames };
       { owner = frame.entity; index = frame.next }
   | [] -> Reporter.fatal (Anomaly "datatype outside of any definition")
 
 (* Record the edges of a node once its constructors have been checked. *)
 let finish_node : node -> dirt -> unit =
  fun node d ->
-  let s = Collector.read () in
-  Speculable.modify s (fun st ->
+  Speculable.modify collector (fun st ->
       {
         st with
         frames =

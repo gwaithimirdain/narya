@@ -342,7 +342,7 @@ module Code = struct
     | Invalid_section_name : string list -> t
     | No_such_section : t
     | Display_set : string * string -> t
-    | Option_set : string * string -> t
+    | Options_set : Options.t -> t
     | Break : t
     | Dependent : string -> t
     | Fatalize : string -> t
@@ -539,7 +539,7 @@ module Code = struct
     | Invalid_section_name _ -> Error
     | No_such_section -> Error
     | Display_set _ -> Info
-    | Option_set _ -> Info
+    | Options_set _ -> Info
     | Break -> Error
     | Dependent _ -> Error
     | Fatalize _ -> Error
@@ -766,7 +766,7 @@ module Code = struct
     | Section_opened _ -> "I0007"
     | Section_closed _ -> "I0008"
     | Split_term _ -> "I0009"
-    | Option_set _ -> "I0100"
+    | Options_set _ -> "I0100"
     | Display_set _ -> "I0101"
     (* Control of execution *)
     | Quit _ -> "I0200"
@@ -775,6 +775,31 @@ module Code = struct
     | Show _ -> "I9999"
 
   let debug_printing = true
+
+  (* Describe a complete set of type theory options in the syntax of an "option" command, except that higher observational type theory, which is specified by the absence of a "parametric" setting, is named explicitly.  The mode theory is always shown, even when it's the default trivial one. *)
+  let show_options (opts : Options.t) =
+    let paren_list xs = if xs = [] then "" else " (" ^ String.concat ", " xs ^ ")" in
+    let parametric =
+      if opts.hott then "higher observational type theory"
+      else
+        Printf.sprintf "parametric %c%s ≔ %d%s" opts.refl_char (paren_list opts.refl_names)
+          opts.arity
+          (if opts.internal then "" else " (external)") in
+    (* A discrete variant of a mode theory is selected by a "discrete" clause on its base theory. *)
+    let theory, discrete =
+      match Option.bind (Theories.find opts.theory) (fun e -> e.discrete_of) with
+      | Some base -> (base, [ Printf.sprintf "discrete ≔ %c" opts.refl_char ])
+      | None -> (opts.theory, []) in
+    let names label xs = if xs = [] then [] else [ label ^ " ≔ " ^ String.concat " " xs ] in
+    let clauses =
+      discrete
+      @ names "modes" opts.modes
+      @ names "modalities" opts.modalities
+      @ names "modalcells" opts.modalcells
+      @ List.map
+          (fun (m, t) -> Printf.sprintf "transparent %s ≔ %s" m (Modality.string_of_transparency t))
+          opts.transparencies in
+    Printf.sprintf "%s, modal ≔ %s%s" parametric (Theories.to_string theory) (paren_list clauses)
 
   let rec default_text (err : t) : text =
     (* We notice printing errors that occur while formatting this message, and later report them as part of the message. *)
@@ -1354,7 +1379,7 @@ module Code = struct
       | Section_opened prefix -> textf "section %s opened" (String.concat "." prefix)
       | Section_closed prefix -> textf "section %s closed" (String.concat "." prefix)
       | Display_set (setting, str) -> textf "display set %s to %s" setting str
-      | Option_set (setting, str) -> textf "option set %s to %s" setting str
+      | Options_set opts -> textf "options set: %s" (show_options opts)
       | No_such_section -> text "no section here to end"
       | Invalid_section_name name -> textf "invalid section name: %s" (String.concat "." name)
       | Break -> text "user interrupt"

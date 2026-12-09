@@ -5,6 +5,31 @@ open Origin
 
 (* When "linking" a pre-compiled file with the current run, we need to walk the unmarshaled terms and replace the old autonumbers of files, from when the file was compiled, with the current ones. *)
 
+(* The constants and metavariables in the nodes and summaries of the occurrence graph (see Recursion) must also be relinked. *)
+let recursion_entity : (File.t -> File.t) -> Recursion.entity -> Recursion.entity =
+ fun f -> function
+  | Const c -> Const (Constant.remake f c)
+  | Meta (Wrap m) -> Meta (Wrap (Meta.remake f m))
+
+let recursion_node : (File.t -> File.t) -> Recursion.node -> Recursion.node =
+ fun f { owner; index } -> { owner = recursion_entity f owner; index }
+
+let recursion_targets : (File.t -> File.t) -> Recursion.TargetSet.t -> Recursion.TargetSet.t =
+ fun f s ->
+  Recursion.TargetSet.map
+    (function
+      | Whole e -> Whole (recursion_entity f e)
+      | Node n -> Node (recursion_node f n))
+    s
+
+let recursion_edges : (File.t -> File.t) -> Recursion.edges -> Recursion.edges =
+ fun f { direct; indirect } ->
+  { direct = recursion_targets f direct; indirect = recursion_targets f indirect }
+
+let recursion_summary : (File.t -> File.t) -> Recursion.summary -> Recursion.summary =
+ fun f { nodes; edges = e } ->
+  { nodes = Recursion.IntMap.map (recursion_edges f) nodes; edges = recursion_edges f e }
+
 let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, a, s) term =
  fun f tm ->
   match tm with
@@ -96,7 +121,7 @@ and canonical : type mode a. (File.t -> File.t) -> (mode, a) canonical -> (mode,
           indices;
           evaldim;
           constrs = Abwd.map (term f) constrs;
-          node = Recursion.link_node f node;
+          node = recursion_node f node;
           hints;
           tyfam = term f tyfam;
         }
@@ -225,6 +250,6 @@ let metadef : type mode x y z.
     match data.tm with
     | `Defined tm -> `Defined (term f tm)
     | x -> x in
-  let recursion = Option.map (Recursion.link_summary f) data.recursion in
+  let recursion = Option.map (recursion_summary f) data.recursion in
   let owner = Option.map (Constant.remake f) data.owner in
   { data with tm; termctx; ty; recursion; owner }

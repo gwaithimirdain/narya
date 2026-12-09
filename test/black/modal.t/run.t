@@ -1,4 +1,7 @@
   $ narya -v box.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ coreflector
+  
    ￫ info[I0000]
    ￮ constant f defined
   
@@ -43,6 +46,9 @@
   [1]
 
   $ narya -v functor.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -83,6 +89,9 @@
 
 
   $ narya -v reflector.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ reflector
+  
    ￫ info[I0000]
    ￮ constant ♯ defined
   
@@ -120,6 +129,9 @@ Unlike the coreflector, the reflector has no counit, so a ♯-locked variable ca
 
 
   $ narya -v spatial.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant f defined
   
@@ -201,6 +213,9 @@ discriminee's type is a ♭-annotated variable used unmodally, hence keyed by th
 counit of ♭, so the match falls back to a non-dependent one.
 
   $ narya -v -e 'option modal ≔ spatial def N : Type ≔ data [ zero. | suc. (_ : N) ]' -e 'def Vec (A : Type) : N → Type ≔ data [ nil. : Vec A zero. | cons. : (n : N) → A → Vec A n → Vec A (suc. n) ]' -e 'def len (n :♭| N) (v : Vec N n) : N ≔ match v [ nil. ↦ zero. | cons. k x w ↦ suc. k ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant N defined
   
@@ -244,6 +259,9 @@ A branch of a match may be omitted if one of its pattern variables belongs to an
 But a ♯-annotated variable cannot be matched against, so it cannot refute a branch either: the constructor needs a clause, and a hint explains why the variable doesn't suffice.
 
   $ narya -v -e 'option modal ≔ spatial def N : Type ≔ data [ zero. | suc. (_ : N) ]' -e 'def Empty : Type ≔ data [ ]' -e 'def D : Type ≔ data [ c0. | c1. (_ :♯| Empty) ]' -e 'def g (x : D) : N ≔ match x [ c0. ↦ zero. ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant N defined
   
@@ -270,6 +288,9 @@ modality ♭ (with right adjoint ♯) is checked, supplied, and projected behind
 the corresponding locks.
 
   $ narya -v modalfields.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant N defined
   
@@ -388,6 +409,9 @@ right adjoint and then extended by the self variable, annotated by the left
 adjoint.
 
   $ narya -v -e "option modal ≔ spatial def C3 (A :♯| Type) : Type ≔ codata [ (x :♭| _) .fld : ? ]"
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant C3 defined, containing 1 hole
   
@@ -478,6 +502,9 @@ In the discrete spatial mode theory, ♭ is nonparametric, so a ♭-modal field
 disappears at dimensions it filters (the reflexivity/parametric direction).
 
   $ narya -v discretefields.ny -e 'echo a2'
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant N defined
   
@@ -646,6 +673,9 @@ intrinsic dimensions, so projections work at all dimensions, keyed by the
 adjunction counit.
 
   $ narya -v higherfields.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -776,6 +806,9 @@ the field's intrinsic dimension, then locked by the right adjoint, and only
 then extended by the self variable, annotated by the left adjoint.
 
   $ narya -v -e "option modal ≔ spatial def √♭ (B :♯| Type) : Type ≔ codata [ (x :♭| _) .root.e : ? ]"
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant √♭ defined, containing 1 hole
   

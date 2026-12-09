@@ -1,4 +1,7 @@
   $ narya -v guarded.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ guarded
+  
    ￫ info[I0000]
    ￮ constant ▸ defined
   

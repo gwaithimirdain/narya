@@ -28,7 +28,7 @@ end
 (* We define all the "generator" modules at top-level, but don't call the generation code until the "install" function, so that only one mode theory actually gets installed at runtime.  Thus, each generator module has to be parametrized over the results of generation of the previous ones. *)
 
 module TestmodeGen = struct
-  let name = ref "Type"
+  let name = Util.Rollback.ref "Type"
 
   type nonparametric = D.zero
 
@@ -42,7 +42,7 @@ struct
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♭"
+  let name = Util.Rollback.ref "♭"
 
   (* ♭ is a coreflector, hence a right adjoint, so it preserves no more than the structure of a single-constructor datatype. *)
   let transparency = `Singleton

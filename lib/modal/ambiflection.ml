@@ -57,7 +57,7 @@ module Discrete = struct
 end
 
 module DiscGen (V : Variant) = struct
-  let name = ref "Disc"
+  let name = Util.Rollback.ref "Disc"
 
   type nonparametric = V.nonparametric
 
@@ -65,7 +65,7 @@ module DiscGen (V : Variant) = struct
 end
 
 module TypeGen = struct
-  let name = ref "Type"
+  let name = Util.Rollback.ref "Type"
 
   type nonparametric = D.zero
 
@@ -82,7 +82,7 @@ struct
 
   let src = Disc.mode
   let tgt = Type.mode
-  let name = ref "△"
+  let name = Util.Rollback.ref "△"
 
   (* △ is a left adjoint, by one of the two adjunctions. *)
   let transparency = `Nonrecursive
@@ -102,7 +102,7 @@ struct
 
   let src = Type.mode
   let tgt = Disc.mode
-  let name = ref "□"
+  let name = Util.Rollback.ref "□"
 
   (* □ is a left adjoint, by the other of the two adjunctions. *)
   let transparency = `Nonrecursive

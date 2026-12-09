@@ -1,4 +1,7 @@
   $ narya -v errors.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   

@@ -11,6 +11,9 @@ The nonparametric comonad mode theory currently requires -parametric.
 The comonad structure typechecks, and the modal type is parametrically trivial.
 
   $ narya -v discrete.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant f defined
   
@@ -88,6 +91,9 @@ The filtered higher pi-type can be written explicitly, and refl ♭ checks
 against it.
 
   $ narya -v discrete.ny -e "def rT : (A :♭| Type) →⁽ᵖ⁾ Type⁽ᵖ⁾ (♭ A) (♭ A) ≔ rel ♭"
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant f defined
   

@@ -608,6 +608,9 @@ This bug was in highlighting the whole degeneracy term rather than just its argu
   
 
   $ narya -v glued-match.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0000]
    ￮ constant eq defined
   
@@ -702,6 +705,9 @@ Projecting a higher field from a neutral with a nontrivial insertion used to
 compute a type whose boundary was permuted twice.
 
   $ narya -v permuted_field.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0000]
    ￮ constant connectable defined
   

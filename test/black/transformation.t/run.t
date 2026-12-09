@@ -1,4 +1,7 @@
   $ narya -v transformation.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ transformation
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   

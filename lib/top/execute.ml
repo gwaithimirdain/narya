@@ -56,6 +56,8 @@ module Loadstate = struct
     source : string;
     (* Whether the current source is a file, and if so whether it was given on the command line or imported by another source, which determines what it may inherit if it has no "option" command (see fix_source_options). *)
     file_role : [ `Top | `Imported ] option;
+    (* Whether the current file, having no "option" command, inherited non-default options from the command line or the file importing it, which is deprecated.  Stored in compiled files to repeat the deprecation warning whenever they're loaded. *)
+    inherited_options : bool;
   }
 end
 
@@ -153,6 +155,8 @@ end
 
 (* Actually install a complete set of type theory options, fixing the theory for the rest of the run.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations and the names of the bootstrap -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory. *)
 let install_options loc install_hott (opts : Options.t) =
+  (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings fail Rename.check_names, which can only be run on the installed mode theory.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
+  Util.Rollback.protect @@ fun () ->
   (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
   Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
     ~internal:opts.internal ~hott:opts.hott;
@@ -179,7 +183,10 @@ let fix_source_options ~(source : string)
       [ `Some of Options.t Asai.Range.located | `None | `Omitted of [ `Top | `Imported ] ]) =
   let flags = Flags.read () in
   let conflict loc other ds = fatal ?loc (Conflicting_options (source, other, ds)) in
-  let inherit_options opts = if opts <> Options.defaults then emit (Inherited_options source) in
+  let inherit_options opts =
+    if opts <> Options.defaults then (
+      emit (Inherited_options source);
+      Loading.modify (fun s -> { s with inherited_options = true })) in
   match Options.installed () with
   | None -> (
       let loc, opts =
@@ -231,7 +238,9 @@ let end_option_block (declared : Options.t Asai.Range.located option) =
 let declare_option (opts : Options.t Asai.Range.located) =
   match Versioned.get Options.state with
   | `Closed -> fatal ?loc:opts.loc Option_not_at_start
-  | `Open -> end_option_block (Some opts)
+  | `Open ->
+      end_option_block (Some opts);
+      emit (Options_set opts.value)
 
 (* How a source treats the end of its option block.  Files and strings end it at the end of the source if not before.  Interactive and ProofGeneral input arrives one command at a time, each a separate source, so its option block can only end with an "option" command or a command that depends on the type theory. *)
 type block = [ `File | `String | `Interactive ]
@@ -293,6 +302,7 @@ let marshal (file : File.t) (filename : FilePath.filename) (digest : Digest.t) (
            Global.to_channel_origin chan (File file) [];
            Parser.Scope.to_channel chan trie [];
            Marshal.to_channel chan (Loading.get ()).actions [];
+           Marshal.to_channel chan (Loading.get ()).inherited_options [];
            Out_channel.output_string chan compiled_trailer;
            (* Closing flushes the channel, which can also fail. *)
            Out_channel.close chan
@@ -360,6 +370,9 @@ let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
               let trie = Parser.Scope.from_istream chan find_in_table in
               (* We check whether the compiled file had any actions, and issue a warning if so *)
               if (Istream.unmarshal chan : bool) then emit (Actions_in_compiled_file ofile);
+              (* And whether it inherited its options, which it would do again if loaded from source (since the options in force are the ones it was compiled with), so we give the same deprecation warning. *)
+              if (Istream.unmarshal chan : bool) then
+                emit (Inherited_options (Loading.get ()).source);
               (* We return the imports with their *new* file identifiers, since they will be stored with this file and copied into the imports of any file that imports it, hence also into its compiled file.  The old identifiers are only meaningful relative to the run that compiled this file, and in the current run they could belong to different files. *)
               Some (trie, unit_entry, Bwd.map (fun (_, ifile) -> (lookup ifile, ifile)) old_imports))
             else None
@@ -417,6 +430,7 @@ and load_file ?(check_imports = true) filename top =
               actions = false;
               source;
               file_role = Some (if top then `Top else `Imported);
+              inherited_options = false;
             }
         @@ fun () ->
         (* If there's a compiled version, and we aren't in source-only mode, and this file wasn't specified explicitly on the command-line, we try loading the compiled version. *)

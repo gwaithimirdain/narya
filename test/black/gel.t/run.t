@@ -1,4 +1,7 @@
   $ narya -v gel.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0000]
    ￮ constant Gel defined
   

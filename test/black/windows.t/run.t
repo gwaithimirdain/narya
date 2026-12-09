@@ -1,6 +1,9 @@
 Composition of modal operators is preserved up to isomorphism:
 
   $ narya -v compose.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ composable functors
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -43,6 +46,9 @@ A transparent modal operator preserves the empty type and binary disjoint
 unions up to isomorphism:
 
   $ narya -v preserve.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -378,6 +384,9 @@ Declaring ○ 'nonrecursive' is still not enough for a recursive datatype; 'any'
   [1]
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ any) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ any)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -394,6 +403,9 @@ instance of the family being defined.  ℕ is finitary; a W-type, whose construc
 whole B-indexed family of predecessors, is not.
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ finitary)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -551,6 +563,9 @@ A definition of the mutual block that is not part of a cycle doesn't matter.
 The modality is named as the user writes it, so a renaming applies to the clause too.
 
   $ narya -v -e 'option modal ≔ functor (modalities ≔ c, transparent c ≔ any) axiom A : DomType'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (modalities ≔ c, transparent c ≔ any)
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -597,6 +612,9 @@ particular datatype it computes to, if it computes to one.  Thus here T t. is
 not recursive, as it refers only to T f.:
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ data [ d. (_ : T f.) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -611,6 +629,9 @@ not recursive, as it refers only to T f.:
   
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ data [ d. (_ : B → T f.) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -625,6 +646,9 @@ not recursive, as it refers only to T f.:
   
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ let Z ≔ T f. in data [ d. (_ : Z) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -639,6 +663,9 @@ not recursive, as it refers only to T f.:
   
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def X : DomType ≔ data [ d. (_ : T t.) ] and T (b : B) : DomType ≔ match b [ f. ↦ data [ c. (_ : X) ] | t. ↦ data [ e. ] ] def test (u : ○ X) : ○ X ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -658,6 +685,9 @@ But it is if it refers to itself, directly or through T f., or if the
 occurrence doesn't compute to a datatype:
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ data [ d. (_ : T t.) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -675,6 +705,9 @@ occurrence doesn't compute to a datatype:
   [1]
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. (_ : T t.) ] | t. ↦ data [ d. (_ : T f.) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -692,6 +725,9 @@ occurrence doesn't compute to a datatype:
   [1]
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ data [ d. (x : B) (_ : T x) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   

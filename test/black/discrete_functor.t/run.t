@@ -21,6 +21,9 @@ The -discrete-functor mode theory is like -functor, but its domain mode DomType 
 Ordinary (non-degenerate) uses of DomType, including the ○ functor into CodType, are unaffected.
 
   $ narya -v -e "option parametric p (rel, Br) ≔ 2 and modal ≔ functor (discrete ≔ p) def ○ (A :○| DomType) : CodType := data [ ○. (_ :○| A) ]"
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ functor (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   

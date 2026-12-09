@@ -1,4 +1,7 @@
   $ narya -v composable_transformations.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ composable transformations
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
