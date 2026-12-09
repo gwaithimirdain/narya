@@ -336,6 +336,50 @@ Then the buffer can be processed again with different options."
     (should (equal (narya-pg-test-answering t (proof-shell-exit t)) nil))
     (should (proof-locked-region-empty-p))))
 
+(ert-deftest narya-pg-switch-buffer-restarts ()
+  "Activating scripting in another buffer restarts Narya without asking.
+So each buffer can have its own options, or its own arguments for Narya,
+including the first buffer when it's activated again."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (let* ((first (current-buffer))
+           (plain "axiom A : Type\n\naxiom a : A\n")
+           (others
+            (mapcar
+             (lambda (file+contents)
+               (let ((file (expand-file-name (car file+contents))))
+                 (with-temp-file file (insert (cdr file+contents)))
+                 (find-file-noselect file)))
+             `(("cospatial.ny" . ,(replace-regexp-in-string
+                                   "spatial" "cospatial" narya-pg-test-options-buffer))
+               ("plain.ny" . ,plain))))
+           ;; Don't ask to save the buffers, which the tests never do.
+           (proof-query-file-save-when-activating-scripting nil)
+           (proc nil))
+      (unwind-protect
+          (progn
+            (with-current-buffer (nth 1 others)
+              (setq-local narya-prog-args narya-pg-test-deprecated-args))
+            ;; The plain buffer is left partly processed, the others fully.
+            (dolist (buf (append (list first) others (list first)))
+              (with-current-buffer buf
+                (should (equal (narya-pg-test-answering t (narya-pg-test-process)) nil))
+                (should (eq proof-script-buffer buf))
+                (should-not (eq proc (get-buffer-process proof-shell-buffer)))
+                (setq proc (get-buffer-process proof-shell-buffer))
+                (dolist (other (append (list first) others))
+                  (unless (eq other buf)
+                    (should (with-current-buffer other (proof-locked-region-empty-p)))))
+                (let ((response (narya-pg-test-response)))
+                  (should (eq (and (string-match-p "E0110" response) t)
+                              (eq buf (nth 1 others))))
+                  (should (string-match-p "axiom a assumed" response)))
+                (when (eq buf (nth 1 others))
+                  (narya-pg-test-retract-to "axiom a")))))
+        (dolist (buf others)
+          (with-current-buffer buf
+            (set-buffer-modified-p nil)
+            (kill-buffer)))))))
+
 ;;; Messages issued before the first prompt
 
 (defconst narya-pg-test-deprecated-args '("-proofgeneral" "-arity" "2")

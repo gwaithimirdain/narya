@@ -837,15 +837,35 @@ shown with this response after all, by the advice
 (define-advice proof-retract-target
     (:around (orig target undo-action displayflags) narya-options)
   (cond
-   ((not (and (eq proof-assistant-symbol 'narya)
-              (cl-some (lambda (ovl) (narya-option-command-p (overlay-get ovl 'cmd)))
-                       (overlays-in (span-start target) (proof-unprocessed-begin)))))
+   ((not (eq proof-assistant-symbol 'narya))
     (funcall orig target undo-action displayflags))
    (proof-shell-exit-in-progress nil)
+   ((not (cl-some (lambda (ovl) (narya-option-command-p (overlay-get ovl 'cmd)))
+                  (overlays-in (span-start target) (proof-unprocessed-begin))))
+    (funcall orig target undo-action displayflags))
    ((y-or-n-p "Retracting \"option\" commands requires restarting Narya.  Restart it? ")
     ;; Killing the process removes the locked regions of all buffers.
     (proof-shell-exit t))
    (t (user-error "\"option\" commands can't be retracted without restarting Narya"))))
+
+;; Each buffer may need Narya started differently: its "option" command
+;; fixes the type theory, which a previous buffer may already have fixed
+;; differently (or a query fixed with the default options), and
+;; `narya-prog-args' may be set locally.  So activating scripting in a
+;; buffer restarts Narya if it's running.  Killing it deactivates
+;; scripting in the previously active buffer, retracting it without
+;; telling Narya (see above), as PG would have done anyway because of
+;; `proof-no-fully-processed-buffer'.  Then `proof-activate-scripting'
+;; starts a new Narya.
+(define-advice proof-activate-scripting
+    (:before (&rest _) narya-restart)
+  (when (and (eq proof-assistant-symbol 'narya)
+             (eq proof-buffer-type 'script)
+             (not (eq (current-buffer) proof-script-buffer))
+             (not proof-shell-exit-in-progress)
+             (proof-shell-live-buffer))
+    (when proof-shell-busy (error "Proof process busy!"))
+    (proof-shell-exit t)))
 
 ;; Interactive commands
 
