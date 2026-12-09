@@ -41,7 +41,7 @@ module Discrete = struct
 end
 
 module TypeGen = struct
-  let name = ref "Type"
+  let name = Util.Rollback.ref "Type"
 
   type nonparametric = D.zero
 
@@ -56,7 +56,7 @@ module ShapeGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) =
 
   let src = Type.mode
   let tgt = Type.mode
-  let name = ref "ʃ"
+  let name = Util.Rollback.ref "ʃ"
 
   (* ʃ is a left adjoint. *)
   let transparency = `Nonrecursive
@@ -72,7 +72,7 @@ module FlatGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) = 
 
   let src = Type.mode
   let tgt = Type.mode
-  let name = ref "♭"
+  let name = Util.Rollback.ref "♭"
 
   (* ♭ is not a left adjoint. *)
   let transparency = `Singleton

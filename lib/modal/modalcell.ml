@@ -10,8 +10,9 @@ module Gen = struct
   type ('a, 'm, 'n, 'b) t = ('a, 'm, 'n, 'b) gen
   type all_wrapped = Wrap : ('src, 'm, 'n, 'tgt) gen -> all_wrapped
 
-  let names : string Dynarray.t = Dynarray.create ()
-  let by_name : all_wrapped StringMap.t ref = ref StringMap.empty
+  (* These, and the chosen theory below, are restored if installing a mode theory fails. *)
+  let names : string Dynarray.t = Rollback.dynarray (Dynarray.create ())
+  let by_name : all_wrapped StringMap.t ref = Rollback.ref StringMap.empty
   let name : type a m n b. (a, m, n, b) t -> string = fun (PK (_, i, _)) -> Dynarray.get names i
 
   let compare : type dom1 mu1 nu1 cod1 dom2 mu2 nu2 cod2.
@@ -139,7 +140,7 @@ module type Theory = sig
 end
 
 let theory : (module Theory) ref =
-  ref
+  Rollback.ref
     (module struct
       let sinister _ = failwith "Modalcell.theory not set"
       let compare _ _ = failwith "Modalcell.theory not set"

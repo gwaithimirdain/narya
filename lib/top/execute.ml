@@ -153,6 +153,8 @@ end
 
 (* Actually install a complete set of type theory options, fixing the theory for the rest of the run.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations and the names of the bootstrap -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory. *)
 let install_options loc install_hott (opts : Options.t) =
+  (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings fail Rename.check_names, which can only be run on the installed mode theory.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
+  Util.Rollback.protect @@ fun () ->
   (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
   Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
     ~internal:opts.internal ~hott:opts.hott;

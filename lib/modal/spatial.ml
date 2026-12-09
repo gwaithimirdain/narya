@@ -32,7 +32,7 @@ module Discrete = struct
 end
 
 module TestmodeGen = struct
-  let name = ref "Type"
+  let name = Util.Rollback.ref "Type"
 
   type nonparametric = D.zero
 
@@ -45,7 +45,7 @@ module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := Testmod
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♭"
+  let name = Util.Rollback.ref "♭"
 
   (* ♭ is a left adjoint. *)
   let transparency = `Nonrecursive
@@ -63,7 +63,7 @@ module SharpGen (V : Variant) (Testmode : Mode.Generated with module G := Testmo
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♯"
+  let name = Util.Rollback.ref "♯"
 
   (* ♯ is not a left adjoint, and in the discrete case it isn't even tangible. *)
   let transparency = if V.tangible_sharp then `Singleton else `None

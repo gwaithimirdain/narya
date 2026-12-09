@@ -43,7 +43,9 @@ module Gen = struct
 
   let src : type src gen tgt. (src, gen, tgt) t -> src Obj.t = fun (PK (a, _, _)) -> a
   let tgt : type src gen tgt. (src, gen, tgt) t -> tgt Obj.t = fun (PK (_, _, b)) -> b
-  let names : string Dynarray.t = Dynarray.create ()
+
+  (* This and the other registries of generators below are restored if installing a mode theory fails, forgetting the generators it generated. *)
+  let names : string Dynarray.t = Rollback.dynarray (Dynarray.create ())
 
   let compare : type a1 m1 b1 a2 m2 b2.
       (a1, m1, b1) t -> (a2, m2, b2) t -> (a1 * m1 * b1, a2 * m2 * b2) Eq.compare =
@@ -55,10 +57,10 @@ module Gen = struct
   let name : type src gen tgt. (src, gen, tgt) t -> string =
    fun (PK (_, i, _)) -> Dynarray.get names i
 
-  let nonparametric : D.wrapped Dynarray.t = Dynarray.create ()
+  let nonparametric : D.wrapped Dynarray.t = Rollback.dynarray (Dynarray.create ())
 
   (* The transparency of each generating modality: its generator's default, unless the user overrides it. *)
-  let transparencies : transparency Dynarray.t = Dynarray.create ()
+  let transparencies : transparency Dynarray.t = Rollback.dynarray (Dynarray.create ())
 
   let transparency : type src gen tgt. (src, gen, tgt) t -> transparency =
    fun (PK (_, i, _)) -> Dynarray.get transparencies i
@@ -75,7 +77,7 @@ module Gen = struct
     | Eq -> Eq
     | Neq -> failwith "src_uniq"
 
-  let by_name : all_wrapped StringMap.t ref = ref StringMap.empty
+  let by_name : all_wrapped StringMap.t ref = Rollback.ref StringMap.empty
 
   module Gen = struct
     type nonrec ('a, 'm, 'b) t = ('a, 'm, 'b) t
@@ -282,7 +284,7 @@ end
 
 (* By default, all modalities are tangible, and none of them reduce: a theory with nontrivial isomorphisms between composites overrides [normalize] with its own. *)
 let theory : (module Theory) ref =
-  ref
+  Rollback.ref
     (module struct
       let tangible _ = true
       let normalize : type a m b. (a, m, b) t -> (a, b) wrapped = fun m -> Modality.Wrap m
@@ -312,7 +314,7 @@ let transparency : type a m b. (a, m, b) t -> transparency =
   let (Modality.Wrap m) = T.normalize m in
   transparency_of_normal m
 
-let one_char_ref = ref true
+let one_char_ref = Rollback.ref true
 let one_char () = !one_char_ref
 
 (* All the generating modality names currently in existence, i.e. those of the installed mode theory.  Used for command-line name sanity-checking. *)

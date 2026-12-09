@@ -22,7 +22,7 @@ module Discrete = struct
 end
 
 module DomGen (V : Variant) = struct
-  let name = ref "DomType"
+  let name = Util.Rollback.ref "DomType"
 
   type nonparametric = V.nonparametric
 
@@ -30,7 +30,7 @@ module DomGen (V : Variant) = struct
 end
 
 module CodGen = struct
-  let name = ref "CodType"
+  let name = Util.Rollback.ref "CodType"
 
   type nonparametric = D.zero
 
@@ -47,7 +47,7 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = ref "○"
+  let name = Util.Rollback.ref "○"
 
   (* ○ is not a left adjoint. *)
   let transparency = `Singleton

@@ -515,3 +515,31 @@ If it fails, it has no effect, and can be corrected.
    ￮ axiom A assumed
   A⁽ᵈ⁾
     : Type⁽ᵈ⁾ A A
+
+This includes errors that are only detected while installing the mode theory, such as a
+transparency for a modality the theory doesn't have, or the wrong number of names.
+
+  $ printf '%s\n\f\n' 'option modal ≔ spatial (transparent zzz ≔ any)' 'option modal ≔ spatial' 'axiom A : Type' | narya -proofgeneral | pgfilter
+   1 | option modal ≔ spatial (transparent zzz ≔ any)
+     ^ invalid type theory options:
+       no generating modality named 'zzz', so it has no transparency
+  0 6
+   ￮ axiom A assumed
+
+  $ printf '%s\n\f\n' 'option modal ≔ spatial (modalities ≔ a)' 'option modal ≔ spatial' 'axiom A : Type' | narya -proofgeneral | pgfilter
+   1 | option modal ≔ spatial (modalities ≔ a)
+     ^ invalid type theory options:
+       wrong number of modality names for spatial mode theory
+  0 6
+   ￮ axiom A assumed
+
+A renaming in a failed command doesn't affect the default names.
+
+  $ printf '%s\n\f\n' 'option modal ≔ spatial (modes ≔ U, modalities ≔ a)' 'option modal ≔ spatial' 'axiom A : Type' 'echo A' | narya -proofgeneral | pgfilter
+   1 | option modal ≔ spatial (modes ≔ U, modalities ≔ a)
+     ^ invalid type theory options:
+       wrong number of modality names for spatial mode theory
+  0 6
+   ￮ axiom A assumed
+  A
+    : Type

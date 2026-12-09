@@ -32,7 +32,7 @@ module Discrete = struct
 end
 
 module TestmodeGen = struct
-  let name = ref "Type"
+  let name = Util.Rollback.ref "Type"
 
   type nonparametric = D.zero
 
@@ -45,7 +45,7 @@ module AmbGen (V : Variant) (Testmode : Mode.Generated with module G := Testmode
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♮"
+  let name = Util.Rollback.ref "♮"
 
   (* ♮ is adjoint to itself, hence a left adjoint. *)
   let transparency = `Nonrecursive

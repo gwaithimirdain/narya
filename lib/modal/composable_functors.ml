@@ -3,7 +3,7 @@
 open Dim
 
 module AGen = struct
-  let name = ref "AType"
+  let name = Util.Rollback.ref "AType"
 
   type nonparametric = D.zero
 
@@ -11,7 +11,7 @@ module AGen = struct
 end
 
 module BGen = struct
-  let name = ref "BType"
+  let name = Util.Rollback.ref "BType"
 
   type nonparametric = D.zero
 
@@ -19,7 +19,7 @@ module BGen = struct
 end
 
 module CGen = struct
-  let name = ref "CType"
+  let name = Util.Rollback.ref "CType"
 
   type nonparametric = D.zero
 
@@ -35,7 +35,7 @@ struct
 
   let src = AMode.mode
   let tgt = BMode.mode
-  let name = ref "○"
+  let name = Util.Rollback.ref "○"
 
   (* ○ is not a left adjoint. *)
   let transparency = `Singleton
@@ -54,7 +54,7 @@ struct
 
   let src = BMode.mode
   let tgt = CMode.mode
-  let name = ref "▱"
+  let name = Util.Rollback.ref "▱"
 
   (* ▱ is not a left adjoint. *)
   let transparency = `Singleton

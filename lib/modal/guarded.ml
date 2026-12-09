@@ -14,7 +14,7 @@ open Dim
    *)
 
 module TypeGen = struct
-  let name = ref "Type"
+  let name = Util.Rollback.ref "Type"
 
   type nonparametric = D.zero
 
@@ -22,7 +22,7 @@ module TypeGen = struct
 end
 
 module TimedGen = struct
-  let name = ref "Timed"
+  let name = Util.Rollback.ref "Timed"
 
   type nonparametric = D.zero
 
@@ -38,7 +38,7 @@ struct
 
   let src = Type.mode
   let tgt = Timed.mode
-  let name = ref "△"
+  let name = Util.Rollback.ref "△"
 
   (* △ is a left adjoint. *)
   let transparency = `Nonrecursive
@@ -57,7 +57,7 @@ struct
 
   let src = Timed.mode
   let tgt = Type.mode
-  let name = ref "□"
+  let name = Util.Rollback.ref "□"
 
   (* □ is not a left adjoint. *)
   let transparency = `Singleton
@@ -73,7 +73,7 @@ module LaterGen (Timed : Mode.Generated with module G := TimedGen) = struct
 
   let src = Timed.mode
   let tgt = Timed.mode
-  let name = ref "▸"
+  let name = Util.Rollback.ref "▸"
 
   (* ▸ is a left adjoint. *)
   let transparency = `Nonrecursive
