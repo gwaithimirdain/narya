@@ -71,13 +71,14 @@ type scope = {
   situation : Situation.t;
 }
 
-(* A Scope.t has an inner scope (the current file/section) and also maintains a stack of outer scopes. *)
-type t = { outer : scope Bwd.t; inner : scope }
+(* A Scope.t has an inner scope (the current file/section) and also maintains a stack of outer scopes.  It also records the names that the current source gives to the modes, modalities, and modal cells of the mode theory, which are the same in all its sections; None means the defaults. *)
+type t = { outer : scope Bwd.t; inner : scope; gennames : Modal.Gennames.t option }
 
 let default : t =
   {
     outer = Emp;
     inner = { visible = Trie.empty; export = Trie.empty; prefix = Emp; situation = Situation.empty };
+    gennames = None;
   }
 
 (* The default scope is empty, but interactive instants inherit the scope of the previous instant.  (Command-line exec strings, stdin, and interactive mode also start with a scope that includes everything already executed, but this is handled separately.)  *)
@@ -299,6 +300,11 @@ let include_theory_names () =
       let situation = Situation.add_users_to s.inner.situation !theory_names in
       { s with inner = { s.inner with visible; situation } })
 
+(* Set the names of the generators of the mode theory used by the current source, when it enters the type theory (see Top.enter_theory).  The mode theory's name functions look them up there. *)
+let set_gennames names =
+  M.exclusively @@ fun () -> Versioned.modify scopes (fun s -> { s with gennames = Some names })
+
+let () = Modal.Gennames.set_provider (fun () -> (Versioned.get scopes).gennames)
 let get_visible () = M.exclusively @@ fun () -> (Versioned.get scopes).inner.visible
 let get_export () = M.exclusively @@ fun () -> (Versioned.get scopes).inner.export
 
@@ -321,7 +327,7 @@ let start_section prefix =
           prefix = Bwd.of_list prefix;
           situation = s.inner.situation;
         } in
-      { outer = Snoc (s.outer, s.inner); inner = new_scope })
+      { s with outer = Snoc (s.outer, s.inner); inner = new_scope })
 
 (* How many nested sections are we inside? *)
 let count_sections () = M.exclusively @@ fun () -> Bwd.length (Versioned.get scopes).outer
@@ -333,7 +339,7 @@ let end_section () =
   try
     Versioned.modify scopes (fun s ->
         match s.outer with
-        | Snoc (outer, inner) -> { outer; inner }
+        | Snoc (outer, inner) -> { s with outer; inner }
         | Emp -> raise (Failure "no section here to end"));
     unsafe_include_subtree ~export:true (Bwd.to_list ending_scope.prefix, ending_scope.export);
     Some (Bwd.to_list ending_scope.prefix)

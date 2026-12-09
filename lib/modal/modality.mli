@@ -101,6 +101,8 @@ val of_name_src :
   result
 
 val to_string : ('a, 'm, 'b) t -> string
+val gen_slots_of_names : string located list -> (int list, string located) result
+val names_of_gen_slots : int list -> string list
 val split_names : string located list -> string located list
 val split_names_unloc : string list -> string list
 val equal_names : string located list -> string located list -> bool

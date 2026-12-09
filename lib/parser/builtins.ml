@@ -56,11 +56,8 @@ let () =
    The universe
  ******************** *)
 
-type (_, _, _) identity += UU : 'mode Mode.t -> (closed, No.plus_omega, closed) identity
-
-(* We don't define the universes yet since we have to wait for all the modes to be created at run-time. *)
-
-let universes : (string * Mode.wrapped * (closed, No.plus_omega, closed) notation) list ref = ref []
+(* There is a universe notation for each mode, named after it.  Since different sources can give a mode different names, a notation is identified by the mode together with the name. *)
+type (_, _, _) identity += UU : 'mode Mode.t * string -> (closed, No.plus_omega, closed) identity
 
 (* ********************
    Ascription
@@ -3552,37 +3549,43 @@ let () =
    Generating the state
  ******************** *)
 
-(* The universe notations are the only builtins that depend on the mode theory, which isn't known until the type theory options have been fixed (see Options).  So they are created separately, by Top.install_options, rather than along with the rest of the builtins at startup, and added to the notations of each source separately, by enter_universes, when it enters the type theory. *)
-let install_universes () =
-  universes :=
-    List.map
-      (fun (name, Mode.Wrap mode) ->
-        let universe = (UU mode, Outfix) in
-        make universe
-          {
-            name = "universe";
-            tree = Closed_entry (eop (Ident [ name ]) (Done_closed universe));
-            processor =
-              (fun _ obs loc ->
-                match obs with
-                | [ Token (Ident [ uname ], _) ] when uname = name ->
-                    { value = Synth (UU mode); loc }
-                | _ -> invalid ?loc "universe");
-            pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "universe"));
-            (* Universes are never part of case trees. *)
-            print_term =
-              Some
-                (function
-                | [ Token (Ident [ name ], (wstype, _)) ] -> (string name, wstype)
-                | _ -> invalid "universe");
-            print_case = None;
-            is_case = (fun _ -> false);
-          };
-        (name, Mode.Wrap mode, universe))
-      (Mode.all ())
+(* The universe notations are the only builtins that depend on the mode theory, which isn't known until the type theory options have been fixed (see Options), and on the names that a source gives to its modes.  So they are created separately when needed, rather than along with the rest of the builtins at startup, and added to the notations of each source separately, by enter_universes, when it enters the type theory.  We create only one notation for each mode and name, so that sources giving a mode the same name share its notation. *)
+let universe_notations : (int * string, (closed, No.plus_omega, closed) notation) Hashtbl.t =
+  Hashtbl.create 10
 
-(* Add the universe notations to the notations of the current source. *)
-let enter_universes () = Scope.(List.iter (fun (_, _, u) -> Situation.add u) !universes)
+(* The universe notation of a mode, under the name it has in the current source. *)
+let universe : type mode. mode Mode.t -> (closed, No.plus_omega, closed) notation =
+ fun mode ->
+  let name = Mode.name mode in
+  match Hashtbl.find_opt universe_notations (Mode.slot mode, name) with
+  | Some universe -> universe
+  | None ->
+      let universe = (UU (mode, name), Outfix) in
+      make universe
+        {
+          name = "universe";
+          tree = Closed_entry (eop (Ident [ name ]) (Done_closed universe));
+          processor =
+            (fun _ obs loc ->
+              match obs with
+              | [ Token (Ident [ uname ], _) ] when uname = name -> { value = Synth (UU mode); loc }
+              | _ -> invalid ?loc "universe");
+          pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "universe"));
+          (* Universes are never part of case trees. *)
+          print_term =
+            Some
+              (function
+              | [ Token (Ident [ name ], (wstype, _)) ] -> (string name, wstype)
+              | _ -> invalid "universe");
+          print_case = None;
+          is_case = (fun _ -> false);
+        };
+      Hashtbl.add universe_notations (Mode.slot mode, name) universe;
+      universe
+
+(* Add the universe notations to the notations of the current source, under the names that it gives to the modes. *)
+let enter_universes () =
+  List.iter (fun (_, Mode.Wrap mode) -> Scope.Situation.add (universe mode)) (Mode.all ())
 
 let install () =
   Scope.(

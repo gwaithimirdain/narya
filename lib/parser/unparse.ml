@@ -92,8 +92,8 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
     let hint_modality =
       List.find_map
         (function
-          | User.Pattern.Typed { names = Else (y, _); modality; _ } when y = x ->
-              Some (Modality.split_names_unloc (modality_strings modality.value))
+          | User.Pattern.Typed ({ names = Else (y, _); _ }, slots) when y = x ->
+              Some (Modality.names_of_gen_slots slots)
           | _ -> None)
         pat_slots in
     { hint = x; hint_modality = Option.value hint_modality ~default:[] } in
@@ -123,7 +123,7 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
             | None ->
                 let (Peeled { name; _ }) = find k binders in
                 unparser_of_fn { unparse = (fun _ _ -> var name) })
-        | Typed { names = Else (x, _); ty = Else (ty, _); _ } -> (
+        | Typed ({ names = Else (x, _); ty = Else (ty, _); _ }, _) -> (
             let ty = find ty terms in
             match find x binders with
             (* A typed binder of an anonymous variable is displayed as just its type, like the domain of a non-dependent pi-type. *)
@@ -695,7 +695,7 @@ let rec unparse : type mode n lt ls rt rs s.
       | Neq ->
           (* A modal projection prints as "(inner :f| _) .fld", with the inner term unparsed in the context locked by the left adjoint. *)
           unparse_modal_field vars fm plus_lock itm (Field.to_string fld) (show_ins ins) li ri)
-  | UU (mode, n) -> unparse_universe vars mode n !universes li ri
+  | UU (mode, n) -> unparse_universe vars mode n li ri
   | Inst (_, ty, tyargs) -> unparse_inst vars ty vars tyargs li ri
   | Pi { cods; _ } ->
       (* The relevant dimension of a pi-type for notation purposes is its outer (unfiltered) dimension, that of the codomains. *)
@@ -1706,25 +1706,19 @@ and unparse_universe : type mode n k lt ls rt rs.
     n Names.t ->
     mode Mode.t ->
     k D.t ->
-    (string * Mode.wrapped * (closed, No.plus_omega, closed) notation) list ->
     (lt, ls) No.iinterval ->
     (rt, rs) No.iinterval ->
     (lt, ls, rt, rs) parse located =
- fun vars mode n uus li ri ->
-  match uus with
-  | [] -> fatal (Anomaly ("universe not found for mode" ^ Mode.name mode))
-  | (name, Wrap umode, universe) :: uus -> (
-      match Mode.compare mode umode with
-      | Eq ->
-          unparse_act ~sort:(`Type, `Canonical) vars
-            (unparser_of_fn
-               {
-                 unparse =
-                   (fun _ _ ->
-                     unlocated (outfix ~notn:universe ~inner:(Single (wstok (Ident [ name ])))));
-               })
-            (deg_zero n) li ri
-      | Neq -> unparse_universe vars mode n uus li ri)
+ fun vars mode n li ri ->
+  let name = Mode.name mode in
+  let universe = universe mode in
+  unparse_act ~sort:(`Type, `Canonical) vars
+    (unparser_of_fn
+       {
+         unparse =
+           (fun _ _ -> unlocated (outfix ~notn:universe ~inner:(Single (wstok (Ident [ name ])))));
+       })
+    (deg_zero n) li ri
 
 (* For unparsing an iterated abstraction, we group together the fully-normal variables and at-least-partially-cube variables, since they have different notations.  There is no notation for partially-cube variables, so we make them fully cube.  We recursively descend through the structure of the term, storing in 'cube' which kind of variable we are picking up and continuing until we find either a non-abstraction or an abstraction of the wrong type.  *)
 and unparse_lam : type mode n lt ls rt rs s.

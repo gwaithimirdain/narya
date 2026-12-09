@@ -92,8 +92,8 @@ module FlagData = struct
     cmdline : Options.t option;
     (* Callback to maybe install the HOTT bootstrap. *)
     install_hott : unit -> Scope.trie;
-    (* Enter the type theory in force in the current source, adding to its scope the parts of the theory that it sees, such as the universe notations. *)
-    enter : unit -> unit;
+    (* Enter the type theory in force in the current source, with the names it gives to the generators of the mode theory, adding to its scope the parts of the theory that it sees, such as the universe notations. *)
+    enter : Modal.Gennames.t -> unit;
     (* Load files from source only (not compiled versions). *)
     source_only : bool;
     (* Don't write compiled versions of files to disk. *)
@@ -151,9 +151,36 @@ module Loaded = struct
     Effect.perform (Add_to_files (filename, { trie; globals; file; old_imports; explicit }, digest))
 end
 
-(* Actually install a complete set of type theory options, fixing the theory for the rest of the run.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations and the names of the bootstrap -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory. *)
-let install_options loc install_hott (opts : Options.t) =
-  (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings fail Rename.make_names, which can only be run once the mode theory has been generated.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
+(* The names given to the generators of the mode theory by the options in force, i.e. by the source that installed them.  A source that doesn't specify the options uses these. *)
+let installed_names : Modal.Gennames.t option ref = Util.Rollback.ref None
+
+(* The names that a source gives to the generators of the installed mode theory, by the options it specifies, or an error if they're invalid. *)
+let names_of ?loc (opts : Options.t) =
+  match
+    Rename.make_names opts.theory opts.modes opts.modalities opts.modalcells opts.transparencies
+  with
+  | Ok names -> names
+  | Error errs -> Reporter.fatal ?loc (Invalid_options errs)
+
+(* A specification of the type theory with the names that it gives to the generators of the mode theory forgotten, these being specific to each source rather than part of the theory, and its transparencies keyed by the names [into] (by default, the default names) of their modalities, so that it can be compared with others whatever names they use.  It must be given the names that the specification gives, as computed by [names_of]. *)
+let canonical ?(into = Modal.Gennames.default ()) (names : Modal.Gennames.t) (opts : Options.t) :
+    Options.t =
+  let rename m =
+    match Modal.Modality.gen_index names m with
+    | Some i -> into.modalities.(i)
+    (* [names_of] has checked that every modality with a transparency exists. *)
+    | None -> fatal (Anomaly "transparency of nonexistent modality") in
+  {
+    opts with
+    modes = [];
+    modalities = [];
+    modalcells = [];
+    transparencies = List.sort compare (List.map (fun (m, t) -> (rename m, t)) opts.transparencies);
+  }
+
+(* Actually install a complete set of type theory options, fixing the theory for the rest of the run, and return the names that they give to the generators of the mode theory.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations, the names of the bootstrap, and the names of the generators of the mode theory -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory.  If [check] is given, it is called with the names once they are known, and can reject the options. *)
+let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
+  (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings are invalid, which can only be checked once the mode theory has been generated.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
   Util.Rollback.protect @@ fun () ->
   (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
   Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
@@ -163,67 +190,101 @@ let install_options loc install_hott (opts : Options.t) =
   | None ->
       Reporter.fatal ?loc
         (Invalid_options [ "unknown mode theory '" ^ Options.Theories.to_string opts.theory ^ "'" ]));
-  let names =
-    match
-      Rename.make_names opts.theory opts.modes opts.modalities opts.modalcells opts.transparencies
-    with
-    | Ok names -> names
-    | Error errs -> Reporter.fatal ?loc (Invalid_options errs) in
-  Modal.Gennames.set_provider (fun () -> Some names);
-  (* Rename.make_names has checked that every modality with a transparency exists. *)
+  let names = names_of ?loc opts in
+  check names;
+  let { transparencies; _ } : Options.t = canonical names opts in
   Modal.Modality.override_transparencies
     (List.filter_map
-       (fun (m, t) -> Option.map (fun i -> (i, t)) (Modal.Modality.gen_index names m))
-       opts.transparencies);
-  (* The universe notations are named after the modes, so they can only be created once the mode theory is. *)
-  Parser.Builtins.install_universes ();
+       (fun (m, t) ->
+         Option.map (fun i -> (i, t)) (Modal.Modality.gen_index (Modal.Gennames.default ()) m))
+       transparencies);
+  installed_names := Some names;
   Options.set_installed opts;
-  if opts.hott then Scope.set_theory_names (install_hott ()) else Check.gel_ok := true
+  if opts.hott then Scope.set_theory_names (install_hott ()) else Check.gel_ok := true;
+  names
 
-(* Fix the type theory options, if they haven't been fixed already, or check that they are the ones in force if they have.  This happens at the end of the option block of a source: when its "option" command is executed, or if it has none, just before the first command that depends on the type theory is parsed, or at the end of the source if there is no such command.
+(* The options in force, in canonical form, for recording in compiled files. *)
+let installed_canonical () =
+  match !installed_names with
+  | Some names -> canonical names (Options.get ())
+  | None -> fatal (Anomaly "type theory options not yet fixed")
 
-   A source specifies the options with its "option" command, which specifies a complete set of them (see Core.Options).  A *file* with no "option" command ([`Omitted]) is meant to specify the default options, since a file is self-describing.  But for backwards compatibility with the deprecated command-line flags, it can still inherit other options from the flags, or from the file that imports it (which must itself have the options in force, whether by specifying them or inheriting them), with a deprecation warning.  It can't inherit them from a sibling source given earlier on the command line: that never worked, so there is nothing to be compatible with.  A string executed with -e, or input entered interactively or in ProofGeneral, with no "option" command ([`None]), specifies nothing, accepting whatever options are in force.  If no options are in force yet, the specified options become the ones in force, and must be the same as those specified by the command-line flags, if any.  If nothing is specified, the command-line flags determine the options, or failing those the defaults. *)
+(* Fix the type theory options, if they haven't been fixed already, or check that they are the ones in force if they have.  This happens at the end of the option block of a source: when its "option" command is executed, or if it has none, just before the first command that depends on the type theory is parsed, or at the end of the source if there is no such command.  Then enter the theory in the source, with the names it gives to the generators of the mode theory.
+
+   A source specifies the options with its "option" command, which specifies a complete set of them (see Core.Options).  A *file* with no "option" command ([`Omitted]) is meant to specify the default options, since a file is self-describing.  But for backwards compatibility with the deprecated command-line flags, it can still inherit other options from the flags, or from the file that imports it (which must itself have the options in force, whether by specifying them or inheriting them), with a deprecation warning.  It can't inherit them from a sibling source given earlier on the command line: that never worked, so there is nothing to be compatible with.  A string executed with -e, or input entered interactively or in ProofGeneral, with no "option" command ([`None]), specifies nothing, accepting whatever options are in force.  If no options are in force yet, the specified options become the ones in force, and must be the same as those specified by the command-line flags, if any.  If nothing is specified, the command-line flags determine the options, or failing those the defaults.
+
+   The names that a source gives to the generators of the mode theory aren't part of the type theory, so sources that give different names can agree on the options.  Each source uses the names given by the options it specifies, or if it inherits or accepts the options in force, by those. *)
 let fix_source_options ~(source : string)
     (declared :
       [ `Some of Options.t Asai.Range.located | `None | `Omitted of [ `Top | `Imported ] ]) =
   let flags = Flags.read () in
   let conflict loc other ds = fatal ?loc (Conflicting_options (source, other, ds)) in
   let inherit_options opts = if opts <> Options.defaults then emit (Inherited_options source) in
-  match Options.installed () with
-  | None -> (
-      let loc, opts =
+  match (Options.installed (), !installed_names) with
+  | Some current, Some current_names ->
+      (* Check that the source agrees with the options in force, given the names that it gives, which are also those in which we report any disagreement. *)
+      let agree loc opts names other =
+        match
+          Options.disagreements
+            (canonical ~into:names names opts)
+            (canonical ~into:names current_names current)
+        with
+        | [] -> names
+        | ds -> conflict loc other ds in
+      let names =
+        match declared with
+        | `Some declared ->
+            agree declared.loc declared.value
+              (names_of ?loc:declared.loc declared.value)
+              "the options already in force"
+        | `None -> current_names
+        | `Omitted `Imported ->
+            inherit_options current;
+            current_names
+        (* If there are command-line flags, the options in force must be the ones they specify, since everything that specified options so far had to agree with them.  Otherwise they were specified by a sibling source. *)
+        | `Omitted `Top when Option.is_some flags.cmdline ->
+            inherit_options current;
+            current_names
+        | `Omitted `Top ->
+            agree None Options.defaults (Modal.Gennames.default ()) "the options already in force"
+      in
+      flags.enter names
+  | Some _, None -> fatal (Anomaly "options installed without names")
+  | None, _ -> (
+      let loc, opts, cmdline =
         match (declared, flags.cmdline) with
-        | `Some declared, Some cmdline -> (
-            match Options.disagreements declared.value cmdline with
-            | [] -> (declared.loc, declared.value)
-            | ds -> conflict declared.loc "the command line" ds)
-        | `Some opts, None -> (opts.loc, opts.value)
-        | `None, Some opts -> (None, opts)
-        | `None, None -> (None, Options.defaults)
-        | `Omitted _, None -> (None, Options.defaults)
+        | `Some declared, Some cmdline -> (declared.loc, declared.value, Some cmdline)
+        | `Some opts, None -> (opts.loc, opts.value, None)
+        | `None, Some opts -> (None, opts, None)
+        | `None, None -> (None, Options.defaults, None)
+        | `Omitted _, None -> (None, Options.defaults, None)
         | `Omitted _, Some opts ->
             inherit_options opts;
-            (None, opts) in
+            (None, opts, None) in
+      (* The options specified by the source must agree with those specified by the command line.  Their transparencies can only be compared once the mode theory is installed, since they're keyed by names. *)
+      let without_transparencies (o : Options.t) = { o with transparencies = [] } in
+      Option.iter
+        (fun cmdline ->
+          match
+            Options.disagreements (without_transparencies opts) (without_transparencies cmdline)
+          with
+          | [] -> ()
+          | ds -> conflict loc "the command line" ds)
+        cmdline;
+      let check names =
+        Option.iter
+          (fun cmdline ->
+            match
+              Options.disagreements
+                (canonical ~into:names names opts)
+                (canonical ~into:names (names_of cmdline) cmdline)
+            with
+            | [] -> ()
+            | ds -> conflict loc "the command line" ds)
+          cmdline in
       match Options.validate opts with
       | Error msgs -> fatal ?loc (Invalid_options msgs)
-      | Ok () ->
-          install_options loc flags.install_hott opts;
-          flags.enter ())
-  | Some current ->
-      (match declared with
-      | `Some declared -> (
-          match Options.disagreements declared.value current with
-          | [] -> ()
-          | ds -> conflict declared.loc "the options already in force" ds)
-      | `None -> ()
-      | `Omitted `Imported -> inherit_options current
-      (* If there are command-line flags, the options in force must be the ones they specify, since everything that specified options so far had to agree with them.  Otherwise they were specified by a sibling source. *)
-      | `Omitted `Top when Option.is_some flags.cmdline -> inherit_options current
-      | `Omitted `Top -> (
-          match Options.disagreements Options.defaults current with
-          | [] -> ()
-          | ds -> conflict None "the options already in force" ds));
-      flags.enter ()
+      | Ok () -> flags.enter (install_options ~check loc flags.install_hott opts))
 
 (* End the option block of the current source, by its "option" command, given what it specifies, or by the first command that depends on the type theory (or the end of the source), fixing the type theory or checking that the source specifies the theory already in force.  We record that it has ended only once that has succeeded, so that if it fails in interactive mode it can be tried again. *)
 let end_option_block (declared : Options.t Asai.Range.located option) =
@@ -294,7 +355,7 @@ let marshal (file : File.t) (filename : FilePath.filename) (digest : Digest.t) (
       try
         (try
            Marshal.to_channel chan __COMPILE_VERSION__ [];
-           Options.marshal chan (Options.get ());
+           Options.marshal chan (installed_canonical ());
            Marshal.to_channel chan digest [];
            Marshal.to_channel chan file [];
            Marshal.to_channel chan imports [];
@@ -336,7 +397,7 @@ let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
           let options = Options.unmarshal chan in
           (* And that it was compiled from the source as it is now. *)
           let digest = (Istream.unmarshal chan : Digest.t) in
-          if options <> Options.get () || source_digest filename <> Some digest then None
+          if options <> installed_canonical () || source_digest filename <> Some digest then None
           else
             let old_file = (Istream.unmarshal chan : File.t) in
             (* Now we make sure none of the files *it* imports (transitively) have been modified since the compilation, and that they have all been compiled. *)

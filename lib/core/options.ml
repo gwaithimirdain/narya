@@ -22,7 +22,7 @@ type t = {
   internal : bool;
   (* Mode theory *)
   theory : Theories.name;
-  (* Renamings of the modes, modalities, and modal cells of the mode theory.  Empty means "leave them all at their defaults"; renaming is all-or-nothing per kind. *)
+  (* Renamings of the modes, modalities, and modal cells of the mode theory.  Empty means "leave them all at their defaults"; renaming is all-or-nothing per kind.  These aren't part of the type theory: they only affect how the source that specifies them writes its modes, modalities, and cells, so two specifications that differ only in them agree (see [disagreements]). *)
   modes : string list;
   modalities : string list;
   modalcells : string list;
@@ -65,13 +65,10 @@ let fields =
     Field ("reflexivity names", show_names, fun t -> t.refl_names);
     Field ("parametricity", show_internal, fun t -> t.internal);
     Field ("mode theory", Theories.to_string, fun t -> t.theory);
-    Field ("mode names", show_names, fun t -> t.modes);
-    Field ("modality names", show_names, fun t -> t.modalities);
-    Field ("modal cell names", show_names, fun t -> t.modalcells);
     Field ("modality transparencies", show_transparencies, fun t -> t.transparencies);
   ]
 
-(* The ways in which two specifications disagree.  Each disagreement names the field and both values, the first one's first.  An empty list means they are the same. *)
+(* The ways in which two specifications disagree.  Each disagreement names the field and both values, the first one's first.  An empty list means they are the same.  The renamings are ignored, but the transparencies are compared as they are, keyed by name; to compare specifications that give different names, the caller should first key their transparencies by the default names (see Execute.canonical). *)
 let disagreements (t1 : t) (t2 : t) : string list =
   List.filter_map
     (fun (Field (name, show, get)) ->

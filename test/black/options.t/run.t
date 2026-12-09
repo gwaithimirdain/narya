@@ -543,3 +543,51 @@ A renaming in a failed command doesn't affect the default names.
    ￮ axiom A assumed
   A
     : Type
+
+The names that a source gives to the modes, modalities, and modal cells of the mode theory
+aren't part of the type theory, so sources that give them different names agree, and each
+writes and displays them with its own names, including in binding notations defined with
+other names.
+
+  $ narya renamer.ny
+  f
+    : (X :♭| Type) → Type
+  
+  (x :♭| A) ⊗ A
+    : Type
+  
+
+  $ narya renamer2.ny
+  (x :β| A) ⊗ A
+    : Type
+  
+
+A transparency is compared by the modality it belongs to, not by its name.
+
+  $ narya badtransparent.ny
+   ￫ error[E2321]
+   ￭ $TESTCASE_ROOT/renamed.ny
+   1 | option modal ≔ spatial (modes ≔ U, modalities ≔ b s, transparent b ≔ any)
+     ^ conflicting type theory options between file 'renamed.ny' and the options already in force:
+       modality transparencies (b=any vs. s=any)
+  
+  [1]
+
+A string that doesn't specify the options uses the names given by the source that
+specified them.
+
+  $ narya renamed.ny -e 'echo f'
+  f
+    : (X :b| U) → U
+  
+
+  $ narya renamer.ny -e 'echo g'
+  f
+    : (X :♭| Type) → Type
+  
+  (x :♭| A) ⊗ A
+    : Type
+  
+  g
+    : (X :♭| Type) → Type
+  
