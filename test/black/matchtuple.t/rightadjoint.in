@@ -1,0 +1,8 @@
+def bool : Type ≔ data [ true. | false. ]
+def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]
+def M : Type ≔ sig ( (x :MODALITY| _) .a : bool, y .b : bool )
+def idM (u0 : M) (u1 : Br M u0) : Br M u0 ≔ match u1 [ (p, q) ⤇ (b ≔ q.1) ]
+def vertex (u0 : M) (u1 : Br M u0) : M ≔ match u1 [ (p, q) ⤇ (p.0, q.0) ]
+def idM_eta (u0 : M) (u1 : Br M u0) : eq (Br M u0) (idM u0 u1) u1 ≔ rfl.
+def vertex_eta (u0 : M) (u1 : Br M u0) : eq M (vertex u0 u1) u0 ≔ rfl.
+def rel_vertex (u0 : M) (u1 : Br M u0) : eq (Br M u0) (rel vertex u1 (sym (rel u1))) u1 ≔ rfl.

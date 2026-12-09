@@ -42,6 +42,8 @@ let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, 
   | Act (e, tm, s, sort) -> Act (e, term f tm, s, sort)
   | Key v -> Key { v with tm = term f v.tm }
   | Let (x, Modal (modality, al, v), body) -> Let (x, Modal (modality, al, term f v), term f body)
+  (* A tuple binder contains no terms, and field names are just strings. *)
+  | Let_tuple l -> Let_tuple { l with tm = term f l.tm; body = term f l.body }
   | Letonly { termctx = tc; env = e; tm = body; ty; abbreviable } ->
       Letonly
         { termctx = termctx f tc; env = env f e; tm = term f body; ty = term f ty; abbreviable }
@@ -72,6 +74,14 @@ let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, 
             | (`Implicit | `Nondep) as motive -> motive);
           branches = Constr.Map.map (branch f) branches;
           display = Option.map (fun (tc, ty) -> (termctx f tc, term f ty)) display;
+        }
+  | Split s ->
+      Split
+        {
+          s with
+          tms = CubeOf.mmap { map = (fun _ [ x ] -> term f x) } [ s.tms ];
+          branch = branch f s.branch;
+          motive = Option.map (term f) s.motive;
         }
   | Realize tm -> Realize (term f tm)
   | Canonical can -> Canonical (canonical f can)
@@ -199,7 +209,9 @@ and entry : type dom modality mode bb bm f mn b.
       {
         map =
           (fun _ [ (b : (dom, bm) binding) ] : (dom, bm) binding ->
-            { ty = term f b.ty; tm = Option.map (term f) b.tm });
+            match b with
+            | Known { ty; tm } -> Known { ty = term f ty; tm = Option.map (term f) tm }
+            | Missing e -> Missing e);
       }
       [ e.bindings ] in
   { e with bindings }

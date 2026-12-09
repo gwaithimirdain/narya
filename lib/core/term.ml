@@ -19,6 +19,48 @@ type (_, _, _, _) is_glue =
         has_eta )
       is_glue
 
+(* ******************** Tuple binders ******************** *)
+
+(* A let-binding of a tuple pattern "let (x, y) := M in N" (see Term.Let_tuple) binds the variables of the pattern to projections of the value M.  The checked version of such a pattern is a "tuple binder", indexed by the mode 'dom of the value, the modality from 'dom to the ambient 'mode by which the value is annotated, and the context before and after being extended by the variables of the pattern, in textual order.  It contains no terms, since the values of those variables are determined by the fields they are bound to. *)
+type (_, _, _, _, _) tuple_binder =
+  | Bind_end : ('dom, 'modality, 'mode, 'a, 'a) tuple_binder
+  (* As for a component of a tuple, the component for a modal field with adjunction F ⊣ G lives behind a further lock by G, so it is annotated by the composite of the modality of the whole value with G. *)
+  | Bind_field : {
+      (* The label written by the user, if any, stored only for display. *)
+      label : string option;
+      field : ('dom, 'g, 'gdom) bound_field;
+      comp : ('gdom, 'g, 'dom, 'modality, 'mode, 'gmodality) Modality.comp;
+      component : ('gdom, 'gmodality, 'mode, 'a, 'b) component_binder;
+      rest : ('dom, 'modality, 'mode, 'b, 'c) tuple_binder;
+    }
+      -> ('dom, 'modality, 'mode, 'a, 'c) tuple_binder
+
+(* Each component is bound to a variable, to nothing (a blank "_"), or to a nested tuple pattern. *)
+and (_, _, _, _, _) component_binder =
+  | Bind_var :
+      string option
+      -> ('dom, 'modality, 'mode, 'a, ('a, ('modality, D.zero) dim_entry) snoc) component_binder
+  | Bind_blank : ('dom, 'modality, 'mode, 'a, 'a) component_binder
+  | Bind_tuple :
+      ('dom, 'modality, 'mode, 'a, 'b) tuple_binder
+      -> ('dom, 'modality, 'mode, 'a, 'b) component_binder
+
+(* The field that a component is bound to: its adjunction, its name, and the dimension of the value being projected.  A component that failed to typecheck has no field, and is bound to a failed value; but we still remember the right adjoint that its annotation was composed with. *)
+and (_, _, _) bound_field =
+  | Bound_field :
+      ('dom, 'f, 'g, 'gdom) Modalcell.adjunction * D.zero Field.t * 'n D.t
+      -> ('dom, 'g, 'gdom) bound_field
+  | Failed_field : ('gdom, 'g, 'dom) Modality.t -> ('dom, 'g, 'gdom) bound_field
+
+(* The right adjoint of the adjunction of such a field, behind a lock by which the component lives. *)
+let bound_field_right : type dom g gdom. (dom, g, gdom) bound_field -> (gdom, g, dom) Modality.t =
+  function
+  | Bound_field (adj, _, _) -> Modalcell.adj_right adj
+  | Failed_field g -> g
+
+(* Such a field, when the right adjoint isn't known statically. *)
+type _ any_bound_field = Any_field : ('dom, 'g, 'gdom) bound_field -> 'dom any_bound_field
+
 (* ******************** Typechecked terms ******************** *)
 
 (* Typechecked, but unevaluated, terms.  Uses De Bruijn indices that are intrinsically well-scoped by Tctxs, but are no longer separated into synthesizing and checking; hence without type ascriptions.  Note that extending a Tctx by a dimension 'k means adding a whole cube of new variables, which are indexed by the position of that dimension together with a strict face of it.  (At user-level, those variables may all be accessed as faces of one "cube variable", or they may have independent names, but internally there is no difference.)
@@ -160,6 +202,14 @@ module rec Term : sig
         * ('mode, 'modality, 'a, kinetic) modal_term
         * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
         -> ('mode, 'a, 's) term
+    | Let_tuple : {
+        modality : ('dom, 'modality, 'mode) Modality.t;
+        plus_lock : ('a, 'mode, 'modality, 'dom, 'am) plus_lock;
+        tm : ('dom, 'am, kinetic) term;
+        binder : ('dom, 'modality, 'mode, 'a, 'b) tuple_binder;
+        body : ('mode, 'b, 's) term;
+      }
+        -> ('mode, 'a, 's) term
     | Letonly : {
         termctx : ('mode, 'c, 'b) termctx;
         env : ('mode, 'a, 'k, 'b) env;
@@ -186,6 +236,16 @@ module rec Term : sig
         motive : ('mode, 'a) match_motive;
         branches : ('mode, 'a, 'n) branch Constr.Map.t;
         display : (('mode, 'c, 'a) termctx * ('mode, 'a, kinetic) term) option;
+      }
+        -> ('mode, 'a, potential) term
+    | Split : {
+        window : ('dom, 'window, 'mode) Modality.t;
+        plus_lock : ('a, 'mode, 'window, 'dom, 'aw) plus_lock;
+        tms : ('n, ('dom, 'aw, kinetic) term) CubeOf.t;
+        fields : 'dom any_bound_field list;
+        labels : string option list;
+        branch : ('mode, 'a, 'n) branch;
+        motive : ('mode, 'a, kinetic) term option;
       }
         -> ('mode, 'a, potential) term
     | Realize : ('mode, 'a, kinetic) term -> ('mode, 'a, potential) term
@@ -290,10 +350,10 @@ module rec Term : sig
       }
         -> ('mode, 'atgt, 'n, 'b) env
 
-  and ('mode, 'b) binding = {
-    ty : ('mode, 'b, kinetic) term;
-    tm : ('mode, 'b, kinetic) term option;
-  }
+  (* A binding in a termctx is usually known, with a type and possibly a value (if it is let-bound).  It can also be missing: a face of a cube of variables that doesn't exist (see Value.Binding), with the error to report if it is accessed. *)
+  and ('mode, 'b) binding =
+    | Known of { ty : ('mode, 'b, kinetic) term; tm : ('mode, 'b, kinetic) term option }
+    | Missing of Reporter.Code.t
 
   and (_, _) has_fields =
     | No_fields : ('m, N.zero) has_fields
@@ -510,6 +570,15 @@ end = struct
         (* A let is also always zero-dimensional. *)
         * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
         -> ('mode, 'a, 's) term
+    (* A let-binding of a tuple pattern, "let (x, y) := M in N", evaluates M once and binds the variables of the pattern to its projections (see tuple_binder).  As for an ordinary let, the term M being bound is always kinetic. *)
+    | Let_tuple : {
+        modality : ('dom, 'modality, 'mode) Modality.t;
+        plus_lock : ('a, 'mode, 'modality, 'dom, 'am) plus_lock;
+        tm : ('dom, 'am, kinetic) term;
+        binder : ('dom, 'modality, 'mode, 'a, 'b) tuple_binder;
+        body : ('mode, 'b, 's) term;
+      }
+        -> ('mode, 'a, 's) term
     (* A 'let only' binds some variables, forming a context that doesn't extend the ambient one, and whose values are given by a term environment in the ambient context, of some dimension 'k.  The body lives in that context of only those variables, without their values.  Evaluation just evaluates the environment and then the body in it.  The context, and the type of the body, are stored only for display (the latter so that a body that doesn't synthesize on its own can be displayed with an ascription).  A let-only produced by typechecking is always kinetic, as are its bound terms and its body: a case tree in any of them is bound to a metavariable as usual.  But for display, readback can produce a potential let-only whose body is a stuck match (see Value.stuck); its bound terms are still kinetic. *)
     | Letonly : {
         termctx : ('mode, 'c, 'b) termctx;
@@ -543,6 +612,17 @@ end = struct
         branches : ('mode, 'a, 'n) branch Constr.Map.t;
         (* The context of a match and the type it was checked at, stored only for display.  If the match is stuck when evaluated, its evaluation environment can be read back along this context, and the match displayed as a let-only around itself (ascribed with its type, since a match doesn't synthesize). *)
         display : (('mode, 'c, 'a) termctx * ('mode, 'a, kinetic) term) option;
+      }
+        -> ('mode, 'a, potential) term
+    (* A match of a variable belonging to a record type against a tuple pattern, "match x [ (a, b) ↦ body ]", which splits it into its fields.  Its single branch is like that of a match against a datatype with one constructor whose arguments are the fields, binding a new variable for each field, whose type is that of the corresponding component of a tuple, and permuting the context so that x can be replaced by the tuple of those variables.  But instead of reading the values of those variables off a constructor, evaluation projects the fields, listed in the order of the bound variables, out of the discriminee, exactly as for a let-binding of a tuple pattern.  Thus a split never gets stuck.  A split of a higher-dimensional discriminee, written with ⤇, splits the discriminee together with its boundary into cubes of variables, like a match against a higher-dimensional datatype.  So we store a cube of terms, whose top is the discriminee as written by the user, while the others (if any) are the faces of its boundary that belong to the record type.  Like a match, it can have a window modality, which annotates the discriminee and the new variables, and in whose lock the discriminee lives; since a record type has η-conversion, any modality can be a window.  The labels of the components of the pattern, and an explicit motive if any, are stored only for display. *)
+    | Split : {
+        window : ('dom, 'window, 'mode) Modality.t;
+        plus_lock : ('a, 'mode, 'window, 'dom, 'aw) plus_lock;
+        tms : ('n, ('dom, 'aw, kinetic) term) CubeOf.t;
+        fields : 'dom any_bound_field list;
+        labels : string option list;
+        branch : ('mode, 'a, 'n) branch;
+        motive : ('mode, 'a, kinetic) term option;
       }
         -> ('mode, 'a, potential) term
     (* A potential term is "realized" by kinetic terms, or canonical types, at its leaves. *)
@@ -677,10 +757,10 @@ end = struct
         -> ('mode, 'atgt, 'n, 'b) env
 
   (* A termctx is a data structure analogous to a Ctx.t, but using terms rather than values (and thus we will not explain its structure here; see ctx.ml).  This is used to store the context of a metavariable, as the value context containing level variables is too volatile to store there.  We also store it (lazily) with a codatatype that has higher fields, so we can use it to read back the closure environment to degenerate it. *)
-  and ('mode, 'b) binding = {
-    ty : ('mode, 'b, kinetic) term;
-    tm : ('mode, 'b, kinetic) term option;
-  }
+  (* A binding in a termctx is usually known, with a type and possibly a value (if it is let-bound).  It can also be missing: a face of a cube of variables that doesn't exist (see Value.Binding), with the error to report if it is accessed. *)
+  and ('mode, 'b) binding =
+    | Known of { ty : ('mode, 'b, kinetic) term; tm : ('mode, 'b, kinetic) term option }
+    | Missing of Reporter.Code.t
 
   and (_, _) has_fields =
     | No_fields : ('m, N.zero) has_fields
@@ -993,7 +1073,7 @@ module Termctx = struct
     Permute (Insert (p, Top), ctx)
 
   let ext (Permute (p, ctx)) al xs ty =
-    let ctx = ordered_ext_let ctx al xs { ty; tm = None } in
+    let ctx = ordered_ext_let ctx al xs (Known { ty; tm = None }) in
     Permute (Insert (p, Top), ctx)
 
   let rec ordered_mode : type mode a b. (mode, a, b) ordered_termctx -> mode Mode.t = function

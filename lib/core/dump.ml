@@ -290,10 +290,12 @@ module F = struct
     | Act (_, tm, s, _) -> fprintf ppf "Act (%a, %s)" term tm (string_of_deg s)
     | Key { tm; cell; _ } -> fprintf ppf "Key (%a, %s)" term tm (Modalcell.to_string cell)
     | Let (_, _, _) -> fprintf ppf "Let ?"
+    | Let_tuple _ -> fprintf ppf "Let_tuple ?"
     | Letonly { tm; ty; _ } -> fprintf ppf "Letonly (?, ?, %a, %a)" term tm term ty
     | Stuck_meta (_, tm) -> fprintf ppf "Stuck_meta (?, %a)" term tm
     | Struct _ -> fprintf ppf "Struct ?"
     | Match _ -> fprintf ppf "Match ?"
+    | Split _ -> fprintf ppf "Split ?"
     | Realize tm -> fprintf ppf "Realize (%a)" term tm
     | Canonical c -> fprintf ppf "Canonical (%a)" canonical c
     | Unshift (n, _, tm) -> fprintf ppf "Unshift (%s, %a)" (string_of_dim n) term tm
@@ -426,11 +428,13 @@ module F = struct
           (Option.value ~default:"_" x.value)
           check dom.value synth body.value
     | Let (_, _, _, _) -> fprintf ppf "Let(?)"
+    | Let_tuple (_, _, _, _) -> fprintf ppf "Let_tuple(?)"
     | Letrec (_, _, _) -> fprintf ppf "LetRec(?)"
     | Letonly (_, _, _) -> fprintf ppf "LetOnly(?)"
     | Act (_, _, _) -> fprintf ppf "Act(?)"
     | Match { tm; window = _; sort = _; branches = br; refutables = _; highers = _ } ->
         fprintf ppf "Match (%a, (%a))" synth tm.value branches br
+    | Split { tm; _ } -> fprintf ppf "Split (%a, ?)" synth tm.value
     | UU mode -> fprintf ppf "%s" (Mode.name mode)
     | Fail _ -> fprintf ppf "Error"
     | ImplicitSApp (fn, _, arg) -> fprintf ppf "ImplicitSApp(%a, %a)" synth fn.value synth arg.value
