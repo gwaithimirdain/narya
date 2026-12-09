@@ -348,7 +348,11 @@ including the first buffer when it's activated again."
              (lambda (file+contents)
                (let ((file (expand-file-name (car file+contents))))
                  (with-temp-file file (insert (cdr file+contents)))
-                 (find-file-noselect file)))
+                 ;; As in `narya-pg-test-with-buffer', since ProofGeneral
+                 ;; may not associate ".ny" files with Narya by itself.
+                 (with-current-buffer (find-file-noselect file)
+                   (unless (derived-mode-p 'narya-mode) (narya-mode))
+                   (current-buffer))))
              `(("cospatial.ny" . ,(replace-regexp-in-string
                                    "spatial" "cospatial" narya-pg-test-options-buffer))
                ("plain.ny" . ,plain))))
