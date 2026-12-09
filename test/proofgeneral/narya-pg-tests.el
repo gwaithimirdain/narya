@@ -380,6 +380,42 @@ including the first buffer when it's activated again."
             (set-buffer-modified-p nil)
             (kill-buffer)))))))
 
+(ert-deftest narya-pg-stale-prog-args ()
+  "Starting scripting offers to reset `narya-prog-args' if the -*- line changed.
+If the offer is declined, it isn't made again for the same values."
+  (let ((enable-local-variables :all)
+        (spec "-*- narya-prog-args: (\"-proofgeneral\" \"-arity\" \"2\") -*-"))
+    (narya-pg-test-with-buffer (concat "{` " spec " `}\naxiom A : Type\n")
+      (let ((edit (lambda (from to)
+                    (goto-char (point-min))
+                    (search-forward from)
+                    (replace-match to t t)
+                    (when (proof-shell-live-buffer) (proof-shell-exit t))))
+            (deprecated (lambda () (and (string-match-p "E0110" (narya-pg-test-response)) t))))
+        (should (equal narya-prog-args narya-pg-test-deprecated-args))
+        ;; Unchanged.
+        (should (equal (narya-pg-test-answering t (narya-pg-test-process)) nil))
+        (should (funcall deprecated))
+        ;; Removed, and reset to the global value.
+        (funcall edit spec "")
+        (should (equal (narya-pg-test-answering t (narya-pg-test-process))
+                       '("Local variables no longer set `narya-prog-args'; reset it from (\"-proofgeneral\" \"-arity\" \"2\") to (\"-proofgeneral\")? ")))
+        (should-not (local-variable-p 'narya-prog-args))
+        (should-not (funcall deprecated))
+        ;; Added again, and reset.
+        (funcall edit "{` " (concat "{` " spec))
+        (should (equal (narya-pg-test-answering t (narya-pg-test-process))
+                       '("The file's local variables set `narya-prog-args' to (\"-proofgeneral\" \"-arity\" \"2\"), but it is (\"-proofgeneral\").  Reset it? ")))
+        (should (equal narya-prog-args narya-pg-test-deprecated-args))
+        (should (funcall deprecated))
+        ;; Changed, and not reset, which isn't asked again.
+        (funcall edit "\"2\")" "\"1\")")
+        (should (= (length (narya-pg-test-answering nil (narya-pg-test-process))) 1))
+        (should (equal narya-prog-args narya-pg-test-deprecated-args))
+        (proof-shell-exit t)
+        (should (equal (narya-pg-test-answering nil (narya-pg-test-process)) nil))
+        (should (equal narya-prog-args narya-pg-test-deprecated-args))))))
+
 ;;; Messages issued before the first prompt
 
 (defconst narya-pg-test-deprecated-args '("-proofgeneral" "-arity" "2")
