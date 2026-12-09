@@ -30,7 +30,7 @@ module Discrete = struct
 end
 
 module DiscGen (V : Variant) = struct
-  let name = Util.Rollback.ref "Disc"
+  let name = "Disc"
 
   type nonparametric = V.nonparametric
 
@@ -38,7 +38,7 @@ module DiscGen (V : Variant) = struct
 end
 
 module TypeGen = struct
-  let name = Util.Rollback.ref "Type"
+  let name = "Type"
 
   type nonparametric = D.zero
 
@@ -55,7 +55,7 @@ struct
 
   let src = Disc.mode
   let tgt = Type.mode
-  let name = Util.Rollback.ref "△"
+  let name = "△"
 
   (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
   let transparency = if V.tri_pellucid then `Any else `Nonrecursive
@@ -75,7 +75,7 @@ struct
 
   let src = Type.mode
   let tgt = Disc.mode
-  let name = Util.Rollback.ref "□"
+  let name = "□"
 
   (* □ is a right adjoint. *)
   let transparency = `Singleton
@@ -246,30 +246,20 @@ struct
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
+let install (module V : Variant) () =
   let module Disc = DiscGen (V) in
-  (match modes with
-  | [ disc; ty ] ->
-      Disc.name := disc;
-      TypeGen.name := ty
-  | [] -> ()
-  | _ -> failwith ("wrong number of mode names for " ^ V.name ^ " mode theory"));
   let module Disc = Mode.Generate (Disc) in
   let module Type = Mode.Generate (TypeGen) in
   let module Triangle = TriangleGen (V) (Disc) (Type) in
   let module Box = BoxGen (V) (Disc) (Type) in
-  (match modalities with
-  | [ tri; box ] ->
-      Triangle.name := tri;
-      Box.name := box
-  | [] -> ()
-  | _ -> failwith ("wrong number of modality names for " ^ V.name ^ " mode theory"));
-  Modality.set_one_char true modalities;
   let module Triangle = Modality.Generate (Triangle) in
   let module Box = Modality.Generate (Box) in
   let module Cells = CoreflectionCells (V) (Disc) (Type) (Triangle) (Box) in
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory (module Cells.Modalities : Modality.Theory)
+  Modality.choose_theory (module Cells.Modalities : Modality.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Disc.mode; Mode.slot Type.mode ];
+      modality_slots = [ Modality.gen_slot Triangle.modality; Modality.gen_slot Box.modality ];
+      cell_slots = [];
+    }

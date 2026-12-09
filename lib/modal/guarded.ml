@@ -14,7 +14,7 @@ open Dim
    *)
 
 module TypeGen = struct
-  let name = Util.Rollback.ref "Type"
+  let name = "Type"
 
   type nonparametric = D.zero
 
@@ -22,7 +22,7 @@ module TypeGen = struct
 end
 
 module TimedGen = struct
-  let name = Util.Rollback.ref "Timed"
+  let name = "Timed"
 
   type nonparametric = D.zero
 
@@ -38,7 +38,7 @@ struct
 
   let src = Type.mode
   let tgt = Timed.mode
-  let name = Util.Rollback.ref "△"
+  let name = "△"
 
   (* △ is a left adjoint. *)
   let transparency = `Nonrecursive
@@ -57,7 +57,7 @@ struct
 
   let src = Timed.mode
   let tgt = Type.mode
-  let name = Util.Rollback.ref "□"
+  let name = "□"
 
   (* □ is not a left adjoint. *)
   let transparency = `Singleton
@@ -73,7 +73,7 @@ module LaterGen (Timed : Mode.Generated with module G := TimedGen) = struct
 
   let src = Timed.mode
   let tgt = Timed.mode
-  let name = Util.Rollback.ref "▸"
+  let name = "▸"
 
   (* ▸ is a left adjoint. *)
   let transparency = `Nonrecursive
@@ -418,32 +418,26 @@ struct
   end
 end
 
-let install modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for guarded mode theory");
-  (match modes with
-  | [ ty; timed ] ->
-      TypeGen.name := ty;
-      TimedGen.name := timed
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for guarded mode theory");
+let install () =
   let module Type = Mode.Generate (TypeGen) in
   let module Timed = Mode.Generate (TimedGen) in
   let module Triangle = TriangleGen (Type) (Timed) in
   let module Box = BoxGen (Type) (Timed) in
   let module Later = LaterGen (Timed) in
-  (match modalities with
-  | [ tri; box; later ] ->
-      Triangle.name := tri;
-      Box.name := box;
-      Later.name := later
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for guarded mode theory");
-  Modality.set_one_char true modalities;
   let module Triangle = Modality.Generate (Triangle) in
   let module Box = Modality.Generate (Box) in
   let module Later = Modality.Generate (Later) in
   let module Cells = GuardedCells (Type) (Timed) (Triangle) (Box) (Later) in
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory (module Cells.Modalities : Modality.Theory)
+  Modality.choose_theory (module Cells.Modalities : Modality.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Type.mode; Mode.slot Timed.mode ];
+      modality_slots =
+        [
+          Modality.gen_slot Triangle.modality;
+          Modality.gen_slot Box.modality;
+          Modality.gen_slot Later.modality;
+        ];
+      cell_slots = [];
+    }

@@ -22,7 +22,7 @@ module Discrete = struct
 end
 
 module DomGen (V : Variant) = struct
-  let name = Util.Rollback.ref "DomType"
+  let name = "DomType"
 
   type nonparametric = V.nonparametric
 
@@ -30,7 +30,7 @@ module DomGen (V : Variant) = struct
 end
 
 module CodGen = struct
-  let name = Util.Rollback.ref "CodType"
+  let name = "CodType"
 
   type nonparametric = D.zero
 
@@ -47,7 +47,7 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = Util.Rollback.ref "○"
+  let name = "○"
 
   (* ○ is not a left adjoint. *)
   let transparency = `Singleton
@@ -86,24 +86,16 @@ module Functorcell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install (module V : Variant) modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for functor mode theory");
+let install (module V : Variant) () =
   let module Dom = DomGen (V) in
-  (match modes with
-  | [ dom; cod ] ->
-      Dom.name := dom;
-      CodGen.name := cod
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for functor mode theory");
   let module DomMode = Mode.Generate (Dom) in
   let module CodMode = Mode.Generate (CodGen) in
   let module CircGen = FunctorGen (V) (DomMode) (CodMode) in
-  (match modalities with
-  | [ circ ] -> CircGen.name := circ
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for functor mode theory");
-  Modality.set_one_char true modalities;
   let module Functor = Modality.Generate (CircGen) in
-  Modalcell.choose_theory (module Functorcell (V) (DomMode) (CodMode) (Functor) : Modalcell.Theory)
+  Modalcell.choose_theory (module Functorcell (V) (DomMode) (CodMode) (Functor) : Modalcell.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot DomMode.mode; Mode.slot CodMode.mode ];
+      modality_slots = [ Modality.gen_slot Functor.modality ];
+      cell_slots = [];
+    }

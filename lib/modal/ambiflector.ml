@@ -32,7 +32,7 @@ module Discrete = struct
 end
 
 module TestmodeGen = struct
-  let name = Util.Rollback.ref "Type"
+  let name = "Type"
 
   type nonparametric = D.zero
 
@@ -45,7 +45,7 @@ module AmbGen (V : Variant) (Testmode : Mode.Generated with module G := Testmode
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = Util.Rollback.ref "♮"
+  let name = "♮"
 
   (* ♮ is adjoint to itself, hence a left adjoint. *)
   let transparency = `Nonrecursive
@@ -73,7 +73,8 @@ struct
   let comult = Modalcell.of_gen (Modalcell.generate "Δ" amb ambamb)
 
   (* We give this a special name since it's the only one the user will need to refer to explicitly. *)
-  let zero = Modalcell.of_gen (Modalcell.generate "ø" (Modality.id typ) (Modality.id typ))
+  let zero_gen = Modalcell.generate "ø" (Modality.id typ) (Modality.id typ)
+  let zero = Modalcell.of_gen zero_gen
 
   (* ♮ is adjoint to itself: unit id ⇒ ♮∘♮ (unit followed by comult) and counit ♮∘♮ ⇒ id
      (mult followed by counit). *)
@@ -216,24 +217,17 @@ struct
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
-  (match modes with
-  | [ ty ] -> TestmodeGen.name := ty
-  | [] -> ()
-  | _ -> failwith ("wrong number of mode names for " ^ V.name ^ " mode theory"));
+let install (module V : Variant) () =
   let module Testmode = Mode.Generate (TestmodeGen) in
   let module Nat = AmbGen (V) (Testmode) in
-  (match modalities with
-  | [ amb ] -> Nat.name := amb
-  | [] -> ()
-  | _ -> failwith ("wrong number of modality names for " ^ V.name ^ " mode theory"));
-  Modality.set_one_char true modalities;
   let module Amb = Modality.Generate (Nat) in
   let module Cells = AmbiflectorCells (V) (Testmode) (Amb) in
   (* The only hom-set with more than one element (up to cell equality) is id ⇒ id, whose elements are id and ø(zero); so ø is the only cell that ever needs to be named. *)
-  (match modalcells with
-  | [] -> ()
-  | [ zero ] -> Modalcell.rename Cells.zero zero
-  | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory (module Cells.Modalities : Modality.Theory)
+  Modality.choose_theory (module Cells.Modalities : Modality.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Testmode.mode ];
+      modality_slots = [ Modality.gen_slot Amb.modality ];
+      cell_slots = [ Modalcell.slot Cells.zero_gen ];
+    }

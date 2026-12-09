@@ -17,7 +17,9 @@ module type Generator = sig
 
   val src : src Mode.t
   val tgt : tgt Mode.t
-  val name : string ref
+
+  (* The default name of the generator. *)
+  val name : string
 
   (* The default transparency of this generator.  It may depend on other options, such as whether parametricity is internal, so a mode theory should only compute it once those are set, i.e. when the theory is installed. *)
   val transparency : transparency
@@ -37,6 +39,9 @@ end
 
 module Generate : functor (G : Generator) -> Generated with module G := G
 
+(* The index of a generator, for specifying it as renameable in Gennames.slots. *)
+val gen_slot : ('a, 'm, 'b) gen -> int
+
 type ('src, 'tgt) gen_wrapped = Wrap : ('src, 'morphism, 'tgt) Gen.t -> ('src, 'tgt) gen_wrapped
 
 include module type of Path.Make (Gen)
@@ -53,7 +58,8 @@ val choose_theory : (module Theory) -> unit
 val tangible : ('a, 'm, 'b) t -> bool
 val string_of_transparency : transparency -> string
 val transparency_of_string : string -> transparency option
-val override_transparencies : (string * transparency) list -> unit
+val override_transparencies : (int * transparency) list -> unit
+val gen_index : Gennames.t -> string -> int option
 val transparency : ('a, 'm, 'b) t -> transparency
 
 module Cube : (F : Signatures.Fam3) -> sig
@@ -73,9 +79,7 @@ type (_, _, _) split =
 
 val splits : ('a, 'm, 'b) t -> ('a, 'm, 'b) split list
 val compare_id : ('x, 'm, 'y) t -> ('m * 'y, 'x id * 'x) Eq.compare
-val set_one_char : bool -> string list -> unit
 val one_char : unit -> bool
-val all_names : unit -> string list
 
 (* *)
 val name : ('a, 'm, 'b) t -> string list

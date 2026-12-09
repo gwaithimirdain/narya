@@ -4,7 +4,7 @@ open Dim
 (* We define all the "generator" modules at top-level, but don't call the generation code until the "install" function, so that only one mode theory actually gets installed at runtime.  Thus, each generator module has to be parametrized over the results of generation of the previous ones. *)
 
 module TestmodeGen = struct
-  let name = Util.Rollback.ref "Type"
+  let name = "Type"
 
   type nonparametric = D.zero
 
@@ -17,7 +17,7 @@ module ReflectorGen (Testmode : Mode.Generated with module G := TestmodeGen) = s
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = Util.Rollback.ref "♯"
+  let name = "♯"
 
   (* ♯ is a right adjoint. *)
   let transparency = `Singleton
@@ -102,20 +102,14 @@ struct
     ^ string_of_int (Modality.length (Modalcell.vtgt m))
 end
 
-let install modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for reflector mode theory");
-  (match modes with
-  | [ ty ] -> TestmodeGen.name := ty
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for reflector mode theory");
+let install () =
   let module Testmode = Mode.Generate (TestmodeGen) in
   let module Sharp = ReflectorGen (Testmode) in
-  (match modalities with
-  | [ sharp ] -> Sharp.name := sharp
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for reflector mode theory");
-  Modality.set_one_char true modalities;
   let module Reflector = Modality.Generate (Sharp) in
-  Modalcell.choose_theory (module ReflectorCells (Testmode) (Reflector) : Modalcell.Theory)
+  Modalcell.choose_theory (module ReflectorCells (Testmode) (Reflector) : Modalcell.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Testmode.mode ];
+      modality_slots = [ Modality.gen_slot Reflector.modality ];
+      cell_slots = [];
+    }

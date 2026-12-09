@@ -1,5 +1,4 @@
 open Parser
-open Core
 
 (* Whether a user-supplied name is usable as a single identifier token: nonempty, not starting with an underscore or a digit, and containing no dots or whitespace (which the lexer would split into separate tokens). *)
 let valid_name s =
@@ -32,8 +31,8 @@ let is_concatenation s parts =
   done;
   n > 0 && dp.(n)
 
-(* Sanity-check the names used to rename modes, modalities, and modal cells.  The three list arguments are the user-supplied names (empty if that kind was not renamed); the effective names of each kind (user-supplied ones plus any left at their defaults) are read back from the installed mode theory, so this must be called *after* installing it.  Because renaming is all-or-nothing per kind, checks that could be triggered by a theory's default names are only run for the kinds the user actually renamed. *)
-let check_names loc modes modalities modalcells transparencies =
+(* Check the user's renamings, given the assignment of names that they result in, returning the problems found. *)
+let check_names (names : Modal.Gennames.t) modes modalities modalcells transparencies =
   let errors = ref [] in
   let err fmt = Printf.ksprintf (fun s -> errors := s :: !errors) fmt in
   (* 6. All user-supplied names must be valid single identifiers. *)
@@ -53,15 +52,13 @@ let check_names loc modes modalities modalcells transparencies =
             err "%s name '%s' is a reserved word" kind name)
         names)
     [ ("mode", modes); ("modality", modalities); ("modal cell", modalcells) ];
-  let eff_modalities = Modal.Modality.all_names () in
-  let eff_cells = Modal.Modalcell.all_names () in
+  let eff_modalities = Array.to_list names.modalities in
+  let eff_cells = Array.to_list names.cells in
   (* Deduplicated cell names, for the cross-checks below that would otherwise report a duplicated name once per occurrence. *)
   let uniq_cells = List.sort_uniq compare eff_cells in
   (* 7. No two modes may share a name. *)
   if modes <> [] then
-    List.iter
-      (fun n -> err "duplicate mode name '%s'" n)
-      (duplicates (List.map fst (Modal.Mode.all ())));
+    List.iter (fun n -> err "duplicate mode name '%s'" n) (duplicates (Array.to_list names.modes));
   (* 2. No two modalities may share a name. *)
   if modalities <> [] then
     List.iter (fun n -> err "duplicate modality name '%s'" n) (duplicates eff_modalities);
@@ -75,7 +72,7 @@ let check_names loc modes modalities modalcells transparencies =
         if List.mem c eff_modalities then err "modal cell name '%s' is also a modality name" c)
       uniq_cells;
   (* 5. When modalities are printed as single characters with no separators, a modal cell name that is a concatenation of modality names would be ambiguous. *)
-  if modalcells <> [] && Modal.Modality.one_char () then
+  if modalcells <> [] && names.one_char then
     List.iter
       (fun c ->
         if (not (List.mem c eff_modalities)) && is_concatenation c eff_modalities then
@@ -89,6 +86,24 @@ let check_names loc modes modalities modalcells transparencies =
       if not (List.mem m eff_modalities) then
         err "no generating modality named '%s', so it has no transparency" m)
     transparencies;
-  match List.rev !errors with
-  | [] -> ()
-  | errs -> Reporter.fatal ?loc (Invalid_options errs)
+  List.rev !errors
+
+(* Make the assignment of names to the generators of the installed mode theory that results from the user's renamings of its modes, modalities, and modal cells (each empty if that kind was not renamed), checking them for sanity, and that the given transparencies are for modalities that exist under those names.  The effective names of each kind (user-supplied ones plus any left at their defaults) are only known once the mode theory has been generated, so this must be called *after* installing it; but it doesn't change the installed theory.  Because renaming is all-or-nothing per kind, checks that could be triggered by a theory's default names are only run for the kinds the user actually renamed. *)
+let make_names (theory : Modal.Theories.name) modes modalities modalcells transparencies :
+    (Modal.Gennames.t, string list) Result.t =
+  match Modal.Gennames.make ~modes ~modalities ~cells:modalcells with
+  | Error kinds ->
+      Error
+        (List.map
+           (fun kind ->
+             Printf.sprintf "wrong number of %s names for %s mode theory"
+               (match kind with
+               | `Mode -> "mode"
+               | `Modality -> "modality"
+               | `Cell -> "modal cell")
+               (Modal.Theories.to_string theory))
+           kinds)
+  | Ok names -> (
+      match check_names names modes modalities modalcells transparencies with
+      | [] -> Ok names
+      | errs -> Error errs)

@@ -153,21 +153,28 @@ end
 
 (* Actually install a complete set of type theory options, fixing the theory for the rest of the run.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations and the names of the bootstrap -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory. *)
 let install_options loc install_hott (opts : Options.t) =
-  (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings fail Rename.check_names, which can only be run on the installed mode theory.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
+  (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings fail Rename.make_names, which can only be run once the mode theory has been generated.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
   Util.Rollback.protect @@ fun () ->
   (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
   Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
     ~internal:opts.internal ~hott:opts.hott;
   (match Options.Theories.find opts.theory with
-  (* The installation functions signal a wrong number of user-supplied names by raising Failure.  That's a user error in the options, not a bug, so we report it as one; otherwise the enclosing handler would turn it into an anomaly. *)
-  | Some e -> (
-      try e.install opts.modes opts.modalities opts.modalcells
-      with Failure msg -> Reporter.fatal ?loc (Invalid_options [ msg ]))
+  | Some e -> e.install ()
   | None ->
       Reporter.fatal ?loc
         (Invalid_options [ "unknown mode theory '" ^ Options.Theories.to_string opts.theory ^ "'" ]));
-  Modal.Modality.override_transparencies opts.transparencies;
-  Rename.check_names loc opts.modes opts.modalities opts.modalcells opts.transparencies;
+  let names =
+    match
+      Rename.make_names opts.theory opts.modes opts.modalities opts.modalcells opts.transparencies
+    with
+    | Ok names -> names
+    | Error errs -> Reporter.fatal ?loc (Invalid_options errs) in
+  Modal.Gennames.set_provider (fun () -> Some names);
+  (* Rename.make_names has checked that every modality with a transparency exists. *)
+  Modal.Modality.override_transparencies
+    (List.filter_map
+       (fun (m, t) -> Option.map (fun i -> (i, t)) (Modal.Modality.gen_index names m))
+       opts.transparencies);
   (* The universe notations are named after the modes, so they can only be created once the mode theory is. *)
   Parser.Builtins.install_universes ();
   Options.set_installed opts;

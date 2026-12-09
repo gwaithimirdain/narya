@@ -10,10 +10,15 @@ module Gen = struct
   type ('a, 'm, 'n, 'b) t = ('a, 'm, 'n, 'b) gen
   type all_wrapped = Wrap : ('src, 'm, 'n, 'tgt) gen -> all_wrapped
 
-  (* These, and the chosen theory below, are restored if installing a mode theory fails. *)
-  let names : string Dynarray.t = Rollback.dynarray (Dynarray.create ())
-  let by_name : all_wrapped StringMap.t ref = Rollback.ref StringMap.empty
-  let name : type a m n b. (a, m, n, b) t -> string = fun (PK (_, i, _)) -> Dynarray.get names i
+  (* All the generators, by index.  This, and the chosen theory below, are restored if installing a mode theory fails.  The default names of the generators are in Gennames.Defaults. *)
+  let all : all_wrapped Dynarray.t = Rollback.dynarray (Dynarray.create ())
+
+  let name : type a m n b. (a, m, n, b) t -> string =
+   fun (PK (_, i, _)) -> (Gennames.current ()).cells.(i)
+
+  (* The generator with a given name, among the names in force. *)
+  let of_name (name : string) : all_wrapped option =
+    Option.map (Dynarray.get all) (StringMap.find_opt name (Gennames.current ()).cell_index)
 
   let compare : type dom1 mu1 nu1 cod1 dom2 mu2 nu2 cod2.
       (dom1, mu1, nu1, cod1) t ->
@@ -25,15 +30,13 @@ module Gen = struct
     | _ -> Neq
 end
 
-(* All the generating 2-cell names currently in existence, i.e. those of the installed mode theory.  Used for command-line name sanity-checking. *)
-let all_names () = Dynarray.to_list Gen.names
-
+(* Generate a new generating 2-cell, with a default name. *)
 let generate : type a m n b.
     string -> (a, m, b) Modality.t -> (a, n, b) Modality.t -> (a, m, n, b) gen =
  fun name m n ->
-  let cell = PK (m, Dynarray.length Gen.names, n) in
-  Dynarray.add_last Gen.names name;
-  Gen.by_name := StringMap.add name (Wrap cell : Gen.all_wrapped) !Gen.by_name;
+  let cell = PK (m, Dynarray.length Gen.all, n) in
+  Dynarray.add_last Gennames.Defaults.cells name;
+  Dynarray.add_last Gen.all (Wrap cell : Gen.all_wrapped);
   cell
 
 type (_, _, _, _) t =
@@ -49,16 +52,8 @@ type (_, _, _, _) t =
 
 let of_gen : type a m n b. (a, m, n, b) gen -> (a, m, n, b) t = fun x -> Gen x
 
-(* Change the name of a generating 2-cell, editing its entry in the global names dynarray and by_name map.  Called by the mode theory install functions to implement the command-line flag -modalcells.  Only generating cells can be renamed; passing a composite is a bug in the caller. *)
-let rename : type a m n b. (a, m, n, b) t -> string -> unit =
- fun cell name ->
-  match cell with
-  | Gen (PK (_, i, _) as g) ->
-      let old = Dynarray.get Gen.names i in
-      Dynarray.set Gen.names i name;
-      Gen.by_name := StringMap.remove old !Gen.by_name;
-      Gen.by_name := StringMap.add name (Wrap g : Gen.all_wrapped) !Gen.by_name
-  | _ -> invalid_arg "Modalcell.rename: not a generating cell"
+(* The index of a generating 2-cell, for specifying it as renameable in Gennames.slots. *)
+let slot : type a m n b. (a, m, n, b) gen -> int = fun (PK (_, i, _)) -> i
 
 type (_, _, _, _) adjunction =
   | Adjunction : {
@@ -363,7 +358,7 @@ let rec of_name : type mode.
             | Neq ->
                 Error (`Wrong_src (Wrap (hsrc cell), locate_opt names.loc name, Wrap (htgt rest))))
         | Error e -> Error e in
-      match StringMap.find_opt name !Gen.by_name with
+      match Gen.of_name name with
       | Some (Wrap cell) -> go_on (of_gen cell)
       | None -> (
           match Modality.of_name_src [ locate_opt names.loc name ] mode with

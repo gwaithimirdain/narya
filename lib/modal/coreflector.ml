@@ -28,7 +28,7 @@ end
 (* We define all the "generator" modules at top-level, but don't call the generation code until the "install" function, so that only one mode theory actually gets installed at runtime.  Thus, each generator module has to be parametrized over the results of generation of the previous ones. *)
 
 module TestmodeGen = struct
-  let name = Util.Rollback.ref "Type"
+  let name = "Type"
 
   type nonparametric = D.zero
 
@@ -42,7 +42,7 @@ struct
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = Util.Rollback.ref "♭"
+  let name = "♭"
 
   (* ♭ is a coreflector, hence a right adjoint, so it preserves no more than the structure of a single-constructor datatype. *)
   let transparency = `Singleton
@@ -131,20 +131,14 @@ struct
     ^ string_of_int (Modality.length (Modalcell.vtgt m))
 end
 
-let install (module V : Variant) modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
-  (match modes with
-  | [ ty ] -> TestmodeGen.name := ty
-  | [] -> ()
-  | _ -> failwith ("wrong number of mode names for " ^ V.name ^ " mode theory"));
+let install (module V : Variant) () =
   let module Testmode = Mode.Generate (TestmodeGen) in
   let module Flat = CoreflectorGen (V) (Testmode) in
-  (match modalities with
-  | [ flat ] -> Flat.name := flat
-  | [] -> ()
-  | _ -> failwith ("wrong number of modality names for " ^ V.name ^ " mode theory"));
-  Modality.set_one_char true modalities;
   let module Coreflector = Modality.Generate (Flat) in
-  Modalcell.choose_theory (module CoreflectorCells (V) (Testmode) (Coreflector) : Modalcell.Theory)
+  Modalcell.choose_theory (module CoreflectorCells (V) (Testmode) (Coreflector) : Modalcell.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Testmode.mode ];
+      modality_slots = [ Modality.gen_slot Coreflector.modality ];
+      cell_slots = [];
+    }

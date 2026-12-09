@@ -44,9 +44,6 @@ module Gen = struct
   let src : type src gen tgt. (src, gen, tgt) t -> src Obj.t = fun (PK (a, _, _)) -> a
   let tgt : type src gen tgt. (src, gen, tgt) t -> tgt Obj.t = fun (PK (_, _, b)) -> b
 
-  (* This and the other registries of generators below are restored if installing a mode theory fails, forgetting the generators it generated. *)
-  let names : string Dynarray.t = Rollback.dynarray (Dynarray.create ())
-
   let compare : type a1 m1 b1 a2 m2 b2.
       (a1, m1, b1) t -> (a2, m2, b2) t -> (a1 * m1 * b1, a2 * m2 * b2) Eq.compare =
    fun (PK (a1, i, b1)) (PK (a2, j, b2)) ->
@@ -55,8 +52,12 @@ module Gen = struct
     | _ -> Neq
 
   let name : type src gen tgt. (src, gen, tgt) t -> string =
-   fun (PK (_, i, _)) -> Dynarray.get names i
+   fun (PK (_, i, _)) -> (Gennames.current ()).modalities.(i)
 
+  (* The index of a generator, for specifying it as renameable in Gennames.slots. *)
+  let slot : type src gen tgt. (src, gen, tgt) t -> int = fun (PK (_, i, _)) -> i
+
+  (* This and the other registries of generators are restored if installing a mode theory fails, forgetting the generators it generated.  Their default names are in Gennames.Defaults. *)
   let nonparametric : D.wrapped Dynarray.t = Rollback.dynarray (Dynarray.create ())
 
   (* The transparency of each generating modality: its generator's default, unless the user overrides it. *)
@@ -77,7 +78,12 @@ module Gen = struct
     | Eq -> Eq
     | Neq -> failwith "src_uniq"
 
-  let by_name : all_wrapped StringMap.t ref = Rollback.ref StringMap.empty
+  (* All the generators, by index. *)
+  let all : all_wrapped Dynarray.t = Rollback.dynarray (Dynarray.create ())
+
+  (* The generator with a given name, among the names in force. *)
+  let of_name (name : string) : all_wrapped option =
+    Option.map (Dynarray.get all) (StringMap.find_opt name (Gennames.current ()).modality_index)
 
   module Gen = struct
     type nonrec ('a, 'm, 'b) t = ('a, 'm, 'b) t
@@ -218,7 +224,9 @@ module type Generator = sig
 
   val src : src Mode.t
   val tgt : tgt Mode.t
-  val name : string ref
+
+  (* The default name of the generator. *)
+  val name : string
 
   (* The default transparency of this generator.  It may depend on other options, such as whether parametricity is internal, so a mode theory should only compute it once those are set, i.e. when the theory is installed. *)
   val transparency : transparency
@@ -240,14 +248,16 @@ end
 module Generate (G : Generator) = struct
   type t = unit
 
-  let modality : (G.src, t, G.tgt) gen = PK (G.src, Dynarray.length Gen.names, G.tgt)
+  let modality : (G.src, t, G.tgt) gen = PK (G.src, Dynarray.length Gen.all, G.tgt)
 
   let () =
-    Dynarray.add_last Gen.names !G.name;
+    Dynarray.add_last Gennames.Defaults.modalities G.name;
     Dynarray.add_last Gen.nonparametric (Wrap G.nonparametric);
     Dynarray.add_last Gen.transparencies G.transparency;
-    Gen.by_name := StringMap.add !G.name (Wrap modality : Gen.all_wrapped) !Gen.by_name
+    Dynarray.add_last Gen.all (Wrap modality : Gen.all_wrapped)
 end
+
+let gen_slot = Gen.slot
 
 type ('src, 'tgt) gen_wrapped = Wrap : ('src, 'morphism, 'tgt) Gen.t -> ('src, 'tgt) gen_wrapped
 
@@ -296,11 +306,13 @@ let tangible m =
   let module T = (val !theory) in
   T.tangible m
 
-(* Apply the user's overrides, from an "option modal" command, of the default transparencies of the installed mode theory's generating modalities.  They are keyed by the name of the generator, as the user writes it and hence after any renaming.  A name that isn't a generator is ignored here; the caller reports it. *)
-let override_transparencies (overrides : (string * transparency) list) : unit =
-  Dynarray.iteri
-    (fun i name -> Option.iter (Dynarray.set Gen.transparencies i) (List.assoc_opt name overrides))
-    Gen.names
+(* Apply the user's overrides, from an "option modal" command, of the default transparencies of the installed mode theory's generating modalities.  They are keyed by the index of the generator (see [Gen.slot]); the caller translates the names that the user writes. *)
+let override_transparencies (overrides : (int * transparency) list) : unit =
+  List.iter (fun (i, t) -> Dynarray.set Gen.transparencies i t) overrides
+
+(* The index of the generating modality with a given name, among some names. *)
+let gen_index (names : Gennames.t) (name : string) : int option =
+  StringMap.find_opt name names.modality_index
 
 (* The transparency of a composite modality is the minimum of those of its generating factors, taken after normalizing it. *)
 let rec transparency_of_normal : type a m b. (a, m, b) t -> transparency = function
@@ -314,22 +326,8 @@ let transparency : type a m b. (a, m, b) t -> transparency =
   let (Modality.Wrap m) = T.normalize m in
   transparency_of_normal m
 
-let one_char_ref = Rollback.ref true
-let one_char () = !one_char_ref
-
-(* All the generating modality names currently in existence, i.e. those of the installed mode theory.  Used for command-line name sanity-checking. *)
-let all_names () = Dynarray.to_list Gen.names
-
-let is_exactly_one_utf8_char s =
-  let len = String.length s in
-  if len = 0 then false
-  else
-    let dec = String.get_utf_8_uchar s 0 in
-    Uchar.utf_decode_is_valid dec && Uchar.utf_decode_length dec = len
-
-let set_one_char default modalities =
-  one_char_ref :=
-    if List.is_empty modalities then default else List.for_all is_exactly_one_utf8_char modalities
+(* Whether the generating modality names in force are all single characters, so that composites are written with them run together. *)
+let one_char () = (Gennames.current ()).one_char
 
 module Cube (F : Fam3) = struct
   module Parent = struct
@@ -389,7 +387,7 @@ let of_name_tgt : type a.
   let rec go (m : a src_wrapped) = function
     | [] -> Ok m
     | c :: cs -> (
-        match StringMap.find_opt c.value !Gen.by_name with
+        match Gen.of_name c.value with
         | None -> Error (`Not_found c)
         | Some (Wrap n) -> (
             let (Wrap m) = m in
@@ -409,7 +407,7 @@ let rec of_name_src_bwd : type a.
   match cs with
   | Emp -> Ok (Wrap (id mode))
   | Snoc (cs, c) -> (
-      match StringMap.find_opt c.value !Gen.by_name with
+      match Gen.of_name c.value with
       | None -> Error (`Not_found c)
       | Some (Wrap n) -> (
           match Mode.compare (Gen.src n) mode with

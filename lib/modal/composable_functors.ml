@@ -3,7 +3,7 @@
 open Dim
 
 module AGen = struct
-  let name = Util.Rollback.ref "AType"
+  let name = "AType"
 
   type nonparametric = D.zero
 
@@ -11,7 +11,7 @@ module AGen = struct
 end
 
 module BGen = struct
-  let name = Util.Rollback.ref "BType"
+  let name = "BType"
 
   type nonparametric = D.zero
 
@@ -19,7 +19,7 @@ module BGen = struct
 end
 
 module CGen = struct
-  let name = Util.Rollback.ref "CType"
+  let name = "CType"
 
   type nonparametric = D.zero
 
@@ -35,7 +35,7 @@ struct
 
   let src = AMode.mode
   let tgt = BMode.mode
-  let name = Util.Rollback.ref "○"
+  let name = "○"
 
   (* ○ is not a left adjoint. *)
   let transparency = `Singleton
@@ -54,7 +54,7 @@ struct
 
   let src = BMode.mode
   let tgt = CMode.mode
-  let name = Util.Rollback.ref "▱"
+  let name = "▱"
 
   (* ▱ is not a left adjoint. *)
   let transparency = `Singleton
@@ -88,29 +88,18 @@ module Composedcell : Modalcell.Theory = struct
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for composed functors mode theory");
-  (match modes with
-  | [ a; b; c ] ->
-      AGen.name := a;
-      BGen.name := b;
-      CGen.name := c
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for composed functors mode theory");
+let install () =
   let module AMode = Mode.Generate (AGen) in
   let module BMode = Mode.Generate (BGen) in
   let module CMode = Mode.Generate (CGen) in
   let module F = FGen (AMode) (BMode) in
   let module G = GGen (BMode) (CMode) in
-  (match modalities with
-  | [ f; g ] ->
-      F.name := f;
-      G.name := g
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for composed functors mode theory");
-  Modality.set_one_char true modalities;
   let module F' = Modality.Generate (F) in
   let module G' = Modality.Generate (G) in
-  Modalcell.choose_theory (module Composedcell : Modalcell.Theory)
+  Modalcell.choose_theory (module Composedcell : Modalcell.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot AMode.mode; Mode.slot BMode.mode; Mode.slot CMode.mode ];
+      modality_slots = [ Modality.gen_slot F'.modality; Modality.gen_slot G'.modality ];
+      cell_slots = [];
+    }

@@ -26,8 +26,9 @@ type (_, _, _, _) t =
   | Vcomp : ('a, 'n, 'r, 'b) t * ('a, 'm, 'n, 'b) t -> ('a, 'm, 'r, 'b) t
 
 val of_gen : ('a, 'm, 'n, 'b) gen -> ('a, 'm, 'n, 'b) t
-val rename : ('a, 'm, 'n, 'b) t -> string -> unit
-val all_names : unit -> string list
+
+(* The index of a generating 2-cell, for specifying it as renameable in Gennames.slots. *)
+val slot : ('a, 'm, 'n, 'b) gen -> int
 
 type (_, _, _, _) adjunction =
   | Adjunction : {
