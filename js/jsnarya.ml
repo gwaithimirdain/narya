@@ -34,12 +34,12 @@ let _ =
     object%js
       (* The 'start' method gets things started by setting up the configuration flags and calling the initializer function. *)
       method start ar dir intr startup =
-        arity := ar;
+        set_arity ar;
         set_refls dir;
-        internal := intr;
+        set_internal intr;
         inputs := Snoc (Emp, `String (Js.to_string startup));
         try
-          let _ = Pauser.init ~use_ansi:true ~install_hott:(fun () -> ()) (fun () -> "") in
+          let _ = Pauser.init ~use_ansi:true (fun () -> "") in
           Js.null
         with Top.Exit ->
           (* If executing the extra startup code raises an error, we catch that error in the error buffer and return it. *)

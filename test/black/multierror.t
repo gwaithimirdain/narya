@@ -1470,7 +1470,7 @@ A failed method of a comatch doesn't prevent the other methods from being checke
 
 A failed modal field keeps its modality, so projecting it with the right locking modality fails silently, while projecting it with the wrong one is still an error.
 
-  $ narya -spatial -e "axiom A : Type" -e "axiom a : A" -e "def C : Type ≔ codata [ (x :♭| _) .fld : a | x .g : A ] and f (c :♭| C) : A ≔ (c :♭| _) .fld"
+  $ narya -e "option modal ≔ spatial axiom A : Type" -e "axiom a : A" -e "def C : Type ≔ codata [ (x :♭| _) .fld : a | x .g : A ] and f (c :♭| C) : A ≔ (c :♭| _) .fld"
    ￫ error[E0401]
    ￭ command-line exec string
    1 | def C : Type ≔ codata [ (x :♭| _) .fld : a | x .g : A ] and f (c :♭| C) : A ≔ (c :♭| _) .fld
@@ -1485,7 +1485,7 @@ A failed modal field keeps its modality, so projecting it with the right locking
   
   [1]
 
-  $ narya -spatial -e "axiom A : Type" -e "axiom a : A" -e "def C : Type ≔ codata [ (x :♭| _) .fld : a | x .g : A ] and f (c :♭| C) : A ≔ (c :♯| _) .fld"
+  $ narya -e "option modal ≔ spatial axiom A : Type" -e "axiom a : A" -e "def C : Type ≔ codata [ (x :♭| _) .fld : a | x .g : A ] and f (c :♭| C) : A ≔ (c :♯| _) .fld"
    ￫ error[E0401]
    ￭ command-line exec string
    1 | def C : Type ≔ codata [ (x :♭| _) .fld : a | x .g : A ] and f (c :♭| C) : A ≔ (c :♯| _) .fld
@@ -3087,6 +3087,7 @@ A wrong boundary argument supplied to a higher-dimensional constructor doesn't p
 A later discriminee of a multiple match is checked only once, outside the match, even if it has a window modality, so an error in it is reported only once rather than in every branch; and the branches are still checked.
 
   $ cat >laterdisc.ny <<EOF
+  > option modal ≔ functor (transparent ○ ≔ nonrecursive)
   > def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ]
   > def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ]
   > def B : DomType ≔ data [ t. | f. ]
@@ -3094,10 +3095,10 @@ A later discriminee of a multiple match is checked only once, outside the match,
   > def bad (u : ○ B) (b : B') : B' ≔ match u [ circle. w ↦ match b, (w :○| ℕ) [ t., x ↦ t. | f., x ↦ u ] ]
   > EOF
 
-  $ narya -transparent-functor laterdisc.ny
+  $ narya laterdisc.ny
    ￫ error[E0401]
    ￭ $TESTCASE_ROOT/laterdisc.ny
-   5 | def bad (u : ○ B) (b : B') : B' ≔ match u [ circle. w ↦ match b, (w :○| ℕ) [ t., x ↦ t. | f., x ↦ u ] ]
+   6 | def bad (u : ○ B) (b : B') : B' ≔ match u [ circle. w ↦ match b, (w :○| ℕ) [ t., x ↦ t. | f., x ↦ u ] ]
      ^ term synthesized type
          B
        but is being checked against type
@@ -3109,7 +3110,7 @@ A later discriminee of a multiple match is checked only once, outside the match,
   
    ￫ error[E0401]
    ￭ $TESTCASE_ROOT/laterdisc.ny
-   5 | def bad (u : ○ B) (b : B') : B' ≔ match u [ circle. w ↦ match b, (w :○| ℕ) [ t., x ↦ t. | f., x ↦ u ] ]
+   6 | def bad (u : ○ B) (b : B') : B' ≔ match u [ circle. w ↦ match b, (w :○| ℕ) [ t., x ↦ t. | f., x ↦ u ] ]
      ^ term synthesized type
          ○ B
        but is being checked against type

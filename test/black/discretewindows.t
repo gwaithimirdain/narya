@@ -1,6 +1,8 @@
 A discrete (nonparametric) modality can be the window of a higher-dimensional match.  The pattern variables are then cubes of variables annotated by that modality, whose dimension is not filtered by it.
 
   $ cat >prelude.ny <<EOF
+  > option parametric p (rel, Br) ≔ 2
+  > and modal ≔ spatial (discrete ≔ p)
   > def prod (A B : Type) : Type ≔ data [ pair. (a : A) (b : B) ]
   > def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]
   > def fst (A B :♭| Type) (u :♭| prod A B) : A ≔ match u [ pair. a b ↦ a ]
@@ -9,9 +11,10 @@ A discrete (nonparametric) modality can be the window of a higher-dimensional ma
   >   ≔ match u2 [ pair. a b ⤇ a.2 ]
   > EOF
 
-  $ alias spatial='narya -discrete-spatial -parametric -direction p,rel,Br'
-
-  $ spatial -v prelude.ny -e 'about bfst'
+  $ narya -v prelude.ny -e 'about bfst'
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant prod defined
   
@@ -30,7 +33,10 @@ A discrete (nonparametric) modality can be the window of a higher-dimensional ma
       → Br A (fst A B u0) (fst A B u1)
   
 
-  $ spatial -v prelude.ny -e 'def hole (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : Br A (fst A B u0) (fst A B u1) ≔ match u2 [ pair. a b ⤇ ? ]'
+  $ narya -v prelude.ny -e 'def hole (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : Br A (fst A B u0) (fst A B u1) ≔ match u2 [ pair. a b ⤇ ? ]'
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant prod defined
   
@@ -71,6 +77,8 @@ A discrete (nonparametric) modality can be the window of a higher-dimensional ma
 The whole match can be degenerated, which filters the environment but not the match.
 
   $ cat >degen.ny <<EOF
+  > option parametric p (rel, Br) ≔ 2
+  > and modal ≔ spatial (discrete ≔ p)
   > import "prelude"
   > def ap (A B :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) (b0 b1 :♭| B) (b2 :♭| Br B b0 b1)
   >   : Br (Br A) (rel a0) (rel a1) a2 a2
@@ -80,11 +88,13 @@ The whole match can be degenerated, which filters the environment but not the ma
   >   ≔ rfl.
   > EOF
 
-  $ spatial degen.ny
+  $ narya degen.ny
 
 An argument of a constructor that is itself annotated by a discrete modality is still filtered.  This is also respected when the boundary variables are named explicitly.
 
   $ cat >boundary.ny <<EOF
+  > option parametric p (rel, Br) ≔ 2
+  > and modal ≔ spatial (discrete ≔ p)
   > import "prelude"
   > def mix (A B :♭| Type) : Type ≔ data [ mk. (a :♭| A) (b : B) ]
   > def mixb (A B :♭| Type) (u0 u1 :♭| mix A B) (u2 :♭| Br (mix A B) u0 u1) : prod A B
@@ -96,7 +106,7 @@ An argument of a constructor that is itself annotated by a discrete modality is 
   > about named
   > EOF
 
-  $ spatial boundary.ny
+  $ narya boundary.ny
   A B u0 u1 u2 ↦
   match (u2 :♭| _) [ pair. {a0} {a1} a2 {b0} {b1} b2 ↦ pair. a0 a1 ]
     : (A :♭| Type) (B :♭| Type) (u0 :♭| prod A B) (u1 :♭| prod A B)
@@ -104,7 +114,7 @@ An argument of a constructor that is itself annotated by a discrete modality is 
       → prod A A
   
 
-  $ spatial prelude.ny -e 'def bad (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : A ≔ match u2 [ pair. a b ↦ a ]'
+  $ narya prelude.ny -e 'def bad (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : A ≔ match u2 [ pair. a b ↦ a ]'
    ￫ error[E0510]
    ￭ command-line exec string
    1 | def bad (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : A ≔ match u2 [ pair. a b ↦ a ]
@@ -127,6 +137,8 @@ An argument of a constructor that is itself annotated by a discrete modality is 
 Nested and deep matches, indexed datatypes, nondependent matches, explicit motives, and refutation.
 
   $ cat >various.ny <<EOF
+  > option parametric p (rel, Br) ≔ 2
+  > and modal ≔ spatial (discrete ≔ p)
   > import "prelude"
   > def nested (A B C :♭| Type) (u0 u1 :♭| prod (prod A B) C) (u2 :♭| Br (prod (prod A B) C) u0 u1) : prod A A
   >   ≔ match u2 [ pair. {x0} {x1} x2 c ⤇ match x2 [ pair. a b ⤇ pair. a.0 a.1 ] ]
@@ -150,11 +162,13 @@ Nested and deep matches, indexed datatypes, nondependent matches, explicit motiv
   >   ≔ match u2 [ pair. _ _ ⤇ . ]
   > EOF
 
-  $ spatial various.ny
+  $ narya various.ny
 
 The context containing such a cube of variables can be degenerated, to check higher fields and higher comatches.
 
   $ cat >degctx.ny <<EOF
+  > option parametric p (rel, Br) ≔ 2
+  > and modal ≔ spatial (discrete ≔ p)
   > import "prelude"
   > def C (A :♭| Type) (P : (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) → Type) (u0 u1 :♭| prod A A) (u2 :♭| Br (prod A A) u0 u1) : Type
   >   ≔ match u2 [ pair. a b ⤇ codata [
@@ -173,11 +187,13 @@ The context containing such a cube of variables can be degenerated, to check hig
   >   ≔ rfl.
   > EOF
 
-  $ spatial degctx.ny
+  $ narya degctx.ny
 
 A window that is also pellucid allows recursion.
 
   $ cat >recursive.ny <<EOF
+  > option parametric p (rel, Br) ≔ 1
+  > and modal ≔ tconn (discrete ≔ p)
   > def List (A : Type) : Type ≔ data [ nil. | cons. (x : A) (xs : List A) ]
   > def eq (A : Disc) (a : A) : A → Disc ≔ data [ rfl. : eq A a a ]
   > def fold (A :◇| Type) (B : Disc) (f : (a0 :◇| A) (a1 :◇| Br A a0) → B → B) (b : B) (u0 :◇| List A) (u1 :◇| Br (List A) u0) : B
@@ -187,7 +203,10 @@ A window that is also pellucid allows recursion.
   >   ≔ rfl.
   > EOF
 
-  $ narya -v -discrete-tconn -arity 1 -parametric -direction p,rel,Br recursive.ny
+  $ narya -v recursive.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 1, modal ≔ tconn (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant List defined
   
@@ -204,6 +223,8 @@ A window that is also pellucid allows recursion.
 In arity zero, there are no boundaries.
 
   $ cat >nullary.ny <<EOF
+  > option parametric p (rel, Br) ≔ 0
+  > and modal ≔ spatial (discrete ≔ p)
   > def prod (A B : Type) : Type ≔ data [ pair. (a : A) (b : B) ]
   > def bfst (A B :♭| Type) (u :♭| Br (prod A B) .) : Br A . ≔ match u [ pair. a b ⤇ a ]
   > about bfst
@@ -213,7 +234,10 @@ In arity zero, there are no boundaries.
   > def apred (A B :♭| Type) (a :♭| Br A .) (b :♭| Br B .) : eq (Br (Br A .) .) (ap A B a b) (rel a) ≔ rfl.
   > EOF
 
-  $ narya -v -discrete-spatial -parametric -arity 0 -direction p,rel,Br nullary.ny
+  $ narya -v nullary.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 0, modal ≔ spatial (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant prod defined
   

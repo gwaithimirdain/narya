@@ -5,10 +5,11 @@ likewise for the type of a hole.
   $ D="axiom D : Disc"
   $ A="axiom A : Type"
   $ F="def f (X : Type) : Type ≔ X"
+  $ TCONN="option modal ≔ tconn"
 
 By default, modes are not displayed:
 
-  $ narya -tconn -e "$D" -e "$A" -e "echo D" -e "echo A"
+  $ narya -e "$TCONN" -e "$D" -e "$A" -e "echo D" -e "echo A"
   D
     : Disc
   
@@ -18,7 +19,7 @@ By default, modes are not displayed:
 
 The interactive command displays them, in all three commands:
 
-  $ narya -tconn -e "$D" -e "$A" -e "$F" -e "display modes := on" -e "echo D" -e "echo A" -e "synth D" -e "synth f A" -e "about f" -e "about D"
+  $ narya -e "$TCONN" -e "$D" -e "$A" -e "$F" -e "display modes := on" -e "echo D" -e "echo A" -e "synth D" -e "synth f A" -e "about f" -e "about D"
   D
     : Disc
     @ Disc
@@ -46,7 +47,7 @@ The interactive command displays them, in all three commands:
 
 The flag -show-modes has the same effect, and -hide-modes is the default:
 
-  $ narya -tconn -show-modes -e "$D" -e "echo D" -e "display modes := off" -e "echo D"
+  $ narya -e "$TCONN" -show-modes -e "$D" -e "echo D" -e "display modes := off" -e "echo D"
   D
     : Disc
     @ Disc
@@ -54,14 +55,17 @@ The flag -show-modes has the same effect, and -hide-modes is the default:
   D
     : Disc
   
-  $ narya -tconn -hide-modes -e "$D" -e "echo D"
+  $ narya -e "$TCONN" -hide-modes -e "$D" -e "echo D"
   D
     : Disc
   
 
 It can also be turned off and toggled:
 
-  $ narya -v -tconn -e "$D" -e "display modes ≔ toggle" -e "echo D" -e "display modes ≔ toggle" -e "echo D" -e "display modes ≔ on" -e "echo D" -e "display modes ≔ off" -e "echo D"
+  $ narya -v -e "$TCONN" -e "$D" -e "display modes ≔ toggle" -e "echo D" -e "display modes ≔ toggle" -e "echo D" -e "display modes ≔ on" -e "echo D" -e "display modes ≔ off" -e "echo D"
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ tconn
+  
    ￫ info[I0001]
    ￮ axiom D assumed
   
@@ -106,7 +110,10 @@ definition containing it:
   > def g2 (d :△| D) : Type ≔ ?
   > show holes
   > EOF
-  $ narya -v -tconn -fake-interact=hole.ny
+  $ narya -v -e "$TCONN" -fake-interact=hole.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ tconn
+  
    ￫ info[I0001]
    ￮ axiom k assumed
   
@@ -184,7 +191,7 @@ definition containing it:
 
 It respects renaming of modes, and works in the trivial mode theory:
 
-  $ narya -tconn -modes Set,Space -e "axiom D : Set" -e "display modes ≔ on" -e "echo D"
+  $ narya -e "option modal ≔ tconn (modes ≔ Set Space)" -e "axiom D : Set" -e "display modes ≔ on" -e "echo D"
   D
     : Set
     @ Set

@@ -6,7 +6,7 @@
 (executable
  (name modal_closure)
  (modules modal_closure)
- (libraries modal asai))
+ (libraries dim modal asai))
 
 ; Check that the decision procedures of the locally posetal mode theories, and of the enumerating ones, are closed under the operations generating 2-cells (see modal_closure.ml).
 

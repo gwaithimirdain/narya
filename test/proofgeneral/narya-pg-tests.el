@@ -110,7 +110,7 @@ and g : A → A ≔ x ↦ x")
 (ert-deftest narya-pg-ignore-for-undo-count ()
   "Only commands that start with a query keyword are left out of undo counts."
   (narya-pg-test-with-buffer ""
-    (dolist (cmd '("echo a" "synth a" "about f" "\n  echo a"))
+    (dolist (cmd '("echo a" "synth a" "about f" "\n  echo a" "option parametric ≔ 1"))
       (should (proof-stringfn-match proof-ignore-for-undo-count cmd)))
     (dolist (cmd '("def f : A ≔ {` I thought about it `} a"
                    "def echoes : A ≔ a"
@@ -231,6 +231,345 @@ and g : A ≔ a
     (let ((response (narya-pg-test-response)))
       (should-not (string-match-p "redefining" response))
       (should (string-match-p "there is 1 open hole" response)))))
+
+(defconst narya-pg-test-options-buffer
+  "option parametric p (rel, Br) ≔ 2
+` The mode theory
+and modal ≔ spatial
+
+axiom A : Type
+
+axiom a : A
+"
+  "A buffer that begins with an \"option\" command.")
+
+(ert-deftest narya-pg-segments-options ()
+  "An \"option\" command with several settings is a single command."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (should (equal (narya-pg-test-segments)
+                   '((cmd "option parametric p (rel, Br) ≔ 2
+` The mode theory
+and modal ≔ spatial")
+                     (cmd "axiom A : Type")
+                     (cmd "axiom a : A"))))))
+
+(defmacro narya-pg-test-answering (answer &rest body)
+  "Run BODY, answering ANSWER to any `y-or-n-p' question, and return the questions asked."
+  (declare (indent 1))
+  `(let ((questions nil))
+     (cl-letf (((symbol-function 'y-or-n-p)
+                (lambda (prompt) (push prompt questions) ,answer)))
+       ,@body)
+     questions))
+
+(ert-deftest narya-pg-options ()
+  "A buffer can begin with an \"option\" command.
+ProofGeneral sends a \"chdir\" before them, which mustn't fix the type
+theory.  Later commands can be retracted and reprocessed as usual."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (narya-pg-test-process)
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))
+    (should (equal (narya-pg-test-take-sent)
+                   '("option parametric p (rel, Br) ≔ 2
+` The mode theory
+and modal ≔ spatial"
+                     "axiom A : Type"
+                     "axiom a : A")))
+    (narya-pg-test-retract-to "axiom A")
+    (should (equal (narya-pg-test-take-sent) '("undo 2")))
+    (narya-pg-test-process)
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
+
+(ert-deftest narya-pg-options-retract-refused ()
+  "Retracting the \"option\" command asks to restart Narya, and if not does nothing."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (narya-pg-test-process)
+    (let ((end (proof-unprocessed-begin)))
+      ;; Retracting them explicitly.
+      (should (narya-pg-test-answering nil
+                (should-error (narya-pg-test-retract-to nil) :type 'user-error)))
+      (should (equal (narya-pg-test-take-sent) nil))
+      (should (= (proof-unprocessed-begin) end))
+      ;; Editing them.
+      (goto-char (point-min))
+      (search-forward "spa")
+      (should (narya-pg-test-answering nil
+                (should-error (insert "x"))))
+      (should (string-match-p "≔ spatial\n" (buffer-string)))
+      (should (= (proof-unprocessed-begin) end))
+      (should (proof-shell-live-buffer)))))
+
+(ert-deftest narya-pg-options-retract-restarts ()
+  "Agreeing to restart Narya when retracting the \"option\" command kills it.
+Then the buffer can be processed again with different options."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    ;; Process all of the buffer the first time, and part of it the second.
+    ;; In the latter case killing Narya retracts the buffer (since
+    ;; `proof-no-fully-processed-buffer' is set), which mustn't ask again.
+    (narya-pg-test-process)
+    (dolist (partial '(nil t))
+      (when partial (narya-pg-test-retract-to "axiom a"))
+      (should (equal (narya-pg-test-answering t
+                       (narya-pg-test-retract-to nil))
+                     '("Retracting \"option\" commands requires restarting Narya.  Restart it? ")))
+      (should-not (proof-shell-live-buffer))
+      (should (proof-locked-region-empty-p))
+      (goto-char (point-min))
+      (search-forward (if partial "cospatial" "spatial"))
+      (replace-match (if partial "spatial" "cospatial"))
+      (narya-pg-test-process)
+      (should (string-match-p "axiom a assumed" (narya-pg-test-response))))))
+
+(defun narya-pg-test-settle ()
+  "Give the timers started by Narya's output, such as a question, a chance to run."
+  (dotimes (_ 5) (accept-process-output nil 0.05)))
+
+(defconst narya-pg-test-plain-buffer "axiom A : Type\n\naxiom a : A\n"
+  "A buffer that doesn't begin with an \"option\" command.")
+
+(defconst narya-pg-test-restart-question
+  "The type theory can only be changed by restarting Narya.  Restart it? "
+  "The question asked when an \"option\" command needs Narya restarted.")
+
+(ert-deftest narya-pg-options-after-retracting-all ()
+  "An \"option\" command can be added at the top of a fully retracted buffer.
+The retracted commands fixed the default type theory, which an \"option\"
+command for it agrees with, so it is accepted without restarting Narya.
+A second \"option\" command after it isn't, and restarting wouldn't help."
+  (narya-pg-test-with-buffer narya-pg-test-plain-buffer
+    (narya-pg-test-process)
+    (narya-pg-test-retract-to nil)
+    (goto-char (point-min))
+    (insert "option modal ≔ trivial\n\n")
+    (should (equal (narya-pg-test-answering t
+                     (narya-pg-test-process)
+                     (narya-pg-test-settle))
+                   nil))
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))
+    (should (equal (narya-pg-test-answering t (narya-pg-test-retract-to nil))
+                   '("Retracting \"option\" commands requires restarting Narya.  Restart it? ")))
+    (goto-char (point-min))
+    (insert "option modal ≔ spatial\n\n")
+    (should (equal (narya-pg-test-answering t
+                     (narya-pg-test-process)
+                     (narya-pg-test-settle))
+                   nil))
+    (should (string-match-p "E2323" (narya-pg-test-response)))
+    (should (proof-shell-live-buffer))))
+
+(ert-deftest narya-pg-options-after-retracting-all-restarts ()
+  "An \"option\" command at the top of a fully retracted buffer offers a restart.
+That happens if it disagrees with the type theory fixed by the retracted
+commands.  After the restart the buffer can be processed."
+  (narya-pg-test-with-buffer narya-pg-test-plain-buffer
+    (narya-pg-test-process)
+    (narya-pg-test-retract-to nil)
+    (goto-char (point-min))
+    (insert "option parametric p ≔ 2\n\n")
+    (should (equal (narya-pg-test-answering t
+                     (narya-pg-test-process)
+                     (narya-pg-test-settle))
+                   (list narya-pg-test-restart-question)))
+    (should-not (proof-shell-live-buffer))
+    (should (proof-locked-region-empty-p))
+    (should (equal (narya-pg-test-answering t
+                     (narya-pg-test-process)
+                     (narya-pg-test-settle))
+                   nil))
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
+
+(ert-deftest narya-pg-options-after-query ()
+  "An \"option\" command after a query doesn't offer to restart Narya.
+ProofGeneral doesn't tell Narya when it retracts a query, so the query may
+still precede the \"option\" command, and then restarting wouldn't help:
+the \"option\" command has to be moved."
+  (narya-pg-test-with-buffer "echo Type\n\noption parametric p ≔ 2\n\naxiom A : Type\n"
+    (should (equal (narya-pg-test-answering t
+                     (narya-pg-test-process)
+                     (narya-pg-test-settle))
+                   nil))
+    (should (string-match-p "E2323" (narya-pg-test-response)))
+    (should (proof-shell-live-buffer))))
+
+(ert-deftest narya-pg-options-before-query ()
+  "A query processes the \"option\" command first, so that it fixes the type theory."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (narya-process-option-block)
+    (narya-pg-test-wait)
+    (should (= (proof-unprocessed-begin)
+               (save-excursion (goto-char (point-min))
+                               (search-forward "spatial")
+                               (point))))
+    (proof-shell-invisible-command "echo Type⁽ᵖ⁾" t)
+    (should (string-match-p "Type⁽ᵖ⁾" (narya-pg-test-response)))
+    ;; Exiting Narya retracts the partly processed buffer, including the
+    ;; "option" command, without asking.
+    (should (equal (narya-pg-test-answering t (proof-shell-exit t)) nil))
+    (should (proof-locked-region-empty-p))))
+
+(ert-deftest narya-pg-switch-buffer-restarts ()
+  "Activating scripting in another buffer restarts Narya without asking.
+So each buffer can have its own options, or its own arguments for Narya,
+including the first buffer when it's activated again."
+  (narya-pg-test-with-buffer narya-pg-test-options-buffer
+    (let* ((first (current-buffer))
+           (plain "axiom A : Type\n\naxiom a : A\n")
+           (others
+            (mapcar
+             (lambda (file+contents)
+               (let ((file (expand-file-name (car file+contents))))
+                 (with-temp-file file (insert (cdr file+contents)))
+                 ;; As in `narya-pg-test-with-buffer', since ProofGeneral
+                 ;; may not associate ".ny" files with Narya by itself.
+                 (with-current-buffer (find-file-noselect file)
+                   (unless (derived-mode-p 'narya-mode) (narya-mode))
+                   (current-buffer))))
+             `(("cospatial.ny" . ,(replace-regexp-in-string
+                                   "spatial" "cospatial" narya-pg-test-options-buffer))
+               ("plain.ny" . ,plain))))
+           ;; Don't ask to save the buffers, which the tests never do.
+           (proof-query-file-save-when-activating-scripting nil)
+           (proc nil))
+      (unwind-protect
+          (progn
+            (with-current-buffer (nth 1 others)
+              (setq-local narya-prog-args narya-pg-test-deprecated-args))
+            ;; The plain buffer is left partly processed, the others fully.
+            (dolist (buf (append (list first) others (list first)))
+              (with-current-buffer buf
+                (should (equal (narya-pg-test-answering t (narya-pg-test-process)) nil))
+                (should (eq proof-script-buffer buf))
+                (should-not (eq proc (get-buffer-process proof-shell-buffer)))
+                (setq proc (get-buffer-process proof-shell-buffer))
+                (dolist (other (append (list first) others))
+                  (unless (eq other buf)
+                    (should (with-current-buffer other (proof-locked-region-empty-p)))))
+                (let ((response (narya-pg-test-response)))
+                  (should (eq (and (string-match-p "E0110" response) t)
+                              (eq buf (nth 1 others))))
+                  (should (string-match-p "axiom a assumed" response)))
+                (when (eq buf (nth 1 others))
+                  (narya-pg-test-retract-to "axiom a")))))
+        (dolist (buf others)
+          (with-current-buffer buf
+            (set-buffer-modified-p nil)
+            (kill-buffer)))))))
+
+(ert-deftest narya-pg-stale-prog-args ()
+  "Starting scripting offers to reset `narya-prog-args' if the -*- line changed.
+If the offer is declined, it isn't made again for the same values."
+  (let ((enable-local-variables :all)
+        (spec "-*- narya-prog-args: (\"-proofgeneral\" \"-arity\" \"2\") -*-"))
+    (narya-pg-test-with-buffer (concat "{` " spec " `}\naxiom A : Type\n")
+      (let ((edit (lambda (from to)
+                    (goto-char (point-min))
+                    (search-forward from)
+                    (replace-match to t t)
+                    (when (proof-shell-live-buffer) (proof-shell-exit t))))
+            (deprecated (lambda () (and (string-match-p "E0110" (narya-pg-test-response)) t))))
+        (should (equal narya-prog-args narya-pg-test-deprecated-args))
+        ;; Unchanged.
+        (should (equal (narya-pg-test-answering t (narya-pg-test-process)) nil))
+        (should (funcall deprecated))
+        ;; Removed, and reset to the global value.
+        (funcall edit spec "")
+        (should (equal (narya-pg-test-answering t (narya-pg-test-process))
+                       '("Local variables no longer set `narya-prog-args'; reset it from (\"-proofgeneral\" \"-arity\" \"2\") to (\"-proofgeneral\")? ")))
+        (should-not (local-variable-p 'narya-prog-args))
+        (should-not (funcall deprecated))
+        ;; Added again, and reset.
+        (funcall edit "{` " (concat "{` " spec))
+        (should (equal (narya-pg-test-answering t (narya-pg-test-process))
+                       '("The file's local variables set `narya-prog-args' to (\"-proofgeneral\" \"-arity\" \"2\"), but it is (\"-proofgeneral\").  Reset it? ")))
+        (should (equal narya-prog-args narya-pg-test-deprecated-args))
+        (should (funcall deprecated))
+        ;; Changed, and not reset, which isn't asked again.
+        (funcall edit "\"2\")" "\"1\")")
+        (should (= (length (narya-pg-test-answering nil (narya-pg-test-process))) 1))
+        (should (equal narya-prog-args narya-pg-test-deprecated-args))
+        (proof-shell-exit t)
+        (should (equal (narya-pg-test-answering nil (narya-pg-test-process)) nil))
+        (should (equal narya-prog-args narya-pg-test-deprecated-args))))))
+
+(ert-deftest narya-pg-adds-proofgeneral-flag ()
+  "Narya is started with \"-proofgeneral\" even if `narya-prog-args' lacks it.
+The variable itself isn't changed."
+  (narya-pg-test-with-buffer "axiom A : Type\n\naxiom a : A\n"
+    (setq-local narya-prog-args '("-arity" "2"))
+    (narya-pg-test-process)
+    (should (equal (cdr (process-command (get-buffer-process proof-shell-buffer)))
+                   '("-proofgeneral" "-arity" "2")))
+    (should (equal narya-prog-args '("-arity" "2")))
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
+
+;;; Messages issued before the first prompt
+
+(defconst narya-pg-test-deprecated-args '("-proofgeneral" "-arity" "2")
+  "Arguments for narya that make it warn about a deprecated flag on startup.")
+
+(ert-deftest narya-pg-startup-warning ()
+  "A warning issued before the first prompt is shown with the first response.
+It isn't shown again after the next command."
+  (narya-pg-test-with-buffer "axiom A : Type\n\naxiom a : A\n"
+    (let ((narya-prog-args narya-pg-test-deprecated-args))
+      (narya-pg-test-process)
+      (let ((response (narya-pg-test-response)))
+        (should (string-match-p "E0110" response))
+        (should (string-match-p "axiom a assumed" response)))
+      (proof-shell-invisible-command "echo A" t)
+      (should-not (string-match-p "E0110" (narya-pg-test-response))))))
+
+(ert-deftest narya-pg-startup-warning-query ()
+  "A warning issued before the first prompt is shown with the response to a query."
+  (narya-pg-test-with-buffer "axiom A : Type\n"
+    (let ((narya-prog-args narya-pg-test-deprecated-args))
+      (proof-shell-invisible-command "echo Type" t)
+      (let ((response (narya-pg-test-response)))
+        (should (string-match-p "E0110" response))
+        (should (string-match-p "Type" response))))))
+
+(ert-deftest narya-pg-startup-warning-comment ()
+  "A warning issued before the first prompt is shown on processing only a comment.
+Then it isn't shown again with the response to the next command."
+  (narya-pg-test-with-buffer "{` A comment `}\n\naxiom A : Type\n"
+    (let ((narya-prog-args narya-pg-test-deprecated-args))
+      (goto-char (point-min))
+      (search-forward "`}")
+      (setq narya-pg-test-sent nil)
+      (proof-assert-until-point)
+      (narya-pg-test-wait)
+      (should (equal (narya-pg-test-take-sent) nil))
+      (should (string-match-p "E0110" (narya-pg-test-response)))
+      (narya-pg-test-process)
+      (should (equal (narya-pg-test-take-sent) '("axiom A : Type")))
+      (let ((response (narya-pg-test-response)))
+        (should-not (string-match-p "E0110" response))
+        (should (string-match-p "axiom A assumed" response))))))
+
+(ert-deftest narya-pg-startup-warning-toggle ()
+  "A warning issued before the first prompt is shown on toggling scripting on.
+Then it isn't shown again with the response to the next command."
+  (narya-pg-test-with-buffer "axiom A : Type\n"
+    (let ((narya-prog-args narya-pg-test-deprecated-args))
+      (setq narya-pg-test-sent nil)
+      (call-interactively #'proof-toggle-active-scripting)
+      (narya-pg-test-wait)
+      (should (eq proof-script-buffer (current-buffer)))
+      (should (equal (narya-pg-test-take-sent) nil))
+      (should (string-match-p "E0110" (narya-pg-test-response)))
+      (narya-pg-test-process)
+      (should (equal (narya-pg-test-take-sent) '("axiom A : Type")))
+      (let ((response (narya-pg-test-response)))
+        (should-not (string-match-p "E0110" response))
+        (should (string-match-p "axiom A assumed" response))))))
+
+(ert-deftest narya-pg-no-startup-output ()
+  "Without anything printed before the first prompt, responses are unchanged."
+  (narya-pg-test-with-buffer "axiom A : Type\n\naxiom a : A\n"
+    (narya-pg-test-process)
+    (should-not narya-startup-output)
+    (should (string-prefix-p " ￫ info[I0001]\n ￮ axiom a assumed"
+                             (narya-pg-test-response)))))
 
 ;;; Solving holes
 

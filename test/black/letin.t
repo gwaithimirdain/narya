@@ -255,11 +255,15 @@ Let is allowed in case trees:
 Let can contain case trees:
 
   $ cat >letcase.ny <<EOF
+  > option modal ≔ spatial
   > def bool : Type := data [ true. | false. ]
   > axiom u : bool
   > EOF
 
   $ narya -source-only -v letcase.ny -e 'def not : bool -> bool := x |-> let n : bool := match x [ true. |-> false. | false. |-> true. ] in n' -e 'echo not true.' -e 'echo not false.' -e 'echo not u'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -280,6 +284,9 @@ Let can contain case trees:
   
 
   $ narya -source-only -v letcase.ny -e 'def not : bool -> bool := x |-> let n : bool -> bool := y |-> match y [ true. |-> false. | false. |-> true. ] in n x' -e 'echo not true.' -e 'echo not false.' -e 'echo not u'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -302,6 +309,9 @@ Let can contain case trees:
 Synthesizing matches don't need to be annotated
 
   $ narya -source-only -v letcase.ny -e 'def not : bool -> bool := x |-> let n := match x [ true. |-> (false. : bool) | false. |-> true. ] in n' -e 'echo not true.' -e 'echo not false.' -e 'echo not u'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -329,6 +339,9 @@ Synthesizing matches don't need to be annotated
 Either branch can synthesize:
 
   $ narya -source-only -v letcase.ny -e 'def not : bool -> bool := x |-> let n := match x [ true. |-> false. | false. |-> (true. : bool) ] in n' -e 'echo not true.' -e 'echo not false.' -e 'echo not u'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -383,6 +396,9 @@ Let doesn't make a case tree unless it needs to:
 Matches outside case trees can be implicitly wrapped in a let-binding:
 
   $ narya -source-only -v letcase.ny -e 'def not (b : bool) : bool ≔ ((x ↦ x) : bool → bool) (match b [ true. ↦ false. | false. ↦ true. ])' -e 'echo not true.' -e 'echo not false.' -e 'echo not u'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -503,6 +519,9 @@ Matches in non-toplevel definitions of datatype
 In a hole, a let-bound variable whose value is its metavariable is displayed as that variable, including in the values of later let-bound variables.
 
   $ narya -v letcase.ny -e 'def J (A : Type) (a : A) : A → Type ≔ data [ rfl. : J A a a ]' -e 'def t (b : bool) : bool ≔ let not : bool → bool ≔ [ true. ↦ false. | false. ↦ true. ] in let y : bool ≔ not b in ((x p ↦ true.) : (x : bool) → J bool (not x) y → bool) b ?'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -531,7 +550,10 @@ In a hole, a let-bound variable whose value is its metavariable is displayed as 
 
 This also works for a modal let-bound variable used with a key.
 
-  $ narya -v -spatial letcase.ny -e 'def J (A : Type) (a : A) : A → Type ≔ data [ rfl. : J A a a ]' -e 'def t (b : bool) : bool ≔ let not :♭| bool → bool ≔ [ true. ↦ false. | false. ↦ true. ] in ((p ↦ true.) : J bool (not b) b → bool) ?'
+  $ narya -v letcase.ny -e 'def J (A : Type) (a : A) : A → Type ≔ data [ rfl. : J A a a ]' -e 'def t (b : bool) : bool ≔ let not :♭| bool → bool ≔ [ true. ↦ false. | false. ↦ true. ] in ((p ↦ true.) : J bool (not b) b → bool) ?'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   

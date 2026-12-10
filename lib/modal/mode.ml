@@ -62,10 +62,11 @@ end
 module MapCheck : MAP_MAKER with module Key = Mode = Map
 
 module Data = struct
-  let names : string Dynarray.t = Dynarray.create ()
-  let nonparametric : D.wrapped Dynarray.t = Dynarray.create ()
-  let all : (string * wrapped) list ref = ref []
-  let unique : wrapped option ref = ref None
+  (* These are all restored if installing a mode theory fails, forgetting the modes it generated. *)
+  let names : string Dynarray.t = Rollback.dynarray (Dynarray.create ())
+  let nonparametric : D.wrapped Dynarray.t = Rollback.dynarray (Dynarray.create ())
+  let all : (string * wrapped) list ref = Rollback.ref []
+  let unique : wrapped option ref = Rollback.ref None
 end
 
 let all () = !Data.all

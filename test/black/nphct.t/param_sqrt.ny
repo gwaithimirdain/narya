@@ -1,4 +1,5 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-direction" "p,rel,Br" "-discrete-coreflector") -*- `}
+option parametric p (rel, Br) ≔ 2
+and modal ≔ coreflector (discrete ≔ p)
 
 def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]
 

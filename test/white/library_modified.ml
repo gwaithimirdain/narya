@@ -2,10 +2,6 @@ open Bwd
 open Core
 open Top
 
-(* Loading a file needs a mode theory installed, so that the name of its mode ("Type") is bound.
-   Mentioning the test mode installs it, as the other white-box tests do by using it. *)
-let () = ignore Testutil.Testmode.test_mode
-
 (* A file that was loaded earlier is checked, when it comes up again, to make sure that neither it
    nor anything it imports has changed on disk since it was loaded; each file is compared against
    the contents it had when it was loaded.  Only the importing file can be modified
@@ -24,10 +20,9 @@ let () =
   write "lib.ny" "axiom A : Type\n";
   write "user.ny" "import \"lib\"\naxiom a : A\n";
   inputs := Snoc (Emp, `File "user.ny");
-  hott := false;
   let modified = ref false in
   (try
-     run_top ~use_ansi:false ~install_hott:(fun () -> ()) @@ fun () ->
+     run_top ~use_ansi:false @@ fun () ->
      (* Someone edits the imported file while we are running.  The edit keeps its size, and is
         probably made within the same second as the loading, so its modification time could fail
         to show it, but its contents do. *)

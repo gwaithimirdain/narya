@@ -1,4 +1,5 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-discrete-local" "-parametric") -*- `}
+option parametric p (rel, Br) ≔ 2
+and modal ≔ local (discrete ≔ p)
 
 ` In the discrete variant, ∇ is not tangible, so it can't appear in the
 ` argument of a datatype; but the rest of the normalization is the same.
@@ -24,8 +25,8 @@ def box (A :□| Type) (a :□| A) : □ A ≔ [ .□ ↦ a ]
 
 def unbox (A :△□| Type) (u :△| □ A) : A ≔ (u :△| _) .□
 
-def unbox_box (A :△□| Type) (a :△□| A) : Id A (unbox A (box A a)) a
-  ≔ refl a
+def unbox_box (A :△□| Type) (a :△□| A) : Br A (unbox A (box A a)) a
+  ≔ rel a
 
 ` The negative ∇ operator, using the sinister modality □.
 def ∇ (A :△| Disc) : Type ≔ codata [ (_ :□| _) .∇ : A ]
@@ -34,13 +35,13 @@ def nab (A :△| Disc) (a :△| A) : ∇ A ≔ [ .∇ ↦ a ]
 
 def unnab (A :□△| Disc) (u :□| ∇ A) : A ≔ (u :□| _) .∇
 
-` (Disc is nonparametric in the discrete variant, so no Id-types there.)
+` (Disc is nonparametric in the discrete variant, so no Br-types there.)
 
 def ∇′ (A :△| Disc) : Type ≔ sig ( (_ :□| _) .∇ : A )
 
 def nab_unnab (A :△| Disc) (u : ∇′ A) : ∇′ A ≔ (∇ ≔ (u :□| _) .∇)
 
-def nab_eta (A :△| Disc) (u : ∇′ A) : Id (∇′ A) (nab_unnab A u) u ≔ refl u
+def nab_eta (A :△| Disc) (u : ∇′ A) : Br (∇′ A) (nab_unnab A u) u ≔ rel u
 
 ` The composite sinister modality △□ ⊣ ∇□.
 def ∇□ (A :∇□| Type) : Type ≔ codata [ (_ :△□| _) .∇□ : A ]
@@ -49,5 +50,5 @@ def mk (A :∇□| Type) (a :∇□| A) : ∇□ A ≔ [ .∇□ ↦ a ]
 
 def unmk (A :△□∇□| Type) (u :△□| ∇□ A) : A ≔ (u :△□| _) .∇□
 
-def unmk_mk (A :△□∇□| Type) (a :△□∇□| A) : Id A (unmk A (mk A a)) a
-  ≔ refl a
+def unmk_mk (A :△□∇□| Type) (a :△□∇□| A) : Br A (unmk A (mk A a)) a
+  ≔ rel a

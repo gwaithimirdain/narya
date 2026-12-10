@@ -1,4 +1,7 @@
-  $ narya -v -local local.ny
+  $ narya -v local.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ local
+  
    ￫ info[I0000]
    ￮ constant counit defined
   
@@ -93,7 +96,10 @@
    ￮ constant unmk_mk defined
   
 
-  $ narya -v -discrete-local -parametric discrete_local.ny
+  $ narya -v discrete_local.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ local (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant counit defined
   

@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-arity" "0" "-direction" "w,wk") -*- `}
+option parametric w (wk) ≔ 0
 
 axiom A : Type
 echo wk A

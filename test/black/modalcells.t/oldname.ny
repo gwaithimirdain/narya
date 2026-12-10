@@ -1,3 +1,5 @@
+option modal ≔ adjunction (modalcells ≔ myeta myeps)
+
 def □△ (A : Disc) : Disc ≔ data [ □△. (_ :□△| A) ]
 def □△□△ (A : Disc) : Disc ≔ data [ □△□△. (_ :□△□△| A) ]
 

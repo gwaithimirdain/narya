@@ -1,3 +1,5 @@
+option modal ≔ ambiflector
+
 def N : Type ≔ data [ zero. | suc. (_ : N) ]
 
 def C : Type ≔ codata [ (x :♮| _) .fld : N ]

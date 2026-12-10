@@ -48,7 +48,8 @@ end
 type trie = (Param.data, Param.tag) Trie.t
 type t
 
-val set_default : trie -> unit
+val set_theory_names : trie -> unit
+val include_theory_names : unit -> unit
 val resolve : Trie.path -> (Param.data * Param.tag) option
 val modify_export : ?context_export:Param.context -> Param.hook Yuujinchou.Language.t -> unit
 

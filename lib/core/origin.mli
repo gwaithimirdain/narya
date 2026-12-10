@@ -2,6 +2,8 @@ module File : sig
   type t
 
   val make : [ `File of string | `Other of string ] -> t
+  val isfibrant_bootstrap : t
+  val fibrancy_bootstrap : t
   val get : string -> t
   val to_string : t -> [ `File of string | `Other of string ]
 end
