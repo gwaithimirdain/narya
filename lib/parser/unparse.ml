@@ -693,12 +693,12 @@ let tuple_of_components (comps : (string option * any_parse) list) : any_parse =
   }
 
 (* Unparse a tuple pattern in a let-binding, returning also the names extended by its variables. *)
-let rec unparse_tuple_binder : type dom modality mode a b.
-    a Names.t -> (dom, modality, mode, a, b) tuple_binder -> b Names.t * any_parse =
+let rec unparse_tuple_pattern : type dom modality mode a b.
+    a Names.t -> (dom, modality, mode, a, b) tuple_pattern -> b Names.t * any_parse =
  fun vars binder ->
   let rec components : type a.
       a Names.t ->
-      (dom, modality, mode, a, b) tuple_binder ->
+      (dom, modality, mode, a, b) tuple_pattern ->
       (string option * any_parse) Bwd.t ->
       b Names.t * any_parse =
    fun vars binder acc ->
@@ -711,18 +711,18 @@ let rec unparse_tuple_binder : type dom modality mode a b.
           | `Labeled, Some fld -> Some (Field.to_string fld)
           (* As with a failed term, a failed field can only be displayed in an error message of the command whose checking failed. *)
           | `Labeled, None -> fatal (Dependent "unparsing failed tuple pattern field") in
-        let vars, component = unparse_component_binder vars component in
+        let vars, component = unparse_let_pattern vars component in
         components vars rest (Snoc (acc, (label, component))) in
   components vars binder Emp
 
-and unparse_component_binder : type dom modality mode a b.
-    a Names.t -> (dom, modality, mode, a, b) component_binder -> b Names.t * any_parse =
+and unparse_let_pattern : type dom modality mode a b.
+    a Names.t -> (dom, modality, mode, a, b) let_pattern -> b Names.t * any_parse =
  fun vars component ->
   match component with
   | Bind_var x ->
       let x, vars = Names.add_cube D.zero vars (binder_name_of_option x) in
       (vars, { parse = (fun () -> unparse_var x) })
-  | Bind_tuple binder -> unparse_tuple_binder vars binder
+  | Bind_tuple binder -> unparse_tuple_pattern vars binder
 
 (* The primary unparsing function.  Given the variable names, unparse a term into given tightness intervals. *)
 let rec unparse : type mode n lt ls rt rs s.
@@ -787,7 +787,7 @@ let rec unparse : type mode n lt ls rt rs s.
         s li ri
   | Let { modality; plus_lock; tm; binder; body } ->
       let tm = unparse (Names.add_lock vars plus_lock) tm No.Interval.entire No.Interval.entire in
-      let vars, pat = unparse_component_binder vars binder in
+      let vars, pat = unparse_let_pattern vars binder in
       unparse_let vars (Term (pat.parse ())) modality tm body ri
   (* If a let-only has no clauses to display, we display just its body, without its ascription, degenerated to the dimension of the let-only. *)
   | Letonly { termctx = Permute (_, ctx); env = tmenv; tm = body; ty; _ } when letonly_empty ctx ->

@@ -392,13 +392,13 @@ type _ processed_tuple_pattern =
       ('n, 'c) Raw.tuple_pattern * (string option, 'c) Bwv.t
       -> 'n processed_tuple_pattern
 
-type _ processed_tuple_component =
-  | Processed_tuple_component :
-      ('n, 'c) Raw.tuple_component * (string option, 'c) Bwv.t
-      -> 'n processed_tuple_component
+type _ processed_let_pattern =
+  | Processed_let_pattern :
+      ('n, 'c) Raw.let_pattern * (string option, 'c) Bwv.t
+      -> 'n processed_let_pattern
 
 (* If a term is a tuple (rather than ordinary parentheses), return the observations of its components (with their separating commas and the closing parenthesis). *)
-let tuple_components : type lt ls rt rs. (lt, ls, rt, rs) parse located -> observation list option =
+let let_patterns : type lt ls rt rs. (lt, ls, rt, rs) parse located -> observation list option =
  fun tm ->
   match tm.value with
   | Notn ((Parens, _), n) -> (
@@ -413,7 +413,7 @@ let rec process_tuple_pattern : type n.
     (string option, n) Bwv.t -> StringSet.t -> observation list -> n processed_tuple_pattern =
  fun ctx found obs ->
   let component lbl pat obs =
-    let (Processed_tuple_component (comp, ctx)) = process_tuple_component ctx pat in
+    let (Processed_let_pattern (comp, ctx)) = process_let_pattern ctx pat in
     let found =
       match (lbl : string option located).value with
       | Some fld -> StringSet.add fld found
@@ -436,21 +436,20 @@ let rec process_tuple_pattern : type n.
   | Term pat :: obs -> component (locate_opt None None) pat obs
   | _ -> invalid "tuple pattern"
 
-and process_tuple_component : type n lt ls rt rs.
-    (string option, n) Bwv.t -> (lt, ls, rt, rs) parse located -> n processed_tuple_component =
+and process_let_pattern : type n lt ls rt rs.
+    (string option, n) Bwv.t -> (lt, ls, rt, rs) parse located -> n processed_let_pattern =
  fun ctx pat ->
-  match (pat.value, tuple_components pat) with
-  | Placeholder _, _ ->
-      Processed_tuple_component (Tuple_var (locate_opt pat.loc None), Bwv.snoc ctx None)
+  match (pat.value, let_patterns pat) with
+  | Placeholder _, _ -> Processed_let_pattern (Let_var (locate_opt pat.loc None), Bwv.snoc ctx None)
   | Ident _, _ ->
       let x = get_var pat in
-      Processed_tuple_component (Tuple_var (locate_opt pat.loc x), Bwv.snoc ctx x)
+      Processed_let_pattern (Let_var (locate_opt pat.loc x), Bwv.snoc ctx x)
   | _, Some obs ->
       let (Processed_tuple_pattern (nested, ctx)) = process_tuple_pattern ctx StringSet.empty obs in
-      Processed_tuple_component (Tuple_nested (locate_opt pat.loc nested), ctx)
+      Processed_let_pattern (Let_tuple (locate_opt pat.loc nested), ctx)
   | Notn ((Parens, _), n), None -> (
       match args n with
-      | [ Token (LParen, _); Term inner; Token (RParen, _) ] -> process_tuple_component ctx inner
+      | [ Token (LParen, _); Term inner; Token (RParen, _) ] -> process_let_pattern ctx inner
       | _ -> invalid "tuple pattern")
   | _ -> fatal ?loc:pat.loc (Parse_error "invalid tuple pattern")
 
@@ -464,18 +463,18 @@ let process_let_binding : type n lt ls rt rs.
     Asai.Range.t option ->
     n check located =
  fun ctx x modality v body loc ->
-  match (tuple_components x, body) with
+  match (let_patterns x, body) with
   | Some obs, Term body ->
       let (Processed_tuple_pattern (pat, bodyctx)) = process_tuple_pattern ctx StringSet.empty obs in
       let v = v () in
       let body = process bodyctx body in
-      let pattern = locate_opt x.loc (Tuple_nested (locate_opt x.loc pat)) in
+      let pattern = locate_opt x.loc (Let_tuple (locate_opt x.loc pat)) in
       { value = Synth (Let { modality; tm = v; pattern; body }); loc }
   | None, Term body ->
       let name = get_var x in
       let v = v () in
       let body = process (Bwv.snoc ctx name) body in
-      let pattern = locate_opt x.loc (Tuple_var (locate_opt x.loc name)) in
+      let pattern = locate_opt x.loc (Let_var (locate_opt x.loc name)) in
       { value = Synth (Let { modality; tm = v; pattern; body }); loc }
   | _ -> invalid "let"
 
@@ -2217,7 +2216,7 @@ let rec process_branches : type a n.
             let seen = Snoc (seen, { (disc_var (Matchscope.last_num xctx)) with window }) in
             let mtch, any_constrs = process_branches xctx xs seen branches loc sort in
             let modality = Option.value window ~default:(locate_opt None []) in
-            let pattern = locate_opt name.loc (Tuple_var name) in
+            let pattern = locate_opt name.loc (Let_var name) in
             (locate (Synth (Let { modality; tm = stm; body = mtch; pattern })) loc, any_constrs))
           ~fatal:(fun d ->
             match d.message with
@@ -2360,7 +2359,7 @@ let rec bind_discriminees : type a n m.
               fun tm ->
                 let tm = wrap tm in
                 let modality = Option.value window ~default:(locate_opt None []) in
-                let pattern = locate_opt None (Tuple_var (locate_opt None None)) in
+                let pattern = locate_opt None (Let_var (locate_opt None None)) in
                 locate (Synth (Let { modality; tm = stm; body = tm; pattern })) tm.loc ))
   | (Right _ as x) :: xs ->
       let (Bound (xctx, xs, branches, wrap)) = bind_discriminees xctx xs branches in

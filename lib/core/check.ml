@@ -4,7 +4,13 @@ open Modal
 open Perhaps
 open Tbwd
 open Reporter
+
+(* Allow things in Term to be referred to both qualified and unqualified *)
+module Outer_term = Term
 open Term
+module Term = Outer_term
+
+(* *)
 open Value
 open Env
 open Domvars
@@ -361,12 +367,12 @@ type (_, _, _, _) letrec_body_ctx =
 (* The result of binding the variables of (part of) a tuple pattern in a let-binding (see synth_or_check_let): the context extended by those variables, and the checked version of the pattern. *)
 type (_, _, _, _, _) bound_tuple =
   | Bound_tuple :
-      ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) tuple_binder
+      ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) Term.tuple_pattern
       -> ('dom, 'modality, 'mode, 'c, 'b) bound_tuple
 
 type (_, _, _, _, _) bound_component =
   | Bound_component :
-      ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) component_binder
+      ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) Term.let_pattern
       -> ('dom, 'modality, 'mode, 'c, 'b) bound_component
 
 (* The field assigned to a component of a tuple pattern whose value is at mode 'dom: the right adjoint of its adjunction, and a function computing its name and the value of the component, which is None if the value of the whole pattern failed. *)
@@ -382,8 +388,8 @@ let rec tuple_pattern_labels : type a c.
   | Tuple_component (lbl, comp, rest) ->
       let loc =
         match comp with
-        | Tuple_var x -> x.loc
-        | Tuple_nested pat -> pat.loc in
+        | Let_var x -> x.loc
+        | Let_tuple pat -> pat.loc in
       (lbl, loc) :: tuple_pattern_labels rest
 
 (* Assign a field of a record type, given by the names of its fields in order, to each component of a tuple pattern, in the same way as for a tuple: the labeled components get the fields they are labeled with, and the unlabeled ones get the remaining fields in order.  Every field must be assigned to exactly one component.  We return the fields assigned to the components in textual order. *)
@@ -1404,7 +1410,7 @@ and synth_or_check_let : type mode a b c s p.
     ?synthed:((mode, kinetic) value -> unit) ->
     (mode, b, s) status ->
     (mode, a, b) Ctx.t ->
-    (a, c) Raw.tuple_component located ->
+    (a, c) Raw.let_pattern located ->
     string located list located ->
     a synth located ->
     c check located ->
@@ -1420,8 +1426,8 @@ and synth_or_check_let : type mode a b c s p.
       (* The bound value is checked in an occurrence-analysis scope, and the resulting verdict is stored as the "dirt" of the new variable's binding, so that references to the variable from datatype constructor types can detect occurrences of currently-being-defined constants hiding in its value.  If the bound value (or its ascribed type) fails to typecheck, we record it as Failed and go on to check the body. *)
       let name =
         match pat.value with
-        | Tuple_var x -> x.value
-        | Tuple_nested _ -> None in
+        | Let_var x -> x.value
+        | Let_tuple _ -> None in
       let checked, dirt, _ =
         Positivity.scope @@ fun () ->
         Reporter.mortalize ~fallback:(fun () -> None) @@ fun () ->
@@ -1476,7 +1482,7 @@ and synth_or_check_let : type mode a b c s p.
         | None -> (Term.Failed Kinetic, None) in
       (* For a let-binding of a tuple pattern, the value M is checked exactly as for an ordinary let-binding, and the variables of the pattern are then let-bound to the corresponding projections of its value (iterated, for a nested pattern), in textual order, and the body is checked in the resulting context.  Thus M is checked and evaluated only once, while the context displays each pattern variable with its value, such as "x ≔ M .fst". *)
       let (Bound_component (type bc) ((newctx, binder) : (mode, c, bc) Ctx.t * _)) =
-        bind_tuple_component dirt modality ctx nf pat.value in
+        bind_let_pattern dirt modality ctx nf pat.value in
       let total body = Term.Let { modality; plus_lock; tm; binder; body } in
       (* Now we update the status of the original constant being checked *)
       let status : (mode, bc, s) status =
@@ -1520,9 +1526,9 @@ and bind_tuple_pattern : type dom modality mode a b c.
         Reporter.mortalize ~fallback:all_failed @@ fun () ->
         let (Locked (_, lctx)) = Ctx.lock ctx modality in
         assign_tuple_fields lctx nf labels pat.loc in
-  bind_tuple_components dirt modality ctx fields pat.value
+  bind_let_patterns dirt modality ctx fields pat.value
 
-and bind_tuple_components : type dom modality mode a b c.
+and bind_let_patterns : type dom modality mode a b c.
     Positivity.recursion ->
     (dom, modality, mode) Modality.t ->
     (mode, a, b) Ctx.t ->
@@ -1537,9 +1543,8 @@ and bind_tuple_components : type dom modality mode a b c.
       let (Adjunction { right; _ }) = adj in
       let (Comp comp_right) = Modality.comp right in
       let cmodality = Modality.comp_out modality comp_right in
-      let (Bound_component (ctx, component)) =
-        bind_tuple_component dirt cmodality ctx (Some nf) comp in
-      let (Bound_tuple (ctx, rest)) = bind_tuple_components dirt modality ctx fields rest in
+      let (Bound_component (ctx, component)) = bind_let_pattern dirt cmodality ctx (Some nf) comp in
+      let (Bound_tuple (ctx, rest)) = bind_let_patterns dirt modality ctx fields rest in
       let label =
         match label.value with
         | Some _ -> `Labeled
@@ -1547,19 +1552,19 @@ and bind_tuple_components : type dom modality mode a b c.
       Bound_tuple (ctx, Bind_field { label; adj; field; dim; comp = comp_right; component; rest })
   | _ -> fatal (Anomaly "wrong number of fields in tuple pattern")
 
-and bind_tuple_component : type dom modality mode a b c.
+and bind_let_pattern : type dom modality mode a b c.
     Positivity.recursion ->
     (dom, modality, mode) Modality.t ->
     (mode, a, b) Ctx.t ->
     dom normal option ->
-    (a, c) Raw.tuple_component ->
+    (a, c) Raw.let_pattern ->
     (dom, modality, mode, c, b) bound_component =
  fun dirt modality ctx nf comp ->
   match comp with
-  | Tuple_nested pat ->
+  | Let_tuple pat ->
       let (Bound_tuple (ctx, binder)) = bind_tuple_pattern dirt modality ctx nf pat in
       Bound_component (ctx, Bind_tuple binder)
-  | Tuple_var x ->
+  | Let_var x ->
       let ctx =
         match nf with
         | Some nf -> Ctx.ext_let ~dirt ctx modality x.value nf

@@ -591,7 +591,7 @@ and bind_component : type dom modality mode k m a b.
     (mode, m, a) env ->
     (dom, modality, mode, k, m) Modality.filter_dim ->
     (k, (dom, kinetic) lazy_eval) CubeOf.t ->
-    (dom, modality, mode, a, b) component_binder ->
+    (dom, modality, mode, a, b) let_pattern ->
     (mode, m, b) env =
  fun env filter values component ->
   match component with
@@ -603,7 +603,7 @@ and bind_tuple : type dom modality mode k m a b.
     (mode, m, a) env ->
     (dom, modality, mode, k, m) Modality.filter_dim ->
     (k, (dom, kinetic) lazy_eval) CubeOf.t ->
-    (dom, modality, mode, a, b) tuple_binder ->
+    (dom, modality, mode, a, b) tuple_pattern ->
     (mode, m, b) env =
  fun env filter values binder ->
   match binder with
