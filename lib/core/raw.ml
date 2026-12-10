@@ -56,13 +56,10 @@ module rec Make : functor (I : Indices) -> sig
         I.name located * string located list located * 'a check located * 'a I.suc synth located
         -> 'a synth
     | UU : 'mode Mode.t -> 'a synth
-    | Let :
-        I.name * string located list located * 'a synth located * 'a I.suc check located
-        -> 'a synth
-    | Let_tuple : {
+    | Let : {
         modality : string located list located;
         tm : 'a synth located;
-        pattern : ('a, 'b) tuple_pattern located;
+        pattern : ('a, 'b) tuple_component located;
         body : 'b check located;
       }
         -> 'a synth
@@ -247,15 +244,11 @@ functor
           -> 'a synth
       (* A universe knows its mode. *)
       | UU : 'mode Mode.t -> 'a synth
-      (* A Let can either synthesize or (sometimes) check.  It synthesizes only if its body also synthesizes, but we wait until typechecking type to look for that, so that if it occurs in a checking context the body can also be checking.  Thus, we make it a "synthesizing term".  The term being bound must also synthesize; the shorthand notation "let x : A := M" is expanded during parsing to "let x := M : A". *)
-      | Let :
-          I.name * string located list located * 'a synth located * 'a I.suc check located
-          -> 'a synth
-      (* A let-binding of a tuple pattern, such as "let (x, y) := M in N", with a modality as for an ordinary let.  The pattern binds its variables in textual order; each is let-bound to the corresponding projection of the (single) value of M. *)
-      | Let_tuple : {
+      (* A Let can either synthesize or (sometimes) check.  It synthesizes only if its body also synthesizes, but we wait until typechecking type to look for that, so that if it occurs in a checking context the body can also be checking.  Thus, we make it a "synthesizing term".  The term being bound must also synthesize; the shorthand notation "let x : A := M" is expanded during parsing to "let x := M : A".  A let-binding of a tuple pattern binds its variables in textual order; each is let-bound to the corresponding projection of the (single) value of M. *)
+      | Let : {
           modality : string located list located;
           tm : 'a synth located;
-          pattern : ('a, 'b) tuple_pattern located;
+          pattern : ('a, 'b) tuple_component located;
           body : 'b check located;
         }
           -> 'a synth
@@ -574,11 +567,9 @@ module Resolve (R : Resolver) = struct
           AscLam
             (locate_map (R.rename ctx) x, modality, check ctx dom, synth (R.snoc ctx x.value) body)
       | UU mode -> UU mode
-      | Let (x, modality, tm, body) ->
-          Let (R.rename ctx x, modality, synth ctx tm, (check (R.snoc ctx x)) body)
-      | Let_tuple { modality; tm; pattern; body } ->
-          let (Resolve_tuple (pattern2, ctx2)) = tuple_pattern ctx pattern.value in
-          Let_tuple
+      | Let { modality; tm; pattern; body } ->
+          let (Resolve_tuple_component (pattern2, ctx2)) = tuple_component ctx pattern.value in
+          Let
             {
               modality;
               tm = synth ctx tm;

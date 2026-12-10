@@ -643,8 +643,7 @@ let rec check_has_case_tree : type a. a check -> bool = function
 and synth_has_case_tree : type a. a synth -> bool = function
   | Match _ -> true
   (* The bound values of nested lets are checked separately, as their own let-bindings; only their bodies inherit the status. *)
-  | Let (_, _, _, body) -> check_has_case_tree body.value
-  | Let_tuple { body; _ } -> check_has_case_tree body.value
+  | Let { body; _ } -> check_has_case_tree body.value
   | Letrec (_, _, body) -> check_has_case_tree body.value
   | Asc (tm, _) -> check_has_case_tree tm.value
   | AscLam (_, _, _, body) -> synth_has_case_tree body.value
@@ -673,8 +672,7 @@ let rec synth_has_synth : type a. a synth -> bool = function
   | HigherPi (_, _, dom, cod) -> synth_has_synth dom.value && synth_has_synth cod.value
   | AscLam (_, _, _, body) -> synth_has_synth body.value
   | App (fn, _, _) -> head_has_synth fn.value
-  | Let (_, _, v, body) -> synth_has_synth v.value && check_has_synth body.value
-  | Let_tuple { tm = v; body; _ } -> synth_has_synth v.value && check_has_synth body.value
+  | Let { tm = v; body; _ } -> synth_has_synth v.value && check_has_synth body.value
   | Letrec (_, _, body) -> check_has_synth body.value
   | Letonly (_, _, body) -> synth_has_synth body.value
   | Act (_, _, Some x) -> check_has_synth x.value
@@ -709,10 +707,7 @@ let rec check : type mode a b s.
     let severity = Asai.Diagnostic.Error in
     match (tm.value, status) with
     (* A Let is a "synthesizing" term so that it *can* synthesize, but in checking position it checks instead. *)
-    | Synth (Let (x, modality, v, body)), _ ->
-        let clet, Not_some = synth_or_check_let status ctx x modality v body (Some ty) in
-        clet
-    | Synth (Let_tuple { modality; tm = v; pattern = pat; body }), _ ->
+    | Synth (Let { modality; tm = v; pattern = pat; body }), _ ->
         let clet, Not_some = synth_or_check_let_tuple status ctx modality v pat body (Some ty) in
         clet
     | Synth (Letrec (vtys, vs, body)), _ ->
@@ -1458,7 +1453,7 @@ and synth_or_check_let_tuple : type mode a b c s p.
     (mode, a, b) Ctx.t ->
     string located list located ->
     a synth located ->
-    (a, c) Raw.tuple_pattern located ->
+    (a, c) Raw.tuple_component located ->
     c check located ->
     ((mode, kinetic) value, p) Perhaps.t ->
     (mode, b, s) term * ((mode, kinetic) value, p) Perhaps.not =
@@ -1468,14 +1463,18 @@ and synth_or_check_let_tuple : type mode a b c s p.
   | Ok (Wrap modality) -> (
       if not (Modality.tangible modality) then fatal (Intangible_modality modality);
       let (Locked (plus_lock, lctx)) = Ctx.lock ctx modality in
-      let checked, dirt = check_let_value lctx None v in
+      let name =
+        match pat.value with
+        | Tuple_var x -> x.value
+        | Tuple_nested _ -> None in
+      let checked, dirt = check_let_value lctx name v in
       let tm, nf =
         match checked with
         | Some (tm, nf) -> (tm, Some nf)
         | None -> (Term.Failed Kinetic, None) in
-      let (Bound_tuple (type bc) ((newctx, binder) : (mode, c, bc) Ctx.t * _)) =
-        bind_tuple_pattern dirt modality ctx nf pat in
-      let total body = Term.Let { modality; plus_lock; tm; binder = Bind_tuple binder; body } in
+      let (Bound_component (type bc) ((newctx, binder) : (mode, c, bc) Ctx.t * _)) =
+        bind_tuple_component dirt modality ctx nf pat.value in
+      let total body = Term.Let { modality; plus_lock; tm; binder; body } in
       (* Now we update the status of the original constant being checked *)
       let status : (mode, bc, s) status =
         match status with
@@ -4554,15 +4553,11 @@ and synth : type mode a b s.
                    (Modal (modality, plus, cdom))
                    (readback_val newctx scod)) in
             (Lam (xs, D.zero, filter, cbody), ty))
-    | Let (x, modality, v, body), _ ->
+    | Let { modality; tm = v; pattern = pat; body }, _ ->
         (* The synthesized type of the body will be the type of the let-binding, so we pass in the 'synthed' callback. *)
         let ctm, Not_none ety =
-          synth_or_check_let ?nosynth ?synthed status ctx x modality v body None in
-        (* The synthesized type of the body is also correct for the whole let-expression, because it was synthesized in a context where the variable is bound not just to its type but to its value, so it doesn't include any extra level variables (i.e. it can be silently "strengthened"). *)
-        (ctm, ety)
-    | Let_tuple { modality; tm = v; pattern = pat; body }, _ ->
-        let ctm, Not_none ety =
           synth_or_check_let_tuple ?nosynth ?synthed status ctx modality v pat body None in
+        (* The synthesized type of the body is also correct for the whole let-expression, because it was synthesized in a context where the variable is bound not just to its type but to its value, so it doesn't include any extra level variables (i.e. it can be silently "strengthened"). *)
         (ctm, ety)
     | Letrec (vtys, vs, body), _ ->
         (* The synthesized type of the body will be the type of the let-binding, so we pass in the 'synthed' callback. *)
@@ -5454,8 +5449,7 @@ let rec synth_mode : type a. a check located -> Modal.Mode.wrapped option =
                   | Error _ -> None)
               | None -> None))
       | Synth (UU mode) -> Some (Wrap mode)
-      | Synth (Let (_, _, _, body)) -> synth_mode body
-      | Synth (Let_tuple { body; _ }) -> synth_mode body
+      | Synth (Let { body; _ }) -> synth_mode body
       | Synth (Letrec (_, _, body)) -> synth_mode body
       | Synth (Letonly (_, _, body)) -> synth_mode (locate_opt body.loc (Synth body.value))
       | Synth (Act (_, _, Some ({ value = Synth _; _ } as x))) -> synth_mode x

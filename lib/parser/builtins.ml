@@ -469,12 +469,14 @@ let process_let_binding : type n lt ls rt rs.
       let (Processed_tuple_pattern (pat, bodyctx)) = process_tuple_pattern ctx StringSet.empty obs in
       let v = v () in
       let body = process bodyctx body in
-      { value = Synth (Let_tuple { modality; tm = v; pattern = locate_opt x.loc pat; body }); loc }
+      let pattern = locate_opt x.loc (Tuple_nested (locate_opt x.loc pat)) in
+      { value = Synth (Let { modality; tm = v; pattern; body }); loc }
   | None, Term body ->
-      let x = get_var x in
+      let name = get_var x in
       let v = v () in
-      let body = process (Bwv.snoc ctx x) body in
-      { value = Synth (Let (x, modality, v, body)); loc }
+      let body = process (Bwv.snoc ctx name) body in
+      let pattern = locate_opt x.loc (Tuple_var (locate_opt x.loc name)) in
+      { value = Synth (Let { modality; tm = v; pattern; body }); loc }
   | _ -> invalid "let"
 
 let process_let : type n.
@@ -2215,7 +2217,8 @@ let rec process_branches : type a n.
             let seen = Snoc (seen, { (disc_var (Matchscope.last_num xctx)) with window }) in
             let mtch, any_constrs = process_branches xctx xs seen branches loc sort in
             let modality = Option.value window ~default:(locate_opt None []) in
-            (locate (Synth (Let (name.value, modality, stm, mtch))) loc, any_constrs))
+            let pattern = locate_opt name.loc (Tuple_var name) in
+            (locate (Synth (Let { modality; tm = stm; body = mtch; pattern })) loc, any_constrs))
           ~fatal:(fun d ->
             match d.message with
             | No_remaining_patterns -> fatal ?loc:name.loc Overlapping_patterns
@@ -2357,7 +2360,8 @@ let rec bind_discriminees : type a n m.
               fun tm ->
                 let tm = wrap tm in
                 let modality = Option.value window ~default:(locate_opt None []) in
-                locate (Synth (Let (None, modality, stm, tm))) tm.loc ))
+                let pattern = locate_opt None (Tuple_var (locate_opt None None)) in
+                locate (Synth (Let { modality; tm = stm; body = tm; pattern })) tm.loc ))
   | (Right _ as x) :: xs ->
       let (Bound (xctx, xs, branches, wrap)) = bind_discriminees xctx xs branches in
       Bound (xctx, x :: xs, branches, wrap)
