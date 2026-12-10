@@ -608,16 +608,13 @@ and bind_tuple : type dom modality mode k m a b.
  fun env filter values binder ->
   match binder with
   | Bind_end -> env
-  | Bind_field { label = _; field; comp; component; rest } ->
-      let g =
-        match field with
-        | Bound_field (adj, _, _) -> Modalcell.adj_right adj
-        | Failed_field g -> g in
+  | Bind_field { adj; field; dim; comp; component; rest; _ } ->
+      let g = Modalcell.adj_right adj in
       let (Has_filter gfilter) = Modality.filter g (CubeOf.dim values) in
       let env =
         bind_component env
           (Modality.filter_comp comp filter gfilter)
-          (tuple_component values field gfilter)
+          (tuple_component values adj field dim gfilter)
           component in
       bind_tuple env filter values rest
 
@@ -633,19 +630,21 @@ and bind_component : type dom modality mode k m a b.
   | Bind_var _ -> Ext { env; plus = D.plus_zero (CubeOf.dim values); filter; values = `Lazy values }
 
 (* The cube of components of a cube of values for some field of their record type.  As for a component of a tuple, the component for a modal field with adjunction F ⊣ G lives behind a lock by G, so its dimension is filtered by G.  It is the projection with F of the value transported along the unit of the adjunction, which is a key from the identity to the composite of the locks by G and F.  For ordinary fields, the filters and the unit are all trivial. *)
-and tuple_component : type dom g gdom j k.
+and tuple_component : type dom g gdom f j k n.
     (k, (dom, kinetic) lazy_eval) CubeOf.t ->
-    (dom, g, gdom) bound_field ->
+    (dom, f, g, gdom) Modalcell.adjunction ->
+    D.zero Field.t option ->
+    n D.t ->
     (gdom, g, dom, j, k) Modality.filter_dim ->
     (j, (gdom, kinetic) lazy_eval) CubeOf.t =
- fun values field gfilter ->
+ fun values (Adjunction { left; right; unit; _ }) field n gfilter ->
   let k = CubeOf.dim values in
   let j = Modality.filtered k gfilter in
   match field with
-  | Failed_field g ->
-      let failed = ready (Val (failed_untyped (Modality.src g))) in
+  | None ->
+      let failed = ready (Val (failed_untyped (Modality.src right))) in
       CubeOf.build j { build = (fun _ -> failed) }
-  | Bound_field (Adjunction { left; right; unit; _ }, fld, n) ->
+  | Some fld ->
       CubeOf.build j
         {
           build =

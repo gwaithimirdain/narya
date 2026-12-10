@@ -28,7 +28,10 @@ type (_, _, _, _, _) tuple_binder =
   | Bind_field : {
       (* The label written by the user, if any, stored only for display. *)
       label : string option;
-      field : ('dom, 'g, 'gdom) bound_field;
+      adj : ('dom, 'f, 'g, 'gdom) Modalcell.adjunction;
+      (* None if something failed in checking this field *)
+      field : D.zero Field.t option;
+      dim : 'n D.t;
       comp : ('gdom, 'g, 'dom, 'modality, 'mode, 'gmodality) Modality.comp;
       component : ('gdom, 'gmodality, 'mode, 'a, 'b) component_binder;
       rest : ('dom, 'modality, 'mode, 'b, 'c) tuple_binder;
@@ -43,13 +46,6 @@ and (_, _, _, _, _) component_binder =
   | Bind_tuple :
       ('dom, 'modality, 'mode, 'a, 'b) tuple_binder
       -> ('dom, 'modality, 'mode, 'a, 'b) component_binder
-
-(* The field that a component is bound to: its adjunction, its name, and the dimension of the value being projected.  A component that failed to typecheck has no field, and is bound to a failed value; but we still remember the right adjoint that its annotation was composed with. *)
-and (_, _, _) bound_field =
-  | Bound_field :
-      ('dom, 'f, 'g, 'gdom) Modalcell.adjunction * D.zero Field.t * 'n D.t
-      -> ('dom, 'g, 'gdom) bound_field
-  | Failed_field : ('gdom, 'g, 'dom) Modality.t -> ('dom, 'g, 'gdom) bound_field
 
 (* ******************** Typechecked terms ******************** *)
 

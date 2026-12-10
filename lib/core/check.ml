@@ -372,7 +372,7 @@ type (_, _, _, _, _) bound_component =
 (* The field assigned to a component of a tuple pattern whose value is at mode 'dom: the right adjoint of its adjunction, and a function computing its name and the value of the component, which is None if the value of the whole pattern failed. *)
 type _ assigned_field =
   | Assigned_field :
-      ('gdom, 'g, 'dom) Modality.t * (('dom, 'g, 'gdom) bound_field * (unit -> 'gdom normal)) option
+      ('dom, 'f, 'g, 'gdom) Modalcell.adjunction * D.zero Field.t option * 'n D.t * 'gdom normal
       -> 'dom assigned_field
 
 (* The labels and locations of the components of a raw tuple pattern. *)
@@ -440,13 +440,16 @@ let assigned_field : type dom c m n mn.
  fun tm env mn tyargs (Entry (fld, Codatafield (_, adj, plus_lock, Lower fldty))) ->
   let m = dim_env env in
   let (Adjunction { left; right; unit; _ }) = adj in
-  let component () =
-    let ty =
-      tyof_lower_codatafield (self_values adj tm tyargs) (self_tyargs adj tyargs) fld adj plus_lock
-        fldty env m mn ~key:`Nokey in
-    let tm = field_term left (act_value tm (id_deg D.zero) unit) fld (ins_zero m) in
-    { tm; ty = Lazy.from_val ty } in
-  (Field.to_string fld, Assigned_field (right, Some (Bound_field (adj, fld, m), component)))
+  let mode = Modality.src right in
+  let ty =
+    Reporter.mortalize ~fallback:(fun () -> failed_type mode) @@ fun () ->
+    tyof_lower_codatafield (self_values adj tm tyargs) (self_tyargs adj tyargs) fld adj plus_lock
+      fldty env m mn ~key:`Nokey in
+  let ty = Lazy.from_val ty in
+  let tm =
+    Reporter.mortalize ~fallback:(fun () -> failed mode ty) @@ fun () ->
+    field_term left (act_value tm (id_deg D.zero) unit) fld (ins_zero m) in
+  (Field.to_string fld, Assigned_field (adj, Some fld, m, { tm; ty }))
 
 (* Assign a field to each component of a tuple pattern matched against a value, which must belong to a record type. *)
 let assign_tuple_fields : type dom a b.
@@ -456,17 +459,16 @@ let assign_tuple_fields : type dom a b.
     Asai.Range.t option ->
     dom assigned_field list =
  fun ctx { tm; ty = (lazy ty) } labels loc ->
-  let nonrecord () = fatal ?loc (Tuple_pattern_at_nonrecord (PVal (ctx, ty))) in
   match view_type ty "assign_tuple_fields" with
   | Canonical (_, Codata { eta = Eta; env; fields; _ }, ins, tyargs) -> (
       match is_id_ins ins with
-      | None -> nonrecord ()
       | Some mn ->
           let entries = present_fields (dim_env env) (Bwd.to_list fields) labels in
           let fields = List.map (assigned_field tm env mn tyargs) entries in
           assign_tuple_pattern_fields (List.map fst fields) labels loc
-          |> List.map (fun fld -> List.assoc fld fields))
-  | _ -> nonrecord ()
+          |> List.map (fun fld -> List.assoc fld fields)
+      | None -> fatal ?loc (Tuple_pattern_at_nonrecord (PVal (ctx, ty))))
+  | _ -> fatal ?loc (Tuple_pattern_at_nonrecord (PVal (ctx, ty)))
 
 (* In HOTT mode, the user isn't allowed to define gel-types, so we bail out at typechecking time if we detect one.  But in parametricity mode, and when bootstrapping the definition of glue, we set this flag to true. *)
 let gel_ok = ref false
@@ -1495,8 +1497,16 @@ and bind_tuple_pattern : type dom modality mode a b c.
     (dom, modality, mode, c, b) bound_tuple =
  fun dirt modality ctx nf pat ->
   let labels = tuple_pattern_labels pat.value in
+  let mode = Modality.src modality in
   let all_failed () =
-    List.map (fun _ -> Assigned_field (Modality.id (Modality.src modality), None)) labels in
+    List.map
+      (fun (fld, _) ->
+        Assigned_field
+          ( Modalcell.id_adjunction mode,
+            Option.map (fun fld -> Field.intern fld D.zero) fld.value,
+            D.zero,
+            failed_normal mode ))
+      labels in
   let fields =
     match nf with
     | None -> all_failed ()
@@ -1516,21 +1526,17 @@ and bind_tuple_components : type dom modality mode a b c.
  fun dirt modality ctx fields pat ->
   match (pat, fields) with
   | Tuple_end, [] -> Bound_tuple (ctx, Bind_end)
-  | Tuple_component (label, comp, rest), Assigned_field (right, field) :: fields ->
-      (* If something goes wrong in computing the component, we bind it to a failed value. *)
-      let field, nf =
-        match field with
-        | None -> (Failed_field right, None)
-        | Some (field, component) ->
-            Reporter.mortalize ~fallback:(fun () -> (Failed_field right, None)) @@ fun () ->
-            (field, Some (component ())) in
+  | Tuple_component (label, comp, rest), Assigned_field (adj, field, dim, nf) :: fields ->
       (* The variables are let-bound with the modality of the value composed with the right adjoint of the field's adjunction. *)
+      let (Adjunction { right; _ }) = adj in
       let (Comp comp_right) = Modality.comp right in
       let cmodality = Modality.comp_out modality comp_right in
-      let (Bound_component (ctx, component)) = bind_tuple_component dirt cmodality ctx nf comp in
+      let (Bound_component (ctx, component)) =
+        bind_tuple_component dirt cmodality ctx (Some nf) comp in
       let (Bound_tuple (ctx, rest)) = bind_tuple_components dirt modality ctx fields rest in
       Bound_tuple
-        (ctx, Bind_field { label = label.value; field; comp = comp_right; component; rest })
+        ( ctx,
+          Bind_field { label = label.value; adj; field; dim; comp = comp_right; component; rest } )
   | _ -> fatal (Anomaly "wrong number of fields in tuple pattern")
 
 and bind_tuple_component : type dom modality mode a b c.
