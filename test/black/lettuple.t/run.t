@@ -106,7 +106,10 @@ The variables appear in hole contexts with their values, and the anonymous varia
 
 Modal let-binding of tuple patterns
 
-  $ narya -v -spatial modal.ny -e 'about swap'
+  $ narya -v modal.ny -e 'about swap'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant prod defined
   
@@ -117,7 +120,10 @@ Modal let-binding of tuple patterns
     : (A :♭| Type) (B :♭| Type) (u :♭| prod A B) → prod B A
   
 
-  $ narya -v -spatial modalholes.ny
+  $ narya -v modalholes.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant prod defined
   
@@ -215,7 +221,10 @@ Errors
 
 Modal fields
 
-  $ narya -v -spatial modalfields.ny -e 'about first' -e 'about join'
+  $ narya -v modalfields.ny -e 'about first' -e 'about join'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant N defined
   
@@ -250,7 +259,10 @@ Modal fields
     : (A :♯| Type) (x : ♯ (♯ A)) → ♯ A
   
 
-  $ narya -v -spatial modalfieldholes.ny
+  $ narya -v modalfieldholes.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant N defined
   
@@ -291,15 +303,15 @@ Modal fields
 
 A modal field that disappears at the dimension of the value must be omitted
 
-  $ narya -discrete-spatial -parametric discretefields.ny -e 'def t : Id N (r0 .snd) (r1 .snd) ≔ let (snd ≔ q) ≔ r2 in q' -e 'echo t'
+  $ narya discretefields.ny -e 'def t : Br N (r0 .snd) (r1 .snd) ≔ let (snd ≔ q) ≔ r2 in q' -e 'echo t'
   r2 .snd
-    : N⁽ᵉ⁾ (r0 .snd) (r1 .snd)
+    : N⁽ᵖ⁾ (r0 .snd) (r1 .snd)
   
 
-  $ narya -discrete-spatial -parametric discretefields.ny -e 'def t : Id N (r0 .snd) (r1 .snd) ≔ let (fst ≔ p, q) ≔ r2 in q'
+  $ narya discretefields.ny -e 'def t : Br N (r0 .snd) (r1 .snd) ≔ let (fst ≔ p, q) ≔ r2 in q'
    ￫ error[E1714]
    ￭ command-line exec string
-   1 | def t : Id N (r0 .snd) (r1 .snd) ≔ let (fst ≔ p, q) ≔ r2 in q
+   1 | def t : Br N (r0 .snd) (r1 .snd) ≔ let (fst ≔ p, q) ≔ r2 in q
      ^ field fst must be omitted at this dimension: its modality ♭ is discrete there
   
   [1]
@@ -318,7 +330,7 @@ Evaluation in a higher-dimensional environment projects the degenerated value
         (ap f (refl a1) .snd .fst) (ap f a2 .snd .fst) (ap f a2 .snd .fst)
   
 
-  $ narya -spatial modaldegenerate.ny -e 'echo refl get u2 .b' -e 'echo (refl get u2 :♭| _) .a'
+  $ narya modaldegenerate.ny -e 'echo refl get u2 .b' -e 'echo (refl get u2 :♭| _) .a'
   u2 .one
     : N⁽ᵉ⁾ (u0 .one) (u1 .one)
   
@@ -328,12 +340,12 @@ Evaluation in a higher-dimensional environment projects the degenerated value
 
 including when the modal field disappears at that dimension, at any arity
 
-  $ narya -discrete-spatial -parametric -direction p,rel,Br modaldegenerate2.ny -e 'echo rel get u2 .b'
+  $ narya modaldegenerate2.ny -e 'echo rel get u2 .b'
   u2 .one
     : N⁽ᵖ⁾ (u0 .one) (u1 .one)
   
 
-  $ narya -discrete-spatial -parametric -arity 0 -direction p,rel,Br modaldegenerate0.ny -e 'echo rel get u2 .b'
+  $ narya modaldegenerate0.ny -e 'echo rel get u2 .b'
   u2 .one
     : N⁽ᵖ⁾ .
   

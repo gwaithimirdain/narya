@@ -4,13 +4,13 @@ open Util
 open Term
 open Status
 
-(* Holes also store their status, vars, and tightness intervals so we can tell whether a term would parse to replace them.  They also store the set of constants that were being defined when the hole was created, so that when the hole is solved, occurrences of those constants in the solution can be detected as recursive.  Note that a 'status' contains a functional value, so a 'holedata' cannot be marshaled. *)
+(* Holes also store their status, vars, tightness intervals, and ending tokens so we can tell whether a term would parse to replace them.  They also store the set of constants that were being defined when the hole was created, so that when the hole is solved, occurrences of those constants in the solution can be detected as recursive.  Note that a 'status' contains a functional value, so a 'holedata' cannot be marshaled. *)
 type ('mode, 'a, 'b, 's) hole = {
   status : ('mode, 'b, 's) status;
   vars : (string option, 'a) Bwv.t;
   li : No.interval;
   ri : No.interval;
-  parametric : [ `Parametric | `Nonparametric ];
+  stops : Raw.hole_stops;
   beingdefined : unit Constant.Map.t;
 }
 

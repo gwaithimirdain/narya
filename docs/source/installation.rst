@@ -14,6 +14,8 @@ In addition to installing the basic Narya executable, the following are highly r
 - :ref:`Installing ctags` for jumping to the definition of constants in a source tree.
 - Further :ref:`Configuration` options.
 
+If you prefer VS Code to Emacs, there is also an experimental :ref:`VS Code extension <Installing VS Code extension>`, which comes with its own copy of Narya and so does not require installing anything else.
+
 We have tried to make the installation process as easy and painless as possible.  If you run into any problems, please ask for help!  See :ref:`Support and community` for places to ask.
 
 
@@ -405,13 +407,9 @@ Here are some other ProofGeneral customization options that are highly recommend
 
 - ``proof-three-window-mode-policy``: Assuming your screen is significantly wider than it is tall, as most computer screens are, it is highly recommended to set this to ``Horizontal (two columns)``, so that the goals and response buffers do not take up vertical space.  (The configuration option ``proof-three-window-enable`` must also be set to on (``non-nil``), although this is usually the default so you shouldn't have to touch it.)
 
-- ``narya-prog-args``: If you want to pass command-line options to alter the behavior of Narya, such as options like ``-parametric`` that modify the type theory, at present the only way to do this is to change this variable.  You can do that globally with ``customize-variable``, or locally in particular ``ny`` files with Emacs file-local variables.  If you do change this variable, make sure to keep the argument ``-proofgeneral`` in it, which is necessary to put Narya into the correct mode for interacting with ProofGeneral.  As an example, to set the option ``-parametric`` locally in a file, you can insert the following as its first line:
+- ``narya-prog-args``: If you want to pass :ref:`command-line flags<Command-line flags>` to Narya, such as ``-source-only`` or ``-show-implicits``, you can change this variable with ``customize-variable``.  If you do change it, make sure to keep the argument ``-proofgeneral`` in it, which is necessary to put Narya into the correct mode for interacting with ProofGeneral.
 
-  .. code-block:: none
-
-     {` -*- narya-prog-args: ("-proofgeneral" "-parametric") -*- `}
-
-  This file-local approach does have some pitfalls.  For instance, if you start processing one file, then retract it completely and start processing another file, ProofGeneral does not restart Narya, so the flags passed by the first file will remain in effect.  You must also agree every time you open a file like this to execute the "unsafe" file-local variable, or else mark it as permanently trusted -- and don't mark it as permanently untrusted, or it'll stop working completely.
+  You should *not* use this variable to choose the type theory: instead, put an :ref:`option command<Option>` at the beginning of your source files.  (Older files may set ``narya-prog-args`` as a file-local variable for this purpose, in a first line starting with ``{` -*- narya-prog-args:``.  Such lines should be replaced by an ``option`` command.)  Note, however, that the type theory can't change once Narya has processed the ``option`` command of a file.  Thus, retracting it, editing it, or switching to another file (if ProofGeneral retracts the first one when you do) requires restarting Narya, which ProofGeneral will offer to do.  You can also quit Narya yourself with ``C-c C-x``.
 
 
 Entering Unicode characters
@@ -535,3 +533,19 @@ For Vim users
 ^^^^^^^^^^^^^
 
 Unfortunately, there is no analogue of ProofGeneral for Vim.  However, you can install the package `Evil <https://github.com/emacs-evil/evil>`_ to enable Vim-style key commands in Emacs.
+
+
+.. _Installing VS Code extension:
+
+Installing the VS Code extension
+--------------------------------
+
+There is an experimental extension for `VS Code <https://code.visualstudio.com/>`_ called `narya-lsp <https://github.com/gwaithimirdain/narya-lsp>`_, maintained in a separate repository.  Narya is built into the extension, so there is no need to install Narya separately, and none of the above instructions for Emacs and ProofGeneral are needed.
+
+The extension is not yet on the VS Code Marketplace.  To install it, download the ``.vsix`` file for your platform from its `releases page <https://github.com/gwaithimirdain/narya-lsp/releases>`_ and run
+
+.. code-block:: bash
+
+   code --install-extension narya-lsp-PLATFORM-VERSION.vsix
+
+Then open a file with the ``.ny`` extension.  There are packages for Linux (x86-64), MacOS (Apple silicon and Intel), and Windows (x86-64, not requiring WSL), although so far only the Linux one has been used much.  Each version of the extension contains one particular version of Narya, which may be older than the current ``master`` branch.  See the `narya-lsp README <https://github.com/gwaithimirdain/narya-lsp#readme>`_ for up-to-date instructions, and :ref:`here <VS Code extension>` for what the extension does.

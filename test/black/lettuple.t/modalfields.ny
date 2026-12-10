@@ -1,3 +1,5 @@
+option modal ≔ spatial
+
 def N : Type ≔ data [ zero. | suc. (_ : N) ]
 
 {` A record with a ♭-modal field, whose component in a tuple is behind a ♯-lock. `}

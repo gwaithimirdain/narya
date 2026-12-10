@@ -71,6 +71,24 @@ Undo nothing
    ￮ not enough commands to undo
   
 
+Undoing too much fails without undoing anything, and we can go on afterwards.  We use
+ProofGeneral mode, since -fake-interact stops at the first error.
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'axiom a : A' 'undo 3' 'echo a' 'axiom b : A' 'undo 3' 'undo 1' 'undo 1' 'echo A' 'axiom B : Type' | narya -proofgeneral | tr -d '\033\f' | sed -e 's/\[[0-9;]*m//g' -e '/^\[data\]/,/\[narya\]$/d' -e '/^\[/d' -e '/^ *$/d' -e '/￫/d'
+   ￮ axiom A assumed
+   ￮ axiom a assumed
+   ￮ not enough commands to undo
+  a
+    : A
+   ￮ axiom b assumed
+   ￮ 3 commands undone
+   ￮ not enough commands to undo
+   ￮ not enough commands to undo
+   1 | echo A
+     ^ unbound variable: A
+  5 6
+   ￮ axiom B assumed
+
 Undo notations
 
   $ cat >undo-notn.ny <<EOF

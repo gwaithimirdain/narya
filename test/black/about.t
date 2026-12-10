@@ -118,7 +118,7 @@ These superscripts are display-only: there is no way to write a degenerated cano
 
 A higher-dimensional (Gel-like) codatatype is read back at its intrinsic dimension.
 
-  $ narya -dtt -e 'axiom A : Type' -e 'axiom Aʹ : A → Type' -e 'def Gel (A : Type) (Aʹ : A → Type) : Type⁽ᵈ⁾ A ≔ sig ( x .ungel : Aʹ x.0 )' -e 'about (Gel A Aʹ)'
+  $ narya -e 'option dtt axiom A : Type' -e 'axiom Aʹ : A → Type' -e 'def Gel (A : Type) (Aʹ : A → Type) : Type⁽ᵈ⁾ A ≔ sig ( x .ungel : Aʹ x.0 )' -e 'about (Gel A Aʹ)'
   sig (
     x .ungel : Aʹ x.0 )
     : Type⁽ᵈ⁾ A
@@ -128,25 +128,25 @@ A higher-dimensional (Gel-like) codatatype is read back at its intrinsic dimensi
 
 A permuted Gel-like codatatype is not a record type at all, since its fields can't be projected.  But it is the permutation of one, so it is read back by un-permuting it and applying the permutation to the result as a degeneracy.  Here it is uninstantiated, at permutations of two and of three dimensions.
 
-  $ narya -parametric -e 'def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig ( a .ungel : R a.0 a.1 )' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom R : A → B → Type' -e 'about ((Gel A B R)⁽ᵉ¹⁾)' -e 'about ((Gel A B R)⁽ᵉᵉ¹⁾)'
-  sym (sig⁽ᵉ⁾ ( a .ungel : Id R a.02 a.12 (a.20 .ungel) (a.21 .ungel) ))
-    : Type⁽ᵉᵉ⁾ (Gel A B R) (Gel A B R) (Id A) (Id B)
+  $ narya -e 'option parametric p (rel, Br) ≔ 2 def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig ( a .ungel : R a.0 a.1 )' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom R : A → B → Type' -e 'about ((Gel A B R)⁽ᵖ¹⁾)' -e 'about ((Gel A B R)⁽ᵖᵖ¹⁾)'
+  sym (sig⁽ᵖ⁾ ( a .ungel : Br R a.02 a.12 (a.20 .ungel) (a.21 .ungel) ))
+    : Type⁽ᵖᵖ⁾ (Gel A B R) (Gel A B R) (Br A) (Br B)
   
-  sig⁽ᵉᵉ⁾ (
-    a .ungel : R⁽ᵉᵉ⁾ a.022 a.122 (a.202 .ungel) (a.212 .ungel) (a.220 .ungel)
+  sig⁽ᵖᵖ⁾ (
+    a .ungel : R⁽ᵖᵖ⁾ a.022 a.122 (a.202 .ungel) (a.212 .ungel) (a.220 .ungel)
                  (a.221 .ungel) )⁽²³¹⁾
-    : Type⁽ᵉᵉᵉ⁾ (sym (Gel⁽ᵉ⁾ (Id A) (Id B) (Id R)))
-        (sym (Gel⁽ᵉ⁾ (Id A) (Id B) (Id R)))
-        (sym (Gel⁽ᵉ⁾ (Id A) (Id B) (Id R)))
-        (sym (Gel⁽ᵉ⁾ (Id A) (Id B) (Id R))) A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾
+    : Type⁽ᵖᵖᵖ⁾ (sym (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)))
+        (sym (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)))
+        (sym (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)))
+        (sym (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R))) A⁽ᵖᵖ⁾ B⁽ᵖᵖ⁾
   
 
 
 
 An instantiated one is un-instantiated first, permuted as the uninstantiated codatatype it then is, and re-instantiated, like an instantiated datatype.  This is necessary even when it is *fully* instantiated, although such a one could be un-permuted where it stands by a symmetry of its instantiation arguments: the readback of a codatatype absorbs its instantiation arguments into the self variable, so it would then read as a record type of the lower dimension, which is not something the permutation could be applied to.
 
-  $ narya -parametric -e 'def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig ( a .ungel : R a.0 a.1 )' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom R : A → B → Type' -e 'axiom a₀ : A' -e 'axiom a₁ : A' -e 'axiom a₂ : Id A a₀ a₁' -e 'axiom b₀ : B' -e 'axiom b₁ : B' -e 'axiom b₂ : Id B b₀ b₁' -e 'axiom r₀ : R a₀ b₀' -e 'axiom r₁ : R a₁ b₁' -e 'about ((Gel A B R)⁽ᵉ¹⁾ {a₀} {b₀} (r₀,) {a₁} {b₁} (r₁,) a₂ b₂)'
-  sym (sig⁽ᵉ⁾ ( a .ungel : Id R a.02 a.12 (a.20 .ungel) (a.21 .ungel) )) {a₀}
+  $ narya -e 'option parametric p (rel, Br) ≔ 2 def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig ( a .ungel : R a.0 a.1 )' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom R : A → B → Type' -e 'axiom a₀ : A' -e 'axiom a₁ : A' -e 'axiom a₂ : Br A a₀ a₁' -e 'axiom b₀ : B' -e 'axiom b₁ : B' -e 'axiom b₂ : Br B b₀ b₁' -e 'axiom r₀ : R a₀ b₀' -e 'axiom r₁ : R a₁ b₁' -e 'about ((Gel A B R)⁽ᵖ¹⁾ {a₀} {b₀} (r₀,) {a₁} {b₁} (r₁,) a₂ b₂)'
+  sym (sig⁽ᵖ⁾ ( a .ungel : Br R a.02 a.12 (a.20 .ungel) (a.21 .ungel) )) {a₀}
     {b₀} (_ ≔ r₀) {a₁} {b₁} (_ ≔ r₁) a₂ b₂
     : Type
   
@@ -154,26 +154,26 @@ An instantiated one is un-instantiated first, permuted as the uninstantiated cod
 
 A *partially* instantiated one is read back the same way, and there it is the only option: a permutation mixes its instantiated and uninstantiated dimensions, while an instantiation can only instantiate the last ones, so it has no un-permuted form where it stands.
 
-  $ narya -parametric -e 'def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig ( a .ungel : R a.0 a.1 )' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom R : A → B → Type' -e 'axiom a₀ : A' -e 'axiom a₁ : A' -e 'axiom b₀ : B' -e 'axiom b₁ : B' -e 'axiom r₀ : R a₀ b₀' -e 'axiom r₁ : R a₁ b₁' -e 'about ((Gel A B R)⁽ᵉ¹⁾ {a₀} {b₀} (r₀,) {a₁} {b₁} (r₁,))'
-  sym (sig⁽ᵉ⁾ ( a .ungel : Id R a.02 a.12 (a.20 .ungel) (a.21 .ungel) )) {a₀}
+  $ narya -e 'option parametric p (rel, Br) ≔ 2 def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig ( a .ungel : R a.0 a.1 )' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom R : A → B → Type' -e 'axiom a₀ : A' -e 'axiom a₁ : A' -e 'axiom b₀ : B' -e 'axiom b₁ : B' -e 'axiom r₀ : R a₀ b₀' -e 'axiom r₁ : R a₁ b₁' -e 'about ((Gel A B R)⁽ᵖ¹⁾ {a₀} {b₀} (r₀,) {a₁} {b₁} (r₁,))'
+  sym (sig⁽ᵖ⁾ ( a .ungel : Br R a.02 a.12 (a.20 .ungel) (a.21 .ungel) )) {a₀}
     {b₀} (_ ≔ r₀) {a₁} {b₁} (_ ≔ r₁)
-    : Type⁽ᵉ⁾ (Id A a₀ a₁) (Id B b₀ b₁)
+    : Type⁽ᵖ⁾ (Br A a₀ a₁) (Br B b₀ b₁)
   
 
 
 
 Under glued evaluation, a definition that is an ordinary term rather than a case tree evaluates to a neutral whose value *realizes* that term.  Such a neutral has no potential value of its own, but the one it realizes to may, so we look there; thus a degeneracy of such a constant displays the same as the degeneracy of its definition.
 
-  $ narya -parametric -e 'def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig ( a .ungel : R a.0 a.1 )' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom R : A → B → Type' -e 'axiom a₀ : A' -e 'axiom a₁ : A' -e 'axiom b₀ : B' -e 'axiom b₁ : B' -e 'axiom r₀ : R a₀ b₀' -e 'axiom r₁ : R a₁ b₁' -e 'def Z ≔ (Gel A B R)⁽ᵉ¹⁾ {a₀} {b₀} (r₀,) {a₁} {b₁} (r₁,)' -e 'about Z⁽ᵉ⁾'
-  sig⁽ᵉᵉ⁾ (
-    a .ungel : R⁽ᵉᵉ⁾ a.022 a.122 (a.202 .ungel) (a.212 .ungel) (a.220 .ungel)
-                 (a.221 .ungel) )⁽²¹³⁾ {a₀} {a₀} {refl a₀} {b₀} {b₀}
-    {refl b₀} {(_ ≔ r₀)} {(_ ≔ r₀)} (_ ≔ refl r₀) {a₁} {a₁} {refl a₁} {b₁}
-    {b₁} {refl b₁} {(_ ≔ r₁)} {(_ ≔ r₁)} (_ ≔ refl r₁)
-    : Type⁽ᵉᵉ⁾ (A⁽ᵉᵉ⁾ (refl a₀) (refl a₁)) (B⁽ᵉᵉ⁾ (refl b₀) (refl b₁))
-        (sym (Gel⁽ᵉ⁾ (Id A) (Id B) (Id R)) {a₀} {b₀} (_ ≔ r₀) {a₁} {b₁}
+  $ narya -e 'option parametric p (rel, Br) ≔ 2 def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig ( a .ungel : R a.0 a.1 )' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom R : A → B → Type' -e 'axiom a₀ : A' -e 'axiom a₁ : A' -e 'axiom b₀ : B' -e 'axiom b₁ : B' -e 'axiom r₀ : R a₀ b₀' -e 'axiom r₁ : R a₁ b₁' -e 'def Z ≔ (Gel A B R)⁽ᵖ¹⁾ {a₀} {b₀} (r₀,) {a₁} {b₁} (r₁,)' -e 'about Z⁽ᵖ⁾'
+  sig⁽ᵖᵖ⁾ (
+    a .ungel : R⁽ᵖᵖ⁾ a.022 a.122 (a.202 .ungel) (a.212 .ungel) (a.220 .ungel)
+                 (a.221 .ungel) )⁽²¹³⁾ {a₀} {a₀} {rel a₀} {b₀} {b₀} {rel b₀}
+    {(_ ≔ r₀)} {(_ ≔ r₀)} (_ ≔ rel r₀) {a₁} {a₁} {rel a₁} {b₁} {b₁} {rel b₁}
+    {(_ ≔ r₁)} {(_ ≔ r₁)} (_ ≔ rel r₁)
+    : Type⁽ᵖᵖ⁾ (A⁽ᵖᵖ⁾ (rel a₀) (rel a₁)) (B⁽ᵖᵖ⁾ (rel b₀) (rel b₁))
+        (sym (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) {a₀} {b₀} (_ ≔ r₀) {a₁} {b₁}
            (_ ≔ r₁))
-        (sym (Gel⁽ᵉ⁾ (Id A) (Id B) (Id R)) {a₀} {b₀} (_ ≔ r₀) {a₁} {b₁}
+        (sym (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) {a₀} {b₀} (_ ≔ r₀) {a₁} {b₁}
            (_ ≔ r₁))
   
 
@@ -181,10 +181,10 @@ Under glued evaluation, a definition that is an ordinary term rather than a case
 
 The field-variable record syntax names the fields of the *whole* self-variable only.  A record whose field types project a proper face of a cube self-variable has no such display -- the projection would have to be written as a cube variable, "ungel.20", which is nonsense -- so it falls back to the self-variable syntax.
 
-  $ narya -parametric -e 'def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig ( a .ungel : R a.0 a.1 )' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom R : A → B → Type' -e 'axiom a₀ : A' -e 'axiom a₁ : A' -e 'axiom a₂ : Id A a₀ a₁' -e 'axiom b₀ : B' -e 'axiom b₁ : B' -e 'axiom b₂ : Id B b₀ b₁' -e 'about (refl Gel (Id A) (Id B) (Id R) a₂ b₂)'
-  sig⁽ᵉ⁾ (
-    a .ungel : Id R a₂ b₂ (a.20 .ungel) (a.21 .ungel) )
-    : Type⁽ᵉ⁾ (Gel A B R a₀ b₀) (Gel A B R a₁ b₁)
+  $ narya -e 'option parametric p (rel, Br) ≔ 2 def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig ( a .ungel : R a.0 a.1 )' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom R : A → B → Type' -e 'axiom a₀ : A' -e 'axiom a₁ : A' -e 'axiom a₂ : Br A a₀ a₁' -e 'axiom b₀ : B' -e 'axiom b₁ : B' -e 'axiom b₂ : Br B b₀ b₁' -e 'about (rel Gel (Br A) (Br B) (Br R) a₂ b₂)'
+  sig⁽ᵖ⁾ (
+    a .ungel : Br R a₂ b₂ (a.20 .ungel) (a.21 .ungel) )
+    : Type⁽ᵖ⁾ (Gel A B R a₀ b₀) (Gel A B R a₁ b₁)
   
 
 
@@ -292,11 +292,11 @@ Since the boundary types come from the constructor's own environment (rather tha
 
 In a parametricity configuration with no endpoints (arity 0), a degenerate datatype still displays: an arity-0 cube has no proper faces, so there is no boundary to instantiate at, but there is still the (empty) instantiation, displayed as ".".
 
-  $ narya -arity 0 -parametric -e 'axiom X : Type' -e 'def List : Type → Type ≔ A ↦ data [ nil. | cons. (x : A) (xs : List A) ]' -e 'about (List X)⁽ᵉ⁾'
-  data⁽ᵉ⁾ [
-  | nil. : List⁽ᵉ⁾ (Id X) .
-  | cons. : (x₀ : Id X .) (xs₀ : List⁽ᵉ⁾ (Id X) .) →⁽ᵉ⁾ List⁽ᵉ⁾ (Id X) . ]
-    : Type⁽ᵉ⁾ .
+  $ narya -e 'option parametric p (rel, Br) ≔ 0 axiom X : Type' -e 'def List : Type → Type ≔ A ↦ data [ nil. | cons. (x : A) (xs : List A) ]' -e 'about (List X)⁽ᵖ⁾'
+  data⁽ᵖ⁾ [
+  | nil. : List⁽ᵖ⁾ (Br X) .
+  | cons. : (x₀ : Br X .) (xs₀ : List⁽ᵖ⁾ (Br X) .) →⁽ᵖ⁾ List⁽ᵖ⁾ (Br X) . ]
+    : Type⁽ᵖ⁾ .
   
 
 
@@ -414,7 +414,7 @@ A comatch can mix lower and higher fields; all are read back, degenerate or not.
 
 A struct at a codatatype with a nonzero intrinsic (Gel-like) dimension is read back too, rather than showing its application spine.
 
-  $ narya -dtt -e 'axiom A : Type' -e 'axiom Aʹ : A → Type' -e 'def Gel (A : Type) (Aʹ : A → Type) : Type⁽ᵈ⁾ A ≔ sig ( x .ungel : Aʹ x.0 )' -e 'axiom a : A' -e 'axiom aʹ : Aʹ a' -e 'def h (x : A) (xʹ : Aʹ x) : Gel A Aʹ x ≔ (xʹ,)' -e 'about (h a aʹ)'
+  $ narya -e 'option dtt axiom A : Type' -e 'axiom Aʹ : A → Type' -e 'def Gel (A : Type) (Aʹ : A → Type) : Type⁽ᵈ⁾ A ≔ sig ( x .ungel : Aʹ x.0 )' -e 'axiom a : A' -e 'axiom aʹ : Aʹ a' -e 'def h (x : A) (xʹ : Aʹ x) : Gel A Aʹ x ≔ (xʹ,)' -e 'about (h a aʹ)'
   (_ ≔ aʹ)
     : Gel A Aʹ a
   
@@ -422,14 +422,14 @@ A struct at a codatatype with a nonzero intrinsic (Gel-like) dimension is read b
 
 In a parametricity configuration with no endpoints (arity 0), a degenerate higher comatch still lists the same instances as the corresponding degenerate codatatype.
 
-  $ narya -arity 0 -parametric -e 'def N : Type ≔ data [ zero. | suc. (_ : N) ]' -e 'def √N : Type ≔ codata [ x .root.e : N ]' -e 'def r : √N ≔ [ .root.e ↦ 0 ]' -e 'about (√N⁽ᵉ⁾)' -e 'about (r⁽ᵉ⁾)'
-  codata⁽ᵉ⁾ [
-  | x .root.e : N⁽ᵉ⁾ .
+  $ narya -e 'option parametric p (rel, Br) ≔ 0 def N : Type ≔ data [ zero. | suc. (_ : N) ]' -e 'def √N : Type ≔ codata [ x .root.p : N ]' -e 'def r : √N ≔ [ .root.p ↦ 0 ]' -e 'about (√N⁽ᵖ⁾)' -e 'about (r⁽ᵖ⁾)'
+  codata⁽ᵖ⁾ [
+  | x .root.p : N⁽ᵖ⁾ .
   | x .root.1 : N ]
-    : Type⁽ᵉ⁾ .
+    : Type⁽ᵖ⁾ .
   
-  [ .root.e ↦ refl 0 | .root.1 ↦ 0 ]
-    : √N⁽ᵉ⁾ .
+  [ .root.p ↦ rel 0 | .root.1 ↦ 0 ]
+    : √N⁽ᵖ⁾ .
   
 
 
@@ -617,7 +617,10 @@ A stuck match that has been applied to further arguments, or had fields projecte
 
 This works also when the field projected is modal, in which case the let-only is displayed in the context locked by its modality.
 
-  $ narya -adjunction -fake-interact 'def □ (A :□| Type) : Disc ≔ codata [ (_ :△| _) .□ : A ] def box (A :□| Type) (a :□| A) : □ A ≔ [ .□ ↦ a ] def B : Disc ≔ data [ t. | f. ] def sel (A :□| Type) (a1 a2 :□| A) (b : B) : □ A ≔ match b [ t. ↦ box A a1 | f. ↦ box A a2 ] def T (A :△□| Type) (a1 a2 :△□| A) (b :△| B) : A ≔ ? about in 0 (sel A a1 a2 b :△| _) .□'
+  $ narya -fake-interact 'option modal ≔ adjunction def □ (A :□| Type) : Disc ≔ codata [ (_ :△| _) .□ : A ] def box (A :□| Type) (a :□| A) : □ A ≔ [ .□ ↦ a ] def B : Disc ≔ data [ t. | f. ] def sel (A :□| Type) (a1 a2 :□| A) (b : B) : □ A ≔ match b [ t. ↦ box A a1 | f. ↦ box A a2 ] def T (A :△□| Type) (a1 a2 :△□| A) (b :△| B) : A ≔ ? about in 0 (sel A a1 a2 b :△| _) .□'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ adjunction
+  
    ￫ info[I0000]
    ￮ constant □ defined
   

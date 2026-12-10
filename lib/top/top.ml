@@ -15,12 +15,18 @@ let anon_arg filename = inputs := Snoc (!inputs, `File filename)
 let verbose = ref false
 let reformat = ref true
 let unicode = ref true
-let arity = ref 2
-let refl_char = ref 'e'
-let refl_names = ref [ "refl"; "Id"; "ap" ]
-let internal = ref true
-let hott = ref true
+
+(* The type theory options specified by command-line flags, if any were given. *)
+let cmdline_options : Options.t option ref = ref None
 let hott_deprecated = ref false
+
+(* Which type theory flags were given on the command line, in the order they were written.  Setting the type theory from the command line is deprecated in favor of "option" commands in the source, which is where the type theory belongs: it is a property of the code, not of an invocation.  A run with no source file at all can still set it, either with -e "option ..." or, in interactive and ProofGeneral mode, by entering the "option" command before anything else. *)
+let deprecated_flags : string Bwd.t ref = ref Emp
+
+let note_deprecated_flag f =
+  if not (Bwd.exists (fun x -> x = f) !deprecated_flags) then
+    deprecated_flags := Snoc (!deprecated_flags, f)
+
 let source_only = ref false
 let no_write_compiled = ref false
 let number_metas = ref true
@@ -30,52 +36,46 @@ let show_implicits = ref false
 let display_size = ref Display.default.size
 let show_unique_keys = ref false
 let show_notations = ref true
+let show_modes = ref false
 let variables = ref None
 
-(* Marshal the current flags to a file. *)
-let marshal_flags chan =
-  Marshal.to_channel chan !arity [];
-  Marshal.to_channel chan !refl_char [];
-  Marshal.to_channel chan !refl_names [];
-  Marshal.to_channel chan !internal [];
-  Marshal.to_channel chan !hott []
+(* Helpers for the command-line flags that set individual type theory options. *)
+let set_option f =
+  cmdline_options := Some (f (Option.value ~default:Options.defaults !cmdline_options))
 
-(* Unmarshal saved flags from a file and check that they agree with the current ones. *)
-let unmarshal_flags chan =
-  let ar = (Istream.unmarshal chan : int) in
-  let rc = (Istream.unmarshal chan : char) in
-  let rs = (Istream.unmarshal chan : string list) in
-  let int = (Istream.unmarshal chan : bool) in
-  let ho = (Istream.unmarshal chan : bool) in
-  if ar = !arity && rc = !refl_char && rs = !refl_names && int = !internal && ho = !hott then Ok ()
-  else
-    Error
-      (Printf.sprintf "%s-arity %d -direction %s %s"
-         (if ho then "" else "-parametric ")
-         ar
-         (String.concat "," (String.make 1 rc :: rs))
-         (if int then "-internal" else "-external"))
+let set_arity n = set_option (fun o -> { o with arity = n })
+let set_hott b = set_option (fun o -> { o with hott = b })
+let set_internal b = set_option (fun o -> { o with internal = b })
+let set_theory name = set_option (fun o -> { o with theory = name })
 
-(* Given a string like "r,refl,Id" as in a command-line "-direction" argument, set refl_char and refl_names *)
+let set_names f str =
+  let xs = List.filter (fun x -> x <> "") (String.split_on_char ',' str) in
+  set_option (fun o -> f o xs)
+
+(* Given a string like "r,refl,Id" as in a command-line "-direction" argument, set the direction character and the reflexivity names. *)
 let set_refls str =
   match String.split_on_char ',' str with
   | [] -> raise (Failure "Empty direction names")
   | c :: _ when String.length c <> 1 || c.[0] < 'a' || c.[0] > 'z' ->
       raise (Failure "Direction name must be a single lowercase letter")
-  | c :: names ->
-      refl_char := c.[0];
-      refl_names := names
+  | c :: names -> set_option (fun o -> { o with refl_char = c.[0]; refl_names = names })
 
 (* This exception is raised when a fatal error occurs in loading the non-interactive inputs.  The caller should catch it and perform an appropriate kind of "exit".  *)
 exception Exit
 
+(* Enter the type theory in force in the current source, at the end of its option block: add the universe notations and the names of the bootstrap to its scope.  This happens in every source, whether or not it was the one that installed the type theory. *)
+let enter_theory () =
+  Parser.Builtins.enter_universes ();
+  Scope.include_theory_names ()
+
 (* This function is called to wrap whatever "interactive mode" is implemented by the caller.  It sets up the environment and all the effect handlers based on the global flags, loads all the files and strings specified in the global flags, and then runs the callback. *)
-let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = true) ~install_hott f
-    =
+let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = true)
+    ?(install_hott = fun () -> Yuujinchou.Trie.empty) f =
   Check.Oracle.run ~ask:(fun _ -> Ok ()) @@ fun () ->
   Lexer.Specials.run ?onechar_ops ?ascii_symbols ?digit_vars @@ fun () ->
   Parser.Unparse.install ();
   Origin.run @@ fun () ->
+  (* Only the builtins that don't depend on the mode theory can be installed now; the universe notations wait until the options are fixed. *)
   Parser.Builtins.install ();
   Parser.Scope.Mod.run @@ fun () ->
   Unparse.MetaDefs.run_empty @@ fun () ->
@@ -89,6 +89,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
         implicits = (if !show_implicits then `Show else `Hide);
         unique_keys = (if !show_unique_keys then `Show else `Hide);
         notations = (if !show_notations then `Show else `Hide);
+        modes = (if !show_modes then `Show else `Hide);
         degeneracy_names = Display.default.degeneracy_names;
         lets = Display.default.lets;
         size = !display_size;
@@ -113,9 +114,14 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
         Reporter.display ?use_ansi ~output:stderr d;
         raise Exit)
   @@ fun () ->
-    if !arity < 0 || !arity > 9 then Reporter.fatal (Unimplemented "arities outside [0,9]");
-    if !hott && (!arity <> 2 || not !internal) then Reporter.fatal Invalid_flags;
     if !hott_deprecated then Reporter.emit (Deprecated "-hott (this is now the default)");
+    (match !deprecated_flags with
+    | Emp -> ()
+    | flags ->
+        Reporter.emit
+          (Deprecated
+             (Printf.sprintf "type theory command line flags (%s); use 'option' commands"
+                (String.concat " " (Bwd.to_list flags)))));
     (* The argument of -variables must be a nonempty comma-separated list of valid variable names. *)
     match !variables with
     | Some str ->
@@ -128,9 +134,7 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
             | _ -> Reporter.fatal (Invalid_variable [ x ]))
           (String.split_on_char ',' str)
     | None -> () );
-  Dim.Endpoints.set ~arity:!arity ~refl_char:!refl_char ~refl_names:!refl_names ~internal:!internal
-    ~hott:!hott;
-  (* We have to put the main Reporter.run after Endpoints.run, so we can display dimensions. *)
+  (* The type theory itself isn't installed here: it isn't known until the "option" command of the first source, if any, has been read.  See [install_options] below and Execute.fix_options. *)
   Reporter.run
     ~emit:(fun d ->
       if !verbose || d.severity = Error || d.severity = Warning then
@@ -152,12 +156,12 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
           | _ -> acc)
         !inputs [] in
     Subtype.run @@ fun () ->
-    if !hott then install_hott () else Check.gel_ok := true;
     Execute.Flags.run
       ~env:
         {
-          marshal = marshal_flags;
-          unmarshal = unmarshal_flags;
+          cmdline = !cmdline_options;
+          install_hott;
+          enter = enter_theory;
           source_only = !source_only;
           no_write_compiled = !no_write_compiled;
           top_files;
@@ -173,6 +177,9 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
           imports = Emp;
           imported = Execute.Filenames.empty;
           actions = false;
+          source = "the command line";
+          file_role = None;
+          inherited_options = false;
         }
     @@ fun () ->
     Mbwd.miter
@@ -196,9 +203,14 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
         if Reporter.moribund () then Reporter.fatal (Fatalize "input");
         if Global.unsolved_holes () > 0 then Reporter.fatal (Open_holes_remaining source))
       [ !inputs ];
+    (* If no input has fixed the type theory yet and we aren't about to enter an interactive loop -- during the higher observational bootstrap, say -- then the command-line flags determine it, and this is where they are validated.  When we *are* entering an interactive loop we leave the options open, so that an "option" block at the top of the buffer being processed can still fix them; see Execute.before_theory. *)
+    if not interactive then Execute.fix_options ();
     (* Interactive mode also has all the other units loaded.  Note that this should affect the "Top" origin. *)
     Scope.set_visible (Execute.Loaded.get_scope ());
-    if interactive then Origin.set_interactive ();
+    if interactive then (
+      Origin.set_interactive ();
+      (* For messages about the "option" command of interactive input. *)
+      Execute.Loading.modify (fun s -> { s with source = "interactive input" }));
     f ()
   with Failure str -> fatal (Anomaly ("failure: " ^ str))
 
@@ -230,11 +242,11 @@ module Pauseable (R : Signatures.Type) = struct
     with Halt -> cont := None
 
   (* We initialize the setup by calling run_top inside the effect handler. *)
-  let init ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ~install_hott f =
+  let init ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?install_hott f =
     (* First we discontinue any existing continuation, to avoid leaks. *)
     halt ();
     try
-      run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ~install_hott @@ fun () ->
+      run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?install_hott @@ fun () ->
       corun_top f
     with effect Yield output, k ->
       cont := Some k;

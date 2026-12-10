@@ -1,4 +1,7 @@
-  $ narya -v -gwpt gwpt.ny
+  $ narya -v gwpt.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ gwpt
+  
    ￫ info[I0000]
    ￮ constant counit defined
   
@@ -95,7 +98,7 @@
 
 The unit of ◇ ⊣ ∇ is not invertible: there is no 2-cell ∇◇ ⇒ 1.
 
-  $ narya -gwpt gwpt.ny -e "def bad (A : Type) (x : ∇◇ | A) : A ≔ x"
+  $ narya gwpt.ny -e "def bad (A : Type) (x : ∇◇ | A) : A ≔ x"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def bad (A : Type) (x : ∇◇ | A) : A ≔ x
@@ -107,9 +110,9 @@ There is no 2-cell 1 ⇒ △□.  But there is a 2-cell □△ ⇒ 1, although t
 adjunction △ ⊣ □ is not otherwise constrained: the induced strand □ ⇒ ◇ followed
 by the isomorphism ◇△ ≅ 1.
 
-  $ narya -gwpt gwpt.ny -e "def notbad2 (A : □△ | Disc) (x : □△ | A) : A ≔ x"
+  $ narya gwpt.ny -e "def notbad2 (A : □△ | Disc) (x : □△ | A) : A ≔ x"
 
-  $ narya -gwpt gwpt.ny -e "def bad3 (A : Type) : Type ≔ data [ bad3. (_ : △□ | A) ]"
+  $ narya gwpt.ny -e "def bad3 (A : Type) : Type ≔ data [ bad3. (_ : △□ | A) ]"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def bad3 (A : Type) : Type ≔ data [ bad3. (_ : △□ | A) ]
@@ -119,7 +122,7 @@ by the isomorphism ◇△ ≅ 1.
 
 The induced 2-cells go from □ to ◇ and from △ to ∇, not the other way.
 
-  $ narya -gwpt gwpt.ny -e "def bad4 (X :◇| Type) : Disc ≔ data [ bad4. (_ : □ | X) ]"
+  $ narya gwpt.ny -e "def bad4 (X :◇| Type) : Disc ≔ data [ bad4. (_ : □ | X) ]"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def bad4 (X :◇| Type) : Disc ≔ data [ bad4. (_ : □ | X) ]
@@ -127,7 +130,7 @@ The induced 2-cells go from □ to ◇ and from △ to ∇, not the other way.
   
   [1]
 
-  $ narya -gwpt gwpt.ny -e "def bad5 (X :∇| Disc) : Type ≔ data [ bad5. (_ : △ | X) ]"
+  $ narya gwpt.ny -e "def bad5 (X :∇| Disc) : Type ≔ data [ bad5. (_ : △ | X) ]"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def bad5 (X :∇| Disc) : Type ≔ data [ bad5. (_ : △ | X) ]
@@ -139,7 +142,7 @@ There are two distinct 2-cells △□ ⇒ ∇◇: the counit ε followed by the 
 or the two induced strands □ ⇒ ◇ and △ ⇒ ∇ side by side.  So an implicit key
 cannot be inserted.
 
-  $ narya -gwpt gwpt.ny -e "def amb (A :△□| Type) (x : △□ | A) : ∇◇ A ≔ ∇◇. x"
+  $ narya gwpt.ny -e "def amb (A :△□| Type) (x : △□ | A) : ∇◇ A ≔ ∇◇. x"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def amb (A :△□| Type) (x : △□ | A) : ∇◇ A ≔ ∇◇. x
@@ -149,7 +152,7 @@ cannot be inserted.
 
 Likewise there are two distinct 2-cells △□ ⇒ ∇□△◇.
 
-  $ narya -gwpt gwpt.ny -e "def amb2 (A :△□| Type) (x :△□| A) : ∇□△◇ A ≔ ∇□△◇. x"
+  $ narya gwpt.ny -e "def amb2 (A :△□| Type) (x :△□| A) : ∇□△◇ A ≔ ∇□△◇. x"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def amb2 (A :△□| Type) (x :△□| A) : ∇□△◇ A ≔ ∇□△◇. x
@@ -165,7 +168,7 @@ first projects the nth component twice from Πₖ Fix(Πₙ Fix(Xₙ)), while th
 second projects the 0th component of the outer product and the nth of the
 inner one.
 
-  $ narya -gwpt gwpt.ny -e "def counit2 (A :△□△□| Type) (x :△□△□| A) : A ≔ x"
+  $ narya gwpt.ny -e "def counit2 (A :△□△□| Type) (x :△□△□| A) : A ≔ x"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def counit2 (A :△□△□| Type) (x :△□△□| A) : A ≔ x
@@ -181,7 +184,7 @@ inner one.
 And the walking-adjunction ambiguity of the two whiskered units □△ ⇒ □△□△ is
 still present.
 
-  $ narya -gwpt gwpt.ny -e "def amb3 (A : Disc) (x :□△| A) : □△ (□△ A) ≔ □△. (□△. x)"
+  $ narya gwpt.ny -e "def amb3 (A : Disc) (x :□△| A) : □△ (□△ A) ≔ □△. (□△. x)"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def amb3 (A : Disc) (x :□△| A) : □△ (□△ A) ≔ □△. (□△. x)
@@ -193,7 +196,7 @@ A nest of keys applied to a variable is displayed unless its composite is the
 key that would be inserted on the variable, even if each key is the unique cell
 between its endpoints: here the composite differs from the identity.
 
-  $ narya -gwpt -e "axiom A : Disc" -e "axiom P : (_ :□△| A) → Disc" -e "def t1 (y :□△| A) : Disc ≔ P (y #□⇨◇.△ #◇△⇨1 #1⇨□△)" -e "about t1" -e "def t2 (y :□△| A) : Id Disc (t1 y) (P y) ≔ refl _"
+  $ narya -e "option modal ≔ gwpt axiom A : Disc" -e "axiom P : (_ :□△| A) → Disc" -e "def t1 (y :□△| A) : Disc ≔ P (y #□⇨◇.△ #◇△⇨1 #1⇨□△)" -e "about t1" -e "def t2 (y :□△| A) : Id Disc (t1 y) (P y) ≔ refl _"
   y ↦ P (y #□⇨◇.△ #◇△⇨1 #1⇨□△)
     : (y :□△| A) → Disc
   

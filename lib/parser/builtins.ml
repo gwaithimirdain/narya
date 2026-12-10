@@ -1742,7 +1742,7 @@ let rec get_attributes :
  fun obs ->
   match obs with
   | Token (Op "#", _) :: Token (LParen, _) :: Term attr :: rest -> (
-      let strs = fst (Postprocess.strings_of_term attr.value) in
+      let strs = Postprocess.strings_of_term attr.value in
       match rest with
       | Token (RParen, _) :: rest ->
           let attrs, rest = get_attributes rest in
@@ -3638,7 +3638,8 @@ let () =
    Generating the state
  ******************** *)
 
-let install () =
+(* The universe notations are the only builtins that depend on the mode theory, which isn't known until the type theory options have been fixed (see Options).  So they are created separately, by Top.install_options, rather than along with the rest of the builtins at startup, and added to the notations of each source separately, by enter_universes, when it enters the type theory. *)
+let install_universes () =
   universes :=
     List.map
       (fun (name, Mode.Wrap mode) ->
@@ -3664,7 +3665,12 @@ let install () =
             is_case = (fun _ -> false);
           };
         (name, Mode.Wrap mode, universe))
-      (Mode.all ());
+      (Mode.all ())
+
+(* Add the universe notations to the notations of the current source. *)
+let enter_universes () = Scope.(List.iter (fun (_, _, u) -> Situation.add u) !universes)
+
+let install () =
   Scope.(
     Situation.add Postprocess.parens;
     Situation.add Postprocess.braces;
@@ -3677,7 +3683,6 @@ let install () =
     Situation.add cubeabs;
     Situation.add arrow;
     Situation.add dblarrow;
-    List.iter (fun (_, _, u) -> Situation.add u) !universes;
     Situation.add coloneq;
     Situation.add comatch;
     Situation.add Postprocess.dot;

@@ -2495,11 +2495,10 @@ let () =
             | _ -> fun f -> f () in
           run @@ fun () ->
           let vars, names = Names.uniquify_vars (hole_vars termctx vars) in
-          let names, ctx =
-            unparse_ctx names (Modality.id (Termctx.ordered_mode ctx)) (Bwv.permute vars p) ctx
-          in
+          let mode = Termctx.ordered_mode ctx in
+          let names, ctx = unparse_ctx names (Modality.id mode) (Bwv.permute vars p) ctx in
           let ty = unparse names ty No.Interval.entire No.Interval.entire in
-          pp_hole ctx (Wrap ty)
+          pp_hole ctx (Wrap ty) mode
       | PModality m -> utf8string (Modality.to_string m)
       | Dump.Val tm -> Dump.value tm
       | Dump.DeepVal (tm, n) -> Dump.dvalue n tm

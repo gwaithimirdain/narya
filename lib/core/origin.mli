@@ -2,6 +2,8 @@ module File : sig
   type t
 
   val make : [ `File of string | `Other of string ] -> t
+  val isfibrant_bootstrap : t
+  val fibrancy_bootstrap : t
   val get : string -> t
   val to_string : t -> [ `File of string | `Other of string ]
 end
@@ -22,7 +24,7 @@ module Origin : sig
   val run : (unit -> 'a) -> 'a
   val with_file : holes_allowed:bool -> File.t -> (unit -> 'a) -> 'a
   val set_interactive : unit -> unit
-  val undo : unit -> [ `Ok | `No_past | `Not_interactive ]
+  val undo : ?count:int -> unit -> [ `Ok | `No_past | `Not_interactive ]
   val do_command : (unit -> 'a) -> 'a
   val do_command_then_undo : (unit -> 'a) -> 'a
   val rewind_command : Instant.t -> (unit -> 'a) -> 'a

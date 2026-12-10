@@ -1,0 +1,1 @@
+def isBisim : Type ≔ sig ()

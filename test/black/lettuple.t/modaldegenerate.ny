@@ -1,3 +1,5 @@
+option modal ≔ spatial
+
 def N : Type ≔ data [ zero. | suc. (_ : N) ]
 
 def M : Type ≔ sig ( (x :♭| _) .a : N, y .b : N )

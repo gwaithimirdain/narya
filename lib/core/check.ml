@@ -565,46 +565,56 @@ let refuting_window : type dom window mode. (dom, window, mode) Modality.t -> bo
  fun mu ->
   match Modality.compare_id mu with
   | Eq -> true
-  | Neq -> Modality.pellucid mu || Modality.transparent mu
+  | Neq -> (
+      match Modality.transparency mu with
+      | `Any | `Finitary | `Nonrecursive -> true
+      | `Singleton | `None -> false)
 
 (* Resolve the recursion verdict of a datatype by chasing the recorded verdicts of any blocking metavariables through Global, just as evaluation of a term containing metavariables consults their definitions.  A hole that has been solved has the verdict of its solution recorded; a still-unsolved hole remains unknown (and is treated conservatively as recursive by the window check, but nothing is cached, so a later check after solving it can succeed). *)
-let rec chase_recursion : Positivity.recursion -> [ `Nonrecursive | `Recursive | `Unknown ] =
-  function
+let rec chase_recursion : Positivity.recursion -> [ `Nonrecursive | `Direct | `Recursive | `Unknown ]
+    = function
   | `Nonrecursive -> `Nonrecursive
+  | `Direct -> `Direct
   | `Recursive -> `Recursive
   | `Unknown ms ->
       Meta.WrapSet.fold
         (fun (Meta.Wrap m) acc ->
           match acc with
           | `Recursive -> `Recursive
-          | `Nonrecursive | `Unknown -> (
+          | `Nonrecursive | `Direct | `Unknown -> (
               let (df : _ Metadef.t) = Global.find_meta m in
               match df.tm with
               | `Defined _ -> (
                   match (chase_recursion df.recursion, acc) with
                   | `Recursive, _ | _, `Recursive -> `Recursive
-                  | `Unknown, _ | _, `Unknown -> `Unknown
+                  (* As in Positivity.merge, a direct occurrence together with something still unknown has to be rounded up rather than left unknown. *)
+                  | `Direct, `Unknown | `Unknown, `Direct -> `Recursive
+                  | `Direct, (`Direct | `Nonrecursive) | `Nonrecursive, `Direct -> `Direct
+                  | `Unknown, (`Unknown | `Nonrecursive) | `Nonrecursive, `Unknown -> `Unknown
                   | `Nonrecursive, `Nonrecursive -> `Nonrecursive)
-              | `Axiom | `Undefined -> `Unknown))
+              | `Axiom | `Undefined -> (
+                  match acc with
+                  | `Direct -> `Recursive
+                  | _ -> `Unknown)))
         ms `Nonrecursive
 
-(* The identity window modality is always allowed; we special-case that so that mode theories don't have to worry about explicitly marking it as pellucid.  A window modality is always allowed if it is pellucid.  Otherwise, the datatype being matched against must have no recursive constructors, and the modality must be transparent, unless the datatype also has exactly one constructor, in which case translucent suffices. *)
+(* What can be matched against inside a window depends on the transparency of its modality: [`Any] allows any datatype, [`Finitary] one whose recursive occurrences are all direct, [`Nonrecursive] only one with no recursive constructors at all, [`Singleton] only one that in addition has a single constructor, and [`None] nothing at all.  The identity window modality is always allowed; as the empty composite its transparency is [`Any] anyway, but we special-case it so that mode theories don't have to worry about it. *)
 let check_window_transparency : type dom window mode k a.
     (dom, window, mode) Modality.t -> (k, a) Abwd.t -> Positivity.recursion -> unit =
  fun window constrs recursive ->
   match Modality.compare_id window with
   | Eq -> ()
   | Neq -> (
-      if Modality.pellucid window then ()
-      else
-        let single =
-          match Abwd.bindings constrs with
-          | [ _ ] -> true
-          | _ -> false in
-        match chase_recursion recursive with
-        | `Nonrecursive when Modality.transparent window || (single && Modality.translucent window)
-          -> ()
-        | r -> fatal (Nontransparent_window_modality (window, single, r)))
+      let single =
+        match Abwd.bindings constrs with
+        | [ _ ] -> true
+        | _ -> false in
+      match (Modality.transparency window, chase_recursion recursive) with
+      | `Any, _ -> ()
+      | `Finitary, (`Nonrecursive | `Direct) -> ()
+      | `Nonrecursive, `Nonrecursive -> ()
+      | `Singleton, `Nonrecursive when single -> ()
+      | t, r -> fatal (Nontransparent_window_modality (window, t, single, r)))
 
 (* Report every constructor of a datatype as missing from an empty match that failed to refute anything, as a non-empty match would report each constructor it lacks. *)
 let missing_constructors : type a b. (Constr.t, a) Abwd.t -> b =
@@ -1080,7 +1090,7 @@ let rec check : type mode a b s.
     | Record _, Kinetic -> kinetic_of_potential ctx tm ty "sig"
     | Data _, Kinetic -> kinetic_of_potential ctx tm ty "data"
     (* If the user left a hole, we create an eternal metavariable. *)
-    | Hole { scope = vars; loc = pos; li; ri; num }, _ ->
+    | Hole { scope = vars; loc = pos; li; ri; stops; num }, _ ->
         (* Holes aren't numbered by the file they appear in. *)
         let meta =
           Meta.make_hole (Ctx.mode ctx) (Ctx.raw_length ctx) (Ctx.tctx ctx) (energy status) in
@@ -1088,7 +1098,7 @@ let rec check : type mode a b s.
         (* Like the context of any metavariable, a hole's context and type are read back for internal use rather than display, since they are also used to check its eventual solution.  The printer for holes re-evaluates them and reads them back again for display. *)
         let ty = readback_val ctx ty in
         let termctx = readback_ctx ctx in
-        Global.add_hole meta pos ~vars ~termctx ~ty ~status ~li ~ri;
+        Global.add_hole meta pos ~vars ~termctx ~ty ~status ~li ~ri ~stops;
         (* The hole might be solved later with a term containing occurrences of currently-being-defined constants, so we record it as blocking any enclosing occurrence-analysis scope. *)
         Positivity.record_hole meta;
         Meta (meta, energy status)
@@ -1552,50 +1562,53 @@ and check_let_value : type dom a bm.
     a synth located ->
     ((dom, bm, kinetic) term * dom normal) option * Positivity.recursion =
  fun lctx name v ->
-  Positivity.scope @@ fun () ->
-  Reporter.mortalize ~fallback:(fun () -> None) @@ fun () ->
-  Option.some
-  @@
-  (* If the bound term contains no case-tree constructs, we check it as an ordinary kinetic term. *)
-  if not (synth_has_case_tree v.value) then
-    let sv, svty = synth Kinetic lctx v in
-    let ev = eval_at (Ctx.env lctx) sv svty in
-    (sv, { tm = ev; ty = Lazy.from_val svty })
-  else
-    (* Otherwise, we can allow the bound term to be a case tree, i.e. a potential term.  But in a checked "let" expression, the term being bound is a kinetic one, and must be so that its value can be put into the environment when the term is evaluated.  We deal with this by binding a *metavariable* to the bound term and then taking the value of that metavariable as the kinetic term to actually be bound.  *)
-    (* First we make the metavariable. *)
-    let local = Meta.local_name name in
-    let meta = Meta.make_def `Let (Ctx.mode lctx) (Ctx.raw_length lctx) (Ctx.tctx lctx) Potential in
-    let termctx = readback_ctx lctx in
-    (* A new status in which to check the value of that metavariable; now it is the "current constant" being defined. *)
-    let tmstatus = Potential (Meta (meta, Ctx.env lctx), Emp, fun x -> x) in
-    let sv, svty =
-      match v.value with
-      | Asc (vtm, rvty) ->
-          (* If the bound term is explicitly ascribed, then we can give the metavariable a type while checking its body.  This is probably mainly only useful with "let rec". *)
-          let vty = check Kinetic lctx rvty (universe (Ctx.mode lctx) D.zero) in
-          Global.add_meta ?local meta ~termctx ~tm:`Axiom ~ty:vty ~energy:Potential;
-          let evty = eval_term (Ctx.env lctx) vty in
-          let cv = check tmstatus lctx vtm evty in
-          Global.set_meta meta cv;
-          (cv, evty)
-      | _ ->
-          (* Otherwise, we just synthesize the term.  But first we bind the meta to a specific error value, so that if it is referred to before we have installed its type below, the user gets a meaningful bug report. *)
-          Global.add_meta_error meta (Typeless_meta (meta, `Let));
-          (* We pass in a ?synthed callback so that if the type is deduced before the entire term is typechecked, we go ahead and install it immediately into the metavariable, in case some other part of typechecking the term depends on it. *)
-          let synthed svty =
-            let vty = readback_val lctx svty in
-            Global.add_meta ?local meta ~termctx ~tm:`Axiom ~ty:vty ~energy:Potential in
-          let sv, svty = synth ~synthed tmstatus lctx v in
-          (* Now the type is already installed and we can just set the value. *)
-          Global.set_meta meta sv;
-          (sv, svty) in
-    (* We turn that metavariable into a value. *)
-    let head = Live (Value.Meta { meta; env = Ctx.env lctx; ins = zero_ins D.zero }) in
-    let tm =
-      (* Glued evaluation: we delay evaluating the term until it's needed. *)
-      Neu { head; args = Emp; value = lazy_eval (Ctx.env lctx) sv; ty = Lazy.from_val svty } in
-    (Term.Meta (meta, Kinetic), { tm; ty = Lazy.from_val svty })
+  let checked, dirt, _ =
+    Positivity.scope @@ fun () ->
+    Reporter.mortalize ~fallback:(fun () -> None) @@ fun () ->
+    Option.some
+    @@
+    (* If the bound term contains no case-tree constructs, we check it as an ordinary kinetic term. *)
+    if not (synth_has_case_tree v.value) then
+      let sv, svty = synth Kinetic lctx v in
+      let ev = eval_at (Ctx.env lctx) sv svty in
+      (sv, { tm = ev; ty = Lazy.from_val svty })
+    else
+      (* Otherwise, we can allow the bound term to be a case tree, i.e. a potential term.  But in a checked "let" expression, the term being bound is a kinetic one, and must be so that its value can be put into the environment when the term is evaluated.  We deal with this by binding a *metavariable* to the bound term and then taking the value of that metavariable as the kinetic term to actually be bound.  *)
+      (* First we make the metavariable. *)
+      let local = Meta.local_name name in
+      let meta =
+        Meta.make_def `Let (Ctx.mode lctx) (Ctx.raw_length lctx) (Ctx.tctx lctx) Potential in
+      let termctx = readback_ctx lctx in
+      (* A new status in which to check the value of that metavariable; now it is the "current constant" being defined. *)
+      let tmstatus = Potential (Meta (meta, Ctx.env lctx), Emp, fun x -> x) in
+      let sv, svty =
+        match v.value with
+        | Asc (vtm, rvty) ->
+            (* If the bound term is explicitly ascribed, then we can give the metavariable a type while checking its body.  This is probably mainly only useful with "let rec". *)
+            let vty = check Kinetic lctx rvty (universe (Ctx.mode lctx) D.zero) in
+            Global.add_meta ?local meta ~termctx ~tm:`Axiom ~ty:vty ~energy:Potential;
+            let evty = eval_term (Ctx.env lctx) vty in
+            let cv = check tmstatus lctx vtm evty in
+            Global.set_meta meta cv;
+            (cv, evty)
+        | _ ->
+            (* Otherwise, we just synthesize the term.  But first we bind the meta to a specific error value, so that if it is referred to before we have installed its type below, the user gets a meaningful bug report. *)
+            Global.add_meta_error meta (Typeless_meta (meta, `Let));
+            (* We pass in a ?synthed callback so that if the type is deduced before the entire term is typechecked, we go ahead and install it immediately into the metavariable, in case some other part of typechecking the term depends on it. *)
+            let synthed svty =
+              let vty = readback_val lctx svty in
+              Global.add_meta ?local meta ~termctx ~tm:`Axiom ~ty:vty ~energy:Potential in
+            let sv, svty = synth ~synthed tmstatus lctx v in
+            (* Now the type is already installed and we can just set the value. *)
+            Global.set_meta meta sv;
+            (sv, svty) in
+      (* We turn that metavariable into a value. *)
+      let head = Live (Value.Meta { meta; env = Ctx.env lctx; ins = zero_ins D.zero }) in
+      let tm =
+        (* Glued evaluation: we delay evaluating the term until it's needed. *)
+        Neu { head; args = Emp; value = lazy_eval (Ctx.env lctx) sv; ty = Lazy.from_val svty } in
+      (Term.Meta (meta, Kinetic), { tm; ty = Lazy.from_val svty }) in
+  (checked, dirt)
 
 and synth_or_check_letrec : type mode a b c ac s p.
     ?nosynth:Code.t Asai.Diagnostic.t ->
@@ -1709,7 +1722,7 @@ and check_letrec_bindings : type mode a b c ac.
         let ty = eval_term (Ctx.env ctx) ty in
         let tmstatus = Potential (Meta (meta, Ctx.env ctx), Emp, fun tm -> tm) in
         (* The bound value is checked in an occurrence-analysis scope, and the verdict is recorded on the metavariable, whence dirt_of_meta reads it as the "dirt" of the corresponding alias or variable. *)
-        let cv, recursion =
+        let cv, recursion, _ =
           Positivity.scope @@ fun () ->
           (* If the value fails to typecheck, we define the metavariable to be a failed term, so that the other values and the body can still use its type, but anything that needs its value fails silently.  (If the type of this variable failed, then so does checking its value against it, unless the value synthesizes, in which case we can still report errors in it.) *)
           Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
@@ -1840,7 +1853,7 @@ and check_letonly_clause : type mode a b ea eb k.
       let (Plus m_n) = D.plus n in
       let aenv = act_env venv (opt_op_of_opt_sface (Modality.sface_of_filter k kfilter)) in
       let vty = eval_term (lock_env aenv plus) cty in
-      let (ctm, args), dirt =
+      let (ctm, args), dirt, _ =
         Positivity.scope @@ fun () -> check_letonly_term lctx (D.plus_out m m_n) tm vty in
       (* The boundary of the bound term, together with the term itself, form the cube in the environment. *)
       let venv : (mode, k, (eb, _) snoc) Value.env =
@@ -2937,7 +2950,7 @@ and check_data : type mode a b i.
                 (`Recursive, checked_constrs |> Abwd.add c (Term.Failed Kinetic)))
             @@ fun () ->
             (* If some of the argument types fail, we go on to check the others and the output type, and then the constructor fails. *)
-            let Checked_tel (args, newctx), crec =
+            let Checked_tel (args, newctx), crec, _ =
               Positivity.scope @@ fun () -> check_tel ctx args in
             (* Note the type of each field is checked *kinetically*: it's not part of the case tree. *)
             let coutput = check Kinetic newctx output (universe (Ctx.mode ctx) D.zero) in
@@ -2975,7 +2988,7 @@ and check_data : type mode a b i.
                 Reporter.mortalize ~fallback:(fun () ->
                     (`Recursive, checked_constrs |> Abwd.add c (Term.Failed Kinetic)))
                 @@ fun () ->
-                let Checked_tel (args, newctx), crec =
+                let Checked_tel (args, newctx), crec, _ =
                   Positivity.scope @@ fun () -> check_tel ctx args in
                 if Telescope.has_failed args then fatal (Dependent "failed constructor argument");
                 (* In this case, the output of the constructor is the datatype itself. *)
@@ -3986,24 +3999,9 @@ and synth : type mode a b s.
     | Const name, _ -> (
         (* If this is one of the constants currently being defined, record the occurrence for any active occurrence-analysis scope (e.g. the argument telescope of a datatype constructor, or the value of a let binding). *)
         Positivity.record_const name;
-        let (Definition { mode; ty; parametric; _ }) = Global.find_const name in
+        let (Definition { mode; ty; _ }) = Global.find_const name in
         match Modal.Mode.compare mode (Ctx.mode ctx) with
-        | Eq ->
-            let (Wrap locks) = Ctx.total_locks ctx in
-            (* We regard the context as unlocked if its locks could be inserted as a key from the identity: if they are the identity themselves, or there is a unique cell from the identity to them.  (It isn't clear what the right condition is.) *)
-            let unlocked =
-              match Modality.compare (Modality.id mode) locks with
-              | Eq -> true
-              | Neq -> Option.is_some (Modalcell.find_unique (Modality.id mode) locks) in
-            (match (parametric, unlocked) with
-            (* If the context is locked, then nonparametric constants are not allowed.  *)
-            | `Nonparametric, false -> fatal (Locked_constant (PConstant name))
-            (* Thus, if one of the currently-being-defined constants is encountered in a locked context, they *must* be parametric. *)
-            | `Maybe_parametric, false -> Global.set_parametric name
-            (* On the other hand, if the context is not locked and we encounter a nonparametric constant, then the current constants must be nonparametric.  (The Global.set functions handle checking for conflicts between requirements of parametricness of the current definitions.) *)
-            | `Nonparametric, true -> Global.set_nonparametric (Some name)
-            | _ -> ());
-            (realize status (Const name), eval_term (Emp (mode, D.zero)) ty)
+        | Eq -> (realize status (Const name), eval_term (Emp (mode, D.zero)) ty)
         | Neq -> fatal (Mode_mismatch (`User, "synthesizing constant", mode, None, Ctx.mode ctx)))
     | Field (tm, fld, lock), _ -> (
         (* To take a field of something, the type of the something must be a record-type that contains such a field, possibly substituted to a higher dimension and instantiated.  For a modal field the term is synthesized in a context locked by the left adjoint of the field's adjunction, which the user must specify (since we don't yet know the field's adjunction, different types could reuse the field name).  An unannotated projection uses the identity modality. *)
@@ -5306,12 +5304,20 @@ and check_tel : type mode a b c ac.
           if not (Modality.tangible modality) then fatal (Intangible_modality modality);
           let (Locked (plus, lctx)) = Ctx.lock ctx modality in
           (* The type is recorded as Failed if it fails to typecheck, or if it typechecks with a failed part that evaluating it needs to inspect right away. *)
-          let cty, ety =
+          let (cty, ety), argrec, occurrences =
+            Positivity.scope ~merge:false @@ fun () ->
             Reporter.mortalize ~fallback:(fun () ->
                 (Term.Failed Kinetic, failed_type (Modality.src modality)))
             @@ fun () ->
             let cty = check Kinetic lctx ty (universe (Modality.src modality) D.zero) in
             (cty, eval_term (Ctx.env lctx) cty) in
+          (* Each argument type gets its own occurrence-analysis scope, since whether the occurrences in it are direct depends on the type: they are, if the type is exactly an instance of a family currently being defined and that instance is the only occurrence in it.  We ask the *evaluated* type, so that a type which reduces to such an instance, e.g. through a let-bound variable, counts as one too.  A family bound by "let rec", though, is a metavariable that is already defined (to a placeholder) while its own body is being checked, so we cannot recognize it here, and its occurrences are conservatively indirect. *)
+          let instance =
+            match ety with
+            | Neu { head = Live (Const { name; _ }); _ } ->
+                Constant.Map.mem name (Positivity.beingdefined ())
+            | _ -> false in
+          Positivity.record (Positivity.argument_type ~instance ~occurrences argrec);
           check_tel_ext ctx (Tel_prev (modality, plus, cty, ety)) x tys)
   | Same (x, tys) -> (
       match prev with

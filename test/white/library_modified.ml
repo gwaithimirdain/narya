@@ -2,14 +2,9 @@ open Bwd
 open Core
 open Top
 
-(* Loading a file needs a mode theory installed, so that the name of its mode ("Type") is bound.
-   Mentioning the test mode installs it, as the other white-box tests do by using it. *)
-let () = ignore Testutil.Testmode.test_mode
-
 (* A file that was loaded earlier is checked, when it comes up again, to make sure that neither it
    nor anything it imports has changed on disk since it was loaded; each file is compared against
-   its own loading time, since an import is quite normally *older* or *newer* than the file that
-   imports it without either of them having changed.  Only the importing file can be modified
+   the contents it had when it was loaded.  Only the importing file can be modified
    between two runs of Narya, so a cram test can exercise the "hasn't changed" side of this but not
    the other; here we load a file, modify the file it imports as an editor would during a session,
    and load it again. *)
@@ -25,13 +20,13 @@ let () =
   write "lib.ny" "axiom A : Type\n";
   write "user.ny" "import \"lib\"\naxiom a : A\n";
   inputs := Snoc (Emp, `File "user.ny");
-  hott := false;
   let modified = ref false in
   (try
-     run_top ~use_ansi:false ~install_hott:(fun () -> ()) @@ fun () ->
-     (* Someone edits the imported file while we are running. *)
-     let later = Unix.gettimeofday () +. 10. in
-     Unix.utimes "lib.ny" later later;
+     run_top ~use_ansi:false @@ fun () ->
+     (* Someone edits the imported file while we are running.  The edit keeps its size, and is
+        probably made within the same second as the loading, so its modification time could fail
+        to show it, but its contents do. *)
+     write "lib.ny" "axiom B : Type\n";
      Reporter.try_with
        ~fatal:(fun d ->
          match d.message with
