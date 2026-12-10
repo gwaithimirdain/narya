@@ -1041,6 +1041,9 @@ let failed_type : type mode. mode Mode.t -> (mode, kinetic) value =
 let failed_untyped : type mode. mode Mode.t -> (mode, kinetic) value =
  fun mode -> failed mode (lazy (failed_type mode))
 
+let failed_normal : type mode. mode Mode.t -> mode normal =
+ fun mode -> { tm = failed_untyped mode; ty = Lazy.from_val (failed_type mode) }
+
 type ('hmode, 'mode) any_apps =
   | Any : ('hmode, 'mode, 'any, live, kinetic) apps -> ('hmode, 'mode) any_apps
 

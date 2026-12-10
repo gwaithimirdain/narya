@@ -134,6 +134,8 @@ A field projection ``M .fld`` requires ``M`` to synthesize a record type, and th
 
 Like unlabeled tuples that default to the order in which fields were declared in the record type, fields can also be projected out by index: ``M .0`` means the zeroth field declared in the record type, ``M .1`` means the first field, and so on.  It's important to note that this is in reference to the order in which fields were declared in the record *type*, not in any tuple, even if labels were used in the tuple to give the components in a different order.  For instance, ``((snd ≔ b, fst ≔ a) : Σ A B) .0`` equals ``a``.  As with tuples, positional field access is convenient for small examples (especially when using positional tuples as well), but confusing and brittle when there are many fields.
 
+All the fields of ``M`` can also be bound to variables at once with a let-binding of a tuple pattern, such as ``let (a, b) ≔ M in N``; see :ref:`Let-binding a tuple pattern`.
+
 
 Parsing field projections
 -------------------------

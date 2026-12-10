@@ -55,6 +55,15 @@ The term ``M`` is required to synthesize.  Thus ``let x ≔ M : A in N`` is a co
 
 The body ``N`` can either check or synthesize, and the let-binding as a whole inherits this from it: if ``N`` synthesizes a type then the let-binding synthesizes the same type, while if ``N`` checks then the let-binding checks against a type that is passed on to ``N`` to check against.  The let-binding notation is right-associative with tightness −ω.
 
+Let-binding a tuple pattern
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+If ``M`` belongs to a :ref:`record type<Record types and tuples>`, you can bind variables to all of its fields at once by writing a *tuple pattern* in place of the variable, as in ``let (a, b) ≔ M in N``.  If ``M`` belongs to ``Σ A B`` with fields ``fst`` and ``snd``, this is equivalent to ``let a ≔ M .fst in let b ≔ M .snd in N``, except that ``M`` is typechecked and evaluated only once.  In particular, while typechecking ``N`` the variables ``a`` and ``b`` are bound to the values ``M .fst`` and ``M .snd``, and that is how they appear in the context of a hole.
+
+A tuple pattern is written like a :ref:`tuple<Tuples>`, and its components are matched up with the fields of the record type in the same way: a labeled component ``fld ≔ x`` gets the field ``fld``, and the unlabeled components get the remaining fields in the order they were declared in the record type.  Every field of the record type must occur exactly once.  Each component can be a variable, a blank ``_`` that binds nothing, or another tuple pattern, so that for instance ``let ((a, b), c) ≔ M in N`` binds ``a``, ``b``, and ``c`` to ``M .fst .fst``, ``M .fst .snd``, and ``M .snd``, while ``let (snd ≔ b, _) ≔ M in N`` binds only ``b`` to ``M .snd``.  As with tuples, an unlabeled tuple pattern with one component must be written ``(_ ≔ x)``.
+
+Even if ``M`` is a variable, it is not refined: the variables of the pattern are simply bound to its fields.  Otherwise, a let-binding of a tuple pattern behaves like an ordinary let-binding.  The term ``M`` must synthesize, or the type can be given as in ``let (a, b) : Σ A B ≔ M in N``.  The let-binding can be :ref:`modal<Modal let-bindings>`, in which case the variables are bound with its modality.  If the record type has :ref:`modal fields<Modal records and codata>`, the variable for such a field is bound, like the corresponding component of a tuple, behind a lock by the right adjoint of the field's adjunction: its modality is that of the let-binding composed with that right adjoint, and its value is the projection of ``M`` with the left adjoint, such as ``(M :♭| _) .fld``.  Also as for a tuple, a modal field that disappears at the dimension of ``M`` must be omitted from the pattern.
+
 Recursive let-binding
 ^^^^^^^^^^^^^^^^^^^^^
 

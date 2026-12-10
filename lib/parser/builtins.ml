@@ -343,6 +343,12 @@ let process_abs cube ctx obs _loc =
    Let-binding
  ******************** *)
 
+(* Coloneq is an auxiliary notation only used as a sub-notation of others, such as tuples (see below).  We declare it here since let-bindings of tuple patterns also inspect it. *)
+type (_, _, _) identity += Coloneq : (No.strict opn, No.minus_omega, No.nonstrict opn) identity
+
+let coloneq : (No.strict opn, No.minus_omega, No.nonstrict opn) notation =
+  (Coloneq, Infixr No.minus_omega)
+
 (* Let-in doesn't need to be right-associative in order to chain, because it is left-closed, but we make it right-associative anyway for consistency.  *)
 
 type (_, _, _) identity +=
@@ -380,6 +386,98 @@ let split_let_nodim (obs : observation list) : observation list option =
   | Some (_, Some _, _) -> fatal (Parse_error "only a let-only can have a dimension")
   | None -> None
 
+(* A tuple pattern, such as "(x, y)" or "(fst ≔ x, snd ≔ (y, _))", can be let-bound.  Like a tuple, it can have labeled and unlabeled components, and like a tuple it is distinguished from ordinary parentheses by containing a comma or a labeled component.  Each component is a variable, a blank "_" that binds nothing, or a nested tuple pattern, possibly in (redundant) ordinary parentheses.  We process it along with the scope extended by its variables. *)
+type _ processed_tuple_pattern =
+  | Processed_tuple_pattern :
+      ('n, 'c) Raw.tuple_pattern * (string option, 'c) Bwv.t
+      -> 'n processed_tuple_pattern
+
+type _ processed_let_pattern =
+  | Processed_let_pattern :
+      ('n, 'c) Raw.let_pattern * (string option, 'c) Bwv.t
+      -> 'n processed_let_pattern
+
+(* If a term is a tuple (rather than ordinary parentheses), return the observations of its components (with their separating commas and the closing parenthesis). *)
+let let_patterns : type lt ls rt rs. (lt, ls, rt, rs) parse located -> observation list option =
+ fun tm ->
+  match tm.value with
+  | Notn ((Parens, _), n) -> (
+      match args n with
+      | Token (LParen, _) :: (Term { value = Notn ((Coloneq, _), _); _ } :: _ as obs) -> Some obs
+      | [ Token (LParen, _); Term _; Token (RParen, _) ] -> None
+      | Token (LParen, _) :: obs -> Some obs
+      | _ -> None)
+  | _ -> None
+
+let rec process_tuple_pattern : type n.
+    (string option, n) Bwv.t -> StringSet.t -> observation list -> n processed_tuple_pattern =
+ fun ctx found obs ->
+  let component lbl pat obs =
+    let (Processed_let_pattern (comp, ctx)) = process_let_pattern ctx pat in
+    let found =
+      match (lbl : string option located).value with
+      | Some fld -> StringSet.add fld found
+      | None -> found in
+    let (Processed_tuple_pattern (rest, ctx)) = process_tuple_pattern ctx found obs in
+    Processed_tuple_pattern (Tuple_component (lbl, comp, rest), ctx) in
+  match obs with
+  | [ Token (RParen, _) ] -> Processed_tuple_pattern (Tuple_end, ctx)
+  | Token (Op ",", _) :: obs -> process_tuple_pattern ctx found obs
+  | Term { value = Notn ((Coloneq, _), n); _ } :: obs -> (
+      match args n with
+      | [ Term { value = Ident ([ fld ], _); loc = xloc }; Token (Coloneq, _); Term pat ]
+        when Lexer.valid_field fld ->
+          if StringSet.mem fld found then fatal ?loc:xloc (Duplicate_field_in_tuple fld)
+          else component (locate_opt xloc (Some fld)) pat obs
+      | [ Term { value = Placeholder _; loc = xloc }; Token (Coloneq, _); Term pat ] ->
+          component (locate_opt xloc None) pat obs
+      | [ Term x; Token (Coloneq, _); _ ] -> fatal ?loc:x.loc Invalid_field_in_tuple
+      | _ -> invalid "tuple pattern")
+  | Term pat :: obs -> component (locate_opt None None) pat obs
+  | _ -> invalid "tuple pattern"
+
+and process_let_pattern : type n lt ls rt rs.
+    (string option, n) Bwv.t -> (lt, ls, rt, rs) parse located -> n processed_let_pattern =
+ fun ctx pat ->
+  match (pat.value, let_patterns pat) with
+  | Placeholder _, _ -> Processed_let_pattern (Let_var (locate_opt pat.loc None), Bwv.snoc ctx None)
+  | Ident _, _ ->
+      let x = get_var pat in
+      Processed_let_pattern (Let_var (locate_opt pat.loc x), Bwv.snoc ctx x)
+  | _, Some obs ->
+      let (Processed_tuple_pattern (nested, ctx)) = process_tuple_pattern ctx StringSet.empty obs in
+      Processed_let_pattern (Let_tuple (locate_opt pat.loc nested), ctx)
+  | Notn ((Parens, _), n), None -> (
+      match args n with
+      | [ Token (LParen, _); Term inner; Token (RParen, _) ] -> process_let_pattern ctx inner
+      | _ -> invalid "tuple pattern")
+  | _ -> fatal ?loc:pat.loc (Parse_error "invalid tuple pattern")
+
+(* Process the variable or tuple pattern, bound value, and body of a let-binding.  We process the variable or pattern first, so that errors in it are reported before those in the value. *)
+let process_let_binding : type n lt ls rt rs.
+    (string option, n) Bwv.t ->
+    (lt, ls, rt, rs) parse located ->
+    string located list located ->
+    (unit -> n synth located) ->
+    observation ->
+    Asai.Range.t option ->
+    n check located =
+ fun ctx x modality v body loc ->
+  match (let_patterns x, body) with
+  | Some obs, Term body ->
+      let (Processed_tuple_pattern (pat, bodyctx)) = process_tuple_pattern ctx StringSet.empty obs in
+      let v = v () in
+      let body = process bodyctx body in
+      let pattern = locate_opt x.loc (Let_tuple (locate_opt x.loc pat)) in
+      { value = Synth (Let { modality; tm = v; pattern; body }); loc }
+  | None, Term body ->
+      let name = get_var x in
+      let v = v () in
+      let body = process (Bwv.snoc ctx name) body in
+      let pattern = locate_opt x.loc (Let_var (locate_opt x.loc name)) in
+      { value = Synth (Let { modality; tm = v; pattern; body }); loc }
+  | _ -> invalid "let"
+
 let process_let : type n.
     (string option, n) Bwv.t -> observation list -> Asai.Range.t option -> n check located =
  fun ctx obs loc ->
@@ -392,17 +490,15 @@ let process_let : type n.
         Token (Coloneq, _);
         (Term _ as tm);
         Token (In, _);
-        Term body;
+        body;
       ] ->
-      let x = get_var x in
-      let v = process_let_value ctx ty tm in
-      let body = process (Bwv.snoc ctx x) body in
-      { value = Synth (Let (x, locate_opt None [], v, body)); loc }
-  | Some [ Term x; Token (Coloneq, _); Term tm; Token (In, _); Term body ] ->
-      let x = get_var x in
-      let term = process_synth ctx tm "value of let" in
-      let body = process (Bwv.snoc ctx x) body in
-      { value = Synth (Let (x, locate_opt None [], term, body)); loc }
+      process_let_binding ctx x (locate_opt None [])
+        (fun () -> process_let_value ctx ty tm)
+        body loc
+  | Some [ Term x; Token (Coloneq, _); Term tm; Token (In, _); body ] ->
+      process_let_binding ctx x (locate_opt None [])
+        (fun () -> process_synth ctx tm "value of let")
+        body loc
   | Some
       [
         Term x;
@@ -413,13 +509,10 @@ let process_let : type n.
         Token (Coloneq, _);
         (Term _ as tm);
         Token (In, _);
-        Term body;
+        body;
       ] ->
-      let x = get_var x in
-      let v = process_let_value ctx ty tm in
-      let body = process (Bwv.snoc ctx x) body in
       let modality = get_modality fst modality in
-      { value = Synth (Let (x, modality, v, body)); loc }
+      process_let_binding ctx x modality (fun () -> process_let_value ctx ty tm) body loc
   | _ -> invalid "let"
 
 let letin_tree =
@@ -1381,12 +1474,7 @@ let () =
    Coloneq
  ******************** *)
 
-(* Coloneq is an auxiliary notation only used as a sub-notation of others. *)
-
-type (_, _, _) identity += Coloneq : (No.strict opn, No.minus_omega, No.nonstrict opn) identity
-
-let coloneq : (No.strict opn, No.minus_omega, No.nonstrict opn) notation =
-  (Coloneq, Infixr No.minus_omega)
+(* Coloneq is an auxiliary notation only used as a sub-notation of others.  Its identity is declared above, with let-binding. *)
 
 let () =
   make coloneq
@@ -2128,7 +2216,8 @@ let rec process_branches : type a n.
             let seen = Snoc (seen, { (disc_var (Matchscope.last_num xctx)) with window }) in
             let mtch, any_constrs = process_branches xctx xs seen branches loc sort in
             let modality = Option.value window ~default:(locate_opt None []) in
-            (locate (Synth (Let (name.value, modality, stm, mtch))) loc, any_constrs))
+            let pattern = locate_opt name.loc (Let_var name) in
+            (locate (Synth (Let { modality; tm = stm; body = mtch; pattern })) loc, any_constrs))
           ~fatal:(fun d ->
             match d.message with
             | No_remaining_patterns -> fatal ?loc:name.loc Overlapping_patterns
@@ -2270,7 +2359,8 @@ let rec bind_discriminees : type a n m.
               fun tm ->
                 let tm = wrap tm in
                 let modality = Option.value window ~default:(locate_opt None []) in
-                locate (Synth (Let (None, modality, stm, tm))) tm.loc ))
+                let pattern = locate_opt None (Let_var (locate_opt None None)) in
+                locate (Synth (Let { modality; tm = stm; body = tm; pattern })) tm.loc ))
   | (Right _ as x) :: xs ->
       let (Bound (xctx, xs, branches, wrap)) = bind_discriminees xctx xs branches in
       Bound (xctx, x :: xs, branches, wrap)

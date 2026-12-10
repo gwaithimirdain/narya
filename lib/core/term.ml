@@ -19,6 +19,34 @@ type (_, _, _, _) is_glue =
         has_eta )
       is_glue
 
+(* ******************** Tuple binders ******************** *)
+
+(* The pattern of a let-binding is either a variable, perhaps anonyomous, or a tuple pattern. *)
+type (_, _, _, _, _) let_pattern =
+  | Bind_var :
+      string option
+      -> ('dom, 'modality, 'mode, 'a, ('a, ('modality, D.zero) dim_entry) snoc) let_pattern
+  | Bind_tuple :
+      ('dom, 'modality, 'mode, 'a, 'b) tuple_pattern
+      -> ('dom, 'modality, 'mode, 'a, 'b) let_pattern
+
+(* A tuple pattern is a list of fields, each of which has components that are patterns as above: either variables or nested tuples. *)
+and (_, _, _, _, _) tuple_pattern =
+  | Bind_end : ('dom, 'modality, 'mode, 'a, 'a) tuple_pattern
+  (* As for a component of a tuple, the component for a modal field with adjunction F ⊣ G lives behind a further lock by G, so it is annotated by the composite of the modality of the whole value with G. *)
+  | Bind_field : {
+      (* Whether the user labeled the component, stored only for display.  The label itself is the name of the field. *)
+      label : [ `Labeled | `Unlabeled ];
+      adj : ('dom, 'f, 'g, 'gdom) Modalcell.adjunction;
+      (* None if something failed in checking this field. *)
+      field : D.zero Field.t option;
+      dim : 'n D.t;
+      comp : ('gdom, 'g, 'dom, 'modality, 'mode, 'gmodality) Modality.comp;
+      component : ('gdom, 'gmodality, 'mode, 'a, 'b) let_pattern;
+      rest : ('dom, 'modality, 'mode, 'b, 'c) tuple_pattern;
+    }
+      -> ('dom, 'modality, 'mode, 'a, 'c) tuple_pattern
+
 (* ******************** Typechecked terms ******************** *)
 
 (* Typechecked, but unevaluated, terms.  Uses De Bruijn indices that are intrinsically well-scoped by Tctxs, but are no longer separated into synthesizing and checking; hence without type ascriptions.  Note that extending a Tctx by a dimension 'k means adding a whole cube of new variables, which are indexed by the position of that dimension together with a strict face of it.  (At user-level, those variables may all be accessed as faces of one "cube variable", or they may have independent names, but internally there is no difference.)
@@ -155,10 +183,13 @@ module rec Term : sig
         plus_src : ('a, 'cod, 'mu, 'mode, 'am) plus_lock;
       }
         -> ('mode, 'ac, 's) term
-    | Let :
-        string option
-        * ('mode, 'modality, 'a, kinetic) modal_term
-        * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
+    | Let : {
+        modality : ('dom, 'modality, 'mode) Modality.t;
+        plus_lock : ('a, 'mode, 'modality, 'dom, 'am) plus_lock;
+        tm : ('dom, 'am, kinetic) term;
+        binder : ('dom, 'modality, 'mode, 'a, 'b) let_pattern;
+        body : ('mode, 'b, 's) term;
+      }
         -> ('mode, 'a, 's) term
     | Letonly : {
         termctx : ('mode, 'c, 'b) termctx;
@@ -504,11 +535,14 @@ end = struct
       }
         -> ('mode, 'ac, 's) term
     (* The term being bound in a 'let' is always kinetic.  Thus, if the supplied bound term is potential, the "bound term" here must be the metavariable whose value is set to that term rather than to the (potential) term itself.  We don't need a term-level "letrec" since recursion is implemented in the typechecker by creating a new global metavariable. *)
-    | Let :
-        string option
-        * ('mode, 'modality, 'a, kinetic) modal_term
-        (* A let is also always zero-dimensional. *)
-        * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
+    | Let : {
+        modality : ('dom, 'modality, 'mode) Modality.t;
+        plus_lock : ('a, 'mode, 'modality, 'dom, 'am) plus_lock;
+        tm : ('dom, 'am, kinetic) term;
+        (* We include let-binding of tuple patterns. *)
+        binder : ('dom, 'modality, 'mode, 'a, 'b) let_pattern;
+        body : ('mode, 'b, 's) term;
+      }
         -> ('mode, 'a, 's) term
     (* A 'let only' binds some variables, forming a context that doesn't extend the ambient one, and whose values are given by a term environment in the ambient context, of some dimension 'k.  The body lives in that context of only those variables, without their values.  Evaluation just evaluates the environment and then the body in it.  The context, and the type of the body, are stored only for display (the latter so that a body that doesn't synthesize on its own can be displayed with an ascription).  A let-only produced by typechecking is always kinetic, as are its bound terms and its body: a case tree in any of them is bound to a metavariable as usual.  But for display, readback can produce a potential let-only whose body is a stuck match (see Value.stuck); its bound terms are still kinetic. *)
     | Letonly : {

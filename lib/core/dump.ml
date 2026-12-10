@@ -289,7 +289,7 @@ module F = struct
     | Constr (c, _, _) -> fprintf ppf "Constr (%s, ?, ?)" (Constr.to_string c)
     | Act (_, tm, s, _) -> fprintf ppf "Act (%a, %s)" term tm (string_of_deg s)
     | Key { tm; cell; _ } -> fprintf ppf "Key (%a, %s)" term tm (Modalcell.to_string cell)
-    | Let (_, _, _) -> fprintf ppf "Let ?"
+    | Let _ -> fprintf ppf "Let ?"
     | Letonly { tm; ty; _ } -> fprintf ppf "Letonly (?, ?, %a, %a)" term tm term ty
     | Stuck_meta (_, tm) -> fprintf ppf "Stuck_meta (?, %a)" term tm
     | Struct _ -> fprintf ppf "Struct ?"
@@ -425,7 +425,7 @@ module F = struct
         fprintf ppf "AscLam(%s, %a, %a)"
           (Option.value ~default:"_" x.value)
           check dom.value synth body.value
-    | Let (_, _, _, _) -> fprintf ppf "Let(?)"
+    | Let _ -> fprintf ppf "Let(?)"
     | Letrec (_, _, _) -> fprintf ppf "LetRec(?)"
     | Letonly (_, _, _) -> fprintf ppf "LetOnly(?)"
     | Act (_, _, _) -> fprintf ppf "Act(?)"
