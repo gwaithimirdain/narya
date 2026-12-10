@@ -643,7 +643,7 @@ and synth_has_case_tree : type a. a synth -> bool = function
   | Match _ -> true
   (* The bound values of nested lets are checked separately, as their own let-bindings; only their bodies inherit the status. *)
   | Let (_, _, _, body) -> check_has_case_tree body.value
-  | Let_tuple (_, _, _, body) -> check_has_case_tree body.value
+  | Let_tuple { body; _ } -> check_has_case_tree body.value
   | Letrec (_, _, body) -> check_has_case_tree body.value
   | Asc (tm, _) -> check_has_case_tree tm.value
   | AscLam (_, _, _, body) -> synth_has_case_tree body.value
@@ -673,7 +673,7 @@ let rec synth_has_synth : type a. a synth -> bool = function
   | AscLam (_, _, _, body) -> synth_has_synth body.value
   | App (fn, _, _) -> head_has_synth fn.value
   | Let (_, _, v, body) -> synth_has_synth v.value && check_has_synth body.value
-  | Let_tuple (_, v, _, body) -> synth_has_synth v.value && check_has_synth body.value
+  | Let_tuple { tm = v; body; _ } -> synth_has_synth v.value && check_has_synth body.value
   | Letrec (_, _, body) -> check_has_synth body.value
   | Letonly (_, _, body) -> synth_has_synth body.value
   | Act (_, _, Some x) -> check_has_synth x.value
@@ -711,7 +711,7 @@ let rec check : type mode a b s.
     | Synth (Let (x, modality, v, body)), _ ->
         let clet, Not_some = synth_or_check_let status ctx x modality v body (Some ty) in
         clet
-    | Synth (Let_tuple (modality, v, pat, body)), _ ->
+    | Synth (Let_tuple { modality; tm = v; pattern = pat; body }), _ ->
         let clet, Not_some = synth_or_check_let_tuple status ctx modality v pat body (Some ty) in
         clet
     | Synth (Letrec (vtys, vs, body)), _ ->
@@ -4543,7 +4543,7 @@ and synth : type mode a b s.
           synth_or_check_let ?nosynth ?synthed status ctx x modality v body None in
         (* The synthesized type of the body is also correct for the whole let-expression, because it was synthesized in a context where the variable is bound not just to its type but to its value, so it doesn't include any extra level variables (i.e. it can be silently "strengthened"). *)
         (ctm, ety)
-    | Let_tuple (modality, v, pat, body), _ ->
+    | Let_tuple { modality; tm = v; pattern = pat; body }, _ ->
         let ctm, Not_none ety =
           synth_or_check_let_tuple ?nosynth ?synthed status ctx modality v pat body None in
         (ctm, ety)
@@ -5438,7 +5438,7 @@ let rec synth_mode : type a. a check located -> Modal.Mode.wrapped option =
               | None -> None))
       | Synth (UU mode) -> Some (Wrap mode)
       | Synth (Let (_, _, _, body)) -> synth_mode body
-      | Synth (Let_tuple (_, _, _, body)) -> synth_mode body
+      | Synth (Let_tuple { body; _ }) -> synth_mode body
       | Synth (Letrec (_, _, body)) -> synth_mode body
       | Synth (Letonly (_, _, body)) -> synth_mode (locate_opt body.loc (Synth body.value))
       | Synth (Act (_, _, Some ({ value = Synth _; _ } as x))) -> synth_mode x

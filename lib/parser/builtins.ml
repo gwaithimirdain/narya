@@ -468,7 +468,7 @@ let process_let_binding : type n lt ls rt rs.
       let (Processed_tuple_pattern (pat, bodyctx)) = process_tuple_pattern ctx StringSet.empty obs in
       let v = v () in
       let body = process bodyctx body in
-      { value = Synth (Let_tuple (modality, v, locate_opt x.loc pat, body)); loc }
+      { value = Synth (Let_tuple { modality; tm = v; pattern = locate_opt x.loc pat; body }); loc }
   | None, Term body ->
       let x = get_var x in
       let v = v () in

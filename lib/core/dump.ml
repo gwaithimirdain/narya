@@ -427,7 +427,7 @@ module F = struct
           (Option.value ~default:"_" x.value)
           check dom.value synth body.value
     | Let (_, _, _, _) -> fprintf ppf "Let(?)"
-    | Let_tuple (_, _, _, _) -> fprintf ppf "Let_tuple(?)"
+    | Let_tuple _ -> fprintf ppf "Let_tuple(?)"
     | Letrec (_, _, _) -> fprintf ppf "LetRec(?)"
     | Letonly (_, _, _) -> fprintf ppf "LetOnly(?)"
     | Act (_, _, _) -> fprintf ppf "Act(?)"

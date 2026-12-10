@@ -59,11 +59,12 @@ module rec Make : functor (I : Indices) -> sig
     | Let :
         I.name * string located list located * 'a synth located * 'a I.suc check located
         -> 'a synth
-    | Let_tuple :
-        string located list located
-        * 'a synth located
-        * ('a, 'b) tuple_pattern located
-        * 'b check located
+    | Let_tuple : {
+        modality : string located list located;
+        tm : 'a synth located;
+        pattern : ('a, 'b) tuple_pattern located;
+        body : 'b check located;
+      }
         -> 'a synth
     | Letrec : ('a, 'b, 'ab) tel * ('ab check located, 'b) Vec.t * 'ab check located -> 'a synth
     | Letonly : 'k D.t * ('a, 'e) letonly_clauses * 'e synth located -> 'a synth
@@ -252,11 +253,12 @@ functor
           I.name * string located list located * 'a synth located * 'a I.suc check located
           -> 'a synth
       (* A let-binding of a tuple pattern, such as "let (x, y) := M in N", with a modality as for an ordinary let.  The pattern binds its variables in textual order; each is let-bound to the corresponding projection of the (single) value of M. *)
-      | Let_tuple :
-          string located list located
-          * 'a synth located
-          * ('a, 'b) tuple_pattern located
-          * 'b check located
+      | Let_tuple : {
+          modality : string located list located;
+          tm : 'a synth located;
+          pattern : ('a, 'b) tuple_pattern located;
+          body : 'b check located;
+        }
           -> 'a synth
       (* Letrec has a telescope of types, so that each can depend on the previous ones, and an equal-length vector of bound terms, all in the context extended by all the variables being bound, plus a body that is also in that context. *)
       | Letrec : ('a, 'b, 'ab) tel * ('ab check located, 'b) Vec.t * 'ab check located -> 'a synth
@@ -576,9 +578,15 @@ module Resolve (R : Resolver) = struct
       | UU mode -> UU mode
       | Let (x, modality, tm, body) ->
           Let (R.rename ctx x, modality, synth ctx tm, (check (R.snoc ctx x)) body)
-      | Let_tuple (modality, tm, pat, body) ->
-          let (Resolve_tuple (pat2, ctx2)) = tuple_pattern ctx pat.value in
-          Let_tuple (modality, synth ctx tm, locate_opt pat.loc pat2, check ctx2 body)
+      | Let_tuple { modality; tm; pattern; body } ->
+          let (Resolve_tuple (pattern2, ctx2)) = tuple_pattern ctx pattern.value in
+          Let_tuple
+            {
+              modality;
+              tm = synth ctx tm;
+              pattern = locate_opt pattern.loc pattern2;
+              body = check ctx2 body;
+            }
       | Letrec (tys, tms, body) ->
           let (Bplus ab) = R.T2.bplus (Vec.length tms) in
           let tys2, ctx2 = tel ctx tys ab in
