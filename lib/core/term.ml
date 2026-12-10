@@ -229,7 +229,7 @@ module rec Term : sig
         indices : 'i Fwn.t;
         evaldim : 'm D.t;
         constrs : (Constr.t, ('mode, 'a, kinetic) term) Abwd.t;
-        recursive : Positivity.recursion;
+        node : Recursion.node;
         hints : hints;
         tyfam : ('mode, 'a, kinetic) term;
       }
@@ -598,7 +598,7 @@ end = struct
         evaldim : 'm D.t;
         (* Each constructor is stored as its full function-type: the iterated (modal, zero-dimensional) pi-type over its argument telescope whose codomain is the datatype family applied to the parameters and indices.  It is walked on demand, evaluating and introducing the arguments (e.g. by ext_pi in match typechecking) to reach the codomain, off which the index values are read; its arity and argument names alone are available more cheaply via Telescope.pi_arity and Telescope.pi_names.  For a non-indexed datatype, where the user need not write an output type, the codomain is synthesized as the datatype applied to its parameters.  The readback of a higher-dimensionally degenerated datatype stores a higher-dimensional pi-type here; that is used only for display and is not re-evaluable. *)
         constrs : (Constr.t, ('mode, 'a, kinetic) term) Abwd.t;
-        recursive : Positivity.recursion;
+        node : Recursion.node;
         (* Variable-name hints, for displaying anonymous variables of this type. *)
         hints : hints;
         (* The datatype applied to its parameters, with its indices abstracted (e.g. "Vec A").  This is read back at checking time, where the current head and its argument spine (the parameters) are available in the "potential" status; then at evaluation time it lets us fill in the value-level [tyfam] directly, rather than back-patching it once the enclosing neutral is observed.  (Its type is not stored: it is recovered from the neutral this evaluates to, which carries it fully-instantiated at the current dimension.) *)

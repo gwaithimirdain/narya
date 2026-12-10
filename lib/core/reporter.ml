@@ -235,7 +235,7 @@ module Code = struct
         ('a, 'm, 'b) Modality.t
         * Modality.transparency
         * bool
-        * [ `Nonrecursive | `Direct | `Recursive | `Unknown ]
+        * [ `Nonrecursive | `Direct | `Recursive | `Unknown of [ `Nonrecursive | `Direct ] ]
         -> t
     (* A branch was omitted, and there is a pattern variable of empty type that would have refuted it, but its modal annotation is not one a match could use as a window. *)
     | Nonrefutable_modal_variable : ('a, 'm, 'b) Modality.t -> t
@@ -1115,9 +1115,14 @@ module Code = struct
             "window modality %s has transparency '%s', but a datatype with recursive constructors requires at least 'finitary'"
             (Modality.to_string m)
             (Modality.string_of_transparency t)
-      | Nontransparent_window_modality (m, t, _, `Unknown) ->
+      | Nontransparent_window_modality (m, t, _, `Unknown `Nonrecursive) ->
           textf
             "window modality %s has transparency '%s', but a datatype that might have recursive constructors requires at least 'any'"
+            (Modality.to_string m)
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, _, `Unknown `Direct) ->
+          textf
+            "window modality %s has transparency '%s', but a datatype with recursive constructors that might be indirectly recursive requires at least 'any'"
             (Modality.to_string m)
             (Modality.string_of_transparency t)
       | Nontransparent_window_modality (m, t, false, `Nonrecursive) ->

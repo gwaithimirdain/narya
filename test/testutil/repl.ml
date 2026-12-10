@@ -38,7 +38,9 @@ let assume (name : string) (ty : string) : unit =
       let const = Scope.define name in
       let rty = parse_term ty in
       let cty = check_type rty in
-      Global.add const (Definition { mode = test_mode; tm = `Axiom; ty = cty })
+      Global.add const
+        (Definition
+           { mode = test_mode; tm = `Axiom; ty = cty; recursion = Some Recursion.empty_summary })
   | _ -> fatal (Invalid_constant_name ([ name ], None))
 
 let def (name : string) (ty : string) (tm : string) : unit =
@@ -54,12 +56,14 @@ let def (name : string) (ty : string) (tm : string) : unit =
       let cty = check_type rty in
       let ety = eval_term (Emp (test_mode, D.zero)) cty in
       Reporter.trace "when checking case tree" @@ fun () ->
-      Global.add const (Definition { mode = test_mode; tm = `Axiom; ty = cty });
-      let tree =
+      Global.add const (Definition { mode = test_mode; tm = `Axiom; ty = cty; recursion = None });
+      let tree, recursion =
+        Recursion.entity (Const const) @@ fun () ->
         check
           (Potential (Constant (const, test_mode, D.zero), Emp, fun x -> x))
           (Ctx.empty test_mode) rtm ety in
-      Global.add const (Definition { mode = test_mode; tm = `Defined tree; ty = cty })
+      Global.add const
+        (Definition { mode = test_mode; tm = `Defined tree; ty = cty; recursion = Some recursion })
   | _ -> fatal (Invalid_constant_name ([ name ], None))
 
 let equal_at (tm1 : string) (tm2 : string) (ty : string) : unit =
@@ -113,7 +117,7 @@ let run f =
   Display.run ~init:Display.default @@ fun () ->
   Annotate.run @@ fun () ->
   Readback.Displaying.run ~env:false @@ fun () ->
-  Positivity.run @@ fun () ->
+  Recursion.run @@ fun () ->
   Meta.run_owner @@ fun () ->
   Dim.Endpoints.set ~arity:2 ~refl_char:'e' ~refl_names:[ "refl"; "Id" ] ~internal:true ~hott:false;
   Reporter.run ~emit:Reporter.display

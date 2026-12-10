@@ -181,7 +181,7 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
       match find_cached_const name dim (mode_env env) with
       | Some v -> Val v
       | None -> (
-          let (Definition { mode; ty = cty; tm = defn }) = Global.find_const name in
+          let (Definition { mode; ty = cty; tm = defn; _ }) = Global.find_const name in
           match Mode.compare mode (mode_env env) with
           | Eq ->
               (* Its type must also be instantiated at the lower-dimensional versions of itself. *)
@@ -626,7 +626,7 @@ and apply_unfilled_data_index : type mode m j ij mk dom modl an k.
     (mode, kinetic) lazy_eval ->
     ((m, mode normal) CubeOf.t, j Fwn.suc, ij) Fillvec.t ->
     (Constr.t, (mode, m) dataconstr) Abwd.t ->
-    Positivity.recursion ->
+    Recursion.node ->
     hints ->
     k D.t ->
     (mk, m, D.zero) insertion ->
@@ -634,7 +634,7 @@ and apply_unfilled_data_index : type mode m j ij mk dom modl an k.
     (dom, modl, mode) Modality.t ->
     (an, dom normal) CubeOf.t ->
     (mode, potential) evaluation =
- fun mode dim tyfam indices constrs recursive hints tyargs_inst ins fields modality xs ->
+ fun mode dim tyfam indices constrs node hints tyargs_inst ins fields modality xs ->
   let Eq = eq_of_ins_zero ins in
   match
     (D.compare dim (CubeOf.dim xs), D.compare_zero tyargs_inst, Modality.compare_id modality)
@@ -654,7 +654,7 @@ and apply_unfilled_data_index : type mode m j ij mk dom modl an k.
         (Value.Canonical
            {
              mode;
-             canonical = Data { dim; tyfam; indices; constrs; recursive; hints };
+             canonical = Data { dim; tyfam; indices; constrs; node; hints };
              tyargs = TubeOf.empty dim;
              ins;
              fields;
@@ -1349,14 +1349,13 @@ and eval_canonical : type mode m a.
     (mode, m, a) env -> (mode, a) Term.canonical -> (mode, potential) evaluation =
  fun env can ->
   match can with
-  | Data { indices; evaldim = _; constrs; recursive; hints; tyfam } ->
+  | Data { indices; evaldim = _; constrs; node; hints; tyfam } ->
       let dim, mode = (dim_env env, mode_env env) in
       (* The type family (the datatype applied to its parameters, e.g. "Vec A") was read back when this datatype was checked; we now evaluate it, lazily to avoid the circularity of re-entering this same evaluation eagerly.  Its type we take from the resulting neutral, since that is computed fully-instantiated at the current dimension (whereas re-evaluating a read-back type term would not be). *)
       let tyfam = lazy_eval env tyfam in
       let constrs =
         Abwd.map (fun ty -> Value.Dataconstr { env; ty; fnty = lazy_eval env ty }) constrs in
-      let canonical =
-        Data { dim; tyfam; indices = Fillvec.empty indices; constrs; recursive; hints } in
+      let canonical = Data { dim; tyfam; indices = Fillvec.empty indices; constrs; node; hints } in
       let tyargs = TubeOf.empty (dim_env env) in
       let fields =
         match Lazy.force Fibrancy.data with
@@ -1504,14 +1503,14 @@ and app_eval_entry : type mode1 mode2 s any inst.
              {
                mode = cmode;
                canonical =
-                 Data { dim; tyfam; indices = Unfilled _ as indices; constrs; recursive; hints };
+                 Data { dim; tyfam; indices = Unfilled _ as indices; constrs; node; hints };
                tyargs;
                ins = cins;
                fields;
                inst_fields = _;
              }) ->
           let value =
-            apply_unfilled_data_index cmode dim tyfam indices constrs recursive hints
+            apply_unfilled_data_index cmode dim tyfam indices constrs node hints
               (TubeOf.inst tyargs) cins fields modality xs in
           act_evaluation value p (Modalcell.id2 mode)
       | Val tm -> act_evaluation (apply tm filter (val_of_norm_cube xs)) p (Modalcell.id2 mode)

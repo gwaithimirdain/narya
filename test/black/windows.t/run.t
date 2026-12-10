@@ -166,8 +166,7 @@ indicate that the bound term should synthesize:
   $ narya preserve.ny -e "def wlet (u : ○ ℕ) : ○ ℕ ≔ match u [ ○. w ↦ let y :○| _ ≔ w in ○. y ]" -e "def nlet (n : ℕ) : ℕ ≔ let m : _ ≔ n in m"
 
 Since ○ is transparent but not pellucid, it cannot be used as a window for
-recursive datatypes, even ones with a single constructor, or datatypes that
-mention their mutual companions:
+recursive datatypes, even ones with a single constructor:
 
   $ narya preserve.ny -e "def nbad (u : ○ ℕ) : ○ ℕ ≔ match u [ ○. w ↦ match (w :○| _) [ zero. ↦ u | suc. n ↦ u ] ]"
    ￫ error[E1715]
@@ -185,22 +184,44 @@ mention their mutual companions:
   
   [1]
 
-  $ narya preserve.ny -e "def xbad (u : ○ X) : ○ Y ≔ match u [ ○. w ↦ match (w :○| _) [ x. v ↦ ○. v ] ]"
+A datatype that mentions a mutual companion is recursive only if the
+companion mentions it back, directly or indirectly:
+
+  $ narya preserve.ny -e "def xgood (u : ○ X) : ○ Y ≔ match u [ ○. w ↦ match (w :○| _) [ x. v ↦ ○. v ] ]"
+
+  $ narya preserve.ny -e "def P : DomType ≔ data [ p. (_ : Q) ] and Q : DomType ≔ data [ q. (_ : P) ] def pbad (u : ○ P) : ○ Q ≔ match u [ ○. w ↦ match (w :○| _) [ p. v ↦ ○. v ] ]"
    ￫ error[E1715]
    ￭ command-line exec string
-   1 | def xbad (u : ○ X) : ○ Y ≔ match u [ ○. w ↦ match (w :○| _) [ x. v ↦ ○. v ] ]
+   1 | def P : DomType ≔ data [ p. (_ : Q) ] and Q : DomType ≔ data [ q. (_ : P) ] def pbad (u : ○ P) : ○ Q ≔ match u [ ○. w ↦ match (w :○| _) [ p. v ↦ ○. v ] ]
      ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
   
   [1]
 
-Recursion is detected in datatypes defined by let rec, but a non-recursive
-let rec datatype is still non-recursive:
+The same goes for a datatype that mentions a companion defined by let rec:
+
+  $ narya preserve.ny -e "def LX : DomType ≔ let rec X : DomType ≔ data [ x. (_ : Y) ] and Y : DomType ≔ data [ y. ] in X" -e "def lxgood (u : ○ LX) : ○ LX ≔ match u [ ○. w ↦ match (w :○| _) [ x. v ↦ u ] ]"
+
+  $ narya preserve.ny -e "def LP : DomType ≔ let rec P : DomType ≔ data [ p. (_ : Q) ] and Q : DomType ≔ data [ q. (_ : P) ] in P" -e "def lpbad (u : ○ LP) : ○ LP ≔ match u [ ○. w ↦ match (w :○| _) [ p. v ↦ u ] ]"
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | def lpbad (u : ○ LP) : ○ LP ≔ match u [ ○. w ↦ match (w :○| _) [ p. v ↦ u ] ]
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
+  
+  [1]
+
+Once a let rec is over, its datatypes are no longer being defined, so a
+datatype mentioning them in its body is not recursive:
+
+  $ narya preserve.ny -e "def E : DomType ≔ let rec T : DomType ≔ data [ t. (_ : T) ] in data [ e. (_ : T) ]" -e "def egood (u : ○ E) : ○ E ≔ match u [ ○. w ↦ match (w :○| _) [ e. v ↦ u ] ]"
+
+Recursion is detected in datatypes defined by let rec, where it can be
+direct, but a non-recursive let rec datatype is still non-recursive:
 
   $ narya preserve.ny -e "def LT : DomType ≔ let rec T : DomType ≔ data [ t. (_ : T) ] in T" -e "def lbad (u : ○ LT) : ○ LT ≔ match u [ ○. w ↦ match (w :○| _) [ t. y ↦ ○. y ] ]"
    ￫ error[E1715]
    ￭ command-line exec string
    1 | def lbad (u : ○ LT) : ○ LT ≔ match u [ ○. w ↦ match (w :○| _) [ t. y ↦ ○. y ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with indirectly recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
   
   [1]
 
@@ -297,7 +318,7 @@ recursively makes it permanent:
    ￫ error[E1715]
    ￭ command line fake-interact
    1 | def H : DomType ≔ data [ h. (_ : ?) ] solve 0 ≔ H def hbad (u : ○ H) : ○ H ≔ match u [ ○. w ↦ match (w :○| _) [ h. y ↦ ○. (h. y) ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with indirectly recursive constructors requires at least 'any'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
   
 
 A datatype defined inside a hole solution that mentions its enclosing constant
@@ -426,6 +447,119 @@ of a type that is itself an instance of the family.
   
   [1]
 
+A datatype with a direct occurrence and an unsolved hole is at least finitary, and
+might be worse.  Solving the hole without occurrences makes it finitary, as does
+solving it with exactly an instance of the family, while any other occurrence in
+the solution makes it indirect.
+
+  $ narya -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]' 2>&1 | tail -4
+   ￭ command line fake-interact
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with recursive constructors that might be indirectly recursive requires at least 'any'
+  
+
+  $ narya -v -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] solve 0 ≔ ⊥ def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]' 2>&1 | tail -3
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+
+  $ narya -v -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] solve 0 ≔ D def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]' 2>&1 | tail -4
+  
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+
+  $ narya -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] solve 0 ≔ D → D def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]' 2>&1 | tail -4
+   ￭ command line fake-interact
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D : DomType ≔ data [ z. | s. (_ : D) | h. (_ : ?) ] solve 0 ≔ D → D def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u | h. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+
+The same goes for a hole in an index of an instance of the family.
+
+  $ narya -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ data [ c. (_ : D ?) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | tail -4
+   ￭ command line fake-interact
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ data [ c. (_ : D ?) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with recursive constructors that might be indirectly recursive requires at least 'any'
+  
+
+  $ narya -v -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ data [ c. (_ : D ?) ] solve 0 ≔ A def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | tail -3
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+
+  $ narya -fake-interact 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ data [ c. (_ : D ?) ] solve 0 ≔ D A def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | tail -4
+   ￭ command line fake-interact
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ data [ c. (_ : D ?) ] solve 0 ≔ D A def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+
+A let-bound instance of the family is direct, but not if there is another occurrence
+in its indices.
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ let Z ≔ D A in data [ c. (_ : Z) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | tail -3
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ let Z ≔ D (D A) in data [ c. (_ : Z) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]'
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def ⊥ : DomType ≔ data [ ] def D (A : DomType) : DomType ≔ let Z ≔ D (D A) in data [ c. (_ : Z) ] def f (A :○| DomType) (u : ○ (D A)) : ○ (D A) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]
+
+Mutual recursion can be direct, as long as all the occurrences in the cycle are
+direct.
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def Ev : DomType ≔ data [ z. | s. (_ : Od) ] and Od : DomType ≔ data [ s. (_ : Ev) ] def f (u : ○ Ev) : ○ Ev ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u ] ]'
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def Ev : DomType ≔ data [ z. | s. (_ : Od) ] and Od : DomType ≔ data [ s. (_ : Ev → Ev) ] def f (u : ○ Ev) : ○ Ev ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u ] ]'
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def Ev : DomType ≔ data [ z. | s. (_ : Od) ] and Od : DomType ≔ data [ s. (_ : Ev → Ev) ] def f (u : ○ Ev) : ○ Ev ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | s. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def D : DomType ≔ let rec T : DomType ≔ data [ z. | c. (_ : T) ] in T def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | c. _ ↦ u ] ]'
+
+A higher-dimensional instance of the family is direct too.
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def D : DomType ≔ data [ z. | c. (x : D) (y : Id D x x) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | c. _ _ ↦ u ] ]'
+
+A datatype defined inside the argument type of a constructor is like a mutual
+companion of the outer one.
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def D : DomType ≔ data [ z. | c. (_ : data [ d. (_ : D) ]) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | c. _ ↦ u ] ]'
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def D : DomType ≔ data [ z. | c. (_ : data [ d. (_ : D → D) ]) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | c. _ ↦ u ] ]'
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def D : DomType ≔ data [ z. | c. (_ : data [ d. (_ : D → D) ]) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | c. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]
+
+An occurrence of the family hiding in another definition of the mutual block is
+found too.  It is indirect unless the other definition is exactly an instance of
+the family.
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def F : DomType ≔ D → D and D : DomType ≔ data [ z. | c. (_ : F) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | c. _ ↦ u ] ]'
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def F : DomType ≔ D → D and D : DomType ≔ data [ z. | c. (_ : F) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | c. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def F : DomType ≔ D and D : DomType ≔ data [ z. | c. (_ : F) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | c. _ ↦ u ] ]'
+
+A definition of the mutual block that is not part of a cycle doesn't matter.
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def G (A : DomType) : DomType ≔ A → A and D : DomType ≔ data [ z. | c. (_ : G DomType) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ z. ↦ u | c. _ ↦ u ] ]'
+
 The modality is named as the user writes it, so a renaming applies to the clause too.
 
   $ narya -v -e 'option modal ≔ functor (modalities ≔ c, transparent c ≔ any) axiom A : DomType'
@@ -472,3 +606,140 @@ The "about" command displays window modalities
   X u ↦ match u [ ▱. y ↦ match (y :▱| _) [ ○. x ↦ ▱○. x ] ]
     : (X :▱○| AType) (u : ▱ (○ X)) → ▱○ X
   
+
+An occurrence of a family defined by a case tree is an occurrence of the
+particular datatype it computes to, if it computes to one.  Thus here T t. is
+not recursive, as it refers only to T f.:
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ data [ d. (_ : T f.) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant B defined
+  
+   ￫ info[I0000]
+   ￮ constant T defined
+  
+   ￫ info[I0000]
+   ￮ constant test defined
+  
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ data [ d. (_ : B → T f.) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant B defined
+  
+   ￫ info[I0000]
+   ￮ constant T defined
+  
+   ￫ info[I0000]
+   ￮ constant test defined
+  
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ let Z ≔ T f. in data [ d. (_ : Z) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant B defined
+  
+   ￫ info[I0000]
+   ￮ constant T defined
+  
+   ￫ info[I0000]
+   ￮ constant test defined
+  
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def X : DomType ≔ data [ d. (_ : T t.) ] and T (b : B) : DomType ≔ match b [ f. ↦ data [ c. (_ : X) ] | t. ↦ data [ e. ] ] def test (u : ○ X) : ○ X ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant B defined
+  
+   ￫ info[I0000]
+   ￮ constants defined mutually:
+       X
+       T
+  
+   ￫ info[I0000]
+   ￮ constant test defined
+  
+
+But it is if it refers to itself, directly or through T f., or if the
+occurrence doesn't compute to a datatype:
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ data [ d. (_ : T t.) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant B defined
+  
+   ￫ info[I0000]
+   ￮ constant T defined
+  
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ data [ d. (_ : T t.) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
+  
+  [1]
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. (_ : T t.) ] | t. ↦ data [ d. (_ : T f.) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant B defined
+  
+   ￫ info[I0000]
+   ￮ constant T defined
+  
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. (_ : T t.) ] | t. ↦ data [ d. (_ : T f.) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
+  
+  [1]
+
+  $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ data [ d. (x : B) (_ : T x) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant B defined
+  
+   ￫ info[I0000]
+   ￮ constant T defined
+  
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ nonrecursive) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def B : DomType ≔ data [ t. | f. ] def T (b : B) : DomType ≔ match b [ f. ↦ data [ c. ] | t. ↦ data [ d. (x : B) (_ : T x) ] ] def test (u : ○ (T t.)) : ○ (T t.) ≔ match u [ ○. w ↦ match (w :○| _) [ d. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
+  
+  [1]

@@ -252,8 +252,8 @@ module Ordered = struct
     | Lookup : {
         result : [ `Var of level option * ('k, 'n) sface | `Field of 'field ];
         value : 'dom normal;
-        (* Whether the value of this (let-bound) variable contains occurrences of currently-being-defined constants (see Positivity); free variables are always clean. *)
-        dirt : Positivity.recursion;
+        (* The occurrences in the value of this (let-bound) variable of entities being defined (see Recursion); free variables are always clean. *)
+        dirt : Recursion.dirt;
         insert : ('a, 'modality, 'n, 'an) insert;
         modality : ('dom, 'modality, 'cod) Modality.t;
         plus : ('an, 'cod, 'm, 'mode, 'anm) plus_with_locks;
@@ -265,7 +265,7 @@ module Ordered = struct
     | Found : ('mode, 'b, 'field) lookup -> ('mode, 'b, 'field) looked_up
     | Aliased : {
         value : 'dom normal;
-        dirt : Positivity.recursion;
+        dirt : Recursion.dirt;
         modality : ('dom, 'modality, 'cod) Modality.t;
         plus : ('b, 'cod, 'm, 'mode, 'bm) plus_with_locks;
       }
@@ -520,9 +520,9 @@ module Ordered = struct
     let b = Binding.make (Some (n, 0)) { tm = var modality (n, 0) ty; ty = Lazy.from_val ty } in
     (cube_vis ctx modality x (CubeOf.singleton b), b)
 
-  (* Extend a context by one new variable with an assigned value.  The optional ?dirt records whether that value contains occurrences of currently-being-defined constants. *)
+  (* Extend a context by one new variable with an assigned value.  The optional ?dirt records the occurrences in that value of entities being defined. *)
   let ext_let : type dom modality mode a b.
-      ?dirt:Positivity.recursion ->
+      ?dirt:Recursion.dirt ->
       (mode, a, b) t ->
       (dom, modality, mode) Modality.t ->
       string option ->

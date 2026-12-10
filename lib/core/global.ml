@@ -16,6 +16,8 @@ type 'mode definition_args = {
   mode : 'mode Mode.t;
   ty : ('mode, 'mode emp, kinetic) term;
   tm : [ `Axiom | `Defined of ('mode, 'mode emp, potential) term ];
+  (* The edges out of the constant in the occurrence graph (see Recursion), once its definition has been checked; until then, it is unknown. *)
+  recursion : Recursion.summary option;
 }
 
 type definition = Definition : 'mode definition_args -> definition
@@ -58,6 +60,17 @@ let find_const c =
   | Some (Ok d) -> d
   | Some (Error e) -> fatal e
   | None -> fatal (Undefined_constant (PConstant c))
+
+(* The edges out of an entity in the occurrence graph, if they are known: not if it is still being checked, or is an unsolved hole, or is erroneous. *)
+let find_summary : Recursion.entity -> Recursion.summary option = function
+  | Const c -> (
+      match Constant.Table.find_opt c constants with
+      | Some (Ok (Definition { recursion; _ })) -> recursion
+      | _ -> None)
+  | Meta (Wrap m) -> (
+      match Metatable.find_opt m metas with
+      | Some (Ok { tm = `Defined _; recursion; _ }) -> recursion
+      | _ -> None)
 
 (* Similarly, look up a metavariable. *)
 let find_meta m =
@@ -138,13 +151,14 @@ let to_channel_origin chan origin flags =
   Constant.Table.to_channel_origin chan origin constants flags;
   Metatable.to_channel_origin chan origin metas flags
 
-let link_definition f (Definition { mode; ty; tm }) =
+let link_definition f (Definition { mode; ty; tm; recursion }) =
   let ty = Link.term f ty in
   let tm =
     match tm with
     | `Axiom -> `Axiom
     | `Defined tm -> `Defined (Link.term f tm) in
-  Definition { mode; ty; tm }
+  let recursion = Option.map (Link.recursion_summary f) recursion in
+  Definition { mode; ty; tm; recursion }
 
 type origin_entry =
   (definition, Code.t) Result.t Constant.Table.origin_entry * unit Metatable.origin_entry
@@ -177,16 +191,36 @@ let from_istream_origin f chan i =
 let add c d = consttable_add c (Ok d)
 
 (* Set the definition of an already-defined constant.  Only works on the current origin. *)
-let set : type mode. Constant.t -> mode Mode.t -> (mode, mode emp, potential) term -> unit =
- fun c m tm ->
+let set : type mode.
+    Constant.t ->
+    mode Mode.t ->
+    ?recursion:Recursion.summary ->
+    (mode, mode emp, potential) term ->
+    unit =
+ fun c m ?recursion tm ->
   match Constant.Table.find_opt c constants with
-  | Some (Ok (Definition { mode; ty; tm = _ })) -> (
+  | Some (Ok (Definition { mode; ty; tm = _; recursion = _ })) -> (
       match Mode.compare mode m with
       | Eq ->
           let tm = `Defined tm in
-          consttable_add c (Ok (Definition { mode; tm; ty }))
+          consttable_add c (Ok (Definition { mode; tm; ty; recursion }))
       | Neq -> fatal (Anomaly "Global.set: mode mismatch"))
   | _ -> fatal (Anomaly "Global.set: constant not defined")
+
+(* Replace the edges out of an entity in the occurrence graph, once its occurrences have been resolved (see Recursion).  We only replace edges that have already been stored, so as not to give any to an entity whose definition failed. *)
+let set_recursion : Recursion.entity -> Recursion.summary -> unit =
+ fun e s ->
+  match e with
+  | Const c -> (
+      match Constant.Table.find_opt c constants with
+      | Some (Ok (Definition ({ recursion = Some _; _ } as d))) ->
+          consttable_add c (Ok (Definition { d with recursion = Some s }))
+      | _ -> ())
+  | Meta (Wrap m) -> (
+      match Metatable.find_opt m metas with
+      | Some (Ok ({ recursion = Some _; _ } as d)) ->
+          metatable_add m (Ok { d with recursion = Some s })
+      | _ -> ())
 
 (* Add a new constant, but make it an error to access it. *)
 let add_error c e = consttable_add c (Error e)
@@ -195,11 +229,11 @@ let add_error c e = consttable_add c (Error e)
 let add_meta ?local m ~termctx ~ty ~tm ~energy =
   let tm = (tm :> [ `Defined of ('mode, 'b, 's) term | `Axiom | `Undefined ]) in
   metatable_add m
-    (Ok { tm; termctx; ty; energy; recursion = `Nonrecursive; owner = Meta.current_owner (); local })
+    (Ok { tm; termctx; ty; energy; recursion = None; owner = Meta.current_owner (); local })
 
 let add_meta_error m e = metatable_add m (Error e)
 
-(* Set the definition of a Global metavariable, required to already exist but not be defined.  The optional ?recursion argument records whether the definition contains occurrences of constants that were being defined when the metavariable was created (used when solving holes). *)
+(* Set the definition of a Global metavariable, required to already exist but not be defined.  The optional ?recursion argument records the edges out of it in the occurrence graph (see Recursion). *)
 let set_meta m ?termctx ?recursion tm =
   match Metatable.find_opt m metas with
   | Some (Ok d) ->
@@ -309,12 +343,12 @@ let add_hole m loc ~vars ~termctx ~ty ~status ~li ~ri ~stops =
              termctx;
              ty;
              energy = Status.energy status;
-             recursion = `Nonrecursive;
+             recursion = None;
              owner = Meta.current_owner ();
              local = None;
            });
       Holetable.add m
-        { status; vars; li; ri; stops; beingdefined = Positivity.beingdefined () }
+        { status; vars; li; ri; stops; beingdefined = Recursion.beingdefined () }
         holes;
       let s, e = Asai.Range.split loc in
       Speculable.set current_command
@@ -340,10 +374,10 @@ let with_definition : type mode a.
     a =
  fun c m tm f ->
   match Constant.Table.find_opt c constants with
-  | Some (Ok (Definition { mode; ty; _ }) as old) -> (
+  | Some (Ok (Definition { mode; ty; recursion; _ }) as old) -> (
       match Mode.compare mode m with
       | Eq ->
-          consttable_add c (Ok (Definition { mode; ty; tm }));
+          consttable_add c (Ok (Definition { mode; ty; tm; recursion }));
           Fun.protect ~finally:(fun () -> consttable_add c old) f
       | Neq -> fatal (Anomaly "Global.set: mode mismatch"))
   | Some (Error _ as old) ->
