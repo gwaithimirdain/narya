@@ -538,6 +538,22 @@ handling in Proof General."
                     (byte-to-position (+ cmd-start-bytes end-byte)))))))
             ;; We nil it out so that subsequent invisible commands won't see it.
             (setq narya-current-error-start nil))
+          ;; An "option" command that disagrees with a type theory fixed
+          ;; by commands that have since been retracted (or failed) can
+          ;; only succeed after restarting Narya, so we offer to do that.
+          ;; Other errors from "option" commands, such as a misplaced or
+          ;; second one, wouldn't be fixed by restarting.  We ask from a
+          ;; timer, since we are in a process filter here.
+          (when (string-match-p "error\\[E2327\\]" string)
+            (run-with-timer
+             0 nil
+             (lambda ()
+               (when (and (proof-shell-live-buffer)
+                          (not proof-shell-exit-in-progress)
+                          (y-or-n-p "The type theory can only be changed by restarting Narya.  Restart it? "))
+                 (narya-clear-error-highlights)
+                 (proof-shell-exit t)
+                 (message "Narya restarted: process the buffer again")))))
           (narya-display-response flags (substring string rstart rend)))
       ;; If no errors, proceed with normal processing.
       ;; Check for the goals marker in the output, setting positions to slice

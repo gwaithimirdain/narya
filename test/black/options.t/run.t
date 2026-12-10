@@ -523,6 +523,58 @@ So there can't be another "option" command...
      ^ 'option' must precede any other command and be unique
   0 6
 
+But when ProofGeneral retracts a whole buffer, the commands that fixed the type theory are
+undone, so an "option" command added at the top is at the start.  It is accepted if it agrees
+with the type theory they fixed, and then there still can't be another one.
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'undo 1' 'option modal ≔ trivial' 'option modal ≔ trivial' 'axiom A : Type' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+   ￮ 1 command undone
+   ￮ options set: higher observational type theory, modal ≔ trivial
+   1 | option modal ≔ trivial
+     ^ 'option' must precede any other command and be unique
+  0 6
+   ￮ axiom A assumed
+
+If it disagrees, it can only succeed after restarting Narya, which has its own error.  The
+same goes for a command that failed.
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'undo 1' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+   ￮ 1 command undone
+   1 | option parametric p ≔ 2
+     ^ the type theory was fixed by commands that have since been undone or that failed,
+       and can only be changed by restarting Narya:
+       theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names ((none) vs. refl,Id,ap)
+  0 6
+
+  $ printf '%s\n\f\n' 'axiom A : Typo' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
+   1 | axiom A : Typo
+     ^ unbound variable: Typo
+  10 14
+   1 | option parametric p ≔ 2
+     ^ the type theory was fixed by commands that have since been undone or that failed,
+       and can only be changed by restarting Narya:
+       theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names ((none) vs. refl,Id,ap)
+  0 6
+
+Only commands that are undone count: ProofGeneral doesn't tell Narya when it retracts a query,
+so after one that succeeded the "option" command may still be misplaced.
+
+  $ printf '%s\n\f\n' 'echo Type' 'option modal ≔ trivial' | narya -proofgeneral | pgfilter
+  Type
+    : Type
+   1 | option modal ≔ trivial
+     ^ 'option' must precede any other command and be unique
+  0 6
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'echo A' 'undo 1' 'option modal ≔ trivial' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+  A
+    : Type
+   ￮ 1 command undone
+   ￮ options set: higher observational type theory, modal ≔ trivial
+
 If it fails, it has no effect, and can be corrected.
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2 (external)' 'option parametric p ≔ 2' 'axiom A : Type' 'echo A⁽ᵖ⁾' | narya -proofgeneral | pgfilter

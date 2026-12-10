@@ -330,6 +330,7 @@ module Code = struct
     | Invalid_options : string list -> t
     | Inherited_options : string -> t
     | Option_not_at_start : t
+    | Options_fixed_by_undone : string list -> t
     | Option_clause_conflict : t
     | Discrete_direction : char * char option -> t
     | No_such_hole : int -> t
@@ -525,6 +526,7 @@ module Code = struct
     | Invalid_options _ -> Error
     | Inherited_options _ -> Warning
     | Option_not_at_start -> Error
+    | Options_fixed_by_undone _ -> Error
     | Option_clause_conflict -> Error
     | Discrete_direction _ -> Error
     | No_such_hole _ -> Error
@@ -735,6 +737,7 @@ module Code = struct
     | Option_clause_conflict -> "E2324"
     | Discrete_direction _ -> "E2325"
     | Inherited_options _ -> "E2326"
+    | Options_fixed_by_undone _ -> "E2327"
     (* chdir *)
     | Directory_changed _ -> "I2310"
     (* echo *)
@@ -1349,6 +1352,10 @@ module Code = struct
             "deprecated: %s inherits a parametric or modal type theory:@ give it an 'option' command"
             src
       | Option_not_at_start -> textf "'option' must precede any other command and be unique"
+      | Options_fixed_by_undone diffs ->
+          textf
+            "the type theory was fixed by commands that have since been undone or that failed,@ and can only be changed by restarting Narya:@ %s"
+            (String.concat ", " diffs)
       | Option_clause_conflict -> textf "'option' clause conflict"
       | Discrete_direction (named, Some declared) ->
           textf "'discrete' clause names direction %c, but the direction of parametricity is %c"
