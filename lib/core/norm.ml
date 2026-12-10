@@ -616,7 +616,7 @@ and bind_tuple : type dom modality mode k m a b.
       let build fa =
         match field with
         | Some fld -> (
-            (* As when evaluating a Field, the value being projected has its dimension further filtered by F, and the projection is degenerated back up again. *)
+            (* As when evaluating a Field (the Field-Neq case of eval), the value being projected has its dimension further filtered by F, and the projection is degenerated back up again.  But here we already have the full cube of evaluated terms, so we skip the step of cutting down the environment and evaluating.  We also act with the unit first, because the value being bound is not necessarily in a left-adjoint-locked context; instead the resulting bound variable will be right-adjoint-locked. *)
             let i = dom_sface fa in
             let (Has_filter ffilter) = Modality.filter left i in
             let (Plus hn) = D.plus n in
