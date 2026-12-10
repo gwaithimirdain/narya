@@ -414,28 +414,6 @@ let assign_tuple_pattern_fields (fields : string list)
         fatal ?loc:cloc (Extra_field_in_tuple_pattern None) in
   assign (List.filter (fun fld -> not (List.mem fld labeled)) fields) comps
 
-(* The component of a value for some field of its record type, as it would appear in a tuple, whose type is given by an environment and a tube of type arguments.  We return it with the name of the field.  The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction (see Norm.tuple_component).  Its type is also that of the corresponding component of a tuple, as in check_field. *)
-let assigned_field : type dom c m n mn.
-    (dom, kinetic) value ->
-    (dom, m, c) env ->
-    (m, n, mn) D.plus ->
-    (D.zero, mn, mn, dom normal) TubeOf.t ->
-    (dom * c * D.zero * n * has_eta) Term.CodatafieldAbwd.entry ->
-    string * dom assigned_field =
- fun tm env mn tyargs (Entry (fld, Codatafield (_, adj, plus_lock, Lower fldty))) ->
-  let m = dim_env env in
-  let (Adjunction { left; right; unit; _ }) = adj in
-  let mode = Modality.src right in
-  let ty =
-    Reporter.mortalize ~fallback:(fun () -> failed_type mode) @@ fun () ->
-    tyof_lower_codatafield (self_values adj tm tyargs) (self_tyargs adj tyargs) fld adj plus_lock
-      fldty env m mn ~key:`Nokey in
-  let ty = Lazy.from_val ty in
-  let tm =
-    Reporter.mortalize ~fallback:(fun () -> failed mode ty) @@ fun () ->
-    field_term left (act_value tm (id_deg D.zero) unit) fld (ins_zero m) in
-  (Field.to_string fld, Assigned_field (adj, Some fld, m, { tm; ty }))
-
 (* Assign a field to each component of a tuple pattern matched against a value, which must belong to a record type. *)
 let assign_tuple_fields : type dom a b.
     (dom, a, b) Ctx.t ->
@@ -453,10 +431,25 @@ let assign_tuple_fields : type dom a b.
           let fields =
             List.filter_map
               (fun (Term.CodatafieldAbwd.Entry
-                      (fld, Codatafield (_, Adjunction { left; _ }, _, Lower _)) as entry) ->
+                      ( fld,
+                        Codatafield
+                          (_, (Adjunction { left; right; unit; _ } as adj), plus_lock, Lower fldty)
+                      ) :
+                     (_ * _ * _ * _ * has_eta) Term.CodatafieldAbwd.entry) ->
                 let (Has_filter filter) = Modality.filter left m in
                 match Modality.filter_is_trivial m filter with
-                | Some Eq -> Some (assigned_field tm env mn tyargs entry)
+                | Some Eq ->
+                    let mode = Modality.src right in
+                    (* The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction (see Norm.tuple_component).  Its type is also that of the corresponding component of a tuple, as in check_field. *)
+                    let ty =
+                      Reporter.mortalize ~fallback:(fun () -> failed_type mode) @@ fun () ->
+                      tyof_lower_codatafield (self_values adj tm tyargs) (self_tyargs adj tyargs)
+                        fld adj plus_lock fldty env m mn ~key:`Nokey in
+                    let ty = Lazy.from_val ty in
+                    let tm =
+                      Reporter.mortalize ~fallback:(fun () -> failed mode ty) @@ fun () ->
+                      field_term left (act_value tm (id_deg D.zero) unit) fld (ins_zero m) in
+                    Some (Field.to_string fld, Assigned_field (adj, Some fld, m, { tm; ty }))
                 | None ->
                     List.iter
                       (fun ((lbl : string option located), _) ->
