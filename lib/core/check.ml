@@ -392,28 +392,6 @@ let rec tuple_pattern_labels : type a c.
         | Let_tuple pat -> pat.loc in
       (lbl, loc) :: tuple_pattern_labels rest
 
-(* Assign a field of a record type, given by the names of its fields in order, to each component of a tuple pattern, in the same way as for a tuple: the labeled components get the fields they are labeled with, and the unlabeled ones get the remaining fields in order.  Every field must be assigned to exactly one component.  We return the fields assigned to the components in textual order. *)
-let assign_tuple_pattern_fields (fields : string list)
-    (comps : (string option located * Asai.Range.t option) list) (loc : Asai.Range.t option) :
-    string list =
-  let labeled = List.filter_map (fun ((lbl : string option located), _) -> lbl.value) comps in
-  List.iter
-    (fun ((lbl : string option located), _) ->
-      match lbl.value with
-      | Some fld when not (List.mem fld fields) ->
-          fatal ?loc:lbl.loc (Extra_field_in_tuple_pattern (Some fld))
-      | _ -> ())
-    comps;
-  let rec assign unclaimed comps =
-    match (comps, unclaimed) with
-    | [], [] -> []
-    | [], fld :: _ -> fatal ?loc (Missing_field_in_tuple_pattern fld)
-    | ({ value = Some fld; loc = _ }, _) :: comps, _ -> fld :: assign unclaimed comps
-    | ({ value = None; loc = _ }, _) :: comps, fld :: unclaimed -> fld :: assign unclaimed comps
-    | ({ value = None; loc = _ }, cloc) :: _, [] ->
-        fatal ?loc:cloc (Extra_field_in_tuple_pattern None) in
-  assign (List.filter (fun fld -> not (List.mem fld labeled)) fields) comps
-
 (* Assign a field to each component of a tuple pattern matched against a value, which must belong to a record type. *)
 let assign_tuple_fields : type dom a b.
     (dom, a, b) Ctx.t ->
@@ -459,7 +437,26 @@ let assign_tuple_fields : type dom a b.
                       labels;
                     None)
               (Bwd.to_list fields) in
-          assign_tuple_pattern_fields (List.map fst fields) labels loc
+          let field_names = List.map fst fields in
+          let labeled =
+            List.filter_map (fun ((lbl : string option located), _) -> lbl.value) labels in
+          List.iter
+            (fun ((lbl : string option located), _) ->
+              match lbl.value with
+              | Some fld when not (List.mem fld field_names) ->
+                  fatal ?loc:lbl.loc (Extra_field_in_tuple_pattern (Some fld))
+              | _ -> ())
+            labels;
+          let rec assign unclaimed comps =
+            match (comps, unclaimed) with
+            | [], [] -> []
+            | [], fld :: _ -> fatal ?loc (Missing_field_in_tuple_pattern fld)
+            | ({ value = Some fld; loc = _ }, _) :: comps, _ -> fld :: assign unclaimed comps
+            | ({ value = None; loc = _ }, _) :: comps, fld :: unclaimed ->
+                fld :: assign unclaimed comps
+            | ({ value = None; loc = _ }, cloc) :: _, [] ->
+                fatal ?loc:cloc (Extra_field_in_tuple_pattern None) in
+          assign (List.filter (fun fld -> not (List.mem fld labeled)) field_names) labels
           |> List.map (fun fld -> List.assoc fld fields)
       | None -> fatal ?loc (Tuple_pattern_at_nonrecord (PVal (ctx, ty))))
   | _ -> fatal ?loc (Tuple_pattern_at_nonrecord (PVal (ctx, ty)))
