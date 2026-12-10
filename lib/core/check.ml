@@ -1530,7 +1530,18 @@ and bind_tuple_components : type dom modality mode a b c.
       let (Bound_component (ctx, component)) = bind_tuple_component dirt cmodality ctx nf comp in
       let (Bound_tuple (ctx, rest)) = bind_tuple_components dirt modality ctx fields rest in
       Bound_tuple
-        (ctx, Bind_field { label = label.value; field; comp = comp_right; component; rest })
+        ( ctx,
+          Bind_field
+            {
+              label =
+                (match label.value with
+                | Some _ -> `Labeled
+                | None -> `Unlabeled);
+              field;
+              comp = comp_right;
+              component;
+              rest;
+            } )
   | _ -> fatal (Anomaly "wrong number of fields in tuple pattern")
 
 and bind_tuple_component : type dom modality mode a b c.

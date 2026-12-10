@@ -26,8 +26,8 @@ type (_, _, _, _, _) tuple_binder =
   | Bind_end : ('dom, 'modality, 'mode, 'a, 'a) tuple_binder
   (* As for a component of a tuple, the component for a modal field with adjunction F ⊣ G lives behind a further lock by G, so it is annotated by the composite of the modality of the whole value with G. *)
   | Bind_field : {
-      (* The label written by the user, if any, stored only for display. *)
-      label : string option;
+      (* Whether the user labeled the component, stored only for display.  The label itself is the name of the field. *)
+      label : [ `Labeled | `Unlabeled ];
       field : ('dom, 'g, 'gdom) bound_field;
       comp : ('gdom, 'g, 'dom, 'modality, 'mode, 'gmodality) Modality.comp;
       component : ('gdom, 'gmodality, 'mode, 'a, 'b) component_binder;
