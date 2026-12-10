@@ -1477,41 +1477,6 @@ and synth_or_check_let : type mode a b c s p.
           (total sbody, Not_none sbodyty)
       | None, _ -> fatal_or nosynth (Nonsynthesizing "let-expression without synthesizing body"))
 
-(* Bind the variables of a tuple pattern to the components of a value, which lives in the context locked by the given modality, or is None if it failed to typecheck.  The "dirt" of all the variables is that of the value.  If the pattern doesn't match the type of the value, we report that and bind all the variables to failed values, so as to go on checking the body. *)
-and bind_tuple_pattern : type dom modality mode a b c.
-    Positivity.recursion ->
-    (dom, modality, mode) Modality.t ->
-    (mode, a, b) Ctx.t ->
-    dom normal option ->
-    (a, c) Raw.tuple_pattern located ->
-    (dom, modality, mode, c, b) bound_tuple =
- fun dirt modality ctx nf pat ->
-  let labels = tuple_pattern_labels pat.value in
-  let mode = Modality.src modality in
-  let all_failed () =
-    List.map
-      (fun (fld, _) ->
-        Assigned_field
-          ( Modalcell.id_adjunction mode,
-            Option.map (fun fld -> Field.intern fld D.zero) fld.value,
-            D.zero,
-            failed_normal mode ))
-      labels in
-  let fields =
-    match nf with
-    | None -> all_failed ()
-    | Some { tm; ty } -> (
-        Reporter.mortalize ~fallback:all_failed @@ fun () ->
-        let (Locked (_, lctx)) = Ctx.lock ctx modality in
-        let ty = Lazy.force ty in
-        match view_type ty "bind_tuple_pattern" with
-        | Canonical (_, Codata { env; fields; eta = Eta; _ }, ins, tyargs) -> (
-            match is_id_ins ins with
-            | Some mn -> assign_tuple_fields tm env fields mn tyargs labels pat.loc
-            | None -> fatal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lctx, ty))))
-        | _ -> fatal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lctx, ty)))) in
-  bind_let_patterns dirt modality ctx fields pat.value
-
 and bind_let_patterns : type dom modality mode a b c.
     Positivity.recursion ->
     (dom, modality, mode) Modality.t ->
@@ -1545,15 +1510,39 @@ and bind_let_pattern : type dom modality mode a b c.
     (dom, modality, mode, c, b) bound_component =
  fun dirt modality ctx nf comp ->
   match comp with
-  | Let_tuple pat ->
-      let (Bound_tuple (ctx, binder)) = bind_tuple_pattern dirt modality ctx nf pat in
-      Bound_component (ctx, Bind_tuple binder)
   | Let_var x ->
       let ctx =
         match nf with
         | Some nf -> Ctx.ext_let ~dirt ctx modality x.value nf
         | None -> Ctx.ext_failed_let ctx modality x.value in
       Bound_component (ctx, Bind_var x.value)
+  | Let_tuple pat ->
+      let labels = tuple_pattern_labels pat.value in
+      let mode = Modality.src modality in
+      let all_failed () =
+        List.map
+          (fun (fld, _) ->
+            Assigned_field
+              ( Modalcell.id_adjunction mode,
+                Option.map (fun fld -> Field.intern fld D.zero) fld.value,
+                D.zero,
+                failed_normal mode ))
+          labels in
+      let fields =
+        match nf with
+        | None -> all_failed ()
+        | Some { tm; ty } -> (
+            Reporter.mortalize ~fallback:all_failed @@ fun () ->
+            let (Locked (_, lctx)) = Ctx.lock ctx modality in
+            let ty = Lazy.force ty in
+            match view_type ty "bind_tuple_pattern" with
+            | Canonical (_, Codata { env; fields; eta = Eta; _ }, ins, tyargs) -> (
+                match is_id_ins ins with
+                | Some mn -> assign_tuple_fields tm env fields mn tyargs labels pat.loc
+                | None -> fatal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lctx, ty))))
+            | _ -> fatal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lctx, ty)))) in
+      let (Bound_tuple (ctx, binder)) = bind_let_patterns dirt modality ctx fields pat.value in
+      Bound_component (ctx, Bind_tuple binder)
 
 and synth_or_check_letrec : type mode a b c ac s p.
     ?nosynth:Code.t Asai.Diagnostic.t ->
