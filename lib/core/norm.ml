@@ -489,10 +489,10 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
         Hashtbl.add pitbl (SFace_of fab) { tm; ty = Lazy.from_val ty } in
       CubeOf.iter_faces mn { it };
       Val (Hashtbl.find pitbl (SFace_of (id_sface mn))).tm
-  | Let (_, Modal (modality, al, v), body) ->
+  | Let (x, Modal (modality, al, v), body) ->
       let (Has_filter fm) = Modality.filter modality (dim_env env) in
       let values = eval_let_value env fm al v in
-      eval (bind_component env fm values (Bind_var None)) body
+      eval (bind_component env fm values (Bind_var x)) body
   (* The value of a let-binding of a tuple pattern is evaluated just like that of an ordinary one, and shared by all its projections. *)
   | Let_tuple { modality; plus_lock; tm; binder; body } ->
       let (Has_filter fm) = Modality.filter modality (dim_env env) in
