@@ -414,27 +414,6 @@ let assign_tuple_pattern_fields (fields : string list)
         fatal ?loc:cloc (Extra_field_in_tuple_pattern None) in
   assign (List.filter (fun fld -> not (List.mem fld labeled)) fields) comps
 
-(* The fields of a record type that are present at substitution dimension m.  As in a tuple, a modal field whose left adjoint is nonparametric disappears at a dimension that it filters nontrivially, so it must be omitted from a tuple pattern; naming it explicitly is an error. *)
-let present_fields : type mode a n m.
-    m D.t ->
-    (mode * a * D.zero * n * has_eta) Term.CodatafieldAbwd.entry list ->
-    (string option located * Asai.Range.t option) list ->
-    (mode * a * D.zero * n * has_eta) Term.CodatafieldAbwd.entry list =
- fun m entries comps ->
-  List.filter
-    (fun (Term.CodatafieldAbwd.Entry (fld, Codatafield (_, Adjunction { left; _ }, _, _))) ->
-      let (Has_filter filter) = Modality.filter left m in
-      match Modality.filter_is_trivial m filter with
-      | Some Eq -> true
-      | None ->
-          List.iter
-            (fun ((lbl : string option located), _) ->
-              if lbl.value = Some (Field.to_string fld) then
-                fatal ?loc:lbl.loc (Extra_filtered_field_in_tuple (Field.to_string fld, left)))
-            comps;
-          false)
-    entries
-
 (* The component of a value for some field of its record type, as it would appear in a tuple, whose type is given by an environment and a tube of type arguments.  We return it with the name of the field.  The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction (see Norm.tuple_component).  Its type is also that of the corresponding component of a tuple, as in check_field. *)
 let assigned_field : type dom c m n mn.
     (dom, kinetic) value ->
@@ -469,8 +448,24 @@ let assign_tuple_fields : type dom a b.
   | Canonical (_, Codata { eta = Eta; env; fields; _ }, ins, tyargs) -> (
       match is_id_ins ins with
       | Some mn ->
-          let entries = present_fields (dim_env env) (Bwd.to_list fields) labels in
-          let fields = List.map (assigned_field tm env mn tyargs) entries in
+          (* A modal field whose left adjoint is nonparametric disappears at a dimension that it filters nontrivially, so it must be omitted from a tuple pattern. *)
+          let m = dim_env env in
+          let fields =
+            List.filter_map
+              (fun (Term.CodatafieldAbwd.Entry
+                      (fld, Codatafield (_, Adjunction { left; _ }, _, Lower _)) as entry) ->
+                let (Has_filter filter) = Modality.filter left m in
+                match Modality.filter_is_trivial m filter with
+                | Some Eq -> Some (assigned_field tm env mn tyargs entry)
+                | None ->
+                    List.iter
+                      (fun ((lbl : string option located), _) ->
+                        if lbl.value = Some (Field.to_string fld) then
+                          fatal ?loc:lbl.loc
+                            (Extra_filtered_field_in_tuple (Field.to_string fld, left)))
+                      labels;
+                    None)
+              (Bwd.to_list fields) in
           assign_tuple_pattern_fields (List.map fst fields) labels loc
           |> List.map (fun fld -> List.assoc fld fields)
       | None -> fatal ?loc (Tuple_pattern_at_nonrecord (PVal (ctx, ty))))
