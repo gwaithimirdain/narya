@@ -134,6 +134,8 @@ let get () =
   | Some t -> t
   | None -> failwith "type theory options not yet fixed"
 
-(* Whether the option block of the current source -- its "option" command, if any, which must come before any command that depends on the type theory -- is still open.  This is versioned so that each file has its own, and interactive instants inherit it from the previous one. *)
-let state : [ `Open | `Closed ] Versioned.t =
+(* Whether the option block of the current source -- its "option" command, if any, which must come before any command that depends on the type theory -- is still open, and if not, what closed it.  This is versioned so that each file has its own, and interactive instants inherit it from the previous one.
+
+   Interactively, what closed it matters, because the block can be closed by commands that have since been undone, as when ProofGeneral retracts a whole buffer.  Then an "option" command at the start isn't misplaced, though the type theory can't change any more.  The block is closed by an "option" command ([`Option]), or by a command that depends on the type theory ([`Command]).  Since an "option" command and a query (such as "echo") don't move to a new instant, after either of them we are still at the same instant but the block wasn't closed by an undone command; and ProofGeneral doesn't tell us when it retracts a query, so it might still precede a later "option" command.  So a query that succeeds after closing the block marks it as closed by a query ([`Query]). *)
+let state : [ `Open | `Closed of [ `Option | `Command | `Query ] ] Versioned.t =
   Versioned.make ~default:(fun () -> `Open) ~inherit_values:true

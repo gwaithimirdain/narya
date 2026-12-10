@@ -232,15 +232,26 @@ let end_option_block (declared : Options.t Asai.Range.located option) =
     | None, Some role -> `Omitted role
     | None, None -> `None in
   fix_source_options ~source declared;
-  Versioned.set Options.state `Closed
+  Versioned.set Options.state
+    (`Closed
+       (match declared with
+       | `Some _ -> `Option
+       | `None | `Omitted _ -> `Command))
 
 (* Execute an "option" command, given the options it specifies.  Since there is only one, it fixes the type theory at once. *)
 let declare_option (opts : Options.t Asai.Range.located) =
-  match Versioned.get Options.state with
-  | `Closed -> fatal ?loc:opts.loc Option_not_at_start
-  | `Open ->
+  match (Versioned.get Options.state, Origin.current (), Options.installed ()) with
+  | `Open, _, _ ->
       end_option_block (Some opts);
       emit (Options_set opts.value)
+  (* Interactively, if the option block was closed by commands that have all been undone (see Options.state), this "option" command is at the start, so it is accepted if it agrees with the type theory in force.  If it doesn't, restarting Narya would let it succeed, so we report that with an error of its own, which ProofGeneral can respond to by offering to restart. *)
+  | `Closed `Command, Instant i, Some current when i = Instant.of_int 0 -> (
+      match Options.disagreements opts.value current with
+      | [] ->
+          Versioned.set Options.state (`Closed `Option);
+          emit (Options_set opts.value)
+      | ds -> fatal ?loc:opts.loc (Options_fixed_by_undone ds))
+  | `Closed _, _, _ -> fatal ?loc:opts.loc Option_not_at_start
 
 (* How a source treats the end of its option block.  Files and strings end it at the end of the source if not before.  Interactive and ProofGeneral input arrives one command at a time, each a separate source, so its option block can only end with an "option" command or a command that depends on the type theory. *)
 type block = [ `File | `String | `Interactive ]
@@ -249,7 +260,7 @@ type block = [ `File | `String | `Interactive ]
 let before_theory () =
   match Versioned.get Options.state with
   | `Open -> Some (fun () -> end_option_block None)
-  | `Closed -> None
+  | `Closed _ -> None
 
 (* Fix the type theory, if it hasn't been fixed already.  This is for when there is no input at all, and as a fallback for commands that are executed without having been parsed by a parser that ends the option block. *)
 let fix_options () =
@@ -588,5 +599,16 @@ and execute_command cmd =
   (* Any command that depends on the type theory ends the source's option block and fixes the type theory.  Normally the parser has already done that, before parsing the command (see before_theory). *)
   if (not (Parser.Command.precedes_theory cmd)) && Versioned.get Options.state = `Open then
     end_option_block None;
-  try Parser.Command.execute ~action_taken ~get_file ~declare_option cmd
-  with Failure str -> fatal (Anomaly ("failure: " ^ str))
+  let before = Origin.current () in
+  let result =
+    try Parser.Command.execute ~action_taken ~get_file ~declare_option cmd
+    with Failure str -> fatal (Anomaly ("failure: " ^ str)) in
+  (* A query that succeeds at the instant where a command closed the option block marks it as closed by a query, since ProofGeneral won't tell us if the query is retracted (see Options.state).  We recognize a query by its staying at the same instant. *)
+  (match Origin.current () with
+  | Instant _ as now
+    when now = before
+         && (not (Parser.Command.precedes_theory cmd))
+         && Versioned.get Options.state = `Closed `Command ->
+      Versioned.set Options.state (`Closed `Query)
+  | _ -> ());
+  result
