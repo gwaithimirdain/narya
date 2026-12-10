@@ -392,74 +392,66 @@ let rec tuple_pattern_labels : type a c.
         | Let_tuple pat -> pat.loc in
       (lbl, loc) :: tuple_pattern_labels rest
 
-(* Assign a field to each component of a tuple pattern matched against a value, which must belong to a record type. *)
-let assign_tuple_fields : type dom a b.
-    (dom, a, b) Ctx.t ->
-    dom normal ->
+(* Assign a field to each component of a tuple pattern matched against a value, which belongs to the fully instantiated record type given by the codatatype, dimension sum, and instantiation arguments. *)
+let assign_tuple_fields : type dom m n mn a.
+    (dom, kinetic) value ->
+    (dom, m, n, a, has_eta) codata_args ->
+    (m, n, mn) D.plus ->
+    (D.zero, mn, mn, dom normal) TubeOf.t ->
     (string option located * Asai.Range.t option) list ->
     Asai.Range.t option ->
     dom assigned_field list =
- fun ctx { tm; ty = (lazy ty) } labels loc ->
-  match view_type ty "assign_tuple_fields" with
-  | Canonical (_, Codata { eta = Eta; env; fields; _ }, ins, tyargs) -> (
-      match is_id_ins ins with
-      | Some mn ->
-          (* A modal field whose left adjoint is nonparametric disappears at a dimension that it filters nontrivially, so it must be omitted from a tuple pattern. *)
-          let m = dim_env env in
-          let fields =
-            List.filter_map
-              (fun (Term.CodatafieldAbwd.Entry
-                      ( fld,
-                        Codatafield
-                          (_, (Adjunction { left; right; unit; _ } as adj), plus_lock, Lower fldty)
-                      ) :
-                     (_ * _ * _ * _ * has_eta) Term.CodatafieldAbwd.entry) ->
-                let (Has_filter filter) = Modality.filter left m in
-                match Modality.filter_is_trivial m filter with
-                | Some Eq ->
-                    let mode = Modality.src right in
-                    (* The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction (see Norm.tuple_component).  Its type is also that of the corresponding component of a tuple, as in check_field. *)
-                    let ty =
-                      Reporter.mortalize ~fallback:(fun () -> failed_type mode) @@ fun () ->
-                      tyof_lower_codatafield (self_values adj tm tyargs) (self_tyargs adj tyargs)
-                        fld adj plus_lock fldty env m mn ~key:`Nokey in
-                    let ty = Lazy.from_val ty in
-                    let tm =
-                      Reporter.mortalize ~fallback:(fun () -> failed mode ty) @@ fun () ->
-                      field_term left (act_value tm (id_deg D.zero) unit) fld (ins_zero m) in
-                    Some (Field.to_string fld, Assigned_field (adj, Some fld, m, { tm; ty }))
-                | None ->
-                    List.iter
-                      (fun ((lbl : string option located), _) ->
-                        if lbl.value = Some (Field.to_string fld) then
-                          fatal ?loc:lbl.loc
-                            (Extra_filtered_field_in_tuple (Field.to_string fld, left)))
-                      labels;
-                    None)
-              (Bwd.to_list fields) in
-          let field_names = List.map fst fields in
-          let labeled =
-            List.filter_map (fun ((lbl : string option located), _) -> lbl.value) labels in
-          List.iter
-            (fun ((lbl : string option located), _) ->
-              match lbl.value with
-              | Some fld when not (List.mem fld field_names) ->
-                  fatal ?loc:lbl.loc (Extra_field_in_tuple_pattern (Some fld))
-              | _ -> ())
-            labels;
-          let rec assign unclaimed comps =
-            match (comps, unclaimed) with
-            | [], [] -> []
-            | [], fld :: _ -> fatal ?loc (Missing_field_in_tuple_pattern fld)
-            | ({ value = Some fld; loc = _ }, _) :: comps, _ -> fld :: assign unclaimed comps
-            | ({ value = None; loc = _ }, _) :: comps, fld :: unclaimed ->
-                fld :: assign unclaimed comps
-            | ({ value = None; loc = _ }, cloc) :: _, [] ->
-                fatal ?loc:cloc (Extra_field_in_tuple_pattern None) in
-          assign (List.filter (fun fld -> not (List.mem fld labeled)) field_names) labels
-          |> List.map (fun fld -> List.assoc fld fields)
-      | None -> fatal ?loc (Tuple_pattern_at_nonrecord (PVal (ctx, ty))))
-  | _ -> fatal ?loc (Tuple_pattern_at_nonrecord (PVal (ctx, ty)))
+ fun tm { env; fields; _ } mn tyargs labels loc ->
+  (* A modal field whose left adjoint is nonparametric disappears at a dimension that it filters nontrivially, so it must be omitted from a tuple pattern. *)
+  let m = dim_env env in
+  let fields =
+    List.filter_map
+      (fun (Term.CodatafieldAbwd.Entry
+              ( fld,
+                Codatafield (_, (Adjunction { left; right; unit; _ } as adj), plus_lock, Lower fldty)
+              ) :
+             (_ * _ * _ * _ * has_eta) Term.CodatafieldAbwd.entry) ->
+        let (Has_filter filter) = Modality.filter left m in
+        match Modality.filter_is_trivial m filter with
+        | Some Eq ->
+            let mode = Modality.src right in
+            (* The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction (see Norm.tuple_component).  Its type is also that of the corresponding component of a tuple, as in check_field. *)
+            let ty =
+              Reporter.mortalize ~fallback:(fun () -> failed_type mode) @@ fun () ->
+              tyof_lower_codatafield (self_values adj tm tyargs) (self_tyargs adj tyargs) fld adj
+                plus_lock fldty env m mn ~key:`Nokey in
+            let ty = Lazy.from_val ty in
+            let tm =
+              Reporter.mortalize ~fallback:(fun () -> failed mode ty) @@ fun () ->
+              field_term left (act_value tm (id_deg D.zero) unit) fld (ins_zero m) in
+            Some (Field.to_string fld, Assigned_field (adj, Some fld, m, { tm; ty }))
+        | None ->
+            List.iter
+              (fun ((lbl : string option located), _) ->
+                if lbl.value = Some (Field.to_string fld) then
+                  fatal ?loc:lbl.loc (Extra_filtered_field_in_tuple (Field.to_string fld, left)))
+              labels;
+            None)
+      (Bwd.to_list fields) in
+  let field_names = List.map fst fields in
+  let labeled = List.filter_map (fun ((lbl : string option located), _) -> lbl.value) labels in
+  List.iter
+    (fun ((lbl : string option located), _) ->
+      match lbl.value with
+      | Some fld when not (List.mem fld field_names) ->
+          fatal ?loc:lbl.loc (Extra_field_in_tuple_pattern (Some fld))
+      | _ -> ())
+    labels;
+  let rec assign unclaimed comps =
+    match (comps, unclaimed) with
+    | [], [] -> []
+    | [], fld :: _ -> fatal ?loc (Missing_field_in_tuple_pattern fld)
+    | ({ value = Some fld; loc = _ }, _) :: comps, _ -> fld :: assign unclaimed comps
+    | ({ value = None; loc = _ }, _) :: comps, fld :: unclaimed -> fld :: assign unclaimed comps
+    | ({ value = None; loc = _ }, cloc) :: _, [] ->
+        fatal ?loc:cloc (Extra_field_in_tuple_pattern None) in
+  assign (List.filter (fun fld -> not (List.mem fld labeled)) field_names) labels
+  |> List.map (fun fld -> List.assoc fld fields)
 
 (* In HOTT mode, the user isn't allowed to define gel-types, so we bail out at typechecking time if we detect one.  But in parametricity mode, and when bootstrapping the definition of glue, we set this flag to true. *)
 let gel_ok = ref false
@@ -1507,10 +1499,16 @@ and bind_tuple_pattern : type dom modality mode a b c.
   let fields =
     match nf with
     | None -> all_failed ()
-    | Some nf ->
+    | Some { tm; ty } -> (
         Reporter.mortalize ~fallback:all_failed @@ fun () ->
         let (Locked (_, lctx)) = Ctx.lock ctx modality in
-        assign_tuple_fields lctx nf labels pat.loc in
+        let ty = Lazy.force ty in
+        match view_type ty "bind_tuple_pattern" with
+        | Canonical (_, Codata ({ eta = Eta; _ } as codata_args), ins, tyargs) -> (
+            match is_id_ins ins with
+            | Some mn -> assign_tuple_fields tm codata_args mn tyargs labels pat.loc
+            | None -> fatal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lctx, ty))))
+        | _ -> fatal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lctx, ty)))) in
   bind_let_patterns dirt modality ctx fields pat.value
 
 and bind_let_patterns : type dom modality mode a b c.
