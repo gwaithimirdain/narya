@@ -586,26 +586,7 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
       | Potential -> Realize tm)
   | Overflow -> fatal (Anomaly "evaluating a term truncated for display")
 
-(* Extend an environment by the variables of a tuple pattern, given the cube of values that the pattern is bound to. *)
-and bind_tuple : type dom modality mode k m a b.
-    (mode, m, a) env ->
-    (dom, modality, mode, k, m) Modality.filter_dim ->
-    (k, (dom, kinetic) lazy_eval) CubeOf.t ->
-    (dom, modality, mode, a, b) tuple_binder ->
-    (mode, m, b) env =
- fun env filter values binder ->
-  match binder with
-  | Bind_end -> env
-  | Bind_field { adj; field; dim; comp; component; rest; _ } ->
-      let g = Modalcell.adj_right adj in
-      let (Has_filter gfilter) = Modality.filter g (CubeOf.dim values) in
-      let env =
-        bind_component env
-          (Modality.filter_comp comp filter gfilter)
-          (tuple_component values adj field dim gfilter)
-          component in
-      bind_tuple env filter values rest
-
+(* Extend an environment by a component binder in a possibly-tuple pattern, given the cube of values that the pattern is bound to. *)
 and bind_component : type dom modality mode k m a b.
     (mode, m, a) env ->
     (dom, modality, mode, k, m) Modality.filter_dim ->
@@ -617,44 +598,46 @@ and bind_component : type dom modality mode k m a b.
   | Bind_tuple binder -> bind_tuple env filter values binder
   | Bind_var _ -> Ext { env; plus = D.plus_zero (CubeOf.dim values); filter; values = `Lazy values }
 
-(* The cube of components of a cube of values for some field of their record type.  As for a component of a tuple, the component for a modal field with adjunction F ⊣ G lives behind a lock by G, so its dimension is filtered by G.  It is the projection with F of the value transported along the unit of the adjunction, which is a key from the identity to the composite of the locks by G and F.  For ordinary fields, the filters and the unit are all trivial. *)
-and tuple_component : type dom g gdom f j k n.
+(* Extend an environment by the variables of a tuple pattern, given the cube of values that the pattern is bound to. *)
+and bind_tuple : type dom modality mode k m a b.
+    (mode, m, a) env ->
+    (dom, modality, mode, k, m) Modality.filter_dim ->
     (k, (dom, kinetic) lazy_eval) CubeOf.t ->
-    (dom, f, g, gdom) Modalcell.adjunction ->
-    D.zero Field.t option ->
-    n D.t ->
-    (gdom, g, dom, j, k) Modality.filter_dim ->
-    (j, (gdom, kinetic) lazy_eval) CubeOf.t =
- fun values (Adjunction { left; right; unit; _ }) field n gfilter ->
-  let k = CubeOf.dim values in
-  let j = Modality.filtered k gfilter in
-  match field with
-  | None ->
-      let failed = ready (Val (failed_untyped (Modality.src right))) in
-      CubeOf.build j { build = (fun _ -> failed) }
-  | Some fld ->
-      CubeOf.build j
-        {
-          build =
-            (fun fa ->
-              (* As when evaluating a Field, the value being projected has its dimension further filtered by F, and the projection is degenerated back up again. *)
-              let i = dom_sface fa in
-              let (Has_filter ffilter) = Modality.filter left i in
-              let (Plus hn) = D.plus n in
-              let face =
-                comp_opt_sface
-                  (Modality.sface_of_filter k gfilter)
-                  (comp_opt_sface (opt_of_sface fa) (Modality.sface_of_filter i ffilter)) in
-              match sface_of_opt face with
-              | Some face ->
-                  let value = act_lazy_eval (CubeOf.find values face) (id_deg D.zero) unit in
-                  let ins = ins_zero (D.plus_out (Modality.filtered i ffilter) hn) in
-                  act_lazy_eval (field_lazy left value fld ins)
-                    (Modality.deg_of_filter i ffilter)
-                    (Modalcell.id2 (Modality.src right))
-              (* As for lookup of a variable, but this is an error only if the component is actually used. *)
-              | None -> defer (fun () -> fatal (Invalid_mode_theory "uncanceled dummy endpoints")));
-        }
+    (dom, modality, mode, a, b) tuple_binder ->
+    (mode, m, b) env =
+ fun env filter values binder ->
+  match binder with
+  | Bind_end -> env
+  | Bind_field
+      { adj = Adjunction { left; right; unit; _ }; field; dim = n; comp; component; rest; _ } ->
+      let (Has_filter gfilter) = Modality.filter right (CubeOf.dim values) in
+      let k = CubeOf.dim values in
+      let j = Modality.filtered k gfilter in
+      let build fa =
+        match field with
+        | Some fld -> (
+            (* As when evaluating a Field, the value being projected has its dimension further filtered by F, and the projection is degenerated back up again. *)
+            let i = dom_sface fa in
+            let (Has_filter ffilter) = Modality.filter left i in
+            let (Plus hn) = D.plus n in
+            let face =
+              comp_opt_sface
+                (Modality.sface_of_filter k gfilter)
+                (comp_opt_sface (opt_of_sface fa) (Modality.sface_of_filter i ffilter)) in
+            match sface_of_opt face with
+            | Some face ->
+                let value = act_lazy_eval (CubeOf.find values face) (id_deg D.zero) unit in
+                let ins = ins_zero (D.plus_out (Modality.filtered i ffilter) hn) in
+                act_lazy_eval (field_lazy left value fld ins)
+                  (Modality.deg_of_filter i ffilter)
+                  (Modalcell.id2 (Modality.src right))
+            (* As for lookup of a variable, but this is an error only if the component is actually used. *)
+            | None -> defer (fun () -> fatal (Invalid_mode_theory "uncanceled dummy endpoints")))
+        | None -> ready (Val (failed_untyped (Modality.src right))) in
+      let field_values = CubeOf.build j { build } in
+      let env =
+        bind_component env (Modality.filter_comp comp filter gfilter) field_values component in
+      bind_tuple env filter values rest
 
 and eval_with_boundary : type mode m a.
     (mode, m, a) env -> (mode, a, kinetic) term -> (m, (mode, kinetic) value) CubeOf.t =
