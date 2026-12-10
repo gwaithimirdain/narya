@@ -395,13 +395,14 @@ let rec tuple_pattern_labels : type a c.
 (* Assign a field to each component of a tuple pattern matched against a value, which belongs to the fully instantiated record type given by the codatatype, dimension sum, and instantiation arguments. *)
 let assign_tuple_fields : type dom m n mn a.
     (dom, kinetic) value ->
-    (dom, m, n, a, has_eta) codata_args ->
+    (dom, m, a) env ->
+    (dom * a * D.zero * n * has_eta) Term.CodatafieldAbwd.t ->
     (m, n, mn) D.plus ->
     (D.zero, mn, mn, dom normal) TubeOf.t ->
     (string option located * Asai.Range.t option) list ->
     Asai.Range.t option ->
     dom assigned_field list =
- fun tm { env; fields; _ } mn tyargs labels loc ->
+ fun tm env fields mn tyargs labels loc ->
   (* A modal field whose left adjoint is nonparametric disappears at a dimension that it filters nontrivially, so it must be omitted from a tuple pattern. *)
   let m = dim_env env in
   let fields =
@@ -1504,9 +1505,9 @@ and bind_tuple_pattern : type dom modality mode a b c.
         let (Locked (_, lctx)) = Ctx.lock ctx modality in
         let ty = Lazy.force ty in
         match view_type ty "bind_tuple_pattern" with
-        | Canonical (_, Codata ({ eta = Eta; _ } as codata_args), ins, tyargs) -> (
+        | Canonical (_, Codata { env; fields; eta = Eta; _ }, ins, tyargs) -> (
             match is_id_ins ins with
-            | Some mn -> assign_tuple_fields tm codata_args mn tyargs labels pat.loc
+            | Some mn -> assign_tuple_fields tm env fields mn tyargs labels pat.loc
             | None -> fatal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lctx, ty))))
         | _ -> fatal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lctx, ty)))) in
   bind_let_patterns dirt modality ctx fields pat.value
