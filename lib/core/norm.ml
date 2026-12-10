@@ -629,7 +629,6 @@ and bind_component : type dom modality mode k m a b.
     (mode, m, b) env =
  fun env filter values component ->
   match component with
-  | Bind_blank -> env
   | Bind_tuple binder -> bind_tuple env filter values binder
   | Bind_var _ -> Ext { env; plus = D.plus_zero (CubeOf.dim values); filter; values = `Lazy values }
 

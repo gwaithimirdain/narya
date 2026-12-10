@@ -35,12 +35,11 @@ type (_, _, _, _, _) tuple_binder =
     }
       -> ('dom, 'modality, 'mode, 'a, 'c) tuple_binder
 
-(* Each component is bound to a variable, to nothing (a blank "_"), or to a nested tuple pattern. *)
+(* Each component is bound to a variable (which is anonymous if the user wrote a blank "_"), or to a nested tuple pattern. *)
 and (_, _, _, _, _) component_binder =
   | Bind_var :
       string option
       -> ('dom, 'modality, 'mode, 'a, ('a, ('modality, D.zero) dim_entry) snoc) component_binder
-  | Bind_blank : ('dom, 'modality, 'mode, 'a, 'a) component_binder
   | Bind_tuple :
       ('dom, 'modality, 'mode, 'a, 'b) tuple_binder
       -> ('dom, 'modality, 'mode, 'a, 'b) component_binder

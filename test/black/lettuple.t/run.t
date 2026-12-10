@@ -67,7 +67,7 @@ Let-binding tuple patterns
   A B C u ↦ let (three ≔ c, a, b) ≔ u in (c, b, a)
     : (A : Type) (B : Type) (C : Type) (u : triple A B C) → triple C B A
   
-  A B C u ↦ let (_, _, c) ≔ u in c
+  A B C u ↦ let (𝑥, 𝑦, c) ≔ u in c
     : (A : Type) (B : Type) (C : Type) (u : triple A B C) → C
   
   A u ↦ let (_ ≔ a) ≔ u in a
@@ -95,6 +95,7 @@ The variables appear in hole contexts with their values, and the anonymous varia
      f : A → prod (prod A B) C
      x : A
      a ≔ f x .fst .fst : A
+     𝑥 ≔ f x .fst .snd : B (not in scope)
      c ≔ f x .snd : C
      ----------------------------------------------------------------------
      C
@@ -356,7 +357,7 @@ A let-binding of a tuple pattern can be loaded from a compiled file
    ￫ info[I0004]
    ￮ file loaded: $TESTCASE_ROOT/degenerate.ny (compiled)
   
-  x ↦ let (p, (q, _)) ≔ f x in (p, q)
+  x ↦ let (p, (q, 𝑥)) ≔ f x in (p, q)
     : (x : A) → Σ A B
   
   f a0 .snd .fst

@@ -440,7 +440,8 @@ and process_tuple_component : type n lt ls rt rs.
     (string option, n) Bwv.t -> (lt, ls, rt, rs) parse located -> n processed_tuple_component =
  fun ctx pat ->
   match (pat.value, tuple_components pat) with
-  | Placeholder _, _ -> Processed_tuple_component (Tuple_blank pat.loc, ctx)
+  | Placeholder _, _ ->
+      Processed_tuple_component (Tuple_var (locate_opt pat.loc None), Bwv.snoc ctx None)
   | Ident _, _ ->
       let x = get_var pat in
       Processed_tuple_component (Tuple_var (locate_opt pat.loc x), Bwv.snoc ctx x)

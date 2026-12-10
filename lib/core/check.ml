@@ -383,7 +383,6 @@ let rec tuple_pattern_labels : type a c.
       let loc =
         match comp with
         | Tuple_var x -> x.loc
-        | Tuple_blank loc -> loc
         | Tuple_nested pat -> pat.loc in
       (lbl, loc) :: tuple_pattern_labels rest
 
@@ -1518,12 +1517,11 @@ and bind_tuple_components : type dom modality mode a b c.
   match (pat, fields) with
   | Tuple_end, [] -> Bound_tuple (ctx, Bind_end)
   | Tuple_component (label, comp, rest), Assigned_field (right, field) :: fields ->
-      (* Nothing needs to be computed for a blank.  Otherwise, if something goes wrong in computing the component, we bind it to a failed value. *)
+      (* If something goes wrong in computing the component, we bind it to a failed value. *)
       let field, nf =
-        match (field, comp) with
-        | None, _ -> (Failed_field right, None)
-        | Some (field, _), Tuple_blank _ -> (field, None)
-        | Some (field, component), _ ->
+        match field with
+        | None -> (Failed_field right, None)
+        | Some (field, component) ->
             Reporter.mortalize ~fallback:(fun () -> (Failed_field right, None)) @@ fun () ->
             (field, Some (component ())) in
       (* The variables are let-bound with the modality of the value composed with the right adjoint of the field's adjunction. *)
@@ -1544,7 +1542,6 @@ and bind_tuple_component : type dom modality mode a b c.
     (dom, modality, mode, c, b) bound_component =
  fun dirt modality ctx nf comp ->
   match comp with
-  | Tuple_blank _ -> Bound_component (ctx, Bind_blank)
   | Tuple_nested pat ->
       let (Bound_tuple (ctx, binder)) = bind_tuple_pattern dirt modality ctx nf pat in
       Bound_component (ctx, Bind_tuple binder)

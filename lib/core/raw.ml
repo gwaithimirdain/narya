@@ -189,7 +189,6 @@ module rec Make : functor (I : Indices) -> sig
 
   and (_, _) tuple_component =
     | Tuple_var : I.name located -> ('a, 'a I.suc) tuple_component
-    | Tuple_blank : Asai.Range.t option -> ('a, 'a) tuple_component
     | Tuple_nested : ('a, 'b) tuple_pattern located -> ('a, 'b) tuple_component
 
   val fwn_of_tel : ('a, 'b, 'c) tel -> 'b Fwn.t
@@ -419,7 +418,6 @@ functor
 
     and (_, _) tuple_component =
       | Tuple_var : I.name located -> ('a, 'a I.suc) tuple_component
-      | Tuple_blank : Asai.Range.t option -> ('a, 'a) tuple_component
       | Tuple_nested : ('a, 'b) tuple_pattern located -> ('a, 'b) tuple_component
 
     (* The length of a telescope is a forwards nat. *)
@@ -759,7 +757,6 @@ module Resolve (R : Resolver) = struct
     match comp with
     | Tuple_var x ->
         Resolve_tuple_component (Tuple_var (locate_map (R.rename ctx) x), R.snoc ctx x.value)
-    | Tuple_blank loc -> Resolve_tuple_component (Tuple_blank loc, ctx)
     | Tuple_nested pat ->
         let (Resolve_tuple (pat2, ctx2)) = tuple_pattern ctx pat.value in
         Resolve_tuple_component (Tuple_nested (locate_opt pat.loc pat2), ctx2)

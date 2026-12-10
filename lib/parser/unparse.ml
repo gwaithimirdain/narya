@@ -717,7 +717,6 @@ and unparse_component_binder : type dom modality mode a b.
   | Bind_var x ->
       let x, vars = Names.add_cube D.zero vars (binder_name_of_option x) in
       (vars, { parse = (fun () -> unparse_var x) })
-  | Bind_blank -> (vars, { parse = (fun () -> unlocated (Placeholder [])) })
   | Bind_tuple binder -> unparse_tuple_binder vars binder
 
 (* The primary unparsing function.  Given the variable names, unparse a term into given tightness intervals. *)
