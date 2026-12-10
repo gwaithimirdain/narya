@@ -446,8 +446,7 @@ let rec synths : type mode n s. (mode, n, s) term -> bool =
   (* Applications, actions, and let-bindings can also check.  They only synthesize if the appropriate one of their subterms does.  *)
   | App (_, fn, _, _, _) -> synths fn
   | Act (_, tm, _, _) -> synths tm
-  | Let (_, _, body) -> synths body
-  | Let_tuple { body; _ } -> synths body
+  | Let { body; _ } -> synths body
   (* A key is either omitted from the display, or applied to its body as a postfix that requires the body to synthesize. *)
   | Key { tm; _ } -> synths tm
   (* These are just context-manipulating wrappers. *)
@@ -786,13 +785,9 @@ let rec unparse : type mode n lt ls rt rs s.
       unparse_act ~sort vars
         (unparser_of_fn { unparse = (fun li ri -> unparse vars tm li ri) })
         s li ri
-  | Let (x, Modal (modality, plus, tm), body) ->
-      let tm = unparse (Names.add_lock vars plus) tm No.Interval.entire No.Interval.entire in
-      let x, vars = Names.add_cube D.zero vars (binder_name_of_option x) in
-      unparse_let vars (Term (unparse_var x)) modality tm body ri
-  | Let_tuple { modality; plus_lock; tm; binder; body } ->
+  | Let { modality; plus_lock; tm; binder; body } ->
       let tm = unparse (Names.add_lock vars plus_lock) tm No.Interval.entire No.Interval.entire in
-      let vars, pat = unparse_tuple_binder vars binder in
+      let vars, pat = unparse_component_binder vars binder in
       unparse_let vars (Term (pat.parse ())) modality tm body ri
   (* If a let-only has no clauses to display, we display just its body, without its ascription, degenerated to the dimension of the let-only. *)
   | Letonly { termctx = Permute (_, ctx); env = tmenv; tm = body; ty; _ } when letonly_empty ctx ->

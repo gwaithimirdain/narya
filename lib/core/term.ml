@@ -21,7 +21,7 @@ type (_, _, _, _) is_glue =
 
 (* ******************** Tuple binders ******************** *)
 
-(* A let-binding of a tuple pattern "let (x, y) := M in N" (see Term.Let_tuple) binds the variables of the pattern to projections of the value M.  The checked version of such a pattern is a "tuple binder", indexed by the mode 'dom of the value, the modality from 'dom to the ambient 'mode by which the value is annotated, and the context before and after being extended by the variables of the pattern, in textual order.  It contains no terms, since the values of those variables are determined by the fields they are bound to. *)
+(* A let-binding of a tuple pattern "let (x, y) := M in N" binds the variables of the pattern to projections of the value M.  The checked version of such a pattern is a "tuple binder", indexed by the mode 'dom of the value, the modality from 'dom to the ambient 'mode by which the value is annotated, and the context before and after being extended by the variables of the pattern, in textual order.  It contains no terms, since the values of those variables are determined by the fields they are bound to. *)
 type (_, _, _, _, _) tuple_binder =
   | Bind_end : ('dom, 'modality, 'mode, 'a, 'a) tuple_binder
   (* As for a component of a tuple, the component for a modal field with adjunction F ⊣ G lives behind a further lock by G, so it is annotated by the composite of the modality of the whole value with G. *)
@@ -183,16 +183,11 @@ module rec Term : sig
         plus_src : ('a, 'cod, 'mu, 'mode, 'am) plus_lock;
       }
         -> ('mode, 'ac, 's) term
-    | Let :
-        string option
-        * ('mode, 'modality, 'a, kinetic) modal_term
-        * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
-        -> ('mode, 'a, 's) term
-    | Let_tuple : {
+    | Let : {
         modality : ('dom, 'modality, 'mode) Modality.t;
         plus_lock : ('a, 'mode, 'modality, 'dom, 'am) plus_lock;
         tm : ('dom, 'am, kinetic) term;
-        binder : ('dom, 'modality, 'mode, 'a, 'b) tuple_binder;
+        binder : ('dom, 'modality, 'mode, 'a, 'b) component_binder;
         body : ('mode, 'b, 's) term;
       }
         -> ('mode, 'a, 's) term
@@ -540,18 +535,12 @@ end = struct
       }
         -> ('mode, 'ac, 's) term
     (* The term being bound in a 'let' is always kinetic.  Thus, if the supplied bound term is potential, the "bound term" here must be the metavariable whose value is set to that term rather than to the (potential) term itself.  We don't need a term-level "letrec" since recursion is implemented in the typechecker by creating a new global metavariable. *)
-    | Let :
-        string option
-        * ('mode, 'modality, 'a, kinetic) modal_term
-        (* A let is also always zero-dimensional. *)
-        * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
-        -> ('mode, 'a, 's) term
-    (* A let-binding of a tuple pattern, "let (x, y) := M in N", evaluates M once and binds the variables of the pattern to its projections (see tuple_binder).  As for an ordinary let, the term M being bound is always kinetic. *)
-    | Let_tuple : {
+    | Let : {
         modality : ('dom, 'modality, 'mode) Modality.t;
         plus_lock : ('a, 'mode, 'modality, 'dom, 'am) plus_lock;
         tm : ('dom, 'am, kinetic) term;
-        binder : ('dom, 'modality, 'mode, 'a, 'b) tuple_binder;
+        (* We include let-binding of tuple patterns. *)
+        binder : ('dom, 'modality, 'mode, 'a, 'b) component_binder;
         body : ('mode, 'b, 's) term;
       }
         -> ('mode, 'a, 's) term

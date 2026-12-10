@@ -1421,11 +1421,11 @@ and synth_or_check_let : type mode a b s p.
   | Error e -> modality_fatal "checking let-in" (e :> modality_error)
   | Ok (Wrap (type dom modality) (modality : (dom, modality, mode) Modality.t)) -> (
       if not (Modality.tangible modality) then fatal (Intangible_modality modality);
-      let (Locked (plus, lctx)) = Ctx.lock ctx modality in
+      let (Locked (plus_lock, lctx)) = Ctx.lock ctx modality in
       (* The bound value is checked in an occurrence-analysis scope, and the resulting verdict is stored as the "dirt" of the new variable's binding, so that references to the variable from datatype constructor types can detect occurrences of currently-being-defined constants hiding in its value.  If the bound value (or its ascribed type) fails to typecheck, we record it as Failed and go on to check the body. *)
       let checked, dirt = check_let_value lctx name v in
       (* Either way, we end up with a checked term 'v' and a normal form 'nf'.  We use the latter to extend the context.  If it failed, we instead bind the variable to a failed value, so that parts of the body that need to inspect it fail silently, while the others can still be checked. *)
-      let v, newctx =
+      let tm, newctx =
         match checked with
         | Some (v, nf) -> (v, Ctx.ext_let ~dirt ctx modality name nf)
         | None -> (Term.Failed Kinetic, Ctx.ext_failed_let ctx modality name) in
@@ -1433,18 +1433,21 @@ and synth_or_check_let : type mode a b s p.
       let status : (mode, (b, (modality, D.zero) dim_entry) snoc, s) status =
         match status with
         | Potential (c, args, hyp) ->
-            Potential (c, args, fun body -> hyp (Let (name, Modal (modality, plus, v), body)))
+            Potential
+              ( c,
+                args,
+                fun body -> hyp (Let { modality; plus_lock; tm; binder = Bind_var name; body }) )
         | Kinetic -> Kinetic in
       (* And synthesize or check the body in the extended context. *)
       Annotate.ctx status newctx body;
       match (ty, body) with
       | Some ty, _ ->
-          let sbody = check status newctx body ty in
-          (Term.Let (name, Modal (modality, plus, v), sbody), Not_some)
+          let body = check status newctx body ty in
+          (Term.Let { modality; plus_lock; tm; binder = Bind_var name; body }, Not_some)
       | None, { value = Synth body; loc } ->
           (* The type of the body is the type of the entire let-binding, so we pass in the ?synthed callback. *)
-          let sbody, sbodyty = synth ?synthed status newctx { value = body; loc } in
-          (Term.Let (name, Modal (modality, plus, v), sbody), Not_none sbodyty)
+          let body, sbodyty = synth ?synthed status newctx { value = body; loc } in
+          (Term.Let { modality; plus_lock; tm; binder = Bind_var name; body }, Not_none sbodyty)
       | None, _ -> fatal_or nosynth (Nonsynthesizing "let-expression without synthesizing body"))
 
 (* Synthesize or check a let-binding of a tuple pattern, "let (x, y) := M in N".  Its value M is checked exactly as for an ordinary let-binding, and the variables of the pattern are then let-bound to the corresponding projections of its value (iterated, for a nested pattern), in textual order, and the body is checked in the resulting context.  Thus M is checked and evaluated only once, while the context displays each pattern variable with its value, such as "x ≔ M .fst". *)
@@ -1472,7 +1475,7 @@ and synth_or_check_let_tuple : type mode a b c s p.
         | None -> (Term.Failed Kinetic, None) in
       let (Bound_tuple (type bc) ((newctx, binder) : (mode, c, bc) Ctx.t * _)) =
         bind_tuple_pattern dirt modality ctx nf pat in
-      let total body = Term.Let_tuple { modality; plus_lock; tm; binder; body } in
+      let total body = Term.Let { modality; plus_lock; tm; binder = Bind_tuple binder; body } in
       (* Now we update the status of the original constant being checked *)
       let status : (mode, bc, s) status =
         match status with
@@ -1758,7 +1761,16 @@ and letrec_body_ctx : type mode a b c ac b' s.
       let (Letrec_body_ctx (bodyctx, wrap)) = letrec_body_ctx env newctx ac newplus metas in
       let v = weaken_gen (plus_no_lock mode) (Meta (meta, Kinetic)) plus in
       Letrec_body_ctx
-        (bodyctx, fun body -> Let (name, Modal (modality, plus_no_lock mode, v), wrap body))
+        ( bodyctx,
+          fun body ->
+            Let
+              {
+                modality;
+                plus_lock = plus_no_lock mode;
+                tm = v;
+                binder = Bind_var name;
+                body = wrap body;
+              } )
 
 (* A let-only is checked with all its parts kinetic: the bound terms, and the body, which must synthesize.  We check its clauses to get an environment of their values in the ambient context, of the dimension k given by the user, and a context of free variables for the body, which doesn't extend the ambient one.  The type of the body is then transported to the ambient context by reading it back and evaluating it, at that dimension, in that environment. *)
 and synth_letonly : type mode a b k e.
