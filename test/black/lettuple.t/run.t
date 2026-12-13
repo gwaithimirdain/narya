@@ -171,6 +171,11 @@ Errors
    1 | def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, foo ≔ b) ≔ u in a
      ^ field 'foo' in tuple pattern doesn't occur in record type
   
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, foo ≔ b) ≔ u in a
+     ^ record field 'snd' missing in tuple pattern
+  
   [1]
 
   $ narya lettuple.ny -e 'def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, fst ≔ b) ≔ u in a'

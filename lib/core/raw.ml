@@ -402,7 +402,7 @@ functor
           -> ('a, 'e) letonly_clauses
       | Key_clause : ('a, 'e) letonly_clauses * string list located -> ('a, 'e) letonly_clauses
 
-    (* The pattern for a let-binding is either a variable (perhaps anonyomus) or a tuple pattern. *)
+    (* The pattern for a let-binding is either a variable (perhaps anonymous) or a tuple pattern. *)
     and (_, _) let_pattern =
       | Let_var : I.name located -> ('a, 'a I.suc) let_pattern
       | Let_tuple : ('a, 'b) tuple_pattern located -> ('a, 'b) let_pattern

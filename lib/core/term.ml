@@ -21,7 +21,7 @@ type (_, _, _, _) is_glue =
 
 (* ******************** Tuple binders ******************** *)
 
-(* The pattern of a let-binding is either a variable, perhaps anonyomous, or a tuple pattern. *)
+(* The pattern of a let-binding is either a variable, perhaps anonymous, or a tuple pattern. *)
 type (_, _, _, _, _) let_pattern =
   | Bind_var :
       string option
@@ -38,8 +38,8 @@ and (_, _, _, _, _) tuple_pattern =
       (* Whether the user labeled the component, stored only for display.  The label itself is the name of the field. *)
       label : [ `Labeled | `Unlabeled ];
       adj : ('dom, 'f, 'g, 'gdom) Modalcell.adjunction;
-      (* None if something failed in checking this field. *)
-      field : D.zero Field.t option;
+      (* The field that the component is bound to, or `Failed if something failed in checking this component, in which case it is bound to a failed value.  A failed component remembers the label the user wrote, if any, for display (and its label flag is then irrelevant), since it may not be the name of any field of the record type. *)
+      field : [ `Field of D.zero Field.t | `Failed of string option ];
       dim : 'n D.t;
       comp : ('gdom, 'g, 'dom, 'modality, 'mode, 'gmodality) Modality.comp;
       component : ('gdom, 'gmodality, 'mode, 'a, 'b) let_pattern;

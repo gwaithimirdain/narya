@@ -398,7 +398,7 @@ type _ processed_let_pattern =
       -> 'n processed_let_pattern
 
 (* If a term is a tuple (rather than ordinary parentheses), return the observations of its components (with their separating commas and the closing parenthesis). *)
-let let_patterns : type lt ls rt rs. (lt, ls, rt, rs) parse located -> observation list option =
+let tuple_components : type lt ls rt rs. (lt, ls, rt, rs) parse located -> observation list option =
  fun tm ->
   match tm.value with
   | Notn ((Parens, _), n) -> (
@@ -439,7 +439,7 @@ let rec process_tuple_pattern : type n.
 and process_let_pattern : type n lt ls rt rs.
     (string option, n) Bwv.t -> (lt, ls, rt, rs) parse located -> n processed_let_pattern =
  fun ctx pat ->
-  match (pat.value, let_patterns pat) with
+  match (pat.value, tuple_components pat) with
   | Placeholder _, _ -> Processed_let_pattern (Let_var (locate_opt pat.loc None), Bwv.snoc ctx None)
   | Ident _, _ ->
       let x = get_var pat in
@@ -463,7 +463,7 @@ let process_let_binding : type n lt ls rt rs.
     Asai.Range.t option ->
     n check located =
  fun ctx x modality v body loc ->
-  match (let_patterns x, body) with
+  match (tuple_components x, body) with
   | Some obs, Term body ->
       let (Processed_tuple_pattern (pat, bodyctx)) = process_tuple_pattern ctx StringSet.empty obs in
       let v = v () in

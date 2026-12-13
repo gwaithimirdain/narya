@@ -615,7 +615,7 @@ and bind_tuple : type dom modality mode k m a b.
       let j = Modality.filtered k gfilter in
       let build fa =
         match field with
-        | Some fld -> (
+        | `Field fld -> (
             (* As when evaluating a Field (the Field-Neq case of eval), the value being projected has its dimension further filtered by F, and the projection is degenerated back up again.  But here we already have the full cube of evaluated terms, so we skip the step of cutting down the environment and evaluating.  We also act with the unit first, because the value being bound is not necessarily in a left-adjoint-locked context; instead the resulting bound variable will be right-adjoint-locked. *)
             let i = dom_sface fa in
             let (Has_filter ffilter) = Modality.filter left i in
@@ -633,7 +633,7 @@ and bind_tuple : type dom modality mode k m a b.
                   (Modalcell.id2 (Modality.src right))
             (* As for lookup of a variable, but this is an error only if the component is actually used. *)
             | None -> defer (fun () -> fatal (Invalid_mode_theory "uncanceled dummy endpoints")))
-        | None -> ready (Val (failed_untyped (Modality.src right))) in
+        | `Failed _ -> ready (Val (failed_untyped (Modality.src right))) in
       let field_values = CubeOf.build j { build } in
       let env =
         bind_component env (Modality.filter_comp comp filter gfilter) field_values component in

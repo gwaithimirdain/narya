@@ -1408,20 +1408,39 @@ and bind_let_pattern : type dom modality mode a b c.
       Bound_component (ctx, Bind_var x.value)
   | Let_tuple pat ->
       let { tm; ty } = btm in
-      let (Locked (_, lctx)) = Ctx.lock ctx modality in
       let ty = Lazy.force ty in
       let nonrecord () =
+        let (Locked (_, lctx)) = Ctx.lock ctx modality in
         mortal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lctx, ty)));
         bind_failed_let_patterns modality ctx pat.value in
       let (Bound_tuple (ctx, binder)) =
-        match view_type ty "bind_tuple_pattern" with
+        match view_type ty "bind_let_pattern" with
         | Canonical (_, Codata { env; fields; eta = Eta; _ }, ins, tyargs) -> (
             match is_id_ins ins with
             | Some mn ->
-                bind_let_patterns dirt modality ctx tm env (Bwd.to_list fields) mn tyargs pat
+                let fields =
+                  Bwd_extra.to_list_map
+                    (fun (Term.CodatafieldAbwd.Entry
+                            (fld, Codatafield (_, Adjunction { left; _ }, _, Lower _)) as e :
+                           (_ * _ * _ * _ * has_eta) Term.CodatafieldAbwd.entry) ->
+                      let dim = dim_env env in
+                      let (Has_filter filter) = Modality.filter left dim in
+                      ( e,
+                        (if Option.is_none (Modality.filter_is_trivial dim filter) then `Filtered
+                         else `Present),
+                        if field_in_tuple_pattern (Field.to_string fld) pat.value then `Taken
+                        else `Available ))
+                    fields in
+                bind_let_patterns dirt modality ctx tm env fields mn tyargs pat
             | None -> nonrecord ())
         | _ -> nonrecord () in
       Bound_component (ctx, Bind_tuple binder)
+
+and field_in_tuple_pattern : type a c. string -> (a, c) tuple_pattern -> bool =
+ fun fld pat ->
+  match pat with
+  | Tuple_end -> false
+  | Tuple_component (label, _, rest) -> Some fld = label.value || field_in_tuple_pattern fld rest
 
 and bind_let_patterns : type dom modality mode a b c z m n mn.
     Positivity.recursion ->
@@ -1429,51 +1448,71 @@ and bind_let_patterns : type dom modality mode a b c z m n mn.
     (mode, a, b) Ctx.t ->
     (dom, kinetic) value ->
     (dom, m, z) env ->
-    (dom * z * D.zero * n * has_eta) Term.CodatafieldAbwd.entry list ->
+    ((dom * z * D.zero * n * has_eta) Term.CodatafieldAbwd.entry
+    * [ `Filtered | `Present ]
+    * [ `Taken | `Available ])
+    list ->
     (m, n, mn) D.plus ->
     (D.zero, mn, mn, dom normal) TubeOf.t ->
     (a, c) Raw.tuple_pattern located ->
     (dom, modality, mode, c, b) bound_tuple =
  fun dirt modality ctx btm env fields mn tyargs pat ->
-  (* assign_tuple_fields tm env fields mn tyargs labels pat.loc *)
   let dim = dim_env env in
   match pat.value with
   | Tuple_end ->
       (* The user gave no more fields.  Thus, any leftover fields in the record must be modally filtered away. *)
       List.iter
-        (fun (Term.CodatafieldAbwd.Entry (fld, Codatafield (_, Adjunction { left; _ }, _, Lower _)) :
-               (_ * _ * _ * _ * has_eta) Term.CodatafieldAbwd.entry) ->
-          let (Has_filter filter) = Modality.filter left dim in
-          match Modality.filter_is_trivial dim filter with
-          | Some Eq -> fatal ?loc:pat.loc (Missing_field_in_tuple_pattern fld)
-          | None -> ())
+        (function
+          | Term.CodatafieldAbwd.Entry (fld, _), `Present, _ ->
+              mortal ?loc:pat.loc (Missing_field_in_tuple_pattern fld)
+          | _ -> ())
         fields;
       Bound_tuple (ctx, Bind_end)
   | Tuple_component (label, comp, rest) -> (
+      let loc =
+        match (label.loc, comp) with
+        | Some _, _ -> label.loc
+        | None, Let_var x -> x.loc
+        | None, Let_tuple p -> p.loc in
+      (* If this component can't be assigned a field, we report that and bind it to a failed value, going on with the rest of the pattern and the remaining fields. *)
+      let failed_component fields =
+        let (Bound_component (ctx, component)) = bind_failed_let_pattern modality ctx comp in
+        let (Bound_tuple (ctx, rest)) =
+          bind_let_patterns dirt modality ctx btm env fields mn tyargs (locate_opt pat.loc rest)
+        in
+        Bound_tuple (ctx, bind_failed_field label modality component rest) in
       match
         (* If the component is labeled, we extract the field with that name. *)
         match label.value with
         | Some name ->
             List_extra.extract
-              (fun (Term.CodatafieldAbwd.Entry (f, _)) -> Field.to_string f = name)
+              (fun (Term.CodatafieldAbwd.Entry (f, _), _, _) -> Field.to_string f = name)
               fields
-        (* Otherwise, we take the first remaining field. *)
-        | None -> (
-            match fields with
-            | [] -> (None, [])
-            | e :: fields -> (Some e, fields))
+        (* Otherwise, we take the first remaining non-filtered field not claimed by any labeled field in the tuple pattern. *)
+        | None ->
+            List_extra.extract
+              (function
+                | _, `Present, `Available -> true
+                | _ -> false)
+              fields
       with
-      | None, _ -> fatal ?loc:label.loc (Extra_field_in_tuple_pattern label.value)
+      | None, fields ->
+          mortal ?loc (Extra_field_in_tuple_pattern label.value);
+          failed_component fields
       | ( Some
-            (Term.CodatafieldAbwd.Entry
-               ( field,
-                 Codatafield
-                   (_, (Adjunction { left; right; unit; _ } as adj), plus_lock, Lower fldty) ) :
-              (_ * _ * _ * _ * has_eta) Term.CodatafieldAbwd.entry),
+            ( (Term.CodatafieldAbwd.Entry
+                 ( field,
+                   Codatafield
+                     (_, (Adjunction { left; right; unit; _ } as adj), plus_lock, Lower fldty) ) :
+                (_ * _ * _ * _ * has_eta) Term.CodatafieldAbwd.entry),
+              _,
+              _ ),
           fields ) -> (
           let (Has_filter filter) = Modality.filter left dim in
           match Modality.filter_is_trivial dim filter with
-          | None -> fatal ?loc:label.loc (Extra_filtered_field_in_tuple (field, left))
+          | None ->
+              mortal ?loc (Extra_filtered_field_in_tuple (field, left));
+              failed_component fields
           | Some Eq ->
               let mode = Modality.src right in
               (* The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction (see Norm.tuple_component).  Its type is also that of the corresponding component of a tuple, as in check_field. *)
@@ -1488,19 +1527,20 @@ and bind_let_patterns : type dom modality mode a b c z m n mn.
               (* The variables are let-bound with the modality of the value composed with the right adjoint of the field's adjunction. *)
               let (Comp comp_right) = Modality.comp right in
               let cmodality = Modality.comp_out modality comp_right in
+              let label =
+                match label.value with
+                | Some _ -> `Labeled
+                | None -> `Unlabeled in
               let (Bound_component (ctx, component)) =
                 bind_let_pattern dirt cmodality ctx { tm; ty } comp in
               let (Bound_tuple (ctx, rest)) =
                 bind_let_patterns dirt modality ctx btm env fields mn tyargs
                   (locate_opt pat.loc rest) in
-              let label =
-                match label.value with
-                | Some _ -> `Labeled
-                | None -> `Unlabeled in
               Bound_tuple
                 ( ctx,
                   Bind_field
-                    { label; adj; field = Some field; dim; comp = comp_right; component; rest } )))
+                    { label; adj; field = `Field field; dim; comp = comp_right; component; rest } ))
+      )
 
 (* In the case of a failed term, we have to extend the context by a bunch of variables with failed types, corresponding to all the variables bound in the pattern.  This requires recursing through the pattern again. *)
 and bind_failed_let_pattern : type dom modality mode a b c.
@@ -1517,6 +1557,24 @@ and bind_failed_let_pattern : type dom modality mode a b c.
       let (Bound_tuple (ctx, binder)) = bind_failed_let_patterns modality ctx pat.value in
       Bound_component (ctx, Bind_tuple binder)
 
+and bind_failed_field : type dom modality mode a b c.
+    string option located ->
+    (dom, modality, mode) Modality.t ->
+    (dom, modality, mode, a, b) Term.let_pattern ->
+    (dom, modality, mode, b, c) Term.tuple_pattern ->
+    (dom, modality, mode, a, c) Term.tuple_pattern =
+ fun name modality component rest ->
+  Bind_field
+    {
+      label = (if Option.is_some name.value then `Labeled else `Unlabeled);
+      adj = Modalcell.id_adjunction (Modality.src modality);
+      field = `Failed name.value;
+      dim = D.zero;
+      comp = Modality.comp_id modality;
+      component;
+      rest;
+    }
+
 and bind_failed_let_patterns : type dom modality mode a b c.
     (dom, modality, mode) Modality.t ->
     (mode, a, b) Ctx.t ->
@@ -1528,18 +1586,7 @@ and bind_failed_let_patterns : type dom modality mode a b c.
   | Tuple_component (name, comp, rest) ->
       let (Bound_component (ctx, component)) = bind_failed_let_pattern modality ctx comp in
       let (Bound_tuple (ctx, rest)) = bind_failed_let_patterns modality ctx rest in
-      Bound_tuple
-        ( ctx,
-          Bind_field
-            {
-              label = (if Option.is_some name.value then `Labeled else `Unlabeled);
-              adj = Modalcell.id_adjunction (Modality.src modality);
-              field = Option.map (fun fld -> Field.intern fld D.zero) name.value;
-              dim = D.zero;
-              comp = Modality.comp_id modality;
-              component;
-              rest;
-            } )
+      Bound_tuple (ctx, bind_failed_field name modality component rest)
 
 and synth_or_check_letrec : type mode a b c ac s p.
     ?nosynth:Code.t Asai.Diagnostic.t ->

@@ -707,10 +707,9 @@ let rec unparse_tuple_pattern : type dom modality mode a b.
     | Bind_field { label; field; component; rest; _ } ->
         let label =
           match (label, field) with
-          | `Unlabeled, _ -> None
-          | `Labeled, Some fld -> Some (Field.to_string fld)
-          (* As with a failed term, a failed field can only be displayed in an error message of the command whose checking failed. *)
-          | `Labeled, None -> fatal (Dependent "unparsing failed tuple pattern field") in
+          | `Unlabeled, `Field _ -> None
+          | `Labeled, `Field fld -> Some (Field.to_string fld)
+          | _, `Failed label -> label in
         let vars, component = unparse_let_pattern vars component in
         components vars rest (Snoc (acc, (label, component))) in
   components vars binder Emp
