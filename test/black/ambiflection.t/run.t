@@ -80,11 +80,11 @@ counit to a genuinely plain value (which needs the unit inserted first) does not
    ￭ command-line exec string
    1 | def roundtrip_bad (A : Type) (x : A) : A ≔ counit A x
      ^ term synthesized type
-         A #ε #η
+         A #η #ε
        but is being checked against type
          A
        unequal head terms:
-         A #ε #η
+         A #η #ε
        does not equal
          A
   
