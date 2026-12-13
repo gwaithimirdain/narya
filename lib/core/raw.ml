@@ -180,6 +180,7 @@ module rec Make : functor (I : Indices) -> sig
 
   and (_, _) let_pattern =
     | Let_var : I.name located -> ('a, 'a I.suc) let_pattern
+    | Let_blank : Asai.Range.t option -> ('a, 'a) let_pattern
     | Let_tuple : ('a, 'b) tuple_pattern located -> ('a, 'b) let_pattern
 
   and (_, _) tuple_pattern =
@@ -405,6 +406,7 @@ functor
     (* The pattern for a let-binding is either a variable (perhaps anonymous) or a tuple pattern. *)
     and (_, _) let_pattern =
       | Let_var : I.name located -> ('a, 'a I.suc) let_pattern
+      | Let_blank : Asai.Range.t option -> ('a, 'a) let_pattern
       | Let_tuple : ('a, 'b) tuple_pattern located -> ('a, 'b) let_pattern
 
     (* A tuple pattern is a list of components, each with an optional field label, extending the scope 'a to 'b by the variables it binds, in textual order, whose components are let patterns as above. *)
@@ -748,6 +750,7 @@ module Resolve (R : Resolver) = struct
    fun ctx comp ->
     match comp with
     | Let_var x -> Resolve_let_pattern (Let_var (locate_map (R.rename ctx) x), R.snoc ctx x.value)
+    | Let_blank loc -> Resolve_let_pattern (Let_blank loc, ctx)
     | Let_tuple pat ->
         let (Resolve_tuple (pat2, ctx2)) = tuple_pattern ctx pat.value in
         Resolve_let_pattern (Let_tuple (locate_opt pat.loc pat2), ctx2)

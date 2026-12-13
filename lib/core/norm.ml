@@ -597,6 +597,7 @@ and bind_component : type dom modality mode k m a b.
   match component with
   | Bind_tuple binder -> bind_tuple env filter values binder
   | Bind_var _ -> Ext { env; plus = D.plus_zero (CubeOf.dim values); filter; values = `Lazy values }
+  | Bind_blank -> env
 
 (* Extend an environment by the variables of a tuple pattern, given the cube of values that the pattern is bound to. *)
 and bind_tuple : type dom modality mode k m a b.

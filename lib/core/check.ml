@@ -1338,7 +1338,7 @@ and synth_or_check_let : type mode a b c s p.
           let name =
             match pat.value with
             | Let_var x -> x.value
-            | Let_tuple _ -> None in
+            | Let_blank _ | Let_tuple _ -> None in
           let local = Meta.local_name name in
           let meta =
             Meta.make_def `Let (Ctx.mode lctx) (Ctx.raw_length lctx) (Ctx.tctx lctx) Potential in
@@ -1407,6 +1407,7 @@ and bind_let_pattern : type dom modality mode a b c.
   | Let_var x ->
       let ctx = Ctx.ext_let ~dirt ctx modality x.value btm in
       Bound_component (ctx, Bind_var x.value)
+  | Let_blank _ -> Bound_component (ctx, Bind_blank)
   | Let_tuple pat ->
       let { tm; ty } = btm in
       let ty = Lazy.force ty in
@@ -1477,6 +1478,7 @@ and bind_let_patterns : type dom modality mode a b c z m n mn.
         match (label.loc, comp) with
         | Some _, _ -> label.loc
         | None, Let_var x -> x.loc
+        | None, Let_blank loc -> loc
         | None, Let_tuple p -> p.loc in
       (* If this component can't be assigned a field, we report that and bind it to a failed value, going on with the rest of the pattern and the remaining fields. *)
       let failed_component fields =
@@ -1552,6 +1554,7 @@ and bind_failed_let_pattern : type dom modality mode a b c.
   | Let_var x ->
       let ctx = Ctx.ext_failed_let ctx modality x.value in
       Bound_component (ctx, Bind_var x.value)
+  | Let_blank _ -> Bound_component (ctx, Bind_blank)
   | Let_tuple pat ->
       let (Bound_tuple (ctx, binder)) = bind_failed_let_patterns modality ctx pat.value in
       Bound_component (ctx, Bind_tuple binder)
