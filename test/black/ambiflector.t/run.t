@@ -70,11 +70,11 @@ The error message shows the inserted key as a composite of the unit η and the c
    ￭ command-line exec string
    1 | def roundtrip_bad (A : Type) (x : A) : A ≔ counit A x
      ^ term synthesized type
-         A #ε #η
+         A #η #ε
        but is being checked against type
          A
        unequal head terms:
-         A #ε #η
+         A #η #ε
        does not equal
          A
   
@@ -253,3 +253,38 @@ they are displayed on the projection.
              ((refl (refl (𝑥 .x #η)) :♮| _) .fld) )
     : (x : N) → Type
   
+  $ narya -v key_type_arg.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ ambiflector
+  
+   ￫ info[I0000]
+   ￮ constant N defined
+  
+   ￫ info[I0000]
+   ￮ constant Σ defined
+  
+   ￫ info[I0000]
+   ￮ constant t defined, containing 2 holes
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A : Type
+     x :♮| N A
+     P : N (A #η #ε) → Type
+     ----------------------------------------------------------------------
+     N A
+  
+   ￫ info[I3003]
+   ￮ hole ?1:
+     
+     A : Type
+     x :♮| N A
+     P : N (A #η #ε) → Type
+     ----------------------------------------------------------------------
+     P (_ ≔ (t A x P .fst :♮| _) .♮)
+  
+   ￫ error[E3002]
+   ￮ file key_type_arg.ny contains open holes
+  
+  [1]
