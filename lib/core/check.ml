@@ -1515,7 +1515,7 @@ and bind_let_patterns : type dom modality mode a b c z m n mn.
               failed_component fields
           | Some Eq ->
               let mode = Modality.src right in
-              (* The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction (see Norm.tuple_component).  Its type is also that of the corresponding component of a tuple, as in check_field. *)
+              (* The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction.  Its type is also that of the corresponding component of a tuple, as in check_field. *)
               let ty =
                 Reporter.mortalize ~fallback:(fun () -> failed_type mode) @@ fun () ->
                 tyof_lower_codatafield (self_values adj btm tyargs) (self_tyargs adj tyargs) field

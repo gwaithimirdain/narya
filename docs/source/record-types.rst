@@ -134,7 +134,15 @@ A field projection ``M .fld`` requires ``M`` to synthesize a record type, and th
 
 Like unlabeled tuples that default to the order in which fields were declared in the record type, fields can also be projected out by index: ``M .0`` means the zeroth field declared in the record type, ``M .1`` means the first field, and so on.  It's important to note that this is in reference to the order in which fields were declared in the record *type*, not in any tuple, even if labels were used in the tuple to give the components in a different order.  For instance, ``((snd ≔ b, fst ≔ a) : Σ A B) .0`` equals ``a``.  As with tuples, positional field access is convenient for small examples (especially when using positional tuples as well), but confusing and brittle when there are many fields.
 
-All the fields of ``M`` can also be bound to variables at once with a let-binding of a tuple pattern, such as ``let (a, b) ≔ M in N``; see :ref:`Let-binding a tuple pattern`.
+
+Let-binding tuple patterns
+--------------------------
+
+If ``M`` belongs to a record type, you can bind variables to all of its fields at once by writing a *tuple pattern* in place of the variable in a :ref:`Let-binding`.  A tuple pattern looks just like a :ref:`tuple<Tuples>`, except that instead of terms it contains new variables to be bound.  For instance, if ``M`` belongs to ``Σ A B`` with fields ``fst`` and ``snd``, then ``let (a, b) ≔ M in N`` is equivalent to ``let a ≔ M .fst in let b ≔ M .snd in N``, except that ``M`` is typechecked and evaluated only once.  In particular, while typechecking ``N`` the variables ``a`` and ``b`` are bound to the values ``M .fst`` and ``M .snd``.
+
+A tuple pattern is written like a :ref:`tuple<Tuples>`, and its components are matched up with the fields of the record type in the same way: a labeled component ``fld ≔ x`` binds ``x`` to the value of the field ``fld``, while the unlabeled variables are bound to the remaining fields in the order they were declared in the record type.  Every field of the record type must occur exactly once, although you can write ``_`` in place of a variable name to omit that binding (the variable will then be given an anonymous name).
+
+Tuple patterns can also be nested; for instance, ``let ((a, b), c) ≔ M in N`` binds ``a``, ``b``, and ``c`` to ``M .fst .fst``, ``M .fst .snd``.  As with tuples, an unlabeled tuple pattern with one component must be written ``(_ ≔ x)`` or ``(x,)``.
 
 
 Parsing field projections
