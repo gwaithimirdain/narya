@@ -129,6 +129,14 @@ let all : entry list =
     };
     {
       default with
+      name = [ "functor"; "to"; "coreflector" ];
+      flag = "functor-to-coreflector";
+      install = Functor_coreflector.install;
+      doc =
+        "The functor to coreflector mode theory (ϕ : DomType → CodType and a coreflector ♭ on CodType)";
+    };
+    {
+      default with
       name = [ "composable"; "functors" ];
       flag = "composable-functors";
       install = Composable_functors.install;

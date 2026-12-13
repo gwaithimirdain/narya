@@ -45,6 +45,56 @@
   
   [1]
 
+  $ narya -v functor_coreflector.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor to coreflector
+  
+   ￫ info[I0000]
+   ￮ constant ϕ defined
+  
+   ￫ info[I0000]
+   ￮ constant ♭ defined
+  
+   ￫ info[I0000]
+   ￮ constant ε defined
+  
+   ￫ info[I0000]
+   ￮ constant ♭ϕ defined
+  
+   ￫ info[I0000]
+   ￮ constant δ defined
+  
+   ￫ info[I0000]
+   ￮ constant ε♭ defined
+  
+   ￫ info[I0000]
+   ￮ constant ε♭∘δ defined
+  
+
+  $ narya functor_coreflector.ny -e "def bad (A :ϕ| DomType) (x :ϕ| A) : ♭ (ϕ A) := ♭. (ϕ. x)"
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def bad (A :ϕ| DomType) (x :ϕ| A) : ♭ (ϕ A) := ♭. (ϕ. x)
+     ^ use of ϕ variable behind ♭ϕ lock requires a key
+  
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def bad (A :ϕ| DomType) (x :ϕ| A) : ♭ (ϕ A) := ♭. (ϕ. x)
+     ^ use of ϕ variable behind ♭ϕ lock requires a key
+  
+  [1]
+
+  $ narya -v -e "option modal ≔ functor to coreflector (modes ≔ Set Space, modalities ≔ f b) def F (A :f| Set) : Space ≔ data [ c. (_ :f| A) ] def g (A :b f| Set) (x :b f| A) : F A ≔ c. x"
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor to coreflector (modes ≔ Set Space, modalities ≔ f b)
+  
+   ￫ info[I0000]
+   ￮ constant F defined
+  
+   ￫ info[I0000]
+   ￮ constant g defined
+  
+
   $ narya -v functor.ny
    ￫ info[I0100]
    ￮ options set: higher observational type theory, modal ≔ functor

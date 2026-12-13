@@ -474,6 +474,7 @@ The unicode characters used as mode names can be obtained with the following bac
    "``◇``", "``\di2``", "``\Diamond``"
    "``∇``", "``\nabla``", "``\nabla``"
    "``○``", "``\ci2``", "--"
+   "``ϕ``", "``\phi``", "``\phi``"
 
 
 Testing mode theories
@@ -493,6 +494,9 @@ These mode theories are very simple, intended mainly for testing features.  They
    | ``BType``,
    | ``CType``", "| ``○ : AType → BType``,
    | ``▱ : BType → CType``", "--"
+   "``functor to coreflector``", "| ``DomType``,
+   | ``CodType``", "| ``ϕ : DomType → CodType``,
+   | ``♭ : CodType → CodType``", "| ``♭♭ ≅ ♭``, ``♭ ⇒ 1``"
    "``transformation``", "| ``DomMode``,
    | ``CodMode``", "| ``○ : DomMode → CodMode``,
    | ``▱ : DomMode → CodMode``", "| ``α : ○ ⇒ ▱``"

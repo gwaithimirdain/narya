@@ -8,6 +8,7 @@ type any_cell = Cell : ('a, 'm, 'n, 'b) Modalcell.t -> any_cell
 let install = function
   | "trivial" -> Trivial.install [] [] []
   | "functor" -> Functor.install (module Functor.Ordinary : Functor.Variant) [] [] []
+  | "functor-to-coreflector" -> Functor_coreflector.install [] [] []
   | "composable-functors" -> Composable_functors.install [] [] []
   | "transformation" -> Transformation.install [] [] []
   | "composable-transformations" -> Composable_transformations.install [] [] []

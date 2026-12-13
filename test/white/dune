@@ -16,6 +16,7 @@
   (progn
    (run %{exe:modal_closure.exe} trivial 8)
    (run %{exe:modal_closure.exe} functor 8)
+   (run %{exe:modal_closure.exe} functor-to-coreflector 8)
    (run %{exe:modal_closure.exe} composable-functors 8)
    (run %{exe:modal_closure.exe} transformation 8)
    (run %{exe:modal_closure.exe} composable-transformations 8)

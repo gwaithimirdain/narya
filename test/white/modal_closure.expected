@@ -2,6 +2,8 @@ trivial: 1 cells enumerated
 trivial: 1 words up to length 8, 1 cells, 0 violations
 functor: 3 cells enumerated
 functor: 3 words up to length 8, 3 cells, 0 violations
+functor-to-coreflector: 131 cells enumerated
+functor-to-coreflector: 18 words up to length 8, 131 cells, 0 violations
 composable-functors: 6 cells enumerated
 composable-functors: 6 words up to length 8, 6 cells, 0 violations
 transformation: 5 cells enumerated
