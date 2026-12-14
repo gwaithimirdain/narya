@@ -446,7 +446,7 @@ let rec synths : type mode n s. (mode, n, s) term -> bool =
   (* Applications, actions, and let-bindings can also check.  They only synthesize if the appropriate one of their subterms does.  *)
   | App (_, fn, _, _, _) -> synths fn
   | Act (_, tm, _, _) -> synths tm
-  | Let (_, _, body) -> synths body
+  | Let { body; _ } -> synths body
   (* A key is either omitted from the display, or applied to its body as a postfix that requires the body to synthesize. *)
   | Key { tm; _ } -> synths tm
   (* These are just context-manipulating wrappers. *)
@@ -659,6 +659,69 @@ let decide_keys : type mode a mu nu cod s.
               | Neq -> `Print)
           | None -> `Print))
 
+(* Assemble a tuple (pattern) from its components, each with an optional label.  An unlabeled 1-tuple is unparsed as (_ := x), as for tuples. *)
+let tuple_of_components (comps : ([ `Labeled | `Unlabeled ] * string option * unparser) Bwd.t) :
+    unparser =
+  let comps =
+    Mbwd.mmap
+      (fun [ (labeled, field, comp) ] ->
+        let tm = comp.unparse No.Interval.entire No.Interval.entire in
+        match
+          match (labeled, field) with
+          | `Labeled, Some fld -> Some (Ident ([ fld ], []))
+          | `Unlabeled, _ when Bwd.length comps = 1 -> Some (Placeholder [])
+          | _ -> None
+        with
+        | Some label ->
+            Term
+              (unlocated
+                 (infix ~notn:coloneq ~first:(unlocated label)
+                    ~inner:(Single (wstok Coloneq))
+                    ~last:tm ~left_ok:(No.le_refl No.minus_omega)
+                    ~right_ok:(No.le_refl No.minus_omega)))
+        | None -> Term tm)
+      [ comps ] in
+  unparser_of_fn
+    {
+      unparse =
+        (fun _ _ ->
+          unlocated
+            (outfix ~notn:Postprocess.parens
+               ~inner:
+                 (Multiple (wstok LParen, Bwd_extra.intersperse (mktok (Op ",")) comps, wstok RParen))));
+    }
+
+(* Unparse a tuple pattern in a let-binding, returning also the names extended by its variables. *)
+let rec unparse_tuple_pattern : type dom modality mode a b.
+    a Names.t -> (dom, modality, mode, a, b) tuple_pattern -> b Names.t * unparser =
+ fun vars binder ->
+  let rec components : type a.
+      a Names.t ->
+      (dom, modality, mode, a, b) tuple_pattern ->
+      ([ `Labeled | `Unlabeled ] * string option * unparser) Bwd.t ->
+      b Names.t * unparser =
+   fun vars binder acc ->
+    match binder with
+    | Bind_end -> (vars, tuple_of_components acc)
+    | Bind_field { label; field; component; rest; _ } ->
+        let fld =
+          match field with
+          | `Field fld -> Some (Field.to_string fld)
+          | `Failed label -> label in
+        let vars, component = unparse_let_pattern vars component in
+        components vars rest (Snoc (acc, (label, fld, component))) in
+  components vars binder Emp
+
+and unparse_let_pattern : type dom modality mode a b.
+    a Names.t -> (dom, modality, mode, a, b) let_pattern -> b Names.t * unparser =
+ fun vars component ->
+  match component with
+  | Bind_var x ->
+      let x, vars = Names.add_cube D.zero vars (binder_name_of_option x) in
+      (vars, unparser_of_fn { unparse = (fun _ _ -> unparse_var x) })
+  | Bind_blank -> (vars, unparser_of_fn { unparse = (fun _ _ -> unlocated (Placeholder [])) })
+  | Bind_tuple binder -> unparse_tuple_pattern vars binder
+
 (* The primary unparsing function.  Given the variable names, unparse a term into given tightness intervals. *)
 let rec unparse : type mode n lt ls rt rs s.
     n Names.t ->
@@ -720,40 +783,10 @@ let rec unparse : type mode n lt ls rt rs s.
       unparse_act ~sort vars
         (unparser_of_fn { unparse = (fun li ri -> unparse vars tm li ri) })
         s li ri
-  | Let (x, Modal (modality, plus, tm), body) -> (
-      let tm = unparse (Names.add_lock vars plus) tm No.Interval.entire No.Interval.entire in
-      (* If a let-in doesn't fit in its interval, we have to parenthesize it. *)
-      let x, vars = Names.add_cube D.zero vars (binder_name_of_option x) in
-      let binding =
-        match Modality.compare_id modality with
-        | Eq -> Emp <: Term (unparse_var x) <: mktok Coloneq <: Term tm
-        | Neq ->
-            (* A modal let-binding "let x : modality | _ := tm in body" prints the modality
-               that was used to lock the value, with the type left as a placeholder since
-               it isn't stored in the core syntax. *)
-            Emp
-            <: Term (unparse_var x)
-            <: mktok Colon
-            <: unparse_modality_name modality
-            <: mktok (Op "|")
-            <: Term (unlocated (Placeholder []))
-            <: mktok Coloneq
-            <: Term tm in
-      match No.Interval.contains ri No.minus_omega_plus_one with
-      | Some right_ok ->
-          let body = unparse vars body (interval_right letin) ri in
-          unlocated
-            (prefix ~notn:letin
-               ~inner:(Multiple (wstok Let, binding, wstok In))
-               ~last:body ~right_ok)
-      | None ->
-          let body = unparse vars body (interval_right letin) No.Interval.entire in
-          let right_ok = No.minusomega_lt_minusomegaplusone in
-          parenthesize
-            (unlocated
-               (prefix ~notn:letin
-                  ~inner:(Multiple (wstok Let, binding, wstok In))
-                  ~last:body ~right_ok)))
+  | Let { modality; plus_lock; tm; binder; body } ->
+      let tm = unparse (Names.add_lock vars plus_lock) tm No.Interval.entire No.Interval.entire in
+      let vars, pat = unparse_let_pattern vars binder in
+      unparse_let vars (Term (pat.unparse li ri)) modality tm body ri
   (* If a let-only has no clauses to display, we display just its body, without its ascription, degenerated to the dimension of the let-only. *)
   | Letonly { termctx = Permute (_, ctx); env = tmenv; tm = body; ty; _ } when letonly_empty ctx ->
       let _, bodyvars = unparse_letonly_clauses vars ctx tmenv in
@@ -818,43 +851,20 @@ let rec unparse : type mode n lt ls rt rs s.
   | Struct
       (type m et)
       ({ eta = Eta; fields; dim = _; energy = _ } : (mode, m, n, s, et) struct_args) ->
-      unlocated
-        (outfix ~notn:Postprocess.parens
-           ~inner:
-             (Multiple
-                ( wstok LParen,
-                  Bwd_extra.intersperse (mktok (Op ","))
-                    (Bwd.fold_left
-                       (fun acc
-                            (Term.StructfieldAbwd.Entry
-                               (type i)
-                               ((fld, structfield) :
-                                 i Field.t * (i, _ * (m * n * s * et)) Structfield.t)) ->
-                         let (Lower (_adj, plus_lock, fldtm, lbl)) = structfield in
-                         (* A modal field's value lives in the context locked by the right adjoint; unparse it there. *)
-                         let fldvars = Names.add_lock vars plus_lock in
-                         let fldtm = unparse fldvars fldtm No.Interval.entire No.Interval.entire in
-                         Snoc
-                           ( acc,
-                             Term
-                               (match lbl with
-                               | `Labeled ->
-                                   unlocated
-                                     (infix ~notn:coloneq
-                                        ~first:(unlocated (Ident ([ Field.to_string fld ], [])))
-                                        ~inner:(Single (wstok Coloneq))
-                                        ~last:fldtm ~left_ok:(No.le_refl No.minus_omega)
-                                        ~right_ok:(No.le_refl No.minus_omega))
-                               (* An unlabeled 1-tuple is currently unparsed as (_ := M). *)
-                               | `Unlabeled when Bwd.length fields = 1 ->
-                                   unlocated
-                                     (infix ~notn:coloneq ~first:(unlocated (Placeholder []))
-                                        ~inner:(Single (wstok Coloneq))
-                                        ~last:fldtm ~left_ok:(No.le_refl No.minus_omega)
-                                        ~right_ok:(No.le_refl No.minus_omega))
-                               | `Unlabeled -> fldtm) ))
-                       Emp fields),
-                  wstok RParen )))
+      (tuple_of_components
+         (Mbwd.mmap
+            (fun [
+                   Term.StructfieldAbwd.Entry
+                     (type i)
+                     ((fld, structfield) : i Field.t * (i, _ * (m * n * s * et)) Structfield.t);
+                 ] ->
+              let (Lower (_adj, plus_lock, fldtm, lbl)) = structfield in
+              (* A modal field's value lives in the context locked by the right adjoint; unparse it there. *)
+              let fldvars = Names.add_lock vars plus_lock in
+              (lbl, Some (Field.to_string fld), unparser_of_term fldvars fldtm))
+            [ fields ]))
+        .unparse
+        li ri
   | Constr (c, _, args) -> (
       (* TODO: This doesn't print the dimension.  This is correct since constructors don't have to (and in fact *can't* be) written with their dimension, but it could also be somewhat confusing, e.g. printing "refl (0:N)" yields just "0", and similarly "refl (nil. : List N)" yields "nil.". *)
       match unparse_numeral vars tm li ri with
@@ -901,6 +911,43 @@ let rec unparse : type mode n lt ls rt rs s.
   | Failed _ -> fatal (Dependent "unparsing failed component")
   (* A subterm omitted from a term too large to display. *)
   | Overflow -> unparse_notation Postprocess.omitted [] (`Single Omitted) li ri
+
+(* Unparse a let-binding of a variable or tuple pattern x, with a modality, to an unparsed value tm, and a body. *)
+and unparse_let : type mode n lt ls rt rs s dom modality tl ts tr trs.
+    n Names.t ->
+    observation ->
+    (dom, modality, mode) Modality.t ->
+    (tl, ts, tr, trs) parse located ->
+    (mode, n, s) term ->
+    (rt, rs) No.iinterval ->
+    (lt, ls, rt, rs) parse located =
+ fun vars x modality tm body ri ->
+  let binding =
+    match Modality.compare_id modality with
+    | Eq -> Emp <: x <: mktok Coloneq <: Term tm
+    | Neq ->
+        (* A modal let-binding "let x : modality | _ := tm in body" prints the modality that was used to lock the value, with the type left as a placeholder since it isn't stored in the core syntax. *)
+        Emp
+        <: x
+        <: mktok Colon
+        <: unparse_modality_name modality
+        <: mktok (Op "|")
+        <: Term (unlocated (Placeholder []))
+        <: mktok Coloneq
+        <: Term tm in
+  match No.Interval.contains ri No.minus_omega_plus_one with
+  | Some right_ok ->
+      let body = unparse vars body (interval_right letin) ri in
+      unlocated
+        (prefix ~notn:letin ~inner:(Multiple (wstok Let, binding, wstok In)) ~last:body ~right_ok)
+  | None ->
+      let body = unparse vars body (interval_right letin) No.Interval.entire in
+      let right_ok = No.minusomega_lt_minusomegaplusone in
+      parenthesize
+        (unlocated
+           (prefix ~notn:letin
+              ~inner:(Multiple (wstok Let, binding, wstok In))
+              ~last:body ~right_ok))
 
 (* The unparser of a term: the master unparsing function, delayed, which can also peel off the abstractions at the front of the term. *)
 and unparser_of_term : type mode n s. n Names.t -> (mode, n, s) term -> unparser =

@@ -143,6 +143,9 @@ module Code = struct
     | Extra_method_in_comatch : (string * string list) -> t
     | Invalid_field_in_tuple : t
     | Duplicate_field_in_tuple : string -> t
+    | Tuple_pattern_at_nonrecord : printable -> t
+    | Missing_field_in_tuple_pattern : 'i Field.t -> t
+    | Extra_field_in_tuple_pattern : string option -> t
     | Duplicate_method_in_codata : 'i Field.t -> t
     | Lower_and_higher_methods_in_codata : string -> t
     | Duplicate_field_in_record : 'i Field.t -> t
@@ -295,7 +298,7 @@ module Code = struct
         -> t
     (* A modal field whose modality is nonparametric "disappears" at a dimension it filters nontrivially: it cannot be projected there, nor supplied in a tuple/comatch at that dimension. *)
     | Modal_field_filtered_away : string * ('dom, 'mu, 'cod) Modality.t -> t
-    | Extra_filtered_field_in_tuple : string * ('dom, 'mu, 'cod) Modality.t -> t
+    | Extra_filtered_field_in_tuple : 'i Field.t * ('dom, 'mu, 'cod) Modality.t -> t
     | Hole : string * printable -> t
     | No_open_holes : t
     | Open_holes : int -> t
@@ -394,6 +397,9 @@ module Code = struct
     | Extra_method_in_comatch _ -> Error
     | Invalid_field_in_tuple -> Error
     | Duplicate_field_in_tuple _ -> Error
+    | Tuple_pattern_at_nonrecord _ -> Error
+    | Missing_field_in_tuple_pattern _ -> Error
+    | Extra_field_in_tuple_pattern _ -> Error
     | Duplicate_method_in_codata _ -> Error
     | Lower_and_higher_methods_in_codata _ -> Error
     | Duplicate_field_in_record _ -> Error
@@ -634,6 +640,9 @@ module Code = struct
     | Extra_field_in_tuple _ -> "E0903"
     | Duplicate_field_in_tuple _ -> "E0904"
     | Invalid_field_in_tuple -> "E0905"
+    | Tuple_pattern_at_nonrecord _ -> "E0906"
+    | Missing_field_in_tuple_pattern _ -> "E0907"
+    | Extra_field_in_tuple_pattern _ -> "E0908"
     (* Datatype constructors *)
     | No_such_constructor _ -> "E1000"
     | Wrong_number_of_arguments_to_constructor _ -> "E1001"
@@ -895,6 +904,15 @@ module Code = struct
       | Invalid_field_in_tuple -> text "invalid field in tuple"
       | Invalid_method_in_comatch -> text "invalid method in comatch"
       | Duplicate_field_in_tuple f -> textf "record field '%s' appears more than once in tuple" f
+      | Tuple_pattern_at_nonrecord ty ->
+          textf "@[<hv 0>matching tuple pattern against non-record type@;<1 2>%a@]" pp_printed
+            (print ty)
+      | Missing_field_in_tuple_pattern f ->
+          textf "record field '%s' missing in tuple pattern" (Field.to_string f)
+      | Extra_field_in_tuple_pattern f -> (
+          match f with
+          | Some f -> textf "field '%s' in tuple pattern doesn't occur in record type" f
+          | None -> text "too many un-labeled fields in tuple pattern")
       | Duplicate_method_in_comatch (f, p) ->
           textf "method '%s' appears more than once in comatch" (Field.strings_to_string f p)
       | Missing_constructor_in_match c ->
@@ -1161,7 +1179,7 @@ module Code = struct
             (Modality.to_string m)
       | Extra_filtered_field_in_tuple (field, m) ->
           textf "field %s must be omitted at this dimension: its modality %s is discrete there"
-            field (Modality.to_string m)
+            (Field.to_string field) (Modality.to_string m)
       | Anomaly str -> textf "anomaly: %s" str
       | Self_used -> text "uncaught use of self-variable in a field-variable record display"
       | No_such_level i -> textf "@[<hov 2>no level variable@ %a@ in context@]" pp_printed (print i)
