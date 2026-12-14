@@ -2869,13 +2869,13 @@ and check_split_zero : type mode a b.
   (* If the discriminee can't be refined, nothing is (see split_unrefined). *)
   let unrefined reason =
     let ctm, Not_some =
-      split_unrefined status ctx tm window labels branch (`Implicit reason) (Some motive) in
+      split_unrefined status ctx tm window labels branch (Some (Split_wont_refine reason))
+        (Some motive) in
     ctm in
   let result =
     match (tm.value, window, sort) with
     | _, _, `Nondep ->
-        let ctm, Not_some =
-          split_unrefined status ctx tm window labels branch `Nondep (Some motive) in
+        let ctm, Not_some = split_unrefined status ctx tm window labels branch None (Some motive) in
         ctm
     | Var ix, _, `Implicit -> (
         match Ctx.lookup ctx ix with
@@ -2936,12 +2936,12 @@ and check_split_cube : type mode a b.
            field_labels;
          } as prepared) ->
       List.iter (fun b -> b.value := true) bs;
-      let unrefined sort =
-        let ctm, Not_some = split_cube_unrefined status ctx tm branch prepared sort (Some motive) in
+      let unrefined why =
+        let ctm, Not_some = split_cube_unrefined status ctx tm branch prepared why (Some motive) in
         ctm in
       let result =
         match sort with
-        | `Nondep -> unrefined `Nondep
+        | `Nondep -> unrefined None
         | `Implicit -> (
             (* A face can be rebound if it is a free variable, with no degeneracy or key, that doesn't occur at another face. *)
             let seen = Hashtbl.create 10 in
@@ -2963,8 +2963,8 @@ and check_split_cube : type mode a b.
             (* The discriminee itself must be a free variable for anything to be refined, even if some of its boundary is. *)
             | None -> (
                 match tm.value with
-                | Var _ -> unrefined (`Implicit "discriminee is not a free variable")
-                | _ -> unrefined (`Implicit "discriminee is not a variable"))
+                | Var _ -> unrefined (Some (Split_wont_refine "discriminee is not a free variable"))
+                | _ -> unrefined (Some (Split_wont_refine "discriminee is not a variable")))
             | Some _ -> (
                 (* Unlike the boundary of a datatype, which behaves like its indices, the boundary of a record type behaves like its parameters: it only determines the types of the fields.  So a face of the boundary that can't be rebound needn't prevent the others from being rebound: the corresponding faces of the new cubes are instead let-bound to its projections.  We build the new cubes of variables, with the given faces free, and rebind the free faces to the tuples of the corresponding faces of the new cubes. *)
                 let (Ext_field_cubes { ctx = newctx; values; annotate; comp }) =
@@ -2983,11 +2983,13 @@ and check_split_cube : type mode a b.
                   }
                   [ free; recfaces ];
                 match Bindsome.bind_some (Modality.src window, new_vals) newctx with
-                | None -> unrefined (`Implicit "discriminee can't be rebound")
+                | None -> unrefined (Some (Split_wont_refine "discriminee can't be rebound"))
                 | Bind_some { checked_perm; oldctx; newctx } ->
                     let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
-                    let split = split_term window plus_lock tms annotate comp checked_perm None in
-                    let status = rebase_status status (Some (oldctx, newctx)) split in
+                    let status, split =
+                      split_status_and_term window plus_lock tms annotate comp checked_perm None
+                        status
+                        (Some (oldctx, newctx)) in
                     split (check status newctx body newty))) in
       check_highers highers;
       result
@@ -3000,7 +3002,7 @@ and split_cube_unrefined : type mode a b p.
     a synth located ->
     a Raw.branch ->
     (mode, b) prepared_split_cube ->
-    [ `Implicit of string | `Nondep ] ->
+    Reporter.Code.t option ->
     ((mode, kinetic) value, p) Perhaps.t ->
     (mode, b, potential) term * ((mode, kinetic) value, p) Perhaps.not =
  fun ?synthed status ctx tm (Branch (xs, _, body))
@@ -3019,18 +3021,18 @@ and split_cube_unrefined : type mode a b p.
           field_names;
           field_labels;
           motive_dom = _;
-        }) sort ty ->
-  emit_split_wont_refine tm.loc sort;
+        }) wont_refine ty ->
+  Option.iter (emit ?loc:tm.loc) wont_refine;
   let (Ext_field_cubes { ctx = newctx; values = _; annotate; comp }) =
     ext_split_field_cubes ctx window env mn faces (top_only recfaces) xs.value sfields positions
       field_names field_labels in
-  let split = split_term window plus_lock tms annotate comp id_perm None in
-  let status = rebase_status status None split in
+  let status, split =
+    split_status_and_term window plus_lock tms annotate comp id_perm None status None in
   let tm, ty = check_or_synth_unrefined_body ?synthed status ctx newctx body ty in
   (split tm, ty)
 
-(* The term of a split, given the data of its single branch and its body. *)
-and split_term : type mode dom window a aw m annotations b ab c.
+(* Update the status for a split, given the data of its single branch and its body, and also return a function that builds the final split after the body is checked. *)
+and split_status_and_term : type mode dom window a aw m annotations b ab c x y z.
     (dom, window, mode) Modality.t ->
     (a, mode, window, dom, aw) plus_lock ->
     (m, (dom, aw, kinetic) term) CubeOf.t ->
@@ -3038,10 +3040,14 @@ and split_term : type mode dom window a aw m annotations b ab c.
     (mode, b, mode, a, unit, ab) Tctx.bcomp ->
     (c, ab) permute ->
     (mode, a, kinetic) term option ->
-    (mode, c, potential) term ->
-    (mode, a, potential) term =
- fun window plus_lock tms annotate comp perm motive body ->
-  Term.Split { window; plus_lock; tms; annotate; comp; perm; body; motive }
+    (mode, a, potential) status ->
+    ((mode, x, z) Ctx.t * (mode, y, z) Ctx.t) option ->
+    (mode, c, potential) status * ((mode, c, potential) term -> (mode, a, potential) term) =
+ fun window plus_lock tms annotate comp perm motive status eval_readback ->
+  let status =
+    rebase_status status eval_readback (fun body ->
+        Term.Split { window; plus_lock; tms; annotate; comp; perm; body; motive }) in
+  (status, fun body -> Term.Split { window; plus_lock; tms; annotate; comp; perm; body; motive })
 
 (* Extend a context by m-cubes of new variables for the fields of a record type in a higher-dimensional split, with the given faces free (see ext_field_cubes), and permute its raw indices as for a zero-dimensional split, so that the pattern variables in textual order refer to them. *)
 and ext_split_field_cubes : type mode dom window a b c ac m n mn ca.
@@ -3118,8 +3124,9 @@ and synth_dep_split_cube : type mode a b.
         ext_split_field_cubes ctx window env mn faces (top_only recfaces) xs.value sfields positions
           field_names field_labels in
       let body_ty = apply_term emotive filter (CubeOf.singleton (field_tuple values (id_sface m))) in
-      let split = split_term window plus_lock tms annotate comp id_perm (Some cmotive) in
-      let status = rebase_status status None split in
+      let status, split =
+        split_status_and_term window plus_lock tms annotate comp id_perm (Some cmotive) status None
+      in
       let body =
         Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
         check status newctx body body_ty in
@@ -3375,28 +3382,22 @@ and split_unrefined : type mode a b p.
     string located list located option ->
     string option located list ->
     a Raw.branch ->
-    [ `Implicit of string | `Nondep ] ->
+    Reporter.Code.t option ->
     ((mode, kinetic) value, p) Perhaps.t ->
     (mode, b, potential) term * ((mode, kinetic) value, p) Perhaps.not =
- fun ?synthed status ctx tm window_name labels (Branch (xs, cube, body)) sort ty ->
+ fun ?synthed status ctx tm window_name labels (Branch (xs, cube, body)) wont_refine ty ->
   let (Wrap window) = get_window (Ctx.mode ctx) window_name in
   let (Locked (plus_lock, lctx)) = Ctx.lock ctx window in
   let stm, varty = synth Kinetic lctx tm in
   match prepare_split cube window ctx varty labels xs with
   | None -> fatal ?loc:tm.loc (Tuple_pattern_at_nonrecord (PVal (lctx, varty)))
   | Some (Prepared_split { newctx; annotate; comp; tuple = _ }) ->
-      emit_split_wont_refine tm.loc sort;
-      let split = split_term window plus_lock (CubeOf.singleton stm) annotate comp id_perm None in
-      let status = rebase_status status None split in
+      Option.iter (emit ?loc:tm.loc) wont_refine;
+      let status, split =
+        split_status_and_term window plus_lock (CubeOf.singleton stm) annotate comp id_perm None
+          status None in
       let tm, ty = check_or_synth_unrefined_body ?synthed status ctx newctx body ty in
       (split tm, ty)
-
-(* Emit the hint for a match against a tuple pattern that doesn't refine anything, unless it is explicitly non-dependent. *)
-and emit_split_wont_refine : Asai.Range.t option -> [ `Implicit of string | `Nondep ] -> unit =
- fun loc sort ->
-  match sort with
-  | `Implicit reason -> emit ?loc (Split_wont_refine reason)
-  | `Nondep -> ()
 
 (* Check the body of a match against a tuple pattern that doesn't refine anything, in the context extended by its new variables, against the same type as the match, or synthesize its type.  In the latter case, the type is only valid for the whole match if it doesn't depend on the new variables, which we check by reading it back into the original context as soon as it is known, as for a synthesizing branch of a match against a datatype (see synth_nondep_match). *)
 and check_or_synth_unrefined_body : type mode a b ab ec p.
@@ -3449,9 +3450,10 @@ and check_split_var : type mode dom window a b.
       | None -> fatal (Anomaly "no consistent permutation of context")
       | Bind_some { checked_perm; oldctx; newctx } ->
           let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
-          let split =
-            split_term window plus_lock (CubeOf.singleton stm) annotate comp checked_perm None in
-          let status = rebase_status status (Some (oldctx, newctx)) split in
+          let status, split =
+            split_status_and_term window plus_lock (CubeOf.singleton stm) annotate comp checked_perm
+              None status
+              (Some (oldctx, newctx)) in
           split
             ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
               check status newctx body newty ))
@@ -3511,10 +3513,9 @@ and synth_dep_split_zero : type mode a b.
       let result_ty = apply_term emotive filter (CubeOf.singleton (eval_term (Ctx.env lctx) stm)) in
       Option.iter (fun f -> f result_ty) synthed;
       let body_ty = apply_term emotive filter (CubeOf.singleton tuple.tm) in
-      let split =
-        split_term window plus_lock (CubeOf.singleton stm) annotate comp id_perm (Some cmotive)
-      in
-      let status = rebase_status status None split in
+      let status, split =
+        split_status_and_term window plus_lock (CubeOf.singleton stm) annotate comp id_perm
+          (Some cmotive) status None in
       let body =
         Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
         check status newctx body body_ty in
@@ -5561,8 +5562,8 @@ and synth : type mode a b s.
         Potential _ ) ->
         let sort =
           match sort with
-          | `Implicit -> `Implicit "match in synthesizing position"
-          | `Nondep -> `Nondep in
+          | `Implicit -> Some (Code.Split_wont_refine "match in synthesizing position")
+          | `Nondep -> None in
         let zero () =
           let ctm, Not_none ety =
             split_unrefined ?synthed status ctx tm window labels branch sort None in
