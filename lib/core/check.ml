@@ -2990,7 +2990,10 @@ and check_split_cube : type mode a b.
                       split_status_and_term window plus_lock tms annotate comp checked_perm None
                         status
                         (Some (oldctx, newctx)) in
-                    split (check status newctx body newty))) in
+                    (* If the body fails, its error is reported as mortal and the body becomes a failed term, so that check_highers below still runs. *)
+                    split
+                      ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
+                        check status newctx body newty ))) in
       check_highers highers;
       result
 
@@ -3127,6 +3130,7 @@ and synth_dep_split_cube : type mode a b.
       let status, split =
         split_status_and_term window plus_lock tms annotate comp id_perm (Some cmotive) status None
       in
+      (* The type of the match comes from the motive, not the body, so if the body fails we can report its error as mortal and still synthesize, letting the enclosing term go on being checked. *)
       let body =
         Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
         check status newctx body body_ty in
@@ -3410,7 +3414,11 @@ and check_or_synth_unrefined_body : type mode a b ab ec p.
     (mode, ec, potential) term * ((mode, kinetic) value, p) Perhaps.not =
  fun ?synthed status ctx newctx body ty ->
   match (ty, body) with
-  | Some ty, _ -> (check status newctx body ty, Not_some)
+  (* When checking, a failing body becomes a failed term, its error reported as mortal, so that the caller's check_highers still runs.  When synthesizing we can't do this, since the type of the match is that of the body. *)
+  | Some ty, _ ->
+      ( ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
+          check status newctx body ty ),
+        Not_some )
   | None, { value = Synth sbody; loc } ->
       let synthed sty =
         ( Reporter.try_with ~fatal:(fun d ->
@@ -3454,6 +3462,7 @@ and check_split_var : type mode dom window a b.
             split_status_and_term window plus_lock (CubeOf.singleton stm) annotate comp checked_perm
               None status
               (Some (oldctx, newctx)) in
+          (* If the body fails, its error is reported as mortal and the body becomes a failed term, so that the caller's check_highers still runs. *)
           split
             ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
               check status newctx body newty ))
@@ -3516,6 +3525,7 @@ and synth_dep_split_zero : type mode a b.
       let status, split =
         split_status_and_term window plus_lock (CubeOf.singleton stm) annotate comp id_perm
           (Some cmotive) status None in
+      (* As in synth_dep_split_cube, the type of the match comes from the motive, so a failing body needn't prevent it from synthesizing. *)
       let body =
         Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
         check status newctx body body_ty in
