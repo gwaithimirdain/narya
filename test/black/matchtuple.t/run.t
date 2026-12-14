@@ -481,13 +481,31 @@ Modal variables and window modalities
   
   [1]
 
-  $ narya modal.ny -e 'def e (A B :♭| Type) (u :♭| prod A B) : A ≔ match (u :♯| _) [ (a, b) ↦ a ]'
-   ￫ error[E1701]
+A window modality other than the variable's annotation doesn't refine, but the discriminee can still be split under it if there is a unique key relating them, and the new variables get the window as their annotation
+
+  $ narya -v modal.ny -e 'def e (A B :♭| Type) (u :♭| prod A B) (g : (x :♯| A) → B) : B ≔ match (u :♯| _) [ (a, b) ↦ g a ]' 2>&1 | sed -n '/hint/,$p'
+   ￫ hint[E1103]
    ￭ command-line exec string
-   1 | def e (A B :♭| Type) (u :♭| prod A B) : A ≔ match (u :♯| _) [ (a, b) ↦ a ]
-     ^ modality mismatch in checking match (♯ ≠ ♭)
+   1 | def e (A B :♭| Type) (u :♭| prod A B) (g : (x :♯| A) → B) : B ≔ match (u :♯| _) [ (a, b) ↦ g a ]
+     ^ match will not refine the goal or context (window modality isn't discriminee's annotation);
+       to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
-  [1]
+   ￫ info[I0000]
+   ￮ constant e defined
+  
+
+  $ narya -v modal.ny -e 'def e (A B : Type) (u : prod A B) : A ≔ match (u :♭| _) [ (a, b) ↦ a ]' 2>&1 | sed -n '/hint/,$p'
+   ￫ hint[E1103]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ match (u :♭| _) [ (a, b) ↦ a ]
+     ^ match will not refine the goal or context (window modality isn't discriminee's annotation);
+       to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ match (u :♭| _) [ (a, b) ↦ a ]
+     ^ use of id variable behind ♭ lock requires a key
+  
 
   $ narya discrete.ny -e 'echo rel (h (zero., suc. zero.)) n2 .fst' -e 'echo rel (h (zero., suc. zero.)) n2 .snd'
   rel 0

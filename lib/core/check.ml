@@ -649,6 +649,23 @@ let fresh_variable : type dom window mode.
       | _ -> fatal (Anomaly "local variable bound to a potential term"))
   | _ -> Error "index is not a free variable"
 
+(* Whether the window modality of a match against a variable, if given, is the variable's modal annotation, as it must be for the match to refine.  If not, the match falls back to a non-refining one, whose discriminee is synthesized in the context locked by the window, which succeeds if there is a unique key relating the annotation to the window. *)
+let window_is_annotation : type mode a b dom modality.
+    (mode, a, b) Ctx.t ->
+    string located list located option ->
+    (dom, modality, mode) Modality.t ->
+    bool =
+ fun ctx window_name modality ->
+  match window_name with
+  | None -> true
+  | Some w -> (
+      match Modality.of_name_tgt (Ctx.mode ctx) w.value with
+      | Error e -> modality_fatal "checking match" (e :> modality_error)
+      | Ok (Wrap window) -> (
+          match Modality.compare window modality with
+          | Eq -> true
+          | Neq -> false))
+
 (* Refuting a discriminee is matching against it with no branches, so the window it is refuted under must be one that a match against an empty datatype could use.  The datatype, being empty, is nonrecursive and not single-constructor, so check_window_transparency's condition comes down to this. *)
 let refuting_window : type dom window mode. (dom, window, mode) Modality.t -> bool =
  fun mu ->
@@ -2167,36 +2184,28 @@ and check_implicit_match : type mode a b.
           match (comp, locks) with
           | Suc _, Suc _ -> fallback "discriminee is locked" (PModality lock)
           | Zero, Zero _ -> (
-              (* The modal annotation on the variable must match the window modality *if* that was given. *)
-              (match window_name with
-              | None -> ()
-              | Some w -> (
-                  match Modality.of_name_tgt (Ctx.mode ctx) w.value with
-                  | Error e -> modality_fatal "checking let-in" (e :> modality_error)
-                  | Ok (Wrap window) -> (
-                      match Modality.compare window modality with
-                      | Eq -> ()
-                      | Neq ->
-                          fatal
-                            (Modality_mismatch (`User, "checking implicit match", window, modality))
-                      )));
-              let (Locked (plus, lctx)) = Ctx.lock ctx modality in
-              let iplus = plus_with_locks_of_plus_lock plus in
-              (* For a variable match, the variable must not be let-bound to a value or be a field access variable. *)
-              match result with
-              | `Field (_, field) -> fallback "discriminee is record field" (PField field)
-              | `Var (None, fa) ->
-                  fallback "discriminee is let-bound"
-                    (PTerm (lctx, Var (Index (insert, fa, modality, iplus))))
-              | `Var (Some level, fa) ->
-                  (* In this case we do have a valid variable match. *)
-                  let index = Index (insert, fa, modality, iplus) in
-                  with_loc loc (fun () ->
-                      Annotate.ctx status ctx (locate_opt loc (Synth (Var ix)));
-                      Annotate.ty lctx (Lazy.force varty);
-                      Annotate.tm lctx (Term.Var index));
-                  check_var_match status ctx level index (Lazy.force varty) modality plus brs
-                    refutables highers motive loc)))
+              if
+                (* For a variable match, the window modality, if given, must be the variable's modal annotation. *)
+                not (window_is_annotation ctx window_name modality)
+              then fallback "window modality isn't discriminee's annotation" (PModality modality)
+              else
+                let (Locked (plus, lctx)) = Ctx.lock ctx modality in
+                let iplus = plus_with_locks_of_plus_lock plus in
+                (* For a variable match, the variable must not be let-bound to a value or be a field access variable. *)
+                match result with
+                | `Field (_, field) -> fallback "discriminee is record field" (PField field)
+                | `Var (None, fa) ->
+                    fallback "discriminee is let-bound"
+                      (PTerm (lctx, Var (Index (insert, fa, modality, iplus))))
+                | `Var (Some level, fa) ->
+                    (* In this case we do have a valid variable match. *)
+                    let index = Index (insert, fa, modality, iplus) in
+                    with_loc loc (fun () ->
+                        Annotate.ctx status ctx (locate_opt loc (Synth (Var ix)));
+                        Annotate.ty lctx (Lazy.force varty);
+                        Annotate.tm lctx (Term.Var index));
+                    check_var_match status ctx level index (Lazy.force varty) modality plus brs
+                      refutables highers motive loc)))
   | _ -> fallback ()
 
 (* This subroutine iterates through the branches of a non-refining match, checking them all in an appropriate context against the same motive.  Since a non-dependent match might be either checking or synthesizing, the motive can be obtained in two ways, either supplied by the caller directly, or deduced from a branch whose body synthesizes.  We abstract away from this variation by having the caller of this subroutine supply a callback (of type match_motive) that computes a motive from the list of merged branches (see merge_branches).  Since in the process it might also try synthesizing one or more of the branches, it has to also return a list of errors, a list of already-typechecked branches, and the list of branches remaining to check.  Moreover, in the case of a dependent match when the *user* has specified a dependent motive, that motive has to be specialized differently in each branch; we abstract away from that by having the callback return an abstract type which another callback can specialize in each branch. *)
@@ -2819,19 +2828,12 @@ and check_split : type mode a b.
         | Found (Lookup { result; modality; plus = Plus_with_locks (comp, locks); _ }) -> (
             match (comp, locks, result) with
             | Suc _, Suc _, _ -> wont_refine "discriminee is locked"
+            (* The window of the split is the annotation of the variable, so the window modality, if given, must be that annotation. *)
+            | Zero, Zero _, _ when not (window_is_annotation ctx window modality) ->
+                wont_refine "window modality isn't discriminee's annotation"
             | Zero, Zero _, `Field _ -> wont_refine "discriminee is record field"
             | Zero, Zero _, `Var (None, _) -> wont_refine "discriminee is let-bound"
             | Zero, Zero _, `Var (Some level, _) ->
-                (* The window of the split is the annotation of the variable, which must match the window modality if one was given. *)
-                (match window with
-                | None -> ()
-                | Some w -> (
-                    match Modality.of_name_tgt (Ctx.mode ctx) w.value with
-                    | Error e -> modality_fatal "checking match" (e :> modality_error)
-                    | Ok (Wrap w) -> (
-                        match Modality.compare w modality with
-                        | Eq -> ()
-                        | Neq -> fatal (Modality_mismatch (`User, "checking match", w, modality)))));
                 check_split_var status ctx tm modality level labels branch motive))
     | _, `Implicit -> wont_refine "discriminee is not a variable" in
   check_highers highers;
@@ -2896,9 +2898,8 @@ and check_split_var : type mode dom window a b.
     [ free; recfaces ];
   match Bindsome.bind_some (Modality.src window, new_vals) newctx with
   | None ->
-      let ctm, Not_some =
-        split_unrefined_prepared status ctx tm branch prepared
-          (Some (Split_wont_refine "discriminee can't be rebound")) (Some motive) in
+      emit ?loc:tm.loc (Split_wont_refine "discriminee can't be rebound");
+      let ctm, Not_some = split_unrefined_prepared status ctx branch prepared (Some motive) in
       ctm
   | Bind_some { checked_perm; oldctx; newctx } ->
       let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
@@ -2923,23 +2924,23 @@ and split_unrefined : type mode a b p.
     ((mode, kinetic) value, p) Perhaps.t ->
     (mode, b, potential) term * ((mode, kinetic) value, p) Perhaps.not =
  fun ?synthed status ctx tm window_name labels (Branch (xs, cube, _) as branch) wont_refine ty ->
+  (* As for a match against a datatype, the hint comes before the discriminee is synthesized, which may fail, e.g. for lack of a key relating its annotation to the window. *)
+  Option.iter (emit ?loc:tm.loc) wont_refine;
   let (Wrap window) = get_window (Ctx.mode ctx) window_name in
-  split_unrefined_prepared ?synthed status ctx tm branch
+  split_unrefined_prepared ?synthed status ctx branch
     (prepare_split ctx window tm labels xs cube)
-    wont_refine ty
+    ty
 
 (* A split that doesn't refine anything, once its discriminee has been synthesized (see prepare_split).  Only the top faces of the new cubes of variables are free, their boundaries being let-bound to the projections of the boundary of the discriminee, as for an explicit motive (see synth_dep_split); and the body is checked in the context extended by them against the same type, or synthesizes a type that mustn't depend on them (see check_or_synth_unrefined_body). *)
 and split_unrefined_prepared : type mode a b p.
     ?synthed:((mode, kinetic) value -> unit) ->
     (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
-    a synth located ->
     a Raw.branch ->
     (mode, b) prepared_split ->
-    Reporter.Code.t option ->
     ((mode, kinetic) value, p) Perhaps.t ->
     (mode, b, potential) term * ((mode, kinetic) value, p) Perhaps.not =
- fun ?synthed status ctx tm (Branch (xs, _, body))
+ fun ?synthed status ctx (Branch (xs, _, body))
      (Prepared_split
         {
           window;
@@ -2955,8 +2956,7 @@ and split_unrefined_prepared : type mode a b p.
           field_names;
           field_labels;
           motive_dom = _;
-        }) wont_refine ty ->
-  Option.iter (emit ?loc:tm.loc) wont_refine;
+        }) ty ->
   let (Ext_field_cubes { ctx = newctx; values = _; annotate; comp }) =
     ext_split_field_cubes ctx window env mn faces (top_only recfaces) xs.value sfields positions
       field_names field_labels in
