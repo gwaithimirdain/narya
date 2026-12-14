@@ -205,6 +205,22 @@ let run_with_definition : type mode a c.
   | Constant (c, mode, _) -> Global.with_definition c mode (`Defined tm) f
   | Meta (m, _) -> Global.with_meta_definition m tm f
 
+(* Entering the component of a modal field moves the status from a context b to its lock by the right adjoint g of the field's adjunction, where the spine inside the new modal field projection lives behind a further lock by the left adjoint f.  So the head and spine so far, which live in b, have to be transported to b locked by gf, along the substitution associated to the adjunction unit 1 ⇒ gf.  (For an ordinary field the unit is an identity and this is a no-op.) *)
+let key_potential : type hm a mode any f g gmode.
+    (mode, f, g, gmode) Modalcell.adjunction ->
+    (hm, a) potential_head ->
+    (hm, mode, any, live, kinetic) apps ->
+    (hm, a) potential_head * (hm, mode, any, live, kinetic) apps =
+ fun (Adjunction { unit; _ }) head args ->
+  if Modalcell.is_id unit then (head, args)
+  else
+    let Wrap hcell, args = Act.key_apps args unit in
+    let head : (hm, a) potential_head =
+      match head with
+      | Constant _ -> head
+      | Meta (meta, env) -> Meta (meta, prekey_env env hcell) in
+    (head, args)
+
 (* A "checkable branch" stores all the information about a branch in a match, both that coming from what the user wrote in the match and what is stored as properties of the datatype.  The constructor's argument types and output are stored together as its function-type "ty" (as in a Value.dataconstr); the argument variables are introduced, and the type indices of this branch read off, by ext_pi at typechecking time.  *)
 type (_, _, _) checkable_branch =
   | Checkable_branch : {
@@ -3312,6 +3328,7 @@ and check_field : type mode a b c s m n mn i et.
               let mkstatus lbl : (mode, b, s) status -> (gmode, bl, s) status = function
                 | Kinetic -> Kinetic
                 | Potential (c, args, hyp) ->
+                    let c, args = key_potential adj c args in
                     let args = Snoc (args, Field (left_filter, fld, D.plus_zero m, ins)) in
                     let hyp tm =
                       let ctms =
@@ -3567,6 +3584,7 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
                | Snoc (_, Inst _) ->
                    fatal (Anomaly "inst in eval-readback when checking higher field") in
             let head, args = erapps ctx degenv args in
+            let head, args = key_potential adj head args in
             let (Plus ni) = D.plus intrinsic in
             (* We add the current field projection to the args, with an insertion obtained by incorporating the remaining dimensions into the evaluation. *)
             let (Plus rm) = D.plus m in

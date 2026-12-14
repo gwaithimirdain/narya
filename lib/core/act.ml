@@ -755,6 +755,15 @@ let act_ty ?err tm ty s c = short_circuit s c ty (Act.act_ty ?err tm ty)
 let act_evaluation ev s c = short_circuit s c ev (Act.act_evaluation ev)
 let act_lazy_eval v s c = short_circuit s c v (Act.act_lazy_eval v)
 
+(* Act on an application spine by a modal cell alone, also returning the cell for acting on its head, which has been prewhiskered by the left adjoints of any modal field projections in the spine. *)
+let key_apps : type hmode mode any fail mu1 mu2 cod.
+    (hmode, mode, any, fail, kinetic) apps ->
+    (mode, mu1, mu2, cod) Modalcell.t ->
+    hmode Modalcell.cod2_wrapped * (hmode, mode, any, fail, kinetic) apps =
+ fun apps c ->
+  let _, hc, apps = Act.act_apps apps (id_deg D.zero) c in
+  (hc, apps)
+
 let act_value_cube : type mode mu1 mu2 cod a s m n.
     (a -> (mode, s) value) ->
     (n, a) CubeOf.t ->
