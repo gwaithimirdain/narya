@@ -419,14 +419,13 @@ let rec of_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> b t = func
             (Field.to_string f, x))
           (Bwv.to_bwd fields) in
       { ctx = Snoc (ctx, Variables (dim, plusdim, vars), fields); used = !used; hidden; aliases }
-  | Snoc (ctx, { bindings; vis = Invis; vars = Vars; _ }, _) ->
-      (* Invisible variables are anonymous, but we can still give them hints from their types.  Since this is only for display, if anything goes wrong computing the type (e.g. the binding is an error placeholder) we just skip the hints (though internal errors are still reported). *)
-      let hints =
-        Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
-        View.hints_of_ty (Lazy.force (Ctx.Binding.value (CubeOf.find_top bindings)).ty) in
-      snd (add_cube (CubeOf.dim bindings) (of_ordered_ctx ctx) (`Anon hints))
+  | Snoc (ctx, { bindings; vis = Invis { name }; vars = Vars; _ }, _) ->
+      (* Invisible variables are anonymous unless named, but we can still give them hints from their types. *)
+      snd
+        (add_cube (CubeOf.dim bindings) (of_ordered_ctx ctx)
+           (`Anon (Ctx.invis_hints name bindings)))
   (* An invisible alias has neither names nor checked variables. *)
-  | Snoc (ctx, { vis = Invis; vars = Alias; _ }, _) -> of_ordered_ctx ctx
+  | Snoc (ctx, { vis = Invis _; vars = Alias; _ }, _) -> of_ordered_ctx ctx
   | Lock (ctx, _) ->
       let { ctx; used; hidden; aliases } = of_ordered_ctx ctx in
       { ctx = Lock ctx; used; hidden; aliases }

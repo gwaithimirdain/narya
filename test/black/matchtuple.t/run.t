@@ -1576,6 +1576,105 @@ Higher-dimensional splits of Gel-like record types
   
   [1]
 
+Splitting a face of a cube variable rebinds the faces of its boundary that aren't split
+
+  $ narya -v cubegelcube.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
+   ￫ info[I0000]
+   ￮ constant Gel defined
+  
+   ￫ info[I0001]
+   ￮ axiom P assumed
+  
+   ￫ info[I0000]
+   ￮ constant T defined
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+   ￫ info[I0001]
+   ￮ axiom B assumed
+  
+   ￫ info[I0001]
+   ￮ axiom R assumed
+  
+   ￫ info[I0001]
+   ￮ axiom f0 assumed
+  
+   ￫ info[I0001]
+   ￮ axiom f1 assumed
+  
+   ￫ info[I0000]
+   ￮ constant hole defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     x′.0 : A (not in scope)
+     x′.1 : B (not in scope)
+     r : R x′.0 x′.1
+     x.0 ≔ x′.0 : A
+     x.1 ≔ x′.1 : B
+     x.2 ≔ (ungel ≔ r) : Gel A B R x′.0 x′.1
+     ----------------------------------------------------------------------
+     Br P (Gel A B R) {x′.0} {x′.1} (ungel ≔ r) (f0 x′.0) (f1 x′.1)
+  
+   ￫ info[I0001]
+   ￮ axiom h assumed
+  
+   ￫ info[I0000]
+   ￮ constant cube defined
+  
+   ￫ info[I0001]
+   ￮ axiom a assumed
+  
+   ￫ info[I0001]
+   ￮ axiom b assumed
+  
+   ￫ info[I0001]
+   ￮ axiom r assumed
+  
+  h a b r
+    : Br P (Gel A B R) {a} {b} (ungel ≔ r) (f0 a) (f1 b)
+  
+   ￫ info[I0000]
+   ￮ constant square defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?1:
+     
+     g : {x₀ : A} {x₁ : B} (x₂ : Gel A B R x₀ x₁)
+         →⁽ᵖ⁾ Br P (Gel A B R) x₂ (f0 x₀) (f1 x₁)
+     x′.00 : A (not in scope)
+     x′.01 : A (not in scope)
+     x′.02 : Br A x′.00 x′.01 (not in scope)
+     x′.10 : B (not in scope)
+     x′.11 : B (not in scope)
+     x′.12 : Br B x′.10 x′.11 (not in scope)
+     r.0 : R x′.00 x′.10
+     r.1 : R x′.01 x′.11
+     r.2 : Br R x′.02 x′.12 r.0 r.1
+     x.00 ≔ x′.00 : A
+     x.01 ≔ x′.01 : A
+     x.02 ≔ x′.02 : Br A x′.00 x′.01
+     x.10 ≔ x′.10 : B
+     x.11 ≔ x′.11 : B
+     x.12 ≔ x′.12 : Br B x′.10 x′.11
+     x.20 ≔ (_ ≔ r.0) : Gel A B R x′.00 x′.10
+     x.21 ≔ (_ ≔ r.1) : Gel A B R x′.01 x′.11
+     x.22 ≔ (_ ≔ r.2) : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x′.02 x′.12 (_ ≔ r.0) (_ ≔ r.1)
+     ----------------------------------------------------------------------
+     P⁽ᵖᵖ⁾ (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) {x′.00} {x′.01} {x′.02} {x′.10} {x′.11}
+       {x′.12} {(_ ≔ r.0)} {(_ ≔ r.1)} (_ ≔ r.2) (rel f0 x′.02) (rel f1 x′.12)
+       (g {x′.00} {x′.10} (_ ≔ r.0)) (g {x′.01} {x′.11} (_ ≔ r.1))
+  
+   ￫ error[E3002]
+   ￮ file cubegelcube.ny contains open holes
+  
+  [1]
+
 A zero-dimensional element of a Gel-like record type is split with ↦
 
   $ narya cubegel.ny -e 'def e (A B : Type) (R : A → B → Type) (a : A) (b : B) (g : Gel A B R a b) : R a b ≔ match g [ (r,) ⤇ r ]'

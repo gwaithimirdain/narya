@@ -556,7 +556,7 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
           | None -> Unrealized None))
   (* A split never gets stuck: the values of its pattern variables are the projections of the discriminee, which we pass to its body like the arguments of a constructor.  If its body failed to typecheck, it realizes to a failed value without looking at the discriminee. *)
   | Split { body = Failed _; _ } -> Realize (failed_untyped (mode_env env))
-  | Split { window; plus_lock; tms; annotate; comp; perm; body; motive = _ } ->
+  | Split { window; plus_lock; tms; boundary; annotate; comp; perm; body; motive = _ } ->
       (* As for a match, the discriminee is evaluated in the environment locked by the window, at the dimension filtered by it. *)
       let env_dim = dim_env env in
       let kenv = lock_env env plus_lock in
@@ -573,6 +573,7 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
                 let (SFace_of_plus (_, fa, fb)) = sface_of_plus k_n fab in
                 lazy_eval (act_env akenv (opt_op_of_sface fa)) (CubeOf.find tms fb));
           } in
+      let env = bind_boundary env akenv fw boundary in
       let env = bind_fields env k_n values window fw annotate comp in
       eval (Permute (perm, env)) body
   | Realize tm -> Realize (eval_term env tm)
@@ -717,6 +718,32 @@ and bind_fields : type dom window mode annotations m n k kn a b ab.
               } in
           bind_fields env k_n values window wfilter annotate comp
       | Neq -> fatal (Modality_mismatch (`Internal, "bind_fields", window, window')))
+
+(* Extend an environment by the cube of new variables for the boundary of the discriminee of a split, if any (see Term.split_boundary), whose values are those of the stored terms of its faces in the environment of the discriminee. *)
+and bind_boundary : type mode dom window k m a aw a2.
+    (mode, m, a) env ->
+    (dom, k, aw) env ->
+    (dom, window, mode, k, m) Modality.filter_dim ->
+    (dom, window, aw, a, a2) split_boundary ->
+    (mode, m, a2) env =
+ fun env akenv fw boundary ->
+  match boundary with
+  | No_boundary -> env
+  | Boundary { tms; name = _ } ->
+      let (Plus k_mn) = D.plus (CubeOf.dim tms) in
+      let values =
+        CubeOf.build
+          (D.plus_out (dim_env akenv) k_mn)
+          {
+            build =
+              (fun fab ->
+                let (SFace_of_plus (_, fa, fb)) = sface_of_plus k_mn fab in
+                match CubeOf.find tms fb with
+                | Some tm -> lazy_eval (act_env akenv (opt_op_of_sface fa)) tm
+                (* The faces that belong to the record type, or that aren't rebound, are missing, so nothing refers to them. *)
+                | None -> defer (fun () -> fatal (Anomaly "missing face of split boundary")));
+          } in
+      Ext { env; plus = k_mn; filter = fw; values = `Lazy values }
 
 and eval_with_boundary : type mode m a.
     (mode, m, a) env -> (mode, a, kinetic) term -> (m, (mode, kinetic) value) CubeOf.t =
@@ -2156,7 +2183,7 @@ let eval_entry : type dom modality mode a b bb f n bm.
   let bindings = eval_bindings vars ctx modality plus_lock bindings in
   match vis with
   | Vis v -> { modality; bindings; vis = Vis v; vars }
-  | Invis _ -> { modality; bindings; vis = Invis; vars }
+  | Invis { name; _ } -> { modality; bindings; vis = Invis { name }; vars }
 
 let rec eval_ordered_ctx : type mode a b. (mode, a, b) ordered_termctx -> (mode, a, b) Ctx.Ordered.t
     = function

@@ -87,7 +87,7 @@ module rec Value : sig
       | Vis :
           ('dom, 'modality, 'mode, 'b, 'bm, 'm, 'n, 'mn, 'f1, 'f2, 'f, 'fldty) vis_data
           -> ('dom, 'modality, 'mode, 'f, 'mn) visibility
-      | Invis : ('dom, 'modality, 'mode, N.zero, 'n) visibility
+      | Invis : { name : string option } -> ('dom, 'modality, 'mode, N.zero, 'n) visibility
   end
 
   module Ordered_ctx : sig
@@ -393,7 +393,7 @@ end = struct
   end
 
   module Ctx_entry = struct
-    (* A context is a list of "entries".  An (f,n) entry contains f raw variables and an n-dimensional cube of checked variables.  It has two independent aspects.  Its "vars" says how it extends the checked context from 'b to 'bb: either by one cube of variables, or not at all for an alias.  An alias is a cube of let-bound values whose names refer directly to those values, so that a context containing aliases is a substitution from the checked context to the raw one that is not just a weakening.  And its "vis" says whether it is visible to the raw world, with a cube of names (and possibly fields), or invisible.  We allow the "field type" of a visible entry to be anything, so it could be either the terms if they are present, or trivial if not. *)
+    (* A context is a list of "entries".  An (f,n) entry contains f raw variables and an n-dimensional cube of checked variables.  It has two independent aspects.  Its "vars" says how it extends the checked context from 'b to 'bb: either by one cube of variables, or not at all for an alias.  An alias is a cube of let-bound values whose names refer directly to those values, so that a context containing aliases is a substitution from the checked context to the raw one that is not just a weakening.  And its "vis" says whether it is visible to the raw world, with a cube of names (and possibly fields), or invisible.  An invisible entry is usually anonymous, but it can have a name for display, such as the cube of new variables that a split binds for the boundary of its discriminee (see Check.check_split_var), which is named after the cube variable whose faces they replace.  We allow the "field type" of a visible entry to be anything, so it could be either the terms if they are present, or trivial if not. *)
     type ('dom, 'modality, 'mode, 'f, 'mn, 'b, 'bb) entry = {
       modality : ('dom, 'modality, 'mode) Modality.t;
       bindings : ('mn, 'dom Binding.t) CubeOf.t;
@@ -405,7 +405,7 @@ end = struct
       | Vis :
           ('dom, 'modality, 'mode, 'b, 'bm, 'm, 'n, 'mn, 'f1, 'f2, 'f, 'fldty) vis_data
           -> ('dom, 'modality, 'mode, 'f, 'mn) visibility
-      | Invis : ('dom, 'modality, 'mode, N.zero, 'n) visibility
+      | Invis : { name : string option } -> ('dom, 'modality, 'mode, N.zero, 'n) visibility
   end
 
   (* An ordered context: a context without a permutation of its raw indices.  See Ctx for more explanation.  We define this in a submodule so that it can be included later in Ctx.Ordered. *)

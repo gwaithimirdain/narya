@@ -78,6 +78,7 @@ let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, 
         {
           s with
           tms = CubeOf.mmap { map = (fun _ [ x ] -> term f x) } [ s.tms ];
+          boundary = split_boundary f s.boundary;
           body = term f s.body;
           motive = Option.map (term f) s.motive;
         }
@@ -88,6 +89,15 @@ let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, 
   | Shift (n, plusmap, tm) -> Shift (n, plusmap, term f tm)
   | Failed energy -> Failed energy
   | Overflow -> Overflow
+
+and split_boundary : type dom window aw a a2.
+    (File.t -> File.t) ->
+    (dom, window, aw, a, a2) split_boundary ->
+    (dom, window, aw, a, a2) split_boundary =
+ fun f -> function
+  | No_boundary -> No_boundary
+  | Boundary { name; tms } ->
+      Boundary { name; tms = CubeOf.mmap { map = (fun _ [ x ] -> Option.map (term f) x) } [ tms ] }
 
 and branch : type mode a n. (File.t -> File.t) -> (mode, a, n) branch -> (mode, a, n) branch =
  fun f br ->

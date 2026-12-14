@@ -650,6 +650,91 @@ let fresh_variable : type dom window mode.
       | _ -> fatal (Anomaly "local variable bound to a potential term"))
   | _ -> Error "index is not a free variable"
 
+(* The context in which to bind the new variables of a split, extended by a cube of new variables for the boundary of its discriminee if necessary (see Term.split_boundary), and the faces of the discriminee and its boundary with those variables substituted.  The faces of the boundary in the intrinsic directions of a Gel-like record type aren't split, since they behave like parameters.  So when they are separate variables, they stay where they are in the context, and the new variables for the fields, whose types mention them, can be inserted after them.  But a cube of variables is a single context entry, so when some of them are faces of the same cube as a face of the discriminee that is rebound, the new variables for the fields can't be inserted between them, and rebinding would fail.  So we also rebind the ones that are free variables (see fresh_variable) to the faces of a new cube of variables, which comes before the new variables for the fields; its other faces are missing.  Since the cube being split then moves after the new variables, the types of all the new variables, and the faces of the boundary that the types of the fields mention, must not mention its faces, so we substitute the new variables for them by readback and evaluation.  The new cube is invisible, being bound by nothing that the user wrote, but it is named after the cube it replaces faces of, for display. *)
+type (_, _, _, _, _, _, _) split_boundary_ctx =
+  | Split_boundary_ctx : {
+      ctx : ('mode, 'a, 'b2) Ctx.t;
+      boundary : ('dom, 'window, 'bw, 'b, 'b2) Term.split_boundary;
+      faces : ('mn, 'dom normal) CubeOf.t;
+    }
+      -> ('mode, 'dom, 'window, 'bw, 'a, 'b, 'mn) split_boundary_ctx
+
+let split_boundary_ctx : type mode dom window a b bw m n mn.
+    (mode, a, b) Ctx.t ->
+    (dom, window, mode) Modality.t ->
+    (b, mode, window, dom, bw) plus_lock ->
+    level ->
+    (m, n, mn) D.plus ->
+    (mn, dom normal) CubeOf.t ->
+    (m, level option) CubeOf.t ->
+    (level, unit) Hashtbl.t ->
+    (level, dom normal) Hashtbl.t ->
+    (mode, dom, window, bw, a, b, mn) split_boundary_ctx =
+ fun ctx window plus_lock level mn faces free seen new_vals ->
+  (* The cubes of variables containing faces of the discriminee that are rebound. *)
+  let entries = ref [] in
+  CubeOf.miter
+    { it = (fun _ [ l ] -> Option.iter (fun (i, _) -> entries := i :: !entries) l) }
+    [ free ];
+  (* The faces of the discriminee and its boundary that belong to the record type are handled by the split itself. *)
+  let is_record_face : type k. (k, mn) sface -> bool =
+   fun fab ->
+    let (SFace_of_plus (_, _, fb)) = sface_of_plus mn fab in
+    Option.is_some (is_id_sface fb) in
+  let bfree =
+    CubeOf.mmap
+      {
+        map =
+          (fun fab [ nf ] ->
+            if is_record_face fab then None
+            else
+              match fresh_variable window seen nf with
+              | Ok l when List.mem (fst l) !entries -> Some l
+              | Ok _ | Error _ -> None);
+      }
+      [ faces ] in
+  let any = ref false in
+  CubeOf.miter { it = (fun _ [ l ] -> if Option.is_some l then any := true) } [ bfree ];
+  if not !any then Split_boundary_ctx { ctx; boundary = No_boundary; faces }
+  else
+    (* We substitute by evaluating in a copy of the context in which the variables being rebound are let-bound to the new ones, which we specify as we create them, lower faces first. *)
+    let tbl = Hashtbl.create 10 in
+    CubeOf.miter
+      { it = (fun _ [ l ] -> Option.iter (fun l -> Hashtbl.add tbl l (Binding.unknown ())) l) }
+      [ bfree ];
+    let lctx = Ctx.lock_to ctx window plus_lock in
+    let slctx = Ctx.lock_to (Ctx.replace_bindings ctx (Modality.src window) tbl) window plus_lock in
+    let subst_val v = eval_term (Ctx.env slctx) (readback_val lctx v) in
+    let ylevel = Ctx.level ctx in
+    let j = ref 0 in
+    let missing = Code.Anomaly "missing face of split boundary" in
+    let results =
+      CubeOf.mmap
+        {
+          map =
+            (fun fab [ nf; l ] ->
+              if is_record_face fab then (nf, Binding.missing missing, None)
+              else
+                let ty = subst_val (Lazy.force nf.ty) in
+                match l with
+                | Some l ->
+                    let lvl = (ylevel, !j) in
+                    j := !j + 1;
+                    let v = { tm = var window lvl ty; ty = Lazy.from_val ty } in
+                    Binding.specify (Hashtbl.find tbl l) None v;
+                    Hashtbl.add new_vals l v;
+                    (v, Binding.make (Some lvl) v, Some (readback_nf lctx nf))
+                | None ->
+                    ({ tm = subst_val nf.tm; ty = Lazy.from_val ty }, Binding.missing missing, None));
+        }
+        [ faces; bfree ] in
+    let faces = CubeOf.mmap { map = (fun _ [ (nf, _, _) ] -> nf) } [ results ] in
+    let bindings = CubeOf.mmap { map = (fun _ [ (_, b, _) ] -> b) } [ results ] in
+    let tms = CubeOf.mmap { map = (fun _ [ (_, _, t) ] -> t) } [ results ] in
+    let name = Ctx.name_of_level ctx level in
+    Split_boundary_ctx
+      { ctx = Ctx.invis ?name ctx window bindings; boundary = Boundary { name; tms }; faces }
+
 (* Whether the window modality of a match against a variable, if given, is the variable's modal annotation, as it must be for the match to refine.  If not, the match falls back to a non-refining one, whose discriminee is synthesized in the context locked by the window, which succeeds if there is a unique key relating the annotation to the window. *)
 let window_is_annotation : type mode a b dom modality.
     (mode, a, b) Ctx.t ->
@@ -2836,7 +2921,7 @@ and check_split : type mode a c ac b.
   check_highers highers;
   result
 
-(* Split a free variable belonging to a record type, which has passed the conditions in check_split.  Like a match against a datatype, this splits the discriminee together with its boundary: each face of the discriminee and its boundary is rebound to the tuple of the corresponding faces of the cubes of new variables, replacing it everywhere, so that further matches against those variables can refine the context and the goal.  But unlike the boundary of a datatype, which behaves like its indices, the boundary of a record type behaves like its parameters: it only determines the types of the fields.  So a face of the boundary that can't be rebound, because it isn't a variable that the boundary of a datatype match could rebind (see fresh_variable), needn't prevent the others from being rebound: the corresponding faces of the new cubes are instead let-bound to its projections.  The fields can be arbitrary. *)
+(* Split a free variable belonging to a record type, which has passed the conditions in check_split.  Like a match against a datatype, this splits the discriminee together with its boundary: each face of the discriminee and its boundary is rebound to the tuple of the corresponding faces of the cubes of new variables, replacing it everywhere, so that further matches against those variables can refine the context and the goal.  But unlike the boundary of a datatype, which behaves like its indices, the boundary of a record type behaves like its parameters: it only determines the types of the fields.  So a face of the boundary that can't be rebound, because it isn't a variable that the boundary of a datatype match could rebind (see fresh_variable), needn't prevent the others from being rebound: the corresponding faces of the new cubes are instead let-bound to its projections.  Faces of the boundary that don't belong to the record type aren't split, but if they are faces of the same cube variable as the discriminee they may have to be rebound to new variables too (see split_boundary_ctx).  The fields can be arbitrary. *)
 and check_split_var : type mode dom window a c ac b.
     (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
@@ -2881,13 +2966,16 @@ and check_split_var : type mode dom window a c ac b.
             | None -> Result.to_option (fresh_variable window seen nf));
       }
       [ recfaces ] in
+  let new_vals = Hashtbl.create 10 in
+  (* If necessary, we first bind new variables for faces of the boundary that aren't split. *)
+  let (Split_boundary_ctx { ctx = bctx; boundary; faces }) =
+    split_boundary_ctx ctx window plus_lock level mn faces free seen new_vals in
   (* We build the new cubes of variables, with the given faces free, and rebind the free faces to the tuples of the corresponding faces of the new cubes. *)
   let (Ext_field_cubes { ctx = newctx; values; annotate; comp }) =
-    ext_field_cubes ctx window env mn faces
+    ext_field_cubes bctx window env mn faces
       (CubeOf.mmap { map = (fun _ [ l ] -> Option.is_some l) } [ free ])
       [] xs sfields field_names field_labels in
   let newctx = Ctx.permute_raw newctx perm in
-  let new_vals = Hashtbl.create 10 in
   CubeOf.miter
     {
       it =
@@ -2906,7 +2994,7 @@ and check_split_var : type mode dom window a c ac b.
   | Bind_some { checked_perm; oldctx; newctx } ->
       let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
       let status, split =
-        split_status_and_term window plus_lock tms annotate comp checked_perm None status
+        split_status_and_term window plus_lock tms boundary annotate comp checked_perm None status
           (Some (oldctx, newctx)) in
       (* If the body fails, its error is reported as mortal and the body becomes a failed term, so that the caller's check_highers still runs. *)
       split
@@ -2965,27 +3053,28 @@ and split_unrefined_prepared : type mode a ac b p.
       field_labels in
   let newctx = Ctx.permute_raw newctx perm in
   let status, split =
-    split_status_and_term window plus_lock tms annotate comp id_perm None status None in
+    split_status_and_term window plus_lock tms No_boundary annotate comp id_perm None status None
+  in
   let tm, ty = check_or_synth_unrefined_body ?synthed status ctx newctx body ty in
   (split tm, ty)
 
 (* Update the status for a split, given the data of its single branch and its body, and also return a function that builds the final split after the body is checked. *)
-and split_status_and_term : type mode dom window a aw m annotations b ab c x y z.
+and split_status_and_term : type mode dom window a aw a2 m annotations b ab c x y z.
     (dom, window, mode) Modality.t ->
     (a, mode, window, dom, aw) plus_lock ->
     (m, (dom, aw, kinetic) term) CubeOf.t ->
+    (dom, window, aw, a, a2) Term.split_boundary ->
     (m, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
-    (mode, b, mode, a, unit, ab) Tctx.bcomp ->
+    (mode, b, mode, a2, unit, ab) Tctx.bcomp ->
     (c, ab) permute ->
     (mode, a, kinetic) term option ->
     (mode, a, potential) status ->
     ((mode, x, z) Ctx.t * (mode, y, z) Ctx.t) option ->
     (mode, c, potential) status * ((mode, c, potential) term -> (mode, a, potential) term) =
- fun window plus_lock tms annotate comp perm motive status eval_readback ->
-  let status =
-    rebase_status status eval_readback (fun body ->
-        Term.Split { window; plus_lock; tms; annotate; comp; perm; body; motive }) in
-  (status, fun body -> Term.Split { window; plus_lock; tms; annotate; comp; perm; body; motive })
+ fun window plus_lock tms boundary annotate comp perm motive status eval_readback ->
+  let split body =
+    Term.Split { window; plus_lock; tms; boundary; annotate; comp; perm; body; motive } in
+  (rebase_status status eval_readback split, split)
 
 (* Synthesize a match against a tuple pattern with an explicit motive, "match x return y ↦ P [ (a, b) ↦ body ]" (or "⤇" for a higher-dimensional record type).  As for a match against a datatype with an explicit motive, the discriminee can be any term, synthesized under the window modality if one is given and otherwise the identity, and nothing in the context is refined.  The motive is a type family over the type of the discriminee: since the boundary of a record type behaves like a parameter rather than an index, the motive doesn't abstract over it, even if the discriminee is higher-dimensional.  So only the top faces of the new cubes of variables are free, their boundaries being let-bound to the projections of the boundary of the discriminee; the body is checked against the motive applied to the tuple of the top faces, and the match synthesizes the motive applied to the discriminee. *)
 and synth_dep_split : type mode a c ac b.
@@ -3042,8 +3131,8 @@ and synth_dep_split : type mode a c ac b.
   let newctx = Ctx.permute_raw newctx perm in
   let body_ty = apply_term emotive filter (CubeOf.singleton (field_tuple values (id_sface m))) in
   let status, split =
-    split_status_and_term window plus_lock tms annotate comp id_perm (Some cmotive) status None
-  in
+    split_status_and_term window plus_lock tms No_boundary annotate comp id_perm (Some cmotive)
+      status None in
   (* The type of the match comes from the motive, not the body, so if the body fails we can report its error as mortal and still synthesize, letting the enclosing term go on being checked. *)
   let body =
     Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
