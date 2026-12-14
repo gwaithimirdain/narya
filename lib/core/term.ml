@@ -337,7 +337,6 @@ module rec Term : sig
       }
         -> ('mode, 'atgt, 'n, 'b) env
 
-  (* A binding in a termctx is usually known, with a type and possibly a value (if it is let-bound).  It can also be missing: a face of a cube of variables that doesn't exist (see Value.Binding), with the error to report if it is accessed. *)
   and ('mode, 'b) binding =
     | Known of { ty : ('mode, 'b, kinetic) term; tm : ('mode, 'b, kinetic) term option }
     | Missing of Reporter.Code.t
@@ -346,7 +345,6 @@ module rec Term : sig
     | No_fields : ('m, N.zero) has_fields
     | Has_fields : (D.zero, 'f2) has_fields
 
-  (* An entry extends the checked context 'b to 'bb, as specified by its vars: either a cube of variables or, for an alias, nothing (see Tctx.vars).  The bindings live in 'bb (before locking).  Independently, the entry is either visible or invisible to the raw world. *)
   and ('dom, 'modality, 'mode, 'f, 'n, 'b, 'bb, 'bm) entry = {
     plus_lock : ('bb, 'mode, 'modality, 'dom, 'bm) plus_lock;
     bindings : ('n, ('dom, 'bm) binding) CubeOf.t;
@@ -738,6 +736,7 @@ end = struct
         -> ('mode, 'atgt, 'n, 'b) env
 
   (* A termctx is a data structure analogous to a Ctx.t, but using terms rather than values (and thus we will not explain its structure here; see ctx.ml).  This is used to store the context of a metavariable, as the value context containing level variables is too volatile to store there.  We also store it (lazily) with a codatatype that has higher fields, so we can use it to read back the closure environment to degenerate it. *)
+
   (* A binding in a termctx is usually known, with a type and possibly a value (if it is let-bound).  It can also be missing: a face of a cube of variables that doesn't exist (see Value.Binding), with the error to report if it is accessed. *)
   and ('mode, 'b) binding =
     | Known of { ty : ('mode, 'b, kinetic) term; tm : ('mode, 'b, kinetic) term option }
