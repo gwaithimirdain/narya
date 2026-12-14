@@ -1,4 +1,7 @@
-  $ narya -parametric -v holes.ny
+  $ narya -v holes.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -296,13 +299,13 @@
    ￮ constant ideqid defined
   
   {u} {u′} u″ ↦ u″
-    : {𝑥₀ : A} {𝑥₁ : A} (𝑥₂ : Id A 𝑥₀ 𝑥₁) →⁽ᵉ⁾ Id A 𝑥₀ 𝑥₁
+    : {𝑥₀ : A} {𝑥₁ : A} (𝑥₂ : Br A 𝑥₀ 𝑥₁) →⁽ᵖ⁾ Br A 𝑥₀ 𝑥₁
   
    ￫ info[I0000]
    ￮ constant ideqid' defined
   
   {u} {u′} u′′ ↦ u′′
-    : {𝑥₀ : A} {𝑥₁ : A} (𝑥₂ : Id A 𝑥₀ 𝑥₁) →⁽ᵉ⁾ Id A 𝑥₀ 𝑥₁
+    : {𝑥₀ : A} {𝑥₁ : A} (𝑥₂ : Br A 𝑥₀ 𝑥₁) →⁽ᵖ⁾ Br A 𝑥₀ 𝑥₁
   
    ￫ info[I0000]
    ￮ constant ideqid'' defined, containing 1 hole
@@ -312,9 +315,9 @@
      
      u″ : A (not in scope)
      u′ : A (not in scope)
-     u : Id A u″ u′
+     u : Br A u″ u′
      ----------------------------------------------------------------------
-     Id A u″ u′
+     Br A u″ u′
   
    ￫ info[I0000]
    ￮ constant afam defined, containing 1 hole
@@ -340,9 +343,9 @@
      
      x.0 : A
      x.1 : A
-     x.2 : Id A x.0 x.1
+     x.2 : Br A x.0 x.1
      ----------------------------------------------------------------------
-     Id B (f0 x.0) (f0 x.1)
+     Br B (f0 x.0) (f0 x.1)
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -366,7 +369,7 @@
    ￮ hole ?27:
      
      ----------------------------------------------------------------------
-     prod⁽ᵉ⁾ p0 p0
+     prod⁽ᵖ⁾ p0 p0
   
    ￫ info[I0000]
    ￮ constant prod' defined
@@ -392,7 +395,10 @@
   
   [1]
 
-  $ narya -v -dtt dtt-holes.ny
+  $ narya -v dtt-holes.ny
+   ￫ info[I0100]
+   ￮ options set: parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
+  
    ￫ info[I0000]
    ￮ constant f defined
   

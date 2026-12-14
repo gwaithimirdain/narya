@@ -1,3 +1,6 @@
+option parametric p (rel, Br) ≔ 2
+and modal ≔ spatial (discrete ≔ p)
+
 def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )
 
 def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]

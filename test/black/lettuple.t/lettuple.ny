@@ -56,3 +56,12 @@ def fst2 (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1)
   ≔
   let (a2, _) ≔ u2 in
   a2
+
+{` A labeled component gets its field wherever it appears, and the unlabeled ones get the remaining fields in order. `}
+def unordered (A B C : Type) (u : triple A B C) : triple C B A ≔
+  let (a, three ≔ c, b) ≔ u in
+  (c, b, a)
+
+def unordered_eq (A B C : Type) (u : triple A B C)
+  : Id (triple C B A) (unordered A B C u) (u .three, u .two, u .one)
+  ≔ refl (unordered A B C u)

@@ -97,6 +97,7 @@ and (_, _, _, _) parse =
   | Hole : {
       li : ('lt, 'ls) No.iinterval;
       ri : ('rt, 'rs) No.iinterval;
+      stops : Token.t list;
       num : int ref;
       ws : Whitespace.t list;
       contents : string option;

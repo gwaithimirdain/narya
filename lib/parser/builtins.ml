@@ -392,10 +392,10 @@ type _ processed_tuple_pattern =
       ('n, 'c) Raw.tuple_pattern * (string option, 'c) Bwv.t
       -> 'n processed_tuple_pattern
 
-type _ processed_tuple_component =
-  | Processed_tuple_component :
-      ('n, 'c) Raw.tuple_component * (string option, 'c) Bwv.t
-      -> 'n processed_tuple_component
+type _ processed_let_pattern =
+  | Processed_let_pattern :
+      ('n, 'c) Raw.let_pattern * (string option, 'c) Bwv.t
+      -> 'n processed_let_pattern
 
 (* If a term is a tuple (rather than ordinary parentheses), return the observations of its components (with their separating commas and the closing parenthesis). *)
 let tuple_components : type lt ls rt rs. (lt, ls, rt, rs) parse located -> observation list option =
@@ -413,7 +413,7 @@ let rec process_tuple_pattern : type n.
     (string option, n) Bwv.t -> StringSet.t -> observation list -> n processed_tuple_pattern =
  fun ctx found obs ->
   let component lbl pat obs =
-    let (Processed_tuple_component (comp, ctx)) = process_tuple_component ctx pat in
+    let (Processed_let_pattern (comp, ctx)) = process_let_pattern ctx pat in
     let found =
       match (lbl : string option located).value with
       | Some fld -> StringSet.add fld found
@@ -436,20 +436,20 @@ let rec process_tuple_pattern : type n.
   | Term pat :: obs -> component (locate_opt None None) pat obs
   | _ -> invalid "tuple pattern"
 
-and process_tuple_component : type n lt ls rt rs.
-    (string option, n) Bwv.t -> (lt, ls, rt, rs) parse located -> n processed_tuple_component =
+and process_let_pattern : type n lt ls rt rs.
+    (string option, n) Bwv.t -> (lt, ls, rt, rs) parse located -> n processed_let_pattern =
  fun ctx pat ->
   match (pat.value, tuple_components pat) with
-  | Placeholder _, _ -> Processed_tuple_component (Tuple_blank pat.loc, ctx)
+  | Placeholder _, _ -> Processed_let_pattern (Let_var (locate_opt pat.loc None), Bwv.snoc ctx None)
   | Ident _, _ ->
       let x = get_var pat in
-      Processed_tuple_component (Tuple_var (locate_opt pat.loc x), Bwv.snoc ctx x)
+      Processed_let_pattern (Let_var (locate_opt pat.loc x), Bwv.snoc ctx x)
   | _, Some obs ->
       let (Processed_tuple_pattern (nested, ctx)) = process_tuple_pattern ctx StringSet.empty obs in
-      Processed_tuple_component (Tuple_nested (locate_opt pat.loc nested), ctx)
+      Processed_let_pattern (Let_tuple (locate_opt pat.loc nested), ctx)
   | Notn ((Parens, _), n), None -> (
       match args n with
-      | [ Token (LParen, _); Term inner; Token (RParen, _) ] -> process_tuple_component ctx inner
+      | [ Token (LParen, _); Term inner; Token (RParen, _) ] -> process_let_pattern ctx inner
       | _ -> invalid "tuple pattern")
   | _ -> fatal ?loc:pat.loc (Parse_error "invalid tuple pattern")
 
@@ -468,12 +468,14 @@ let process_let_binding : type n lt ls rt rs.
       let (Processed_tuple_pattern (pat, bodyctx)) = process_tuple_pattern ctx StringSet.empty obs in
       let v = v () in
       let body = process bodyctx body in
-      { value = Synth (Let_tuple (modality, v, locate_opt x.loc pat, body)); loc }
+      let pattern = locate_opt x.loc (Let_tuple (locate_opt x.loc pat)) in
+      { value = Synth (Let { modality; tm = v; pattern; body }); loc }
   | None, Term body ->
-      let x = get_var x in
+      let name = get_var x in
       let v = v () in
-      let body = process (Bwv.snoc ctx x) body in
-      { value = Synth (Let (x, modality, v, body)); loc }
+      let body = process (Bwv.snoc ctx name) body in
+      let pattern = locate_opt x.loc (Let_var (locate_opt x.loc name)) in
+      { value = Synth (Let { modality; tm = v; pattern; body }); loc }
   | _ -> invalid "let"
 
 let process_let : type n.
@@ -1770,7 +1772,7 @@ let rec get_attributes :
  fun obs ->
   match obs with
   | Token (Op "#", _) :: Token (LParen, _) :: Term attr :: rest -> (
-      let strs = fst (Postprocess.strings_of_term attr.value) in
+      let strs = Postprocess.strings_of_term attr.value in
       match rest with
       | Token (RParen, _) :: rest ->
           let attrs, rest = get_attributes rest in
@@ -2243,7 +2245,8 @@ let rec process_branches : type a n.
             let seen = Snoc (seen, { (disc_var (Matchscope.last_num xctx)) with window }) in
             let mtch, any_constrs = process_branches xctx xs seen branches loc sort in
             let modality = Option.value window ~default:(locate_opt None []) in
-            (locate (Synth (Let (name.value, modality, stm, mtch))) loc, any_constrs))
+            let pattern = locate_opt name.loc (Let_var name) in
+            (locate (Synth (Let { modality; tm = stm; body = mtch; pattern })) loc, any_constrs))
           ~fatal:(fun d ->
             match d.message with
             | No_remaining_patterns -> fatal ?loc:name.loc Overlapping_patterns
@@ -2447,7 +2450,8 @@ let rec bind_discriminees : type a n m.
               fun tm ->
                 let tm = wrap tm in
                 let modality = Option.value window ~default:(locate_opt None []) in
-                locate (Synth (Let (None, modality, stm, tm))) tm.loc ))
+                let pattern = locate_opt None (Let_var (locate_opt None None)) in
+                locate (Synth (Let { modality; tm = stm; body = tm; pattern })) tm.loc ))
   | (Right _ as x) :: xs ->
       let (Bound (xctx, xs, branches, wrap)) = bind_discriminees xctx xs branches in
       Bound (xctx, x :: xs, branches, wrap)
@@ -3734,7 +3738,8 @@ let () =
    Generating the state
  ******************** *)
 
-let install () =
+(* The universe notations are the only builtins that depend on the mode theory, which isn't known until the type theory options have been fixed (see Options).  So they are created separately, by Top.install_options, rather than along with the rest of the builtins at startup, and added to the notations of each source separately, by enter_universes, when it enters the type theory. *)
+let install_universes () =
   universes :=
     List.map
       (fun (name, Mode.Wrap mode) ->
@@ -3760,7 +3765,12 @@ let install () =
             is_case = (fun _ -> false);
           };
         (name, Mode.Wrap mode, universe))
-      (Mode.all ());
+      (Mode.all ())
+
+(* Add the universe notations to the notations of the current source. *)
+let enter_universes () = Scope.(List.iter (fun (_, _, u) -> Situation.add u) !universes)
+
+let install () =
   Scope.(
     Situation.add Postprocess.parens;
     Situation.add Postprocess.braces;
@@ -3773,7 +3783,6 @@ let install () =
     Situation.add cubeabs;
     Situation.add arrow;
     Situation.add dblarrow;
-    List.iter (fun (_, _, u) -> Situation.add u) !universes;
     Situation.add coloneq;
     Situation.add comatch;
     Situation.add Postprocess.dot;

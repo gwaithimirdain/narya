@@ -244,6 +244,9 @@ was changed."
   ;; Move back across the non-whitespace, non-comment character we found
   (forward-char 1))
 
+(defconst narya-option-regexp "option\\_>"
+  "Regexp matching the beginning of an \"option\" command, at point.")
+
 (defun narya-parse-cmdstart ()
   "Parse a complete command, not including any comments that follow it.
 For `proof-script-parse-function'.
@@ -278,6 +281,39 @@ Based on `proof-script-generic-parse-cmdstart'."
         ;; Then back across complete comments
         (narya-skip-comments-backwards)
         'cmd)))))
+
+(defun narya-option-command-p (cmd)
+  "Non-nil if the command text CMD is an \"option\" command."
+  (and (stringp cmd)
+       (string-match-p (concat "\\`[ \t\n]*" narya-option-regexp) cmd)))
+
+(defun narya-option-block-end ()
+  "The end of the \"option\" command at the beginning of the buffer.
+Return nil if the buffer doesn't begin with an \"option\" command."
+  (save-excursion
+    (goto-char (point-min))
+    (forward-comment (buffer-size))
+    (when (looking-at narya-option-regexp)
+      (narya-parse-cmdstart)
+      (point))))
+
+(defun narya-process-option-block ()
+  "Process the \"option\" command at the beginning of the script buffer.
+Do nothing if anything in the buffer has already been processed.  The
+options fix Narya's type theory, so they have to be processed before
+anything else is sent to it, such as a term to normalize, that would
+otherwise fix it with the default options."
+  (let ((buffer (or proof-script-buffer
+                    (and (derived-mode-p 'narya-mode) (current-buffer)))))
+    (when buffer
+      (with-current-buffer buffer
+        (when (proof-locked-region-empty-p)
+          (let ((end (narya-option-block-end)))
+            (when end
+              (save-excursion
+                (goto-char end)
+                (proof-assert-until-point))
+              (proof-shell-wait))))))))
 
 (defun narya-retract-target (target)
   "Retract the span TARGET as in `proof-retract-target', if it exists.
@@ -412,6 +448,56 @@ For `after-change-functions' in Narya-mode buffers."
 
 (add-hook 'proof-state-change-hook #'narya-clear-error-highlights-on-visible-cmd)
   
+(defvar narya-startup-output nil
+  "Output printed by Narya before its first prompt that hasn't been shown yet.
+This consists of diagnostics, such as warnings about deprecated
+command-line flags, issued while Narya started up.  ProofGeneral ignores
+everything before the first prompt, so `narya-save-startup-output' saves
+it here, and `narya-display-response' shows it with the first response.")
+
+(defun narya-save-startup-output ()
+  "Save the output that Narya printed before its first prompt, if any.
+For `proof-shell-init-hook', which is run in the shell buffer once the
+first prompt has been seen and `proof-marker' set after it."
+  (when (eq proof-assistant-symbol 'narya)
+    (setq narya-startup-output
+          (save-excursion
+            (goto-char proof-marker)
+            (when (re-search-backward proof-shell-annotated-prompt-regexp nil t)
+              (let ((str (string-trim-right
+                          (buffer-substring-no-properties (point-min) (point)))))
+                (unless (string-blank-p str) str)))))))
+
+(add-hook 'proof-shell-init-hook #'narya-save-startup-output)
+
+(defun narya-display-response (flags str)
+  "Display the response STR, as `proof-shell-display-output-as-response' does.
+If there is output from Narya's startup that hasn't been shown, put it
+first.  It waits for a response that will actually be displayed, and
+skips those of commands flagged with `narya-no-startup-output', such as
+the \"chdir\" sent on activating scripting, whose response is
+immediately replaced by that of the next command."
+  (when (and narya-startup-output
+             (not (memq 'no-response-display flags))
+             (not (memq 'narya-no-startup-output flags)))
+    (setq str (if (string-blank-p str)
+                  narya-startup-output
+                (concat narya-startup-output "\n\n" str))
+          narya-startup-output nil))
+  (proof-shell-display-output-as-response flags str))
+
+(define-advice proof-add-to-queue
+    (:after (&rest _) narya-startup-output)
+  "Show Narya's startup output if this sends nothing to Narya.
+This happens if scripting was activated, sending the \"chdir\", to
+process only comments, as at the beginning of a buffer that starts with
+a comment.  Then there is no other response for the startup output to
+go with, so we display it again with the response to the \"chdir\"."
+  (when (and (eq proof-assistant-symbol 'narya)
+             narya-startup-output
+             (null proof-action-list))
+    (narya-display-response nil (or proof-shell-last-response-output ""))))
+
 (defun narya-handle-output (_cmd string)
   "Parse and handle Narya's output STRING.
 If called with an invisible command (such as `solve'), store hole data
@@ -452,7 +538,23 @@ handling in Proof General."
                     (byte-to-position (+ cmd-start-bytes end-byte)))))))
             ;; We nil it out so that subsequent invisible commands won't see it.
             (setq narya-current-error-start nil))
-          (proof-shell-display-output-as-response flags (substring string rstart rend)))
+          ;; An "option" command that disagrees with a type theory fixed
+          ;; by commands that have since been retracted (or failed) can
+          ;; only succeed after restarting Narya, so we offer to do that.
+          ;; Other errors from "option" commands, such as a misplaced or
+          ;; second one, wouldn't be fixed by restarting.  We ask from a
+          ;; timer, since we are in a process filter here.
+          (when (string-match-p "error\\[E2327\\]" string)
+            (run-with-timer
+             0 nil
+             (lambda ()
+               (when (and (proof-shell-live-buffer)
+                          (not proof-shell-exit-in-progress)
+                          (y-or-n-p "The type theory can only be changed by restarting Narya.  Restart it? "))
+                 (narya-clear-error-highlights)
+                 (proof-shell-exit t)
+                 (message "Narya restarted: process the buffer again")))))
+          (narya-display-response flags (substring string rstart rend)))
       ;; If no errors, proceed with normal processing.
       ;; Check for the goals marker in the output, setting positions to slice
       ;; out goals and data sections.
@@ -541,7 +643,7 @@ handling in Proof General."
       ;; Handle the goals section output if `proof-shell-exec-loop` is active
       (when (proof-shell-exec-loop)
         (setq proof-shell-last-goals-output (substring string gstart gend))
-        (proof-shell-display-output-as-response flags (substring string rstart rend))
+        (narya-display-response flags (substring string rstart rend))
         (unless (memq 'no-goals-display flags)
           ;; In May 2025, pg-goals-display added a third argument.  For now, we stay backwards-compatible.
           (if (= (car (func-arity 'pg-goals-display)) 3)
@@ -691,10 +793,20 @@ handling in Proof General."
     (comment-region-default beg end arg)))
 
 (defun narya-chdir-to-current-file ()
-  "Change Narya's current directory to that of the current buffer file."
-  (proof-shell-invisible-command
-   (concat "chdir " (prin1-to-string (file-name-directory (buffer-file-name))))
-   t))
+  "Change Narya's current directory to that of the current buffer file.
+This is sent when scripting is activated.  Unless that was done
+interactively, as by `proof-toggle-active-scripting', it is usually just
+before a command whose response replaces the one to this, so it is
+flagged as not getting Narya's startup output; see
+`narya-display-response'.  If no command follows, the startup output is
+shown with this response after all, by the advice
+`proof-add-to-queue@narya-startup-output'."
+  (defvar activated-interactively)    ; bound by `proof-activate-scripting'
+  (apply #'proof-shell-invisible-command
+         (concat "chdir " (prin1-to-string (file-name-directory (buffer-file-name))))
+         t nil
+         (unless (and (boundp 'activated-interactively) activated-interactively)
+           '(narya-no-startup-output))))
 
 (defun narya-mode-extra-config ()
   (set (make-local-variable 'block-comment-start) "{` ")
@@ -726,6 +838,135 @@ handling in Proof General."
          (signal 'text-read-only nil))
     ;; Otherwise, if they're editing entirely within the overlay, don't retract.
     (and ovl (< (overlay-start ovl) beg) (< end (overlay-end ovl)))))
+
+;; The "option" command at the beginning of a buffer fixes Narya's type
+;; theory, which can't be changed afterwards, so it can't be retracted
+;; without restarting Narya.  When a retraction would retract it, we
+;; offer to do that instead.  Otherwise we refuse, which also prevents an
+;; edit in the locked region that would have caused the retraction.
+;;
+;; Killing Narya (whether by restarting it here or otherwise) deactivates
+;; scripting, which retracts a partly processed buffer (and with
+;; `proof-no-fully-processed-buffer', also a fully processed one).  Then we
+;; do nothing: Narya needn't be told, and the locked regions and holes are
+;; cleared once it's gone.  Asking again would restart Narya recursively.
+(define-advice proof-retract-target
+    (:around (orig target undo-action displayflags) narya-options)
+  (cond
+   ((not (eq proof-assistant-symbol 'narya))
+    (funcall orig target undo-action displayflags))
+   (proof-shell-exit-in-progress nil)
+   ((not (cl-some (lambda (ovl) (narya-option-command-p (overlay-get ovl 'cmd)))
+                  (overlays-in (span-start target) (proof-unprocessed-begin))))
+    (funcall orig target undo-action displayflags))
+   ((y-or-n-p "Retracting \"option\" commands requires restarting Narya.  Restart it? ")
+    ;; Killing the process removes the locked regions of all buffers.
+    (proof-shell-exit t))
+   (t (user-error "\"option\" commands can't be retracted without restarting Narya"))))
+
+(defvar-local narya-declined-prog-args nil
+  "The values of `narya-prog-args' the user last declined to reset.
+A list (CURRENT NEW) of its value and the one its local variables give,
+so that `narya-check-prog-args' doesn't ask again about the same ones.")
+
+(defun narya-local-prog-args ()
+  "The value of `narya-prog-args' given by the current buffer's local variables.
+Return (SOURCE . VALUE), where SOURCE is `file' if the file's local
+variables (the -*- line or a Local Variables list) set it, otherwise
+`dir' if directory-local variables set it, otherwise `default' if its
+current local value was set by local variables, and VALUE is the value
+they give it, which for `default' is its global value.  Return nil if
+the local variables don't determine its value, or can't be read."
+  (let ((enable-local-variables
+         (and local-enable-local-variables enable-local-variables))
+        (usable (lambda (spec)
+                  (and spec
+                       (not (memq 'narya-prog-args ignored-local-variables))
+                       (not (member spec ignored-local-variable-values))
+                       (or (not (eq enable-local-variables :safe))
+                           (safe-local-variable-p (car spec) (cdr spec)))
+                       spec))))
+    (when enable-local-variables
+      (condition-case nil
+          (let ((file (and (not (inhibit-local-variables-p))
+                           (funcall usable
+                                    ;; As in `hack-local-variables', a Local
+                                    ;; Variables list overrides the -*- line.
+                                    (assq 'narya-prog-args
+                                          (append (hack-local-variables--find-variables 'no-mode)
+                                                  (hack-local-variables-prop-line 'no-mode))))))
+                (dir (funcall usable
+                              (assq 'narya-prog-args
+                                    (cdr (hack-dir-local--get-variables nil))))))
+            (cond
+             (file (cons 'file (cdr file)))
+             (dir (cons 'dir (cdr dir)))
+             ((assq 'narya-prog-args file-local-variables-alist)
+              (cons 'default (default-value 'narya-prog-args)))))
+        (error nil)))))
+
+(defun narya-check-prog-args ()
+  "Offer to reset `narya-prog-args' if it's stale with respect to local variables.
+This happens if the -*- line or Local Variables list (or the directory
+local variables) has been edited since the file was visited, or the
+variable has been set by hand.  If the user declines, don't ask again
+until one of the values changes."
+  (let ((local (narya-local-prog-args)))
+    (when (and local
+               (not (equal narya-prog-args (cdr local)))
+               (not (equal narya-declined-prog-args
+                           (list narya-prog-args (cdr local)))))
+      (if (y-or-n-p
+           (if (eq (car local) 'default)
+               (format "Local variables no longer set `narya-prog-args'; reset it from %S to %S? "
+                       narya-prog-args (cdr local))
+             (format "%s local variables set `narya-prog-args' to %S, but it is %S.  Reset it? "
+                     (if (eq (car local) 'file) "The file's" "Directory")
+                     (cdr local) narya-prog-args)))
+          (progn
+            (setq file-local-variables-alist
+                  (assq-delete-all 'narya-prog-args file-local-variables-alist))
+            (if (eq (car local) 'default)
+                (kill-local-variable 'narya-prog-args)
+              (setq-local narya-prog-args (cdr local))
+              (push (cons 'narya-prog-args (cdr local)) file-local-variables-alist))
+            (setq narya-declined-prog-args nil))
+        (setq narya-declined-prog-args (list narya-prog-args (cdr local)))))))
+
+;; Narya can only talk to ProofGeneral when given "-proofgeneral", so we
+;; make sure it is, even if `narya-prog-args' has been set (perhaps by
+;; local variables) without it.  We add it only while starting Narya,
+;; rather than changing the variable, which would then disagree with the
+;; local variables that set it (see `narya-check-prog-args').
+(define-advice proof-shell-start
+    (:around (orig &rest args) narya-proofgeneral-flag)
+  (if (and (eq proof-assistant-symbol 'narya)
+           (not (member "-proofgeneral" narya-prog-args)))
+      (let ((narya-prog-args (cons "-proofgeneral" narya-prog-args)))
+        (apply orig args))
+    (apply orig args)))
+
+;; Each buffer may need Narya started differently: its "option" command
+;; fixes the type theory, which a previous buffer may already have fixed
+;; differently (or a query fixed with the default options), and
+;; `narya-prog-args' may be set locally.  So activating scripting in a
+;; buffer restarts Narya if it's running, after checking that
+;; `narya-prog-args' agrees with the local variables.  Killing Narya
+;; deactivates scripting in the previously active buffer, retracting it
+;; without telling Narya (see above), as PG would have done anyway
+;; because of `proof-no-fully-processed-buffer'.  Then
+;; `proof-activate-scripting' starts a new Narya.
+(define-advice proof-activate-scripting
+    (:before (&rest _) narya-restart)
+  (when (and (eq proof-assistant-symbol 'narya)
+             (eq proof-buffer-type 'script)
+             (not (eq (current-buffer) proof-script-buffer))
+             (not proof-shell-exit-in-progress))
+    (when (and (proof-shell-live-buffer) proof-shell-busy)
+      (error "Proof process busy!"))
+    (narya-check-prog-args)
+    (when (proof-shell-live-buffer)
+      (proof-shell-exit t))))
 
 ;; Interactive commands
 
@@ -839,7 +1080,7 @@ Here \"empty\" means containing only whitespace; comments are nonempty."
                               ;; they may need parentheses.
                               (setq concatenated
                                     (if concatenated
-                                        (concat concatenated " "
+                                        (concat (narya-terminate-line-comment concatenated) " "
                                                 (narya-parenthesize-term term))
                                       term))
                               (list term)))
@@ -918,12 +1159,21 @@ Here \"empty\" means containing only whitespace; comments are nonempty."
             ;; If we're not reformatting holes, check whether the
             ;; reformatted version would have put new parentheses
             ;; around the term, and if so put parentheses around
-            ;; the user's term.
-            (if narya-pending-parenthesized
-                (progn
-                  (insert "(" term ")")
-                  (setq shift 1))
-              (insert term)))
+            ;; the user's term.  If the term ends in a line comment,
+            ;; then anything after it has to go on a new line.
+            (let ((newline (if (narya-ends-in-line-comment-p term)
+                               ;; We're at the start of the hole.
+                               (concat "\n" (make-string (current-column) ? ))
+                             "")))
+              (if narya-pending-parenthesized
+                  (progn
+                    (insert "(" term newline ")")
+                    (setq shift 1))
+                (insert term)
+                (unless (save-excursion
+                          (goto-char (overlay-end hole-overlay))
+                          (looking-at-p "[ \t]*$"))
+                  (insert newline)))))
           (let ((insert-end (point-marker))
                 ;; The numbers of the new holes created by the term.
                 ;; We read these off before reformatting the command,
@@ -981,6 +1231,7 @@ Here \"empty\" means containing only whitespace; comments are nonempty."
           (narya-solve-hole-with hole-overlay term))))))
 
 (defun narya-echo-or-synth (cmd prompt)
+  (narya-process-option-block)
   (let* ((contents (narya-current-hole-contents))
          (term (read-from-minibuffer prompt contents nil nil nil nil t))
          (n (get-char-property (point) 'narya-hole))
@@ -1169,6 +1420,19 @@ With a negative prefix argument, set display of unique keys off."
          "display unique keys := off")
      "display unique keys := toggle")))
 
+(defun narya-display-modes (arg)
+  "Set, unset, or toggle display of the modes of terms and holes.
+With no prefix argument, toggle display of modes.
+With a positive prefix argument, set display of modes on.
+With a negative prefix argument, set display of modes off."
+  (interactive "P")
+  (proof-shell-invisible-command
+   (if arg
+       (if (> (prefix-numeric-value arg) 0)
+           "display modes := on"
+         "display modes := off")
+     "display modes := toggle")))
+
 (defun narya-display-let (arg)
   "Cycle or set the display of local definitions and holes.
 With no prefix argument, cycle between displaying them by name, with
@@ -1211,6 +1475,8 @@ than with a superscript."
     "display notations ≔ off"
     "display unique keys ≔ on"
     "display unique keys ≔ off"
+    "display modes ≔ on"
+    "display modes ≔ off"
     "display let ≔ names"
     "display let ≔ environments"
     "display let ≔ definitions"))
@@ -1227,6 +1493,7 @@ than with a superscript."
 	         "[ \t\n]+" " "
 	         (buffer-substring (region-beginning) (region-end)))))
 	  'proof-minibuffer-history nil t)))
+  (narya-process-option-block)
   (proof-minibuffer-cmd cmd))
 
 ;; Proof General key bindings, with suggested Narya bindings marked
@@ -1328,6 +1595,7 @@ than with a superscript."
 (keymap-set narya-mode-map "C-c C-d C-t" 'narya-display-boundaries-deprecated)
 (keymap-set narya-mode-map "C-c C-d C-k" 'narya-display-unique-keys)
 (keymap-set narya-mode-map "C-c C-d C-n" 'narya-display-notations)
+(keymap-set narya-mode-map "C-c C-d C-m" 'narya-display-modes)
 (keymap-set narya-mode-map "C-c C-d C-l" 'narya-display-let)
 (keymap-set narya-mode-map "C-c C-d C-v" 'narya-display-variables)
 (keymap-set narya-mode-map "C-c C-d C-d" 'narya-display-degeneracy-names)

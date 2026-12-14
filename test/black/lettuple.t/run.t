@@ -1,6 +1,6 @@
 Let-binding tuple patterns
 
-  $ narya -v lettuple.ny -e 'about swap' -e 'about assoc' -e 'about rearrange' -e 'about third' -e 'about unwrap' -e 'about conj'
+  $ narya -v lettuple.ny -e 'about swap' -e 'about assoc' -e 'about rearrange' -e 'about third' -e 'about unwrap' -e 'about conj' -e 'about unordered'
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -57,6 +57,12 @@ Let-binding tuple patterns
    ￫ info[I0000]
    ￮ constant fst2 defined
   
+   ￫ info[I0000]
+   ￮ constant unordered defined
+  
+   ￫ info[I0000]
+   ￮ constant unordered_eq defined
+  
   A B u ↦ let (a, b) ≔ u in (b, a)
     : (A : Type) (B : Type) (u : prod A B) → prod B A
   
@@ -67,7 +73,7 @@ Let-binding tuple patterns
   A B C u ↦ let (three ≔ c, a, b) ≔ u in (c, b, a)
     : (A : Type) (B : Type) (C : Type) (u : triple A B C) → triple C B A
   
-  A B C u ↦ let (_, _, c) ≔ u in c
+  A B C u ↦ let (𝑥, 𝑦, c) ≔ u in c
     : (A : Type) (B : Type) (C : Type) (u : triple A B C) → C
   
   A u ↦ let (_ ≔ a) ≔ u in a
@@ -75,6 +81,9 @@ Let-binding tuple patterns
   
   u ↦ let (a, b) ≔ u in match a [ false. ↦ false. | true. ↦ b ]
     : (u : prod bool bool) → bool
+  
+  A B C u ↦ let (a, three ≔ c, b) ≔ u in (c, b, a)
+    : (A : Type) (B : Type) (C : Type) (u : triple A B C) → triple C B A
   
 
 The variables appear in hole contexts with their values, and the anonymous variable bound to the value does not appear
@@ -95,6 +104,7 @@ The variables appear in hole contexts with their values, and the anonymous varia
      f : A → prod (prod A B) C
      x : A
      a ≔ f x .fst .fst : A
+     𝑥 ≔ f x .fst .snd : B (not in scope)
      c ≔ f x .snd : C
      ----------------------------------------------------------------------
      C
@@ -106,7 +116,10 @@ The variables appear in hole contexts with their values, and the anonymous varia
 
 Modal let-binding of tuple patterns
 
-  $ narya -v -spatial modal.ny -e 'about swap'
+  $ narya -v modal.ny -e 'about swap'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant prod defined
   
@@ -117,7 +130,10 @@ Modal let-binding of tuple patterns
     : (A :♭| Type) (B :♭| Type) (u :♭| prod A B) → prod B A
   
 
-  $ narya -v -spatial modalholes.ny
+  $ narya -v modalholes.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant prod defined
   
@@ -150,6 +166,30 @@ Errors
   
   [1]
 
+An extra unlabeled component is located at the component.  After an error in the pattern, the body is still checked.
+
+  $ narya lettuple.ny -e 'def e (A B : Type) (u : prod A B) : A ≔
+  >   let (a, b,
+  >     c) ≔ u in b'
+   ￫ error[E0908]
+   ￭ command-line exec string
+   3 |     c) ≔ u in b
+     ^ too many un-labeled fields in tuple pattern
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   3 |     c) ≔ u in b
+     ^ term synthesized type
+         B
+       but is being checked against type
+         A
+       unequal head variables:
+         B
+       does not equal
+         A
+  
+  [1]
+
   $ narya lettuple.ny -e 'def e (A B C : Type) (u : triple A B C) : A ≔ let (a, b) ≔ u in a'
    ￫ error[E0907]
    ￭ command-line exec string
@@ -158,11 +198,58 @@ Errors
   
   [1]
 
+  $ narya lettuple.ny -e 'def e (A B C : Type) (u : triple A B C) : A ≔ let (a, b) ≔ u in u'
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (A B C : Type) (u : triple A B C) : A ≔ let (a, b) ≔ u in u
+     ^ record field 'three' missing in tuple pattern
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def e (A B C : Type) (u : triple A B C) : A ≔ let (a, b) ≔ u in u
+     ^ term synthesized type
+         triple A B C
+       but is being checked against type
+         A
+       unequal head terms:
+         triple
+       does not equal
+         A
+  
+  [1]
+
   $ narya lettuple.ny -e 'def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, foo ≔ b) ≔ u in a'
    ￫ error[E0908]
    ￭ command-line exec string
    1 | def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, foo ≔ b) ≔ u in a
      ^ field 'foo' in tuple pattern doesn't occur in record type
+  
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, foo ≔ b) ≔ u in a
+     ^ record field 'snd' missing in tuple pattern
+  
+  [1]
+
+A component with an invalid label is bound to a failed value, but doesn't take a field from the others.
+
+  $ narya lettuple.ny -e 'def e (A B : Type) (u : prod A B) : A ≔ let (b, foo ≔ c, fst ≔ a) ≔ u in b'
+   ￫ error[E0908]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ let (b, foo ≔ c, fst ≔ a) ≔ u in b
+     ^ field 'foo' in tuple pattern doesn't occur in record type
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ let (b, foo ≔ c, fst ≔ a) ≔ u in b
+     ^ term synthesized type
+         B
+       but is being checked against type
+         A
+       unequal head variables:
+         B
+       does not equal
+         A
   
   [1]
 
@@ -215,7 +302,10 @@ Errors
 
 Modal fields
 
-  $ narya -v -spatial modalfields.ny -e 'about first' -e 'about join'
+  $ narya -v modalfields.ny -e 'about first' -e 'about join'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant N defined
   
@@ -250,7 +340,10 @@ Modal fields
     : (A :♯| Type) (x : ♯ (♯ A)) → ♯ A
   
 
-  $ narya -v -spatial modalfieldholes.ny
+  $ narya -v modalfieldholes.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant N defined
   
@@ -291,16 +384,43 @@ Modal fields
 
 A modal field that disappears at the dimension of the value must be omitted
 
-  $ narya -discrete-spatial -parametric discretefields.ny -e 'def t : Id N (r0 .snd) (r1 .snd) ≔ let (snd ≔ q) ≔ r2 in q' -e 'echo t'
+  $ narya discretefields.ny -e 'def t : Br N (r0 .snd) (r1 .snd) ≔ let (snd ≔ q) ≔ r2 in q' -e 'echo t'
   r2 .snd
-    : N⁽ᵉ⁾ (r0 .snd) (r1 .snd)
+    : N⁽ᵖ⁾ (r0 .snd) (r1 .snd)
   
 
-  $ narya -discrete-spatial -parametric discretefields.ny -e 'def t : Id N (r0 .snd) (r1 .snd) ≔ let (fst ≔ p, q) ≔ r2 in q'
+  $ narya discretefields.ny -e 'def t : Br N (r0 .snd) (r1 .snd) ≔ let (fst ≔ p, q) ≔ r2 in q'
    ￫ error[E1714]
    ￭ command-line exec string
-   1 | def t : Id N (r0 .snd) (r1 .snd) ≔ let (fst ≔ p, q) ≔ r2 in q
+   1 | def t : Br N (r0 .snd) (r1 .snd) ≔ let (fst ≔ p, q) ≔ r2 in q
      ^ field fst must be omitted at this dimension: its modality ♭ is discrete there
+  
+  [1]
+
+Unlabeled components skip such a field, and naming it explicitly makes only that component fail.
+
+  $ narya discretefields.ny -e 'def t : Br N (r0 .snd) (r1 .snd) ≔ let (_ ≔ q) ≔ r2 in q' -e 'echo t'
+  r2 .snd
+    : N⁽ᵖ⁾ (r0 .snd) (r1 .snd)
+  
+
+  $ narya discretefields.ny -e 'def t : N ≔ let (fst ≔ p, q) ≔ r2 in q'
+   ￫ error[E1714]
+   ￭ command-line exec string
+   1 | def t : N ≔ let (fst ≔ p, q) ≔ r2 in q
+     ^ field fst must be omitted at this dimension: its modality ♭ is discrete there
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def t : N ≔ let (fst ≔ p, q) ≔ r2 in q
+     ^ term synthesized type
+         N⁽ᵖ⁾ (r0 .snd) (r1 .snd)
+       but is being checked against type
+         N
+       unequal head terms:
+         N⁽ᵖ⁾
+       does not equal
+         N
   
   [1]
 
@@ -318,7 +438,7 @@ Evaluation in a higher-dimensional environment projects the degenerated value
         (ap f (refl a1) .snd .fst) (ap f a2 .snd .fst) (ap f a2 .snd .fst)
   
 
-  $ narya -spatial modaldegenerate.ny -e 'echo refl get u2 .b' -e 'echo (refl get u2 :♭| _) .a'
+  $ narya modaldegenerate.ny -e 'echo refl get u2 .b' -e 'echo (refl get u2 :♭| _) .a'
   u2 .one
     : N⁽ᵉ⁾ (u0 .one) (u1 .one)
   
@@ -328,12 +448,12 @@ Evaluation in a higher-dimensional environment projects the degenerated value
 
 including when the modal field disappears at that dimension, at any arity
 
-  $ narya -discrete-spatial -parametric -direction p,rel,Br modaldegenerate2.ny -e 'echo rel get u2 .b'
+  $ narya modaldegenerate2.ny -e 'echo rel get u2 .b'
   u2 .one
     : N⁽ᵖ⁾ (u0 .one) (u1 .one)
   
 
-  $ narya -discrete-spatial -parametric -arity 0 -direction p,rel,Br modaldegenerate0.ny -e 'echo rel get u2 .b'
+  $ narya modaldegenerate0.ny -e 'echo rel get u2 .b'
   u2 .one
     : N⁽ᵖ⁾ .
   
@@ -344,7 +464,7 @@ A let-binding of a tuple pattern can be loaded from a compiled file
    ￫ info[I0004]
    ￮ file loaded: $TESTCASE_ROOT/degenerate.ny (compiled)
   
-  x ↦ let (p, (q, _)) ≔ f x in (p, q)
+  x ↦ let (p, (q, 𝑥)) ≔ f x in (p, q)
     : (x : A) → Σ A B
   
   f a0 .snd .fst

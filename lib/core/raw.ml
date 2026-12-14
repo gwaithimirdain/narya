@@ -14,6 +14,9 @@ let locate_map f ({ value; loc } : 'a located) = locate_opt loc (f value)
 (* Where an ImplicitApp gets its implicit first argument: the type being checked against itself, or the argument at the given (0-based) position of the constant that type is an application of, such as P in "forall ℕ P".  This is a stopgap until we have unification. *)
 type implicit_source = [ `Goal | `Goal_arg of int ]
 
+(* The tokens that would end a term at the position of a hole, such as the next token of an enclosing notation, so that a term solving the hole can be re-parsed there to decide whether it needs parentheses.  Tokens are a notion of the parser, so Core doesn't know their type: the parser extends this type with a constructor carrying them (Parser.Token.Stops). *)
+type hole_stops = ..
+
 module rec Make : functor (I : Indices) -> sig
   module Namevec : module type of Namevec (I)
   module Patternvars : module type of Patternvars (I)
@@ -53,14 +56,12 @@ module rec Make : functor (I : Indices) -> sig
         I.name located * string located list located * 'a check located * 'a I.suc synth located
         -> 'a synth
     | UU : 'mode Mode.t -> 'a synth
-    | Let :
-        I.name * string located list located * 'a synth located * 'a I.suc check located
-        -> 'a synth
-    | Let_tuple :
-        string located list located
-        * 'a synth located
-        * ('a, 'b) tuple_pattern located
-        * 'b check located
+    | Let : {
+        modality : string located list located;
+        tm : 'a synth located;
+        pattern : ('a, 'b) let_pattern located;
+        body : 'b check located;
+      }
         -> 'a synth
     | Letrec : ('a, 'b, 'ab) tel * ('ab check located, 'b) Vec.t * 'ab check located -> 'a synth
     | Letonly : 'k D.t * ('a, 'e) letonly_clauses * 'e synth located -> 'a synth
@@ -127,6 +128,7 @@ module rec Make : functor (I : Indices) -> sig
         loc : Asai.Range.t;
         li : No.interval;
         ri : No.interval;
+        stops : hole_stops;
         num : int ref;
       }
         -> 'a check
@@ -185,16 +187,15 @@ module rec Make : functor (I : Indices) -> sig
         -> ('a, 'e) letonly_clauses
     | Key_clause : ('a, 'e) letonly_clauses * string list located -> ('a, 'e) letonly_clauses
 
+  and (_, _) let_pattern =
+    | Let_var : I.name located -> ('a, 'a I.suc) let_pattern
+    | Let_tuple : ('a, 'b) tuple_pattern located -> ('a, 'b) let_pattern
+
   and (_, _) tuple_pattern =
     | Tuple_end : ('a, 'a) tuple_pattern
     | Tuple_component :
-        string option located * ('a, 'b) tuple_component * ('b, 'c) tuple_pattern
+        string option located * ('a, 'b) let_pattern * ('b, 'c) tuple_pattern
         -> ('a, 'c) tuple_pattern
-
-  and (_, _) tuple_component =
-    | Tuple_var : I.name located -> ('a, 'a I.suc) tuple_component
-    | Tuple_blank : Asai.Range.t option -> ('a, 'a) tuple_component
-    | Tuple_nested : ('a, 'b) tuple_pattern located -> ('a, 'b) tuple_component
 
   val fwn_of_tel : ('a, 'b, 'c) tel -> 'b Fwn.t
   val mods_of_tel : ('a, 'b, 'c) tel -> string located list located list
@@ -252,16 +253,13 @@ functor
           -> 'a synth
       (* A universe knows its mode. *)
       | UU : 'mode Mode.t -> 'a synth
-      (* A Let can either synthesize or (sometimes) check.  It synthesizes only if its body also synthesizes, but we wait until typechecking type to look for that, so that if it occurs in a checking context the body can also be checking.  Thus, we make it a "synthesizing term".  The term being bound must also synthesize; the shorthand notation "let x : A := M" is expanded during parsing to "let x := M : A". *)
-      | Let :
-          I.name * string located list located * 'a synth located * 'a I.suc check located
-          -> 'a synth
-      (* A let-binding of a tuple pattern, such as "let (x, y) := M in N", with a modality as for an ordinary let.  The pattern binds its variables in textual order; each is let-bound to the corresponding projection of the (single) value of M. *)
-      | Let_tuple :
-          string located list located
-          * 'a synth located
-          * ('a, 'b) tuple_pattern located
-          * 'b check located
+      (* A Let can either synthesize or (sometimes) check.  It synthesizes only if its body also synthesizes, but we wait until typechecking type to look for that, so that if it occurs in a checking context the body can also be checking.  Thus, we make it a "synthesizing term".  The term being bound must also synthesize; the shorthand notation "let x : A := M" is expanded during parsing to "let x := M : A".  A let-binding of a tuple pattern binds its variables in textual order; each is let-bound to the corresponding projection of the (single) value of M. *)
+      | Let : {
+          modality : string located list located;
+          tm : 'a synth located;
+          pattern : ('a, 'b) let_pattern located;
+          body : 'b check located;
+        }
           -> 'a synth
       (* Letrec has a telescope of types, so that each can depend on the previous ones, and an equal-length vector of bound terms, all in the context extended by all the variables being bound, plus a body that is also in that context. *)
       | Letrec : ('a, 'b, 'ab) tel * ('ab check located, 'b) Vec.t * 'ab check located -> 'a synth
@@ -346,12 +344,13 @@ functor
       | Refute :
           ('a synth located * string located list located option) list * [ `Explicit | `Implicit ]
           -> 'a check
-      (* A hole must store the entire "state" from when it was entered, so that the user can later go back and fill it with a term that would have been valid in its original position.  This includes the variables in lexical scope, which are available only during parsing, so we store them here at that point.  During typechecking, when the actual metavariable is created, we save the lexical scope along with its other context and type data.  A hole also stores its source location so that proofgeneral can create an overlay at that place, and the notation tightnesses of the hole location. *)
+      (* A hole must store the entire "state" from when it was entered, so that the user can later go back and fill it with a term that would have been valid in its original position.  This includes the variables in lexical scope, which are available only during parsing, so we store them here at that point.  During typechecking, when the actual metavariable is created, we save the lexical scope along with its other context and type data.  A hole also stores its source location so that proofgeneral can create an overlay at that place, and the notation tightnesses of the hole location and the tokens that would end a term there (such as the next token of an enclosing notation), so that a solution can be tested for whether it must be parenthesized. *)
       | Hole : {
           scope : 'a I.scope;
           loc : Asai.Range.t;
           li : No.interval;
           ri : No.interval;
+          stops : hole_stops;
           num : int ref;
         }
           -> 'a check
@@ -424,17 +423,17 @@ functor
           -> ('a, 'e) letonly_clauses
       | Key_clause : ('a, 'e) letonly_clauses * string list located -> ('a, 'e) letonly_clauses
 
-    (* A tuple pattern is a list of components, each with an optional field label, extending the scope 'a to 'b by the variables it binds, in textual order.  A component is a variable, a blank "_" (which binds nothing), or a nested tuple pattern. *)
+    (* The pattern for a let-binding is either a variable (perhaps anonymous) or a tuple pattern. *)
+    and (_, _) let_pattern =
+      | Let_var : I.name located -> ('a, 'a I.suc) let_pattern
+      | Let_tuple : ('a, 'b) tuple_pattern located -> ('a, 'b) let_pattern
+
+    (* A tuple pattern is a list of components, each with an optional field label, extending the scope 'a to 'b by the variables it binds, in textual order, whose components are let patterns as above. *)
     and (_, _) tuple_pattern =
       | Tuple_end : ('a, 'a) tuple_pattern
       | Tuple_component :
-          string option located * ('a, 'b) tuple_component * ('b, 'c) tuple_pattern
+          string option located * ('a, 'b) let_pattern * ('b, 'c) tuple_pattern
           -> ('a, 'c) tuple_pattern
-
-    and (_, _) tuple_component =
-      | Tuple_var : I.name located -> ('a, 'a I.suc) tuple_component
-      | Tuple_blank : Asai.Range.t option -> ('a, 'a) tuple_component
-      | Tuple_nested : ('a, 'b) tuple_pattern located -> ('a, 'b) tuple_component
 
     (* The length of a telescope is a forwards nat. *)
     let rec fwn_of_tel : type a b c. (a, b, c) tel -> b Fwn.t = function
@@ -521,10 +520,10 @@ module Resolve (R : Resolver) = struct
   type (_, _) resolve_tuple =
     | Resolve_tuple : ('a2, 'b2) R.T2.tuple_pattern * ('b1, 'b2) R.scope -> ('a2, 'b1) resolve_tuple
 
-  type (_, _) resolve_tuple_component =
-    | Resolve_tuple_component :
-        ('a2, 'b2) R.T2.tuple_component * ('b1, 'b2) R.scope
-        -> ('a2, 'b1) resolve_tuple_component
+  type (_, _) resolve_let_pattern =
+    | Resolve_let_pattern :
+        ('a2, 'b2) R.T2.let_pattern * ('b1, 'b2) R.scope
+        -> ('a2, 'b1) resolve_let_pattern
 
   let rec append : type a1 a2 b ab1 ab2.
       (a1, a2) R.scope ->
@@ -590,11 +589,15 @@ module Resolve (R : Resolver) = struct
           AscLam
             (locate_map (R.rename ctx) x, modality, check ctx dom, synth (R.snoc ctx x.value) body)
       | UU mode -> UU mode
-      | Let (x, modality, tm, body) ->
-          Let (R.rename ctx x, modality, synth ctx tm, (check (R.snoc ctx x)) body)
-      | Let_tuple (modality, tm, pat, body) ->
-          let (Resolve_tuple (pat2, ctx2)) = tuple_pattern ctx pat.value in
-          Let_tuple (modality, synth ctx tm, locate_opt pat.loc pat2, check ctx2 body)
+      | Let { modality; tm; pattern; body } ->
+          let (Resolve_let_pattern (pattern2, ctx2)) = let_pattern ctx pattern.value in
+          Let
+            {
+              modality;
+              tm = synth ctx tm;
+              pattern = locate_opt pattern.loc pattern2;
+              body = check ctx2 body;
+            }
       | Letrec (tys, tms, body) ->
           let (Bplus ab) = R.T2.bplus (Vec.length tms) in
           let tys2, ctx2 = tel ctx tys ab in
@@ -681,7 +684,8 @@ module Resolve (R : Resolver) = struct
           let fields2, _ = tel ctx2 fields ad in
           Record (locate_opt xs.loc xs2, fields2, opaq, hints)
       | Refute (args, sort) -> Refute (List.map (fun (tm, w) -> (synth ctx tm, w)) args, sort)
-      | Hole { scope; loc; li; ri; num } -> Hole { scope = R.rescope ctx scope; loc; li; ri; num }
+      | Hole { scope; loc; li; ri; stops; num } ->
+          Hole { scope = R.rescope ctx scope; loc; li; ri; stops; num }
       | Realize x -> Realize (check ctx (locate_opt tm.loc x)).value
       | ImplicitApp (fn, src, args) ->
           ImplicitApp (synth ctx fn, src, List.map (fun (l, x) -> (l, check ctx x)) args)
@@ -762,20 +766,18 @@ module Resolve (R : Resolver) = struct
     match pat with
     | Tuple_end -> Resolve_tuple (Tuple_end, ctx)
     | Tuple_component (lbl, comp, rest) ->
-        let (Resolve_tuple_component (comp2, ctx2)) = tuple_component ctx comp in
+        let (Resolve_let_pattern (comp2, ctx2)) = let_pattern ctx comp in
         let (Resolve_tuple (rest2, ctx3)) = tuple_pattern ctx2 rest in
         Resolve_tuple (Tuple_component (lbl, comp2, rest2), ctx3)
 
-  and tuple_component : type a1 a2 b1.
-      (a1, a2) R.scope -> (a1, b1) R.T1.tuple_component -> (a2, b1) resolve_tuple_component =
+  and let_pattern : type a1 a2 b1.
+      (a1, a2) R.scope -> (a1, b1) R.T1.let_pattern -> (a2, b1) resolve_let_pattern =
    fun ctx comp ->
     match comp with
-    | Tuple_var x ->
-        Resolve_tuple_component (Tuple_var (locate_map (R.rename ctx) x), R.snoc ctx x.value)
-    | Tuple_blank loc -> Resolve_tuple_component (Tuple_blank loc, ctx)
-    | Tuple_nested pat ->
+    | Let_var x -> Resolve_let_pattern (Let_var (locate_map (R.rename ctx) x), R.snoc ctx x.value)
+    | Let_tuple pat ->
         let (Resolve_tuple (pat2, ctx2)) = tuple_pattern ctx pat.value in
-        Resolve_tuple_component (Tuple_nested (locate_opt pat.loc pat2), ctx2)
+        Resolve_let_pattern (Let_tuple (locate_opt pat.loc pat2), ctx2)
 
   and tel : type b a1 ab1 a2 ab2.
       (a1, a2) R.scope ->

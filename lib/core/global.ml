@@ -16,8 +16,6 @@ type 'mode definition_args = {
   mode : 'mode Mode.t;
   ty : ('mode, 'mode emp, kinetic) term;
   tm : [ `Axiom | `Defined of ('mode, 'mode emp, potential) term ];
-  (* A parametric constant can have external degeneracies applied to it, while a nonparametric one can't.  A maybe-parametric one is one currently being typechecked which hasn't yet been concluded to be nonparametric. *)
-  parametric : [ `Parametric | `Nonparametric | `Maybe_parametric ];
 }
 
 type definition = Definition : 'mode definition_args -> definition
@@ -91,7 +89,7 @@ type find_hole =
       vars : (string option, 'a) Bwv.t;
       li : No.interval;
       ri : No.interval;
-      parametric : [ `Parametric | `Nonparametric ];
+      stops : Raw.hole_stops;
       beingdefined : unit Constant.Map.t;
     }
       -> find_hole
@@ -104,13 +102,11 @@ let return_hole : type mode a b s.
     find_hole option =
  fun meta def hole ->
   match (def, hole) with
-  | Ok { tm = `Undefined; termctx; ty; _ }, Some { status; vars; li; ri; parametric; beingdefined }
-    -> (
+  | Ok { tm = `Undefined; termctx; ty; _ }, Some { status; vars; li; ri; stops; beingdefined } -> (
       match Meta.origin meta with
       | Instant instant ->
           Some
-            (Found_hole
-               { meta; instant; termctx; ty; status; vars; li; ri; parametric; beingdefined })
+            (Found_hole { meta; instant; termctx; ty; status; vars; li; ri; stops; beingdefined })
       | _ -> fatal (Anomaly "timeless hole"))
   | Error e, _ -> fatal e
   | _ -> None
@@ -142,13 +138,13 @@ let to_channel_origin chan origin flags =
   Constant.Table.to_channel_origin chan origin constants flags;
   Metatable.to_channel_origin chan origin metas flags
 
-let link_definition f (Definition { mode; ty; tm; parametric }) =
+let link_definition f (Definition { mode; ty; tm }) =
   let ty = Link.term f ty in
   let tm =
     match tm with
     | `Axiom -> `Axiom
     | `Defined tm -> `Defined (Link.term f tm) in
-  Definition { mode; ty; tm; parametric }
+  Definition { mode; ty; tm }
 
 type origin_entry =
   (definition, Code.t) Result.t Constant.Table.origin_entry * unit Metatable.origin_entry
@@ -181,20 +177,14 @@ let from_istream_origin f chan i =
 let add c d = consttable_add c (Ok d)
 
 (* Set the definition of an already-defined constant.  Only works on the current origin. *)
-let set : type mode.
-    Constant.t ->
-    mode Mode.t ->
-    ?parametric:[ `Parametric | `Maybe_parametric | `Nonparametric ] ->
-    (mode, mode emp, potential) term ->
-    unit =
- fun c m ?parametric tm ->
+let set : type mode. Constant.t -> mode Mode.t -> (mode, mode emp, potential) term -> unit =
+ fun c m tm ->
   match Constant.Table.find_opt c constants with
-  | Some (Ok (Definition { mode; ty; tm = _; parametric = p })) -> (
+  | Some (Ok (Definition { mode; ty; tm = _ })) -> (
       match Mode.compare mode m with
       | Eq ->
           let tm = `Defined tm in
-          let parametric = Option.value parametric ~default:p in
-          consttable_add c (Ok (Definition { mode; tm; ty; parametric }))
+          consttable_add c (Ok (Definition { mode; tm; ty }))
       | Neq -> fatal (Anomaly "Global.set: mode mismatch"))
   | _ -> fatal (Anomaly "Global.set: constant not defined")
 
@@ -250,54 +240,16 @@ let notify_holes () =
   let n = unsolved_holes () in
   if n > 0 then Reporter.emit (Open_holes n)
 
-(* Since holes are not allowed inside all commands, we need to keep track of whether we're in a command that allows holes and check for it.  We also record all the holes *created* by the current command in a separate list so they can be reported to the user, and what is known so far about whether the currently executing command must be parametric.  We use a Speculable mutable state for this, since speculative typechecking could create holes that we want to discard if it fails. *)
+(* Since holes are not allowed inside all commands, we need to keep track of whether we're in a command that allows holes and check for it.  We also record all the holes *created* by the current command in a separate list so they can be reported to the user.  We use a Speculable mutable state for this, since speculative typechecking could create holes that we want to discard if it fails. *)
 
 type hole = { meta : Meta.wrapped; printable : printable; startpos : int; endpos : int }
-
-type current_command = {
-  holes_allowed : (unit, string) Result.t;
-  current_holes : hole Bwd.t;
-  parametric : [ `Must_be_parametric | `Maybe_parametric | `Nonparametric ];
-}
+type current_command = { holes_allowed : (unit, string) Result.t; current_holes : hole Bwd.t }
 
 let current_command : current_command Speculable.t =
-  Speculable.make
-    { holes_allowed = Error "run"; current_holes = Emp; parametric = `Maybe_parametric }
-
-(* Set and get parametric-ness *)
-
-let set_nonparametric name =
-  if (Speculable.get current_command).parametric = `Must_be_parametric then
-    match name with
-    | Some name -> fatal (Axiom_in_parametric_definition (PConstant name))
-    | None -> fatal (Anomaly "set_nonparametric found must_be without constant")
-  else Speculable.modify current_command (fun d -> { d with parametric = `Nonparametric })
-
-let set_parametric name =
-  if (Speculable.get current_command).parametric = `Nonparametric then
-    fatal (Locked_constant (PConstant name))
-  else Speculable.modify current_command (fun d -> { d with parametric = `Must_be_parametric })
-
-let set_maybe_parametric () =
-  Speculable.modify current_command (fun d -> { d with parametric = `Maybe_parametric })
-
-let get_parametric () =
-  match (Speculable.get current_command).parametric with
-  | `Nonparametric -> `Nonparametric
-  | `Must_be_parametric | `Maybe_parametric -> `Parametric
+  Speculable.make { holes_allowed = Error "run"; current_holes = Emp }
 
 (* At successful completion of a command, notify the user of generated holes.  Use make_msg to show the number of holes, and also emit the holes separately to be shown in the goals buffer.  This is a subroutine of run_command and friends, below. *)
 let end_command (offset, make_msg) =
-  (* If the command ended up being parametric, we must retroactively label all the holes as parametric, so that they can only be filled using parametric constants, and oppositely. *)
-  let update_parametric : type mode a b s.
-      (mode, a, b, s) Metadef.hole -> (mode, a, b, s) Metadef.hole =
-   fun h ->
-    let parametric =
-      match (Speculable.get current_command).parametric with
-      | `Must_be_parametric -> `Parametric
-      | `Maybe_parametric when not (Dim.Endpoints.internal ()) -> `Parametric
-      | _ -> `Nonparametric in
-    { h with parametric } in
   (* If the command had any errors, it will fail, so its holes won't exist; thus we don't display either the message about the command or the hole goals. *)
   let failed = moribund () in
   if not failed then
@@ -305,12 +257,8 @@ let end_command (offset, make_msg) =
   Mbwd.miter
     (fun [ ({ meta = Meta.Wrap m; printable; _ } : hole) ] ->
       (* We intentionally do not "locate" this emission, since we want to display only the hole context and type, not its location in the source. *)
-      if not failed then emit (Hole (Meta.name m, printable));
-      match Holetable.find_opt m holes with
-      | Some h -> Holetable.add m (update_parametric h) holes
-      | None -> ())
+      if not failed then emit (Hole (Meta.name m, printable)))
     [ (Speculable.get current_command).current_holes ];
-  (* Current_command.modify (fun d -> { d with current_holes = Emp; parametric = `Maybe_parametric }) *)
   ( offset,
     Bwd_extra.to_list_map
       (fun ({ meta = Wrap meta; startpos; endpos; _ } : hole) ->
@@ -329,38 +277,25 @@ let in_command init f =
 (* The different versions correspond to the Origin command functions that they call. *)
 
 let run_command ~holes_allowed f =
-  Origin.do_command @@ fun () ->
-  in_command { holes_allowed; current_holes = Emp; parametric = `Maybe_parametric } f
+  Origin.do_command @@ fun () -> in_command { holes_allowed; current_holes = Emp } f
 
 let run_command_then_undo ~holes_allowed f =
-  Origin.do_command_then_undo @@ fun () ->
-  in_command { holes_allowed; current_holes = Emp; parametric = `Maybe_parametric } f
+  Origin.do_command_then_undo @@ fun () -> in_command { holes_allowed; current_holes = Emp } f
 
-(* In the rewind cases, we have to restore the parametric-ness information from the past also. *)
-let rewind_command ~parametric ~holes_allowed instant f =
-  let parametric =
-    match parametric with
-    | `Parametric -> `Must_be_parametric
-    | `Nonparametric -> `Nonparametric in
-  Origin.rewind_command instant @@ fun () ->
-  in_command { holes_allowed; current_holes = Emp; parametric } f
+let rewind_command ~holes_allowed instant f =
+  Origin.rewind_command instant @@ fun () -> in_command { holes_allowed; current_holes = Emp } f
 
-let rewind_command_then_undo ~parametric ~holes_allowed instant f =
-  let parametric =
-    match parametric with
-    | `Parametric -> `Must_be_parametric
-    | `Nonparametric -> `Nonparametric in
+let rewind_command_then_undo ~holes_allowed instant f =
   Origin.rewind_command_then_undo instant @@ fun () ->
-  in_command { holes_allowed; current_holes = Emp; parametric } f
+  in_command { holes_allowed; current_holes = Emp } f
 
 (* For white box testing *)
 let run f =
-  Speculable.set current_command
-    { holes_allowed = Error "run"; current_holes = Emp; parametric = `Maybe_parametric };
+  Speculable.set current_command { holes_allowed = Error "run"; current_holes = Emp };
   f ()
 
 (* Add a new hole. *)
-let add_hole m loc ~vars ~termctx ~ty ~status ~li ~ri =
+let add_hole m loc ~vars ~termctx ~ty ~status ~li ~ri ~stops =
   match (Origin.holes_allowed (), (Speculable.get current_command).holes_allowed) with
   | Error where, _ ->
       fatal
@@ -379,14 +314,7 @@ let add_hole m loc ~vars ~termctx ~ty ~status ~li ~ri =
              local = None;
            });
       Holetable.add m
-        {
-          status;
-          vars;
-          li;
-          ri;
-          parametric = get_parametric ();
-          beingdefined = Positivity.beingdefined ();
-        }
+        { status; vars; li; ri; stops; beingdefined = Positivity.beingdefined () }
         holes;
       let s, e = Asai.Range.split loc in
       Speculable.set current_command
@@ -413,13 +341,9 @@ let with_definition : type mode a.
  fun c m tm f ->
   match Constant.Table.find_opt c constants with
   | Some (Ok (Definition { mode; ty; _ }) as old) -> (
-      let parametric =
-        match (Speculable.get current_command).parametric with
-        | `Nonparametric -> `Nonparametric
-        | `Must_be_parametric | `Maybe_parametric -> `Maybe_parametric in
       match Mode.compare mode m with
       | Eq ->
-          consttable_add c (Ok (Definition { mode; ty; tm; parametric }));
+          consttable_add c (Ok (Definition { mode; ty; tm }));
           Fun.protect ~finally:(fun () -> consttable_add c old) f
       | Neq -> fatal (Anomaly "Global.set: mode mismatch"))
   | Some (Error _ as old) ->

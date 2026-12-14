@@ -1,3 +1,6 @@
+option parametric p (rel, Br) ≔ 1
+and modal ≔ THEORY (discrete ≔ p)
+
 def bool : Type ≔ data [ true. | false. ]
 def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]
 def M : Type ≔ sig ( (x :MODALITY| _) .a : bool, y .b : bool )

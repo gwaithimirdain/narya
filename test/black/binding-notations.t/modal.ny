@@ -1,3 +1,5 @@
+option modal ≔ spatial
+
 import "modalprelude"
 
 ` A modal typed binder

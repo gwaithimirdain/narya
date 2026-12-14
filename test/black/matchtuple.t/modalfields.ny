@@ -1,3 +1,5 @@
+option modal ≔ spatial
+
 def N : Type ≔ data [ zero. | suc. (_ : N) ]
 
 {` The new variable for a ♭-modal field is annotated by its right adjoint ♯. `}

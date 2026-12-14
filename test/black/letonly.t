@@ -189,13 +189,17 @@ Holes in the types and body see only the bound variables, while holes in the bou
 Bound variables can be modal.
 
   $ cat >modal.ny <<EOF
+  > option modal ≔ coreflector
   > def f (A :♭| Type) (x :♭| A) : A ≔ x
   > def g (A :♭| Type) (x :♭| A) : A ≔ let only B :♭| Type ≔ A and y :♭| B ≔ x in f B y
   > def ♭ (A :♭| Type) : Type ≔ data [ ♭. (x :♭| A) ]
   > def h (A :♭| Type) (x :♭| A) : ♭ A ≔ let only B :♭| Type ≔ A and y :♭| B ≔ x in (♭. y : ♭ B)
   > EOF
 
-  $ narya -v -coreflector modal.ny -e 'synth let only B :♭| Type ≔ Type in B'
+  $ narya -v modal.ny -e 'synth let only B :♭| Type ≔ Type in B'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ coreflector
+  
    ￫ info[I0000]
    ￮ constant f defined
   
@@ -212,7 +216,7 @@ Bound variables can be modal.
     : Type
   
 
-  $ narya -coreflector modal.ny -e 'def k (A : Type) : Type ≔ let only B :♭| Type ≔ A in B'
+  $ narya modal.ny -e 'def k (A : Type) : Type ≔ let only B :♭| Type ≔ A in B'
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def k (A : Type) : Type ≔ let only B :♭| Type ≔ A in B
@@ -423,11 +427,15 @@ Only a let-only can have a dimension.
 Higher variables and substitutions can be modal.
 
   $ cat >hmodal.ny <<EOF
+  > option modal ≔ coreflector
   > def f1 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : Id A a0 a1 ≔ let only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x
   > def f2 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : Id A a0 a1 ≔ let⁽ᵉ⁾ only B :♭| Type ≔ Id A and y :♭| B ≔ a2 in y
   > EOF
 
-  $ narya -v -coreflector hmodal.ny
+  $ narya -v hmodal.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ coreflector
+  
    ￫ info[I0000]
    ￮ constant f1 defined
   
@@ -438,11 +446,16 @@ Higher variables and substitutions can be modal.
 If the modality is discrete, the bound terms it annotates are not raised by the dimension of the let.
 
   $ cat >hdiscrete.ny <<EOF
-  > def f3 (A :♭| Type) (a0 :♭| A) (C : Type) (c0 c1 : C) (c2 : Id C c0 c1) : Id C c0 c1 ≔ let⁽ᵉ⁾ only B :♭| Type ≔ A and y :♭| B ≔ a0 and D : Type ≔ Id C and z : D ≔ c2 in z
-  > def f4 (A :♭| Type) (a0 :♭| A) (C : Type) (c0 c1 : C) (c2 : Id C c0 c1) : Id A a0 a0 ≔ let⁽ᵉ⁾ only B :♭| Type ≔ A and y :♭| B ≔ a0 and D : Type ≔ Id C and z : D ≔ c2 in y
+  > option parametric p (rel, Br) ≔ 2
+  > and modal ≔ coreflector (discrete ≔ p)
+  > def f3 (A :♭| Type) (a0 :♭| A) (C : Type) (c0 c1 : C) (c2 : Br C c0 c1) : Br C c0 c1 ≔ let⁽ᵖ⁾ only B :♭| Type ≔ A and y :♭| B ≔ a0 and D : Type ≔ Br C and z : D ≔ c2 in z
+  > def f4 (A :♭| Type) (a0 :♭| A) (C : Type) (c0 c1 : C) (c2 : Br C c0 c1) : Br A a0 a0 ≔ let⁽ᵖ⁾ only B :♭| Type ≔ A and y :♭| B ≔ a0 and D : Type ≔ Br C and z : D ≔ c2 in y
   > EOF
 
-  $ narya -v -parametric -discrete-coreflector hdiscrete.ny
+  $ narya -v hdiscrete.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant f3 defined
   
@@ -453,26 +466,31 @@ If the modality is discrete, the bound terms it annotates are not raised by the 
 However, a discrete modality doesn't remove the dimension of the type itself.
 
   $ cat >hdiscrete2.ny <<EOF
+  > option parametric p (rel, Br) ≔ 2
+  > and modal ≔ coreflector (discrete ≔ p)
   > def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]
-  > def f5 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : Id A a0 a1 ≔ let only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x
+  > def f5 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) : Br A a0 a1 ≔ let only B :♭| Type ≔ A and x :♭| Br B ≔ a2 in x
   > about f5
-  > def e5 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : eq (Id A a0 a1) (f5 A a0 a1 a2) a2 ≔ rfl.
-  > def f6 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : A ≔ let only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x.1
-  > def e6 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : eq A (f6 A a0 a1 a2) a1 ≔ rfl.
-  > def f7 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : Id (Id A) (refl a0) (refl a1) a2 a2 ≔ let⁽ᵉ⁾ only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x
-  > def e7 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : eq (Id (Id A) (refl a0) (refl a1) a2 a2) (f7 A a0 a1 a2) (refl a2) ≔ rfl.
-  > def e8 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Id A a0 a1) : eq (Id (Id A) (refl a0) (refl a1) a2 a2) (refl f5 A a0 a1 a2) (refl a2) ≔ rfl.
+  > def e5 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) : eq (Br A a0 a1) (f5 A a0 a1 a2) a2 ≔ rfl.
+  > def f6 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) : A ≔ let only B :♭| Type ≔ A and x :♭| Br B ≔ a2 in x.1
+  > def e6 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) : eq A (f6 A a0 a1 a2) a1 ≔ rfl.
+  > def f7 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) : Br (Br A) (rel a0) (rel a1) a2 a2 ≔ let⁽ᵖ⁾ only B :♭| Type ≔ A and x :♭| Br B ≔ a2 in x
+  > def e7 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) : eq (Br (Br A) (rel a0) (rel a1) a2 a2) (f7 A a0 a1 a2) (rel a2) ≔ rfl.
+  > def e8 (A :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) : eq (Br (Br A) (rel a0) (rel a1) a2 a2) (rel f5 A a0 a1 a2) (rel a2) ≔ rfl.
   > EOF
 
-  $ narya -v -parametric -discrete-coreflector hdiscrete2.ny
+  $ narya -v hdiscrete2.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant eq defined
   
    ￫ info[I0000]
    ￮ constant f5 defined
   
-  A a0 a1 a2 ↦ let only B :♭| Type ≔ A and x :♭| Id B ≔ a2 in x.2
-    : (A :♭| Type) (a0 :♭| A) (a1 :♭| A) (a2 :♭| Id A a0 a1) → Id A a0 a1
+  A a0 a1 a2 ↦ let only B :♭| Type ≔ A and x :♭| Br B ≔ a2 in x.2
+    : (A :♭| Type) (a0 :♭| A) (a1 :♭| A) (a2 :♭| Br A a0 a1) → Br A a0 a1
   
    ￫ info[I0000]
    ￮ constant e5 defined
@@ -496,11 +514,15 @@ However, a discrete modality doesn't remove the dimension of the type itself.
 In arity zero, a cube variable has no boundary.
 
   $ cat >arity0.ny <<EOF
+  > option parametric p (Br) ≔ 0
   > axiom A : Type
   > axiom a2 : Br A .
   > EOF
 
-  $ narya -v -parametric -arity 0 -direction p,Br arity0.ny -e 'synth let only x : Br A ≔ a2 in x' -e 'synth let⁽ᵖ⁾ only B : Type ≔ Br A and y : B ≔ a2 in y' -e 'def h : Br A . ≔ let only x : Br A ≔ a2 in (? : Br A .)'
+  $ narya -v arity0.ny -e 'synth let only x : Br A ≔ a2 in x' -e 'synth let⁽ᵖ⁾ only B : Type ≔ Br A and y : B ≔ a2 in y' -e 'def h : Br A . ≔ let only x : Br A ≔ a2 in (? : Br A .)'
+   ￫ info[I0100]
+   ￮ options set: parametric p (Br) ≔ 0, modal ≔ trivial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -531,12 +553,16 @@ In arity zero, a cube variable has no boundary.
 A let-only can contain lock and key clauses, separated from the other clauses by "and" like any clause, which make its bound terms a substitution into a context with locks.  The bound terms to the left of a lock are checked in the ambient context with a matching lock (and everything after it) removed.
 
   $ cat >locks.ny <<EOF
+  > option modal ≔ coreflector
   > def ♭ (A :♭| Type) : Type ≔ data [ ♭. (x :♭| A) ]
   > def h (A :♭| Type) (x :♭| A) : ♭ A ≔ ♭. (let only B :♭| Type ≔ A and lock ♭ and y : B ≔ x in y)
   > def h2 (A :♭| Type) : ♭ (A → A) ≔ ♭. (z ↦ let only B :♭| Type ≔ A and lock ♭ and y : B ≔ z in y)
   > EOF
 
-  $ narya -v -coreflector locks.ny -e 'synth ((A x ↦ ♭. (let only B :♭| Type ≔ A and lock ♭ and y : B ≔ x in y)) : (A :♭| Type) (x :♭| A) → ♭ A)' -e 'synth ((A ↦ ♭. (z ↦ let only B :♭| Type ≔ A and lock ♭ and y : B ≔ z in y)) : (A :♭| Type) → ♭ (A → A))'
+  $ narya -v locks.ny -e 'synth ((A x ↦ ♭. (let only B :♭| Type ≔ A and lock ♭ and y : B ≔ x in y)) : (A :♭| Type) (x :♭| A) → ♭ A)' -e 'synth ((A ↦ ♭. (z ↦ let only B :♭| Type ≔ A and lock ♭ and y : B ≔ z in y)) : (A :♭| Type) → ♭ (A → A))'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ coreflector
+  
    ￫ info[I0000]
    ￮ constant ♭ defined
   
@@ -555,14 +581,14 @@ A let-only can contain lock and key clauses, separated from the other clauses by
 
 A lock or key clause must be preceded by "and", unless it comes first.
 
-  $ narya -coreflector locks.ny -e 'def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X lock ♭ in A'
+  $ narya locks.ny -e 'def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X lock ♭ in A'
    ￫ error[E0200]
    ￭ command-line exec string
    1 | def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X lock ♭ in A
      ^ parse error: invalid syntax
   
   [1]
-  $ narya -coreflector locks.ny -e 'def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and lock ♭ key ε in A'
+  $ narya locks.ny -e 'def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and lock ♭ key ε in A'
    ￫ error[E0200]
    ￭ command-line exec string
    1 | def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and lock ♭ key ε in A
@@ -572,7 +598,7 @@ A lock or key clause must be preceded by "and", unless it comes first.
 
 Lock and key clauses can also come first, or there can be no ordinary clauses at all.
 
-  $ narya -coreflector locks.ny -e 'synth ((A ↦ ♭. (let only lock ♭ and B :♭| Type ≔ A in B)) : (A :♭| Type) → ♭ Type)' -e 'synth ((A ↦ ♭. (let only lock ♭ in Type)) : (A :♭| Type) → ♭ Type)'
+  $ narya locks.ny -e 'synth ((A ↦ ♭. (let only lock ♭ and B :♭| Type ≔ A in B)) : (A :♭| Type) → ♭ Type)' -e 'synth ((A ↦ ♭. (let only lock ♭ in Type)) : (A :♭| Type) → ♭ Type)'
   A ↦ ♭. (let only lock ♭ and B :♭| Type ≔ A in B)
     : (A :♭| Type) → ♭ Type
   
@@ -582,7 +608,10 @@ Lock and key clauses can also come first, or there can be no ordinary clauses at
 
 The variables in the body context are behind its locks.
 
-  $ narya -v -coreflector locks.ny -e 'def h3 (A :♭| Type) (x :♭| A) : ♭ A ≔ ♭. (let only B :♭| Type ≔ A and lock ♭ and y : B ≔ x in (? : B))'
+  $ narya -v locks.ny -e 'def h3 (A :♭| Type) (x :♭| A) : ♭ A ≔ ♭. (let only B :♭| Type ≔ A and lock ♭ and y : B ≔ x in (? : B))'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ coreflector
+  
    ￫ info[I0000]
    ￮ constant ♭ defined
   
@@ -608,7 +637,7 @@ The variables in the body context are behind its locks.
   
   [1]
 
-  $ narya -coreflector locks.ny -e 'def h4 (A :♭| Type) (x :♭| A) : ♭ Type ≔ ♭. (let only C : Type ≔ A and lock ♭ in C)'
+  $ narya locks.ny -e 'def h4 (A :♭| Type) (x :♭| A) : ♭ Type ≔ ♭. (let only C : Type ≔ A and lock ♭ in C)'
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def h4 (A :♭| Type) (x :♭| A) : ♭ Type ≔ ♭. (let only C : Type ≔ A and lock ♭ in C)
@@ -619,6 +648,7 @@ The variables in the body context are behind its locks.
 In the context of a hole, the variables hidden by a lock (or by a key, including a postfix one) are displayed with a marker, since their names are still in scope.  A constant they shadow is displayed with "_root_".  A hidden variable that is itself shadowed is renamed, and then its new name is not in scope.
 
   $ cat >hidden.ny <<EOF
+  > option modal ≔ coreflector
   > def ♭ (A :♭| Type) : Type ≔ data [ ♭. (x :♭| A) ]
   > axiom C : Type
   > def k1 (z :♭| Type) : ♭ (Type → Type) ≔ ♭. (z ↦ let only A :♭| Type ≔ ? and lock ♭ in A)
@@ -626,7 +656,10 @@ In the context of a hole, the variables hidden by a lock (or by a key, including
   > def k3 (z′ :♭| Type) : ♭ (Type → Type) ≔ ♭. (z ↦ let only A :♭| Type → Type ≔ (z ↦ (? : Type)) and lock ♭ in Type)
   > EOF
 
-  $ narya -v -coreflector hidden.ny
+  $ narya -v hidden.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ coreflector
+  
    ￫ info[I0000]
    ￮ constant ♭ defined
   
@@ -674,7 +707,7 @@ In the context of a hole, the variables hidden by a lock (or by a key, including
 
 The ambient context must have a matching lock, and the bound terms to its left can't use the variables after it.
 
-  $ narya -coreflector locks.ny -e 'def k (A : Type) : Type ≔ let only B : Type ≔ A and lock ♭ in B'
+  $ narya locks.ny -e 'def k (A : Type) : Type ≔ let only B : Type ≔ A and lock ♭ in B'
    ￫ error[E1716]
    ￭ command-line exec string
    1 | def k (A : Type) : Type ≔ let only B : Type ≔ A and lock ♭ in B
@@ -682,7 +715,7 @@ The ambient context must have a matching lock, and the bound terms to its left c
   
   [1]
 
-  $ narya -coreflector locks.ny -e 'def k : ♭ (Type → Type) ≔ ♭. (z ↦ let only w : Type ≔ z and lock ♭ in w)'
+  $ narya locks.ny -e 'def k : ♭ (Type → Type) ≔ ♭. (z ↦ let only w : Type ≔ z and lock ♭ in w)'
    ￫ error[E0313]
    ￭ command-line exec string
    1 | def k : ♭ (Type → Type) ≔ ♭. (z ↦ let only w : Type ≔ z and lock ♭ in w)
@@ -690,7 +723,7 @@ The ambient context must have a matching lock, and the bound terms to its left c
   
   [1]
 
-  $ narya -coreflector locks.ny -e 'def k : ♭ Type ≔ ♭. (let only w : Type ≔ Type and lock ♮ in w)'
+  $ narya locks.ny -e 'def k : ♭ Type ≔ ♭. (let only w : Type ≔ Type and lock ♮ in w)'
    ￫ error[E1704]
    ￭ command-line exec string
    1 | def k : ♭ Type ≔ ♭. (let only w : Type ≔ Type and lock ♮ in w)
@@ -700,7 +733,7 @@ The ambient context must have a matching lock, and the bound terms to its left c
 
 A key clause acts on the bound terms to its left, which are checked in the ambient context with locks matching its vertical target replaced by its vertical source.
 
-  $ narya -coreflector locks.ny -e 'def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and lock ♭ and key ε in A' -e 'synth ((X ↦ let only A :♭| Type ≔ X and lock ♭ and key ε in A) : (X :♭| Type) → Type)' -e 'def t2 (X :♭| Type) (Y : Type) (y : Y) : Y ≔ let only A :♭| Type ≔ X and lock ♭ and key ε and C : Type ≔ Y and c : C ≔ y in c' -e 'echo (Y0 Y1 : Type) (Y2 : Id Type Y0 Y1) (y0 : Y0) (y1 : Y1) (y2 : Y2 y0 y1) ↦ refl (t2 Type) Y2 y2'
+  $ narya locks.ny -e 'def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and lock ♭ and key ε in A' -e 'synth ((X ↦ let only A :♭| Type ≔ X and lock ♭ and key ε in A) : (X :♭| Type) → Type)' -e 'def t2 (X :♭| Type) (Y : Type) (y : Y) : Y ≔ let only A :♭| Type ≔ X and lock ♭ and key ε and C : Type ≔ Y and c : C ≔ y in c' -e 'echo (Y0 Y1 : Type) (Y2 : Id Type Y0 Y1) (y0 : Y0) (y1 : Y1) (y2 : Y2 y0 y1) ↦ refl (t2 Type) Y2 y2'
   X ↦ let only A :♭| Type ≔ X and lock ♭ and key ε in A
     : (X :♭| Type) → Type
   
@@ -710,7 +743,7 @@ A key clause acts on the bound terms to its left, which are checked in the ambie
       → Y2 y0 y1
   
 
-  $ narya -coreflector locks.ny -e 'def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and key ♭ in A'
+  $ narya locks.ny -e 'def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and key ♭ in A'
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and key ♭ in A
@@ -718,7 +751,7 @@ A key clause acts on the bound terms to its left, which are checked in the ambie
   
   [1]
 
-  $ narya -coreflector locks.ny -e 'def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and lock ♭ and key (ε ε) in A'
+  $ narya locks.ny -e 'def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and lock ♭ and key (ε ε) in A'
    ￫ error[E0200]
    ￭ command-line exec string
    1 | def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and lock ♭ and key (ε ε) in A
@@ -729,6 +762,7 @@ A key clause acts on the bound terms to its left, which are checked in the ambie
 When ♭ is not idempotent, there are two different keys ♭♭ ⇒ ♭, which give different results.
 
   $ cat >comonad.ny <<EOF
+  > option modal ≔ comonad
   > def ♭ (A :♭| Type) : Type ≔ data [ ♭. (_ :♭| A) ]
   > def k1 (A :♭| Type) (x :♭♭| A) : ♭ A ≔ ♭. (let only B :♭♭| Type ≔ A and y :♭♭| B ≔ x and lock ♭ ♭ and key ε.♭ in y)
   > def k2 (A :♭| Type) (x :♭♭| A) : ♭ A ≔ ♭. (let only B :♭♭| Type ≔ A and y :♭♭| B ≔ x and lock ♭ ♭ and key ♭.ε in y)
@@ -736,7 +770,7 @@ When ♭ is not idempotent, there are two different keys ♭♭ ⇒ ♭, which g
   > def e2 (A :♭| Type) (x :♭♭| A) : Id (♭ A) (k2 A x) (♭. (x #♭.ε)) ≔ refl (k2 A x)
   > EOF
 
-  $ narya -comonad comonad.ny -e 'echo (A :♭| Type) (x :♭♭| A) ↦ (k1 A x : ♭ A)' -e 'echo (A :♭| Type) (x :♭♭| A) ↦ (k2 A x : ♭ A)' -e 'synth ((A x ↦ ♭. (let only B :♭♭| Type ≔ A and y :♭♭| B ≔ x and lock ♭ ♭ and key ε.♭ in y)) : (A :♭| Type) (x :♭♭| A) → ♭ A)'
+  $ narya comonad.ny -e 'echo (A :♭| Type) (x :♭♭| A) ↦ (k1 A x : ♭ A)' -e 'echo (A :♭| Type) (x :♭♭| A) ↦ (k2 A x : ♭ A)' -e 'synth ((A x ↦ ♭. (let only B :♭♭| Type ≔ A and y :♭♭| B ≔ x and lock ♭ ♭ and key ε.♭ in y)) : (A :♭| Type) (x :♭♭| A) → ♭ A)'
   A x ↦ ♭. (x #ε.♭)
     : (A :♭| Type) (x :♭♭| A) → ♭ A
   
@@ -748,7 +782,7 @@ When ♭ is not idempotent, there are two different keys ♭♭ ⇒ ♭, which g
     : (A :♭| Type) (x :♭♭| A) → ♭ A
   
 
-  $ narya -comonad comonad.ny -e 'def e3 (A :♭| Type) (x :♭♭| A) : Id (♭ A) (k1 A x) (♭. (x #♭.ε)) ≔ refl (k1 A x)'
+  $ narya comonad.ny -e 'def e3 (A :♭| Type) (x :♭♭| A) : Id (♭ A) (k1 A x) (♭. (x #♭.ε)) ≔ refl (k1 A x)'
    ￫ error[E0401]
    ￭ command-line exec string
    1 | def e3 (A :♭| Type) (x :♭♭| A) : Id (♭ A) (k1 A x) (♭. (x #♭.ε)) ≔ refl (k1 A x)
@@ -765,7 +799,7 @@ When ♭ is not idempotent, there are two different keys ♭♭ ⇒ ♭, which g
 
 Adjacent locks are displayed as a single lock by their composite modality, but locks separated by other clauses are not.
 
-  $ narya -comonad comonad.ny -e 'synth ((A ↦ ♭. (♭. (let only B :♭♭| Type ≔ A and B2 :♭♭| Type ≔ A and B3 :♭♭| Type ≔ A and lock ♭ and lock ♭ in Type))) : (A :♭♭| Type) → ♭ (♭ Type))' -e 'synth ((A ↦ ♭. (♭. (let only B :♭♭| Type ≔ A and lock ♭ ♭ and key ε.♭ and lock ♭ in Type))) : (A :♭♭| Type) → ♭ (♭ Type))' -e 'synth ((A ↦ ♭. (♭. (let only B :♭♭| Type ≔ A and lock ♭ and C :♭| Type ≔ A and lock ♭ in C))) : (A :♭♭| Type) → ♭ (♭ Type))'
+  $ narya comonad.ny -e 'synth ((A ↦ ♭. (♭. (let only B :♭♭| Type ≔ A and B2 :♭♭| Type ≔ A and B3 :♭♭| Type ≔ A and lock ♭ and lock ♭ in Type))) : (A :♭♭| Type) → ♭ (♭ Type))' -e 'synth ((A ↦ ♭. (♭. (let only B :♭♭| Type ≔ A and lock ♭ ♭ and key ε.♭ and lock ♭ in Type))) : (A :♭♭| Type) → ♭ (♭ Type))' -e 'synth ((A ↦ ♭. (♭. (let only B :♭♭| Type ≔ A and lock ♭ and C :♭| Type ≔ A and lock ♭ in C))) : (A :♭♭| Type) → ♭ (♭ Type))'
   A ↦
   ♭.
     (♭.
@@ -794,7 +828,10 @@ Adjacent locks are displayed as a single lock by their composite modality, but l
 
 A composite lock can strip locks with variables between and after them.
 
-  $ narya -v -comonad comonad.ny -e 'def f : (A :♭♭| Type) → ♭ (Type → ♭ (Type → Type)) ≔ A ↦ ♭. (y ↦ ♭. (z ↦ let only B :♭♭| Type ≔ A and lock ♭♭ in B))' -e 'echo (A :♭♭| Type) ↦ (f A : ♭ (Type → ♭ (Type → Type)))' -e 'synth ((A ↦ ♭. (y ↦ ♭. (z ↦ let only B :♭♭| Type ≔ A and lock ♭♭ in B))) : (A :♭♭| Type) → ♭ (Type → ♭ (Type → Type)))' -e 'def g (A :♭♭| Type) : ♭ (Type → ♭ (Type → Type)) ≔ ♭. (y ↦ ♭. (z ↦ let only B :♭♭| Type ≔ (? : Type) and lock ♭♭ in B))'
+  $ narya -v comonad.ny -e 'def f : (A :♭♭| Type) → ♭ (Type → ♭ (Type → Type)) ≔ A ↦ ♭. (y ↦ ♭. (z ↦ let only B :♭♭| Type ≔ A and lock ♭♭ in B))' -e 'echo (A :♭♭| Type) ↦ (f A : ♭ (Type → ♭ (Type → Type)))' -e 'synth ((A ↦ ♭. (y ↦ ♭. (z ↦ let only B :♭♭| Type ≔ A and lock ♭♭ in B))) : (A :♭♭| Type) → ♭ (Type → ♭ (Type → Type)))' -e 'def g (A :♭♭| Type) : ♭ (Type → ♭ (Type → Type)) ≔ ♭. (y ↦ ♭. (z ↦ let only B :♭♭| Type ≔ (? : Type) and lock ♭♭ in B))'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ comonad
+  
    ￫ info[I0000]
    ￮ constant ♭ defined
   
@@ -839,15 +876,16 @@ A composite lock can strip locks with variables between and after them.
 Locks can change the mode.
 
   $ cat >adjunction.ny <<EOF
+  > option modal ≔ adjunction
   > def △ (A :△| Disc) : Type ≔ data [ △. (_ :△| A) ]
   > EOF
 
-  $ narya -adjunction adjunction.ny -e 'synth ((A a ↦ △. (let only B :△| Disc ≔ A and lock △ and y : B ≔ a in y)) : (A :△| Disc) (a :△| A) → △ A)'
+  $ narya adjunction.ny -e 'synth ((A a ↦ △. (let only B :△| Disc ≔ A and lock △ and y : B ≔ a in y)) : (A :△| Disc) (a :△| A) → △ A)'
   A a ↦ △. (let only B :△| Disc ≔ A and lock △ and y : B ≔ a in y)
     : (A :△| Disc) (a :△| A) → △ A
   
 
-  $ narya -adjunction adjunction.ny -e 'def k (A :△| Disc) (a :△| A) : △ A ≔ △. (let only B :△| Disc ≔ A and lock □ and y : B ≔ a in y)'
+  $ narya adjunction.ny -e 'def k (A :△| Disc) (a :△| A) : △ A ≔ △. (let only B :△| Disc ≔ A and lock □ and y : B ≔ a in y)'
    ￫ error[E1700]
    ￭ command-line exec string
    1 | def k (A :△| Disc) (a :△| A) : △ A ≔ △. (let only B :△| Disc ≔ A and lock □ and y : B ≔ a in y)
@@ -857,7 +895,7 @@ Locks can change the mode.
 
 Locks and keys can occur in a higher-dimensional let-only, and a discrete lock filters the dimension of the bound terms to its left.
 
-  $ narya -coreflector locks.ny -e 'synth ((X x0 x1 x2 ↦ let⁽ᵉ⁾ only A :♭| Type ≔ Id X and lock ♭ and key ε and y : A ≔ x2 in y) : (X :♭| Type) (x0 x1 :♭| X) (x2 :♭| Id X x0 x1) → Id X x0 x1)'
+  $ narya locks.ny -e 'synth ((X x0 x1 x2 ↦ let⁽ᵉ⁾ only A :♭| Type ≔ Id X and lock ♭ and key ε and y : A ≔ x2 in y) : (X :♭| Type) (x0 x1 :♭| X) (x2 :♭| Id X x0 x1) → Id X x0 x1)'
   X x0 x1 x2 ↦
   let⁽ᵉ⁾ only A :♭| Type ≔ Id X
   and lock ♭
@@ -868,11 +906,13 @@ Locks and keys can occur in a higher-dimensional let-only, and a discrete lock f
   
 
   $ cat >dlocks.ny <<EOF
+  > option parametric p (rel, Br) ≔ 2
+  > and modal ≔ coreflector (discrete ≔ p)
   > def ♭ (A :♭| Type) : Type ≔ data [ ♭. (x :♭| A) ]
   > def u (A :♭| Type) (a :♭| A) : ♭ (Br A a a) ≔ ♭. (let⁽ᵖ⁾ only B :♭| Type ≔ A and lock ♭ and y : B ≔ rel a in y)
   > EOF
 
-  $ narya -parametric -direction p,rel,Br -discrete-coreflector dlocks.ny -e 'echo (A :♭| Type) (a :♭| A) ↦ (u A a : ♭ (Br A a a))' -e 'synth ((A a ↦ ♭. (let⁽ᵖ⁾ only B :♭| Type ≔ A and lock ♭ and y : B ≔ rel a in y)) : (A :♭| Type) (a :♭| A) → ♭ (Br A a a))'
+  $ narya dlocks.ny -e 'echo (A :♭| Type) (a :♭| A) ↦ (u A a : ♭ (Br A a a))' -e 'synth ((A a ↦ ♭. (let⁽ᵖ⁾ only B :♭| Type ≔ A and lock ♭ and y : B ≔ rel a in y)) : (A :♭| Type) (a :♭| A) → ♭ (Br A a a))'
   A a ↦ ♭. (rel a)
     : (A :♭| Type) (a :♭| A) → ♭ (Br A a a)
   
@@ -883,6 +923,7 @@ Locks and keys can occur in a higher-dimensional let-only, and a discrete lock f
 When a let-only is broken across lines, each lock and key clause goes on its own line, like any other clause.
 
   $ cat >reformat.ny <<EOF
+  > option modal ≔ coreflector
   > def ♭ (A :♭| Type) : Type ≔ data [ ♭. (x :♭| A) ]
   > def h (A :♭| Type) (x :♭| A) : ♭ A ≔ ♭. (let only B :♭| Type ≔ A   and lock   ♭ and y : B ≔ x in y)
   > def h1 (A :♭| Type) (x :♭| A) : ♭ A ≔ ♭. (let only B :♭| Type ≔ A \`comment
@@ -896,9 +937,11 @@ When a let-only is broken across lines, each lock and key clause goes on its own
   > def h5 (A :♭| Type) : ♭ Type ≔ ♭. (let only lock ♭ and key ε and B :♭| Type ≔ A and C :♭| Type ≔ A and D :♭| Type ≔ A in B)
   > EOF
 
-  $ narya -coreflector reformat.ny
+  $ narya reformat.ny
 
   $ cat reformat.ny
+  option modal ≔ coreflector
+  
   def ♭ (A :♭| Type) : Type ≔ data [ ♭. (x :♭| A) ]
   
   def h (A :♭| Type) (x :♭| A) : ♭ A
@@ -953,7 +996,7 @@ When a let-only is broken across lines, each lock and key clause goes on its own
 
   $ cp reformat.ny reformat2.ny
 
-  $ narya -coreflector reformat2.ny
+  $ narya reformat2.ny
 
   $ diff reformat.ny reformat2.ny
 

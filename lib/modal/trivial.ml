@@ -3,7 +3,7 @@
 open Dim
 
 module TestmodeGen = struct
-  let name = ref "Type"
+  let name = Util.Rollback.ref "Type"
 
   type nonparametric = D.zero
 

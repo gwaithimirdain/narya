@@ -14,7 +14,8 @@ type data = {
   hott : bool;
 }
 
-let data : data option ref = ref None
+(* Restored if installing the type theory fails. *)
+let data : data option ref = Rollback.ref None
 
 let read () =
   match !data with

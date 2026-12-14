@@ -74,20 +74,14 @@ type scope = {
 (* A Scope.t has an inner scope (the current file/section) and also maintains a stack of outer scopes. *)
 type t = { outer : scope Bwd.t; inner : scope }
 
-let default : t ref =
-  ref
-    {
-      outer = Emp;
-      inner =
-        { visible = Trie.empty; export = Trie.empty; prefix = Emp; situation = Situation.empty };
-    }
-
-let set_default trie =
-  let d = !default in
-  default := { d with inner = { d.inner with visible = trie; export = trie } }
+let default : t =
+  {
+    outer = Emp;
+    inner = { visible = Trie.empty; export = Trie.empty; prefix = Emp; situation = Situation.empty };
+  }
 
 (* The default scope is empty, but interactive instants inherit the scope of the previous instant.  (Command-line exec strings, stdin, and interactive mode also start with a scope that includes everything already executed, but this is handled separately.)  *)
-let scopes : t Versioned.t = Versioned.make ~default:(fun () -> !default) ~inherit_values:true
+let scopes : t Versioned.t = Versioned.make ~default:(fun () -> default) ~inherit_values:true
 
 (* Access the current notation situation.  *)
 
@@ -293,6 +287,18 @@ let import_subtree ?context_modifier ?context_visible ?modifier (path, ns) =
   M.exclusively @@ fun () ->
   unsafe_include_subtree ?context_modifier ?context_visible ?modifier ~export:false (path, ns)
 
+(* The names that belong to the type theory in force, namely those defined by the higher observational bootstrap.  They are set when the type theory is installed, and each source sees them when it enters the type theory (see Top.enter_theory).  They can't be redefined (see check_name). *)
+let theory_names : trie ref = ref Trie.empty
+let set_theory_names names = theory_names := names
+
+(* Add the names that belong to the type theory to the visible namespace of the current origin, but underneath the names already there.  A source can't redefine these names, but if it started with the names of the sources executed before it, those may include other things with the same names, imported from elsewhere, which take precedence. *)
+let include_theory_names () =
+  M.exclusively @@ fun () ->
+  Versioned.modify scopes (fun s ->
+      let visible = Mod.union ~prefix:Emp !theory_names s.inner.visible in
+      let situation = Situation.add_users_to s.inner.situation !theory_names in
+      { s with inner = { s.inner with visible; situation } })
+
 let get_visible () = M.exclusively @@ fun () -> (Versioned.get scopes).inner.visible
 let get_export () = M.exclusively @@ fun () -> (Versioned.get scopes).inner.export
 
@@ -352,16 +358,19 @@ let name_of c =
   (* TODO: Better to munge the original name. *)
   | None -> "_OUT_OF_SCOPE" :: Option.value ~default:[] (Hashtbl.find_opt original_names c)
 
-(* Check whether a new name will shadow something else in the export namespace, and warn if so. *)
+(* Check that a new name isn't one that belongs to the type theory, and whether it will shadow something else in the export namespace, warning if so. *)
 let check_name name loc =
-  match resolve_export name with
-  | Some ((_, oldloc), ()) ->
-      let extra_remarks =
-        match oldloc with
-        | Some loc -> [ Asai.Diagnostic.loctext ~loc "previous definition" ]
-        | None -> [] in
-      emit ?loc ~extra_remarks (Redefining_constant name)
-  | None -> ()
+  match Trie.find_singleton name !theory_names with
+  | Some _ -> fatal ?loc (Redefining_theory_name name)
+  | None -> (
+      match resolve_export name with
+      | Some ((_, oldloc), ()) ->
+          let extra_remarks =
+            match oldloc with
+            | Some loc -> [ Asai.Diagnostic.loctext ~loc "previous definition" ]
+            | None -> [] in
+          emit ?loc ~extra_remarks (Redefining_constant name)
+      | None -> ())
 
 (* Marshal a trie, and original names, to a channel. *)
 let to_channel chan trie flags =

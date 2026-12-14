@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-spatial") -*- `}
+option modal ≔ spatial
 
 axiom A : Type
 

@@ -14,8 +14,21 @@ module Trie = Yuujinchou.Trie
 let __COMPILE_VERSION__ =
   Option.value ~default:(-1) (int_of_string_opt ("0x" ^ [%blob "version.txt"]))
 
-(* The modification time of a file.  We follow symlinks, since a file loaded through a symlink is modified when its target is.  (The tests in FileUtil.test, such as Is_older_than, compare against the modification time of a symlink itself.) *)
-let mtime file = (FileUtil.stat ~dereference:true file).modification_time
+(* We decide whether a compiled file, or a file already loaded in this run, is up to date by comparing digests of the contents of source files, rather than their modification times, which can be misleading: files can be copied or unpacked with their modification times preserved, and a filesystem may record them too coarsely to distinguish a compilation from an edit made just after it.  Reading a file follows symlinks, so a file loaded through a symlink is modified when its target is.
+
+   To avoid hashing a file again every time it's imported, we cache the digests during each outermost load (see load_file).  A file is very unlikely to change during that time, and if it does, the digest we record is the one we saw first, so the change will be noticed later. *)
+let digests : (FilePath.filename, Digest.t) Hashtbl.t = Hashtbl.create 20
+
+(* The digest of a source file, or None if it can't be read. *)
+let source_digest file =
+  match Hashtbl.find_opt digests file with
+  | Some d -> Some d
+  | None -> (
+      match Digest.file file with
+      | d ->
+          Hashtbl.replace digests file d;
+          Some d
+      | exception Sys_error _ -> None)
 
 (* Sets of filenames, used to add each file only once to the transitive imports of a file. *)
 module Filenames = Set.Make (String)
@@ -39,6 +52,12 @@ module Loadstate = struct
     imported : Filenames.t;
     (* Whether the current file has performed any effectual actions like 'echo'.  Stored in compiled files to produce a warning. *)
     actions : bool;
+    (* A description of the current source, for error messages about conflicting options. *)
+    source : string;
+    (* Whether the current source is a file, and if so whether it was given on the command line or imported by another source, which determines what it may inherit if it has no "option" command (see fix_source_options). *)
+    file_role : [ `Top | `Imported ] option;
+    (* Whether the current file, having no "option" command, inherited non-default options from the command line or the file importing it, which is deprecated.  Stored in compiled files to repeat the deprecation warning whenever they're loaded. *)
+    inherited_options : bool;
   }
 end
 
@@ -71,10 +90,12 @@ let () =
 (* This reader module is for data that's supplied by the executable, mostly from the command-line, and doesn't change. *)
 module FlagData = struct
   type t = {
-    (* Marshal all the command-line type theory flags to disk. *)
-    marshal : Out_channel.t -> unit;
-    (* Unmarshal all the command-line type theory flags from a disk file and check that they agree with the current ones, returning the unmarshaled ones if not. *)
-    unmarshal : Istream.t -> (unit, string) Result.t;
+    (* The type theory options specified by command-line flags, if any were given.  Like an "option" command, they specify a complete set of options, the ones they don't mention taking their default values.  So any source that specifies the options must specify the same ones; the flags determine the type theory only when no source does, as with -e, stdin, or interactive mode. *)
+    cmdline : Options.t option;
+    (* Callback to maybe install the HOTT bootstrap. *)
+    install_hott : unit -> Scope.trie;
+    (* Enter the type theory in force in the current source, adding to its scope the parts of the theory that it sees, such as the universe notations. *)
+    enter : unit -> unit;
     (* Load files from source only (not compiled versions). *)
     source_only : bool;
     (* Don't write compiled versions of files to disk. *)
@@ -100,21 +121,21 @@ module Loaded = struct
   }
 
   type _ Effect.t +=
-    | Add_to_files : FilePath.filename * data -> unit Effect.t
-    | Get_file : FilePath.filename -> (data * float) option Effect.t
+    | Add_to_files : FilePath.filename * data * Digest.t option -> unit Effect.t
+    | Get_file : FilePath.filename -> (data * Digest.t option) option Effect.t
     | Add_to_scope : Scope.trie -> unit Effect.t
     | Get_scope : Scope.trie Effect.t
 
   open Effect.Deep
 
   let run f =
-    (* All the files that have been loaded so far in this run of the program, along with their export namespaces, file identifiers, files that *they* import transitively, modification time when they were loaded, and whether they were explicitly invoked on the command line. *)
-    let loaded_files : (FilePath.filename, data * float) Hashtbl.t = Hashtbl.create 20 in
+    (* All the files that have been loaded so far in this run of the program, along with their export namespaces, file identifiers, files that *they* import transitively, digest of the source that was loaded, and whether they were explicitly invoked on the command line. *)
+    let loaded_files : (FilePath.filename, data * Digest.t option) Hashtbl.t = Hashtbl.create 20 in
     (* The complete merged namespace of all the files explicitly given on the command line so far.  Imported into -e and -i.  We compute it lazily because if there is no -e or -i we don't need it.  (And also so that we won't try to read the flags before they're set.)  It starts as the "current" namespace, which should be the top-level one. *)
     let loaded_contents : Scope.trie Lazy.t ref = ref (Lazy.from_val (Scope.get_visible ())) in
     try f () with
-    | effect Add_to_files (file, data), k ->
-        Hashtbl.add loaded_files file (data, mtime file);
+    | effect Add_to_files (file, data, digest), k ->
+        Hashtbl.add loaded_files file (data, digest);
         continue k ()
     | effect Get_file file, k -> continue k (Hashtbl.find_opt loaded_files file)
     | effect Add_to_scope trie, k ->
@@ -128,9 +149,127 @@ module Loaded = struct
   let get_scope () = Effect.perform Get_scope
   let get_file file = Effect.perform (Get_file file)
 
-  let add_to_files filename trie globals file old_imports explicit =
-    Effect.perform (Add_to_files (filename, { trie; globals; file; old_imports; explicit }))
+  let add_to_files filename trie globals file old_imports explicit digest =
+    Effect.perform (Add_to_files (filename, { trie; globals; file; old_imports; explicit }, digest))
 end
+
+(* Actually install a complete set of type theory options, fixing the theory for the rest of the run.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations and the names of the bootstrap -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory. *)
+let install_options loc install_hott (opts : Options.t) =
+  (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings fail Rename.check_names, which can only be run on the installed mode theory.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
+  Util.Rollback.protect @@ fun () ->
+  (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
+  Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
+    ~internal:opts.internal ~hott:opts.hott;
+  (match Options.Theories.find opts.theory with
+  (* The installation functions signal a wrong number of user-supplied names by raising Failure.  That's a user error in the options, not a bug, so we report it as one; otherwise the enclosing handler would turn it into an anomaly. *)
+  | Some e -> (
+      try e.install opts.modes opts.modalities opts.modalcells
+      with Failure msg -> Reporter.fatal ?loc (Invalid_options [ msg ]))
+  | None ->
+      Reporter.fatal ?loc
+        (Invalid_options [ "unknown mode theory '" ^ Options.Theories.to_string opts.theory ^ "'" ]));
+  Modal.Modality.override_transparencies opts.transparencies;
+  Rename.check_names loc opts.modes opts.modalities opts.modalcells opts.transparencies;
+  (* The universe notations are named after the modes, so they can only be created once the mode theory is. *)
+  Parser.Builtins.install_universes ();
+  Options.set_installed opts;
+  if opts.hott then Scope.set_theory_names (install_hott ()) else Check.gel_ok := true
+
+(* Fix the type theory options, if they haven't been fixed already, or check that they are the ones in force if they have.  This happens at the end of the option block of a source: when its "option" command is executed, or if it has none, just before the first command that depends on the type theory is parsed, or at the end of the source if there is no such command.
+
+   A source specifies the options with its "option" command, which specifies a complete set of them (see Core.Options).  A *file* with no "option" command ([`Omitted]) is meant to specify the default options, since a file is self-describing.  But for backwards compatibility with the deprecated command-line flags, it can still inherit other options from the flags, or from the file that imports it (which must itself have the options in force, whether by specifying them or inheriting them), with a deprecation warning.  It can't inherit them from a sibling source given earlier on the command line: that never worked, so there is nothing to be compatible with.  A string executed with -e, or input entered interactively or in ProofGeneral, with no "option" command ([`None]), specifies nothing, accepting whatever options are in force.  If no options are in force yet, the specified options become the ones in force, and must be the same as those specified by the command-line flags, if any.  If nothing is specified, the command-line flags determine the options, or failing those the defaults. *)
+let fix_source_options ~(source : string)
+    (declared :
+      [ `Some of Options.t Asai.Range.located | `None | `Omitted of [ `Top | `Imported ] ]) =
+  let flags = Flags.read () in
+  let conflict loc other ds = fatal ?loc (Conflicting_options (source, other, ds)) in
+  let inherit_options opts =
+    if opts <> Options.defaults then (
+      emit (Inherited_options source);
+      Loading.modify (fun s -> { s with inherited_options = true })) in
+  match Options.installed () with
+  | None -> (
+      let loc, opts =
+        match (declared, flags.cmdline) with
+        | `Some declared, Some cmdline -> (
+            match Options.disagreements declared.value cmdline with
+            | [] -> (declared.loc, declared.value)
+            | ds -> conflict declared.loc "the command line" ds)
+        | `Some opts, None -> (opts.loc, opts.value)
+        | `None, Some opts -> (None, opts)
+        | `None, None -> (None, Options.defaults)
+        | `Omitted _, None -> (None, Options.defaults)
+        | `Omitted _, Some opts ->
+            inherit_options opts;
+            (None, opts) in
+      match Options.validate opts with
+      | Error msgs -> fatal ?loc (Invalid_options msgs)
+      | Ok () ->
+          install_options loc flags.install_hott opts;
+          flags.enter ())
+  | Some current ->
+      (match declared with
+      | `Some declared -> (
+          match Options.disagreements declared.value current with
+          | [] -> ()
+          | ds -> conflict declared.loc "the options already in force" ds)
+      | `None -> ()
+      | `Omitted `Imported -> inherit_options current
+      (* If there are command-line flags, the options in force must be the ones they specify, since everything that specified options so far had to agree with them.  Otherwise they were specified by a sibling source. *)
+      | `Omitted `Top when Option.is_some flags.cmdline -> inherit_options current
+      | `Omitted `Top -> (
+          match Options.disagreements Options.defaults current with
+          | [] -> ()
+          | ds -> conflict None "the options already in force" ds));
+      flags.enter ()
+
+(* End the option block of the current source, by its "option" command, given what it specifies, or by the first command that depends on the type theory (or the end of the source), fixing the type theory or checking that the source specifies the theory already in force.  We record that it has ended only once that has succeeded, so that if it fails in interactive mode it can be tried again. *)
+let end_option_block (declared : Options.t Asai.Range.located option) =
+  let { source; file_role; _ } : Loadstate.t = Loading.get () in
+  let declared =
+    match (declared, file_role) with
+    | Some ds, _ -> `Some ds
+    | None, Some role -> `Omitted role
+    | None, None -> `None in
+  fix_source_options ~source declared;
+  Versioned.set Options.state
+    (`Closed
+       (match declared with
+       | `Some _ -> `Option
+       | `None | `Omitted _ -> `Command))
+
+(* Execute an "option" command, given the options it specifies.  Since there is only one, it fixes the type theory at once. *)
+let declare_option (opts : Options.t Asai.Range.located) =
+  match (Versioned.get Options.state, Origin.current (), Options.installed ()) with
+  | `Open, _, _ ->
+      end_option_block (Some opts);
+      emit (Options_set opts.value)
+  (* Interactively, if the option block was closed by commands that have all been undone (see Options.state), this "option" command is at the start, so it is accepted if it agrees with the type theory in force.  If it doesn't, restarting Narya would let it succeed, so we report that with an error of its own, which ProofGeneral can respond to by offering to restart. *)
+  | `Closed `Command, Instant i, Some current when i = Instant.of_int 0 -> (
+      match Options.disagreements opts.value current with
+      | [] ->
+          Versioned.set Options.state (`Closed `Option);
+          emit (Options_set opts.value)
+      | ds -> fatal ?loc:opts.loc (Options_fixed_by_undone ds))
+  | `Closed _, _, _ -> fatal ?loc:opts.loc Option_not_at_start
+
+(* How a source treats the end of its option block.  Files and strings end it at the end of the source if not before.  Interactive and ProofGeneral input arrives one command at a time, each a separate source, so its option block can only end with an "option" command or a command that depends on the type theory. *)
+type block = [ `File | `String | `Interactive ]
+
+(* What to do before parsing the next command of a source, while its option block is still open (see Parser.Command.Parse.restart_parse).  Until then we look ahead before parsing each command, and if it depends on the type theory we end the block, with no "option" command, so that the command can be parsed with the notations for the universes, which are named after the modes of the mode theory. *)
+let before_theory () =
+  match Versioned.get Options.state with
+  | `Open -> Some (fun () -> end_option_block None)
+  | `Closed _ -> None
+
+(* Fix the type theory, if it hasn't been fixed already.  This is for when there is no input at all, and as a fallback for commands that are executed without having been parsed by a parser that ends the option block. *)
+let fix_options () =
+  if Option.is_none (Options.installed ()) then
+    fix_source_options ~source:(Loading.get ()).source `None
+
+(* Parse a single command entered interactively or in ProofGeneral, fixing the type theory first if the command depends on it. *)
+let parse_interactive (content : string) =
+  Parser.Command.parse_single ?before_theory:(before_theory ()) content
 
 (* Written after all the marshaled values in a compiled file, so that we can tell whether a compiled file is complete before we start loading it. *)
 let compiled_trailer = "\nend of narya compiled file\n"
@@ -149,21 +288,32 @@ let open_temp_file ofile =
         if n < 100 && Sys.file_exists tmpfile then go (n + 1) else raise e in
   go 0
 
-(* Save all the definitions from a given loaded file to a compiled disk file, along with other data such as the command-line type theory flags, the imported files, and the (supplied) export namespace.  We write to a temporary file and then rename it onto the compiled file, so that another run never sees a partially written compiled file, and an interrupted run doesn't leave one behind. *)
-let marshal (file : File.t) (filename : FilePath.filename) (trie : Scope.trie) =
+(* Save all the definitions from a given loaded file to a compiled disk file, along with other data such as the type theory options, the digest of the source that was executed, the imported files and the digests of their sources, and the (supplied) export namespace.  We write to a temporary file and then rename it onto the compiled file, so that another run never sees a partially written compiled file, and an interrupted run doesn't leave one behind. *)
+let marshal (file : File.t) (filename : FilePath.filename) (digest : Digest.t) (trie : Scope.trie) =
   if __COMPILE_VERSION__ > 0 && not (Flags.read ()).no_write_compiled then
     let ofile = FilePath.replace_extension filename "nyo" in
+    let imports = (Loading.get ()).imports in
+    let import_digests =
+      Bwd.map
+        (fun (_, ifile) ->
+          match Loaded.get_file ifile with
+          | Some (_, d) -> d
+          | None -> fatal (Anomaly "import not loaded in marshal"))
+        imports in
     try
       let tmpfile, chan = open_temp_file ofile in
       try
         (try
            Marshal.to_channel chan __COMPILE_VERSION__ [];
-           (Flags.read ()).marshal chan;
+           Options.marshal chan (Options.get ());
+           Marshal.to_channel chan digest [];
            Marshal.to_channel chan file [];
-           Marshal.to_channel chan (Loading.get ()).imports [];
+           Marshal.to_channel chan imports [];
+           Marshal.to_channel chan import_digests [];
            Global.to_channel_origin chan (File file) [];
            Parser.Scope.to_channel chan trie [];
            Marshal.to_channel chan (Loading.get ()).actions [];
+           Marshal.to_channel chan (Loading.get ()).inherited_options [];
            Out_channel.output_string chan compiled_trailer;
            (* Closing flushes the channel, which can also fail. *)
            Out_channel.close chan
@@ -181,9 +331,8 @@ let marshal (file : File.t) (filename : FilePath.filename) (trie : Scope.trie) =
 let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
     (filename : FilePath.filename) =
   let ofile = FilePath.replace_extension filename "nyo" in
-  (* To load a compiled file, first of all both the compiled file and its source file must exist, and the compiled file must be not older than the source.  (If the source was reformatted at the time of compiling, they could be exactly the same age.) *)
-  if FileUtil.test Is_file filename && FileUtil.test Is_file ofile && mtime ofile >= mtime filename
-  then
+  (* To load a compiled file, first of all both the compiled file and its source file must exist. *)
+  if FileUtil.test Is_file filename && FileUtil.test Is_file ofile then
     (* We read the whole compiled file into memory, and check that it is complete (it could have been truncated, e.g. by an older version of Narya that didn't write compiled files atomically), before unmarshaling anything from it.  Otherwise we could fail partway through after having already modified the global state.  If it isn't complete, we treat it like an outdated compiled file and load the source instead. *)
     match
       Option.bind
@@ -194,50 +343,50 @@ let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
     | Some chan ->
         (* We check it was compiled with the same version as us. *)
         let old_version = (Istream.unmarshal chan : int) in
-        if __COMPILE_VERSION__ > 0 && old_version = __COMPILE_VERSION__ then (
-          (* We also check it was compiled with the same type theory flags as us. *)
-          match (Flags.read ()).unmarshal chan with
-          | Ok () ->
-              let old_file = (Istream.unmarshal chan : File.t) in
-              (* Now we make sure none of the files *it* imports (transitively) have been modified more recently than the compilation, and that they have all been compiled. *)
-              let old_imports = (Istream.unmarshal chan : (File.t * FilePath.filename) Bwd.t) in
-              let omtime = mtime ofile in
-              if
-                Bwd.for_all
-                  (fun (_, ifile) ->
-                    let oifile = FilePath.replace_extension ifile "nyo" in
-                    FileUtil.test Is_file oifile
-                    && mtime oifile >= mtime ifile
-                    && mtime ifile <= omtime)
-                  old_imports
-              then (
-                (* If so, we load all those files (from their compiled versions, or make sure that they were already loaded) right away.  We don't need their returned namespaces, since we aren't typechecking our compiled file.  Since the list is transitive and we load every file in it, a file that was already loaded only needs to check its own modification time, not those of its imports. *)
-                Mbwd.miter
-                  (fun [ (_, ifile) ] ->
-                    let _ = load_file ~check_imports:false ifile false in
-                    ())
-                  [ old_imports ];
-                (* We create a hashtable mapping the old files to new ones. *)
-                let table = Hashtbl.create 20 in
-                Mbwd.miter
-                  (fun [ (i, ifile) ] -> Hashtbl.add table i (lookup ifile))
-                  [ old_imports ];
-                Hashtbl.add table old_file file;
-                let find_in_table x =
-                  Hashtbl.find_opt table x
-                  <|> Anomaly "missing file identifier while unmarshaling compiled file" in
-                (* Now we load the definitions from the compiled file, replacing all the old files by the new ones. *)
-                let unit_entry = Global.from_istream_origin find_in_table chan (File file) in
-                let trie = Parser.Scope.from_istream chan find_in_table in
-                (* We check whether the compiled file had any actions, and issue a warning if so *)
-                if (Istream.unmarshal chan : bool) then emit (Actions_in_compiled_file ofile);
-                (* We return the imports with their *new* file identifiers, since they will be stored with this file and copied into the imports of any file that imports it, hence also into its compiled file.  The old identifiers are only meaningful relative to the run that compiled this file, and in the current run they could belong to different files. *)
-                Some
-                  (trie, unit_entry, Bwd.map (fun (_, ifile) -> (lookup ifile, ifile)) old_imports))
-              else None
-          | Error flags ->
-              emit (Incompatible_flags (filename, flags));
-              None)
+        if __COMPILE_VERSION__ > 0 && old_version = __COMPILE_VERSION__ then
+          (* We also check it was compiled with the same type theory options as us.  Note that these include the mode theory: a compiled file contains marshaled modalities whose representation is specific to the theory it was compiled under, so loading it under a different one would be unsound.  The options are always fixed by now, since we only load compiled files that are imported, and "import" is a command that depends on the type theory.  If they don't agree, then (unless the source has changed, which the next check catches) the source doesn't agree with them either, and loading it reports that. *)
+          let options = Options.unmarshal chan in
+          (* And that it was compiled from the source as it is now. *)
+          let digest = (Istream.unmarshal chan : Digest.t) in
+          if options <> Options.get () || source_digest filename <> Some digest then None
+          else
+            let old_file = (Istream.unmarshal chan : File.t) in
+            (* Now we make sure none of the files *it* imports (transitively) have been modified since the compilation, and that they have all been compiled. *)
+            let old_imports = (Istream.unmarshal chan : (File.t * FilePath.filename) Bwd.t) in
+            let import_digests = (Istream.unmarshal chan : Digest.t option Bwd.t) in
+            if
+              Bwd.length import_digests = Bwd.length old_imports
+              && Bwd.for_all2
+                   (fun (_, ifile) idigest ->
+                     FileUtil.test Is_file (FilePath.replace_extension ifile "nyo")
+                     && idigest <> None
+                     && source_digest ifile = idigest)
+                   old_imports import_digests
+            then (
+              (* If so, we load all those files (from their compiled versions, or make sure that they were already loaded) right away.  We don't need their returned namespaces, since we aren't typechecking our compiled file.  Since the list is transitive and we load every file in it, a file that was already loaded only needs to check itself for modifications, not its imports. *)
+              Mbwd.miter
+                (fun [ (_, ifile) ] ->
+                  let _ = load_file ~check_imports:false ifile false in
+                  ())
+                [ old_imports ];
+              (* We create a hashtable mapping the old files to new ones. *)
+              let table = Hashtbl.create 20 in
+              Mbwd.miter (fun [ (i, ifile) ] -> Hashtbl.add table i (lookup ifile)) [ old_imports ];
+              Hashtbl.add table old_file file;
+              let find_in_table x =
+                Hashtbl.find_opt table x
+                <|> Anomaly "missing file identifier while unmarshaling compiled file" in
+              (* Now we load the definitions from the compiled file, replacing all the old files by the new ones. *)
+              let unit_entry = Global.from_istream_origin find_in_table chan (File file) in
+              let trie = Parser.Scope.from_istream chan find_in_table in
+              (* We check whether the compiled file had any actions, and issue a warning if so *)
+              if (Istream.unmarshal chan : bool) then emit (Actions_in_compiled_file ofile);
+              (* And whether it inherited its options, which it would do again if loaded from source (since the options in force are the ones it was compiled with), so we give the same deprecation warning. *)
+              if (Istream.unmarshal chan : bool) then
+                emit (Inherited_options (Loading.get ()).source);
+              (* We return the imports with their *new* file identifiers, since they will be stored with this file and copied into the imports of any file that imports it, hence also into its compiled file.  The old identifiers are only meaningful relative to the run that compiled this file, and in the current run they could belong to different files. *)
+              Some (trie, unit_entry, Bwd.map (fun (_, ifile) -> (lookup ifile, ifile)) old_imports))
+            else None
         else None
   else None
 
@@ -245,15 +394,17 @@ let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
 and load_file ?(check_imports = true) filename top =
   if not (FilePath.check_extension filename "ny") then fatal (Invalid_filename filename);
   let filename = normalize_filename (Loading.get ()).cwd filename in
+  (* An outermost load starts with a fresh cache of digests, so that it notices files modified since earlier ones. *)
+  if Bwd.is_empty (Loading.get ()).parents then Hashtbl.reset digests;
   match Loaded.get_file filename with
-  | Some ({ trie; globals; file; old_imports; explicit = top' }, loaded_mtime) ->
-      (* If we already loaded that file, first we check that neither it nor any of its imports have been modified more recently that when they were loaded.  Each file is compared against its own loading time; an import is quite normally newer than the file that imports it. *)
-      if mtime filename > loaded_mtime then fatal (Library_modified filename);
+  | Some ({ trie; globals; file; old_imports; explicit = top' }, loaded_digest) ->
+      (* If we already loaded that file, first we check that neither it nor any of its imports have been modified since they were loaded. *)
+      if source_digest filename <> loaded_digest then fatal (Library_modified filename);
       if check_imports then
         Bwd.iter
           (fun (_, f) ->
             match Loaded.get_file f with
-            | Some (_, fmtime) -> if mtime f > fmtime then fatal (Library_modified f)
+            | Some (_, fdigest) -> if source_digest f <> fdigest then fatal (Library_modified f)
             | None -> ())
           old_imports;
       (* We add it back into Global, and to the 'all' namespace if it wasn't already there. *)
@@ -261,7 +412,7 @@ and load_file ?(check_imports = true) filename top =
       if top && not top' then (
         Loaded.add_to_scope trie;
         (* Ensure that it's marked as having been loaded explicitly. *)
-        Loaded.add_to_files filename trie globals file old_imports true);
+        Loaded.add_to_files filename trie globals file old_imports true loaded_digest);
       (* We also add it, and the files it imports, to the list of things imported by the current ambient file, since that list is supposed to be transitive.  (The other branch appends the same thing, in the same order, after loading the file.)  TODO: Should that go in execute_command Import? *)
       Loading.add_imports (Snoc (Emp, (file, filename)));
       Loading.add_imports old_imports;
@@ -272,6 +423,7 @@ and load_file ?(check_imports = true) filename top =
       (let parents = (Loading.get ()).parents in
        if Bwd.exists (fun x -> x = filename) parents then
          fatal (Circular_import (Bwd.to_list (Snoc (parents, filename)))));
+      let source = Printf.sprintf "file '%s'" (FilePath.basename filename) in
       (* We make a name for it *)
       let file = File.make (`File filename) in
       (* Now we record it as a file that was imported by the current file. *)
@@ -287,16 +439,20 @@ and load_file ?(check_imports = true) filename top =
               imports = Emp;
               imported = Filenames.empty;
               actions = false;
+              source;
+              file_role = Some (if top then `Top else `Imported);
+              inherited_options = false;
             }
         @@ fun () ->
         (* If there's a compiled version, and we aren't in source-only mode, and this file wasn't specified explicitly on the command-line, we try loading the compiled version. *)
-        let trie, globals, old_imports, which =
+        let trie, globals, old_imports, which, digest =
           let flags = Flags.read () in
           match
             if flags.source_only || List.mem filename flags.top_files then None
             else unmarshal file rename filename
           with
-          | Some (trie, globals, old_imports) -> (trie, globals, old_imports, `Compiled)
+          | Some (trie, globals, old_imports) ->
+              (trie, globals, old_imports, `Compiled, source_digest filename)
           | None ->
               (* If we are in source-only mode, or this file was specified explicitly on the command-line, or if unmarshal failed (e.g. the compiled file is outdated), we load it from source. *)
               if not top then emit (Loading_file filename);
@@ -306,39 +462,52 @@ and load_file ?(check_imports = true) filename top =
                   Some (Buffer.create 100)
                 else None in
               let renderer = Option.map (PPrint.ToBuffer.pretty 1.0 (Display.columns ())) buf in
+              (* The digest of the source that we execute. *)
+              let digest = source_digest filename in
               (* Parse and execute the file and save its exported trie and global definitions *)
               let exported, unsolved, failed =
-                execute_source ~holes_allowed:top file ?renderer (`File filename) in
+                execute_source ~holes_allowed:top ~block:`File file ?renderer (`File filename) in
               (* We don't reformat a file that had errors, since the errors might be displayed later, referring to locations in the file as it is now. *)
-              (match buf with
-              | Some buf when not failed -> (
-                  (* If the reformatted version didn't change, do nothing. *)
-                  let infile = open_in_bin filename in
-                  let oldstr =
-                    Fun.protect ~finally:(fun () -> close_in infile) @@ fun () ->
-                    really_input_string infile (in_channel_length infile) in
-                  if oldstr <> Buffer.contents buf then
-                    try
-                      (* Back up the original file to a new backup file name. *)
-                      let bakfile, n = (filename ^ ".bak.", ref 0) in
-                      while FileUtil.test Is_file (bakfile ^ string_of_int !n) do
-                        n := !n + 1
-                      done;
-                      let bakfile = bakfile ^ string_of_int !n in
-                      FileUtil.cp [ filename ] bakfile;
-                      (* Overwrite the file with its reformatted version. *)
-                      let outfile = open_out filename in
-                      Fun.protect ~finally:(fun () -> close_out outfile) @@ fun () ->
-                      output_string outfile (Buffer.contents buf)
-                      (* Ignore file errors (e.g. read-only source file) *)
-                    with Sys_error _ -> ())
+              (* If we reformat the file, then afterwards its source is the reformatted one. *)
+              let digest =
+                match buf with
+                | Some buf when not failed ->
+                    (* If the reformatted version didn't change, do nothing. *)
+                    let infile = open_in_bin filename in
+                    let oldstr =
+                      Fun.protect ~finally:(fun () -> close_in infile) @@ fun () ->
+                      really_input_string infile (in_channel_length infile) in
+                    if oldstr <> Buffer.contents buf then
+                      try
+                        let newstr = Buffer.contents buf in
+                        (* Back up the original file to a new backup file name. *)
+                        let bakfile, n = (filename ^ ".bak.", ref 0) in
+                        while FileUtil.test Is_file (bakfile ^ string_of_int !n) do
+                          n := !n + 1
+                        done;
+                        let bakfile = bakfile ^ string_of_int !n in
+                        FileUtil.cp [ filename ] bakfile;
+                        (* Overwrite the file with its reformatted version. *)
+                        let outfile = open_out filename in
+                        ( Fun.protect ~finally:(fun () -> close_out outfile) @@ fun () ->
+                          output_string outfile newstr );
+                        let digest = Digest.string newstr in
+                        Hashtbl.replace digests filename digest;
+                        Some digest
+                        (* Ignore file errors (e.g. read-only source file) *)
+                      with Sys_error _ -> digest
+                    else digest
+                | _ -> digest in
+              (* Save the compiled version, if it contains no holes (holes contain a functional value) and no errors.  We check (bypassing the cache) that the source didn't change while we were executing it, since then we don't know which version we executed. *)
+              (match digest with
+              | Some d when unsolved = 0 && not failed ->
+                  if (try Some (Digest.file filename) with Sys_error _ -> None) = digest then
+                    marshal file filename d exported
               | _ -> ());
-              (* Save the compiled version, if it contains no holes (holes contain a functional value) and no errors. *)
-              if unsolved = 0 && not failed then marshal file filename exported;
-              (exported, Global.find_file file, (Loading.get ()).imports, `Source) in
+              (exported, Global.find_file file, (Loading.get ()).imports, `Source, digest) in
         (* Then we add it to the table of loaded files and (possibly) the content of top-level files. *)
         if not top then emit (File_loaded (filename, which));
-        Loaded.add_to_files filename trie globals file old_imports top;
+        Loaded.add_to_files filename trie globals file old_imports top digest;
         if top then Loaded.add_to_scope trie;
         (trie, (Loading.get ()).imports) in
       (* We add the files that it imports to those of the current file, since the imports list is supposed to be transitive. *)
@@ -349,21 +518,26 @@ and load_file ?(check_imports = true) filename top =
 and load_string ?init_visible title content =
   (* There is no caching and no change of state, since it can't be "required" from another file.  The caller specifies whether to use a special initial namespace. *)
   let file = File.make (`Other title) in
+  (* While executing it, the string is the current source, for messages about its options. *)
+  let parent_source = (Loading.get ()).source in
+  Loading.modify (fun s -> { s with source = title; file_role = None });
   let trie, _, _ =
-    execute_source ~holes_allowed:true ?init_visible file (`String { title = Some title; content })
-  in
+    Fun.protect ~finally:(fun () -> Loading.modify (fun s -> { s with source = parent_source }))
+    @@ fun () ->
+    execute_source ~holes_allowed:true ~block:`String ?init_visible file
+      (`String { title = Some title; content }) in
   (* A string is always at top-level, so we always add it to 'all'. *)
   Loaded.add_to_scope trie;
   trie
 
 (* Given a source (file or string), parse and execute all the commands in it, in a local scope that starts with either the supplied scope or a default one.  Also returns whether any of the commands failed. *)
-and execute_source ~holes_allowed ?init_visible ?renderer file (source : Asai.Range.source) =
+and execute_source ~holes_allowed ~block ?init_visible ?renderer file (source : Asai.Range.source) =
   Origin.with_file ~holes_allowed file @@ fun () ->
   Option.iter Scope.set_visible init_visible;
   let p, src = Parser.Command.Parse.start_parse source in
   let failed = ref false in
   Reporter.try_with
-    (fun () -> batch renderer failed p src `None [])
+    (fun () -> batch ~block renderer failed p src `None [])
     ~fatal:(fun d ->
       match d.message with
       | Quit _ ->
@@ -375,16 +549,19 @@ and execute_source ~holes_allowed ?init_visible ?renderer file (source : Asai.Ra
       | _ -> fatal_diagnostic d);
   (Scope.get_export (), Global.current_unsolved_holes (), !failed)
 
-(* Parse, execute (if requested by Flags), and reformat (if requested by Flags) all the commands in a source.  If a command fails, we report its errors and go on to the next one, recording that something failed. *)
-and batch renderer failed p src cdns ws =
+(* Parse, execute (if requested by Flags), and reformat (if requested by Flags) all the commands in a source.  If a command fails, we report its errors and go on to the next one, recording that something failed.  The block argument says how the source treats its option block (see the type block). *)
+and batch ~(block : block) renderer failed p src cdns ws =
+  let restart p src = Parser.Command.Parse.restart_parse ?before_theory:(before_theory ()) p src in
   match Parser.Command.Parse.final p with
   | Eof -> (
+      (* A file or string with nothing after its option block ends it at its end. *)
+      if block <> `Interactive && Versioned.get Options.state = `Open then end_option_block None;
       match renderer with
       | Some render -> render (pp_ws `Cut ws)
       | None -> ())
   | Bof ws ->
-      let p, src = Parser.Command.Parse.restart_parse p src in
-      batch renderer failed p src `Bof ws
+      let p, src = restart p src in
+      batch ~block renderer failed p src `Bof ws
   | cmd ->
       let new_cdns = Parser.Command.condense cmd in
       (* Each command is a separate scope for errors, so that the errors of one command don't affect later ones.  A failed command leaves the constants it defines as errors or Failed (see Core.Command), so that later commands using them fail silently.  However, quitting stops everything. *)
@@ -392,10 +569,10 @@ and batch renderer failed p src cdns ws =
         match d.message with
         | Quit _ -> true
         | _ -> false in
-      (* The errors and other diagnostics of the command are passed on immediately, so that they are interleaved correctly with the output of commands like "echo".  If there were any errors, failing_on_errors raises a fatal error at the end, which we turn into a mortal one and record. *)
+      (* The errors and other diagnostics of the command are passed on immediately, so that they are interleaved correctly with the output of commands like "echo".  If there were any errors, failing_on_errors raises a fatal error at the end, which we turn into a mortal one and record.  But if the "option" command fails, nothing else in the source can be checked, so we stop. *)
       Reporter.mortalize
         ~fallback:(fun () -> failed := true)
-        ~passthrough:is_quit
+        ~passthrough:(fun d -> is_quit d || Parser.Command.is_option cmd)
         (fun () ->
           (* We discard the offset and hole information, since this is not used in interactive mode. *)
           ignore (Reporter.failing_on_errors ~why:"command" (fun () -> execute_command cmd)));
@@ -412,12 +589,26 @@ and batch renderer failed p src cdns ws =
               (pp_ws ?space_before_starting_comment (if cdns = `Bof then `None else `Cut) ws ^^ pcmd);
             wcmd
         | None -> [] in
-      let p, src = Parser.Command.Parse.restart_parse p src in
-      batch renderer failed p src new_cdns ws
+      let p, src = restart p src in
+      batch ~block renderer failed p src new_cdns ws
 
 (* Wrapper around Parser.Command.execute that passes it the correct callbacks.  Does NOT check flags or reformat.  An uncaught "Failure" from anywhere inside a command (e.g. an internal invariant checked with "failwith") is a bug, so we convert it here into an ordinary fatal Anomaly.  This way it is reported like any other bug, and the caller -- an interactive loop, or the loading of another input file -- can carry on afterwards, rather than the exception escaping all the way out to the handler in Top.run_top and killing the whole session. *)
 and execute_command cmd =
   let action_taken () = Loading.modify (fun s -> { s with actions = true }) in
   let get_file file = load_file file false in
-  try Parser.Command.execute ~action_taken ~get_file cmd
-  with Failure str -> fatal (Anomaly ("failure: " ^ str))
+  (* Any command that depends on the type theory ends the source's option block and fixes the type theory.  Normally the parser has already done that, before parsing the command (see before_theory). *)
+  if (not (Parser.Command.precedes_theory cmd)) && Versioned.get Options.state = `Open then
+    end_option_block None;
+  let before = Origin.current () in
+  let result =
+    try Parser.Command.execute ~action_taken ~get_file ~declare_option cmd
+    with Failure str -> fatal (Anomaly ("failure: " ^ str)) in
+  (* A query that succeeds at the instant where a command closed the option block marks it as closed by a query, since ProofGeneral won't tell us if the query is retracted (see Options.state).  We recognize a query by its staying at the same instant. *)
+  (match Origin.current () with
+  | Instant _ as now
+    when now = before
+         && (not (Parser.Command.precedes_theory cmd))
+         && Versioned.get Options.state = `Closed `Command ->
+      Versioned.set Options.state (`Closed `Query)
+  | _ -> ());
+  result

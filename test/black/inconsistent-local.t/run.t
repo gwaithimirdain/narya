@@ -1,4 +1,7 @@
-  $ narya -v -parametric -direction p,rel,Br -inconsistent-local inconsistency.ny
+  $ narya -v inconsistency.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ inconsistent local
+  
    ￫ info[I0000]
    ￮ constant ∇ defined
   
@@ -58,7 +61,7 @@
   
    ￫ hint[H0403]
    ￭ $TESTCASE_ROOT/inconsistency.ny
-   52 |   : match u₀, u₁ [ ∇. x₀, ∇. x₁ ↦ ∇′ (eqD B x₀ x₁) ]
+   53 |   : match u₀, u₁ [ ∇. x₀, ∇. x₁ ↦ ∇′ (eqD B x₀ x₁) ]
       ^ match encountered outside case tree, wrapping in implicit let-binding
   
    ￫ info[I0000]
@@ -80,7 +83,15 @@
     : ⊘
   
 
-  $ narya -v -parametric -direction p,rel,Br -discrete-local inconsistency.ny
+The discrete local mode theory blocks the inconsistency.  Since a file declares its own type
+theory, we check the same development under it by deriving a copy that declares that one.
+
+  $ sed 's/inconsistent local/local (discrete ≔ p)/' inconsistency.ny > discrete.ny
+
+  $ narya -v discrete.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ local (discrete ≔ p)
+  
    ￫ error[E1709]
    ￮ modality ∇ is not tangible
   

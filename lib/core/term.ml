@@ -21,45 +21,35 @@ type (_, _, _, _) is_glue =
 
 (* ******************** Tuple binders ******************** *)
 
-(* A let-binding of a tuple pattern "let (x, y) := M in N" (see Term.Let_tuple) binds the variables of the pattern to projections of the value M.  The checked version of such a pattern is a "tuple binder", indexed by the mode 'dom of the value, the modality from 'dom to the ambient 'mode by which the value is annotated, and the context before and after being extended by the variables of the pattern, in textual order.  It contains no terms, since the values of those variables are determined by the fields they are bound to. *)
-type (_, _, _, _, _) tuple_binder =
-  | Bind_end : ('dom, 'modality, 'mode, 'a, 'a) tuple_binder
-  (* As for a component of a tuple, the component for a modal field with adjunction F ⊣ G lives behind a further lock by G, so it is annotated by the composite of the modality of the whole value with G. *)
-  | Bind_field : {
-      (* The label written by the user, if any, stored only for display. *)
-      label : string option;
-      field : ('dom, 'g, 'gdom) bound_field;
-      comp : ('gdom, 'g, 'dom, 'modality, 'mode, 'gmodality) Modality.comp;
-      component : ('gdom, 'gmodality, 'mode, 'a, 'b) component_binder;
-      rest : ('dom, 'modality, 'mode, 'b, 'c) tuple_binder;
-    }
-      -> ('dom, 'modality, 'mode, 'a, 'c) tuple_binder
-
-(* Each component is bound to a variable, to nothing (a blank "_"), or to a nested tuple pattern. *)
-and (_, _, _, _, _) component_binder =
+(* The pattern of a let-binding is either a variable, perhaps anonymous, or a tuple pattern. *)
+type (_, _, _, _, _) let_pattern =
   | Bind_var :
       string option
-      -> ('dom, 'modality, 'mode, 'a, ('a, ('modality, D.zero) dim_entry) snoc) component_binder
-  | Bind_blank : ('dom, 'modality, 'mode, 'a, 'a) component_binder
+      -> ('dom, 'modality, 'mode, 'a, ('a, ('modality, D.zero) dim_entry) snoc) let_pattern
   | Bind_tuple :
-      ('dom, 'modality, 'mode, 'a, 'b) tuple_binder
-      -> ('dom, 'modality, 'mode, 'a, 'b) component_binder
+      ('dom, 'modality, 'mode, 'a, 'b) tuple_pattern
+      -> ('dom, 'modality, 'mode, 'a, 'b) let_pattern
 
-(* The field that a component is bound to: its adjunction, its name, and the dimension of the value being projected.  A component that failed to typecheck has no field, and is bound to a failed value; but we still remember the right adjoint that its annotation was composed with. *)
-and (_, _, _) bound_field =
-  | Bound_field :
-      ('dom, 'f, 'g, 'gdom) Modalcell.adjunction * D.zero Field.t * 'n D.t
-      -> ('dom, 'g, 'gdom) bound_field
-  | Failed_field : ('gdom, 'g, 'dom) Modality.t -> ('dom, 'g, 'gdom) bound_field
+(* A tuple pattern is a list of fields, each of which has components that are patterns as above: either variables or nested tuples. *)
+and (_, _, _, _, _) tuple_pattern =
+  | Bind_end : ('dom, 'modality, 'mode, 'a, 'a) tuple_pattern
+  (* As for a component of a tuple, the component for a modal field with adjunction F ⊣ G lives behind a further lock by G, so it is annotated by the composite of the modality of the whole value with G. *)
+  | Bind_field : {
+      (* Whether the user labeled the component, stored only for display.  The label itself is the name of the field. *)
+      label : [ `Labeled | `Unlabeled ];
+      adj : ('dom, 'f, 'g, 'gdom) Modalcell.adjunction;
+      (* The field that the component is bound to, or `Failed if something failed in checking this component, in which case it is bound to a failed value.  A failed component remembers the label the user wrote, if any, for display (and its label flag is then irrelevant), since it may not be the name of any field of the record type. *)
+      field : [ `Field of D.zero Field.t | `Failed of string option ];
+      dim : 'n D.t;
+      comp : ('gdom, 'g, 'dom, 'modality, 'mode, 'gmodality) Modality.comp;
+      component : ('gdom, 'gmodality, 'mode, 'a, 'b) let_pattern;
+      rest : ('dom, 'modality, 'mode, 'b, 'c) tuple_pattern;
+    }
+      -> ('dom, 'modality, 'mode, 'a, 'c) tuple_pattern
 
-(* The right adjoint of the adjunction of such a field, behind a lock by which the component lives. *)
-let bound_field_right : type dom g gdom. (dom, g, gdom) bound_field -> (gdom, g, dom) Modality.t =
-  function
-  | Bound_field (adj, _, _) -> Modalcell.adj_right adj
-  | Failed_field g -> g
-
-(* Such a field, when the right adjoint isn't known statically. *)
-type _ any_bound_field = Any_field : ('dom, 'g, 'gdom) bound_field -> 'dom any_bound_field
+(* A field of a record type that a match against a tuple pattern (see Term.Split) binds new variables to: the adjunction of its modality (trivial for an ordinary field), behind a lock by whose right adjoint the variables live, and its name. *)
+type _ bound_field =
+  | Bound_field : ('dom, 'f, 'g, 'gdom) Modalcell.adjunction * D.zero Field.t -> 'dom bound_field
 
 (* ******************** Typechecked terms ******************** *)
 
@@ -197,16 +187,11 @@ module rec Term : sig
         plus_src : ('a, 'cod, 'mu, 'mode, 'am) plus_lock;
       }
         -> ('mode, 'ac, 's) term
-    | Let :
-        string option
-        * ('mode, 'modality, 'a, kinetic) modal_term
-        * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
-        -> ('mode, 'a, 's) term
-    | Let_tuple : {
+    | Let : {
         modality : ('dom, 'modality, 'mode) Modality.t;
         plus_lock : ('a, 'mode, 'modality, 'dom, 'am) plus_lock;
         tm : ('dom, 'am, kinetic) term;
-        binder : ('dom, 'modality, 'mode, 'a, 'b) tuple_binder;
+        binder : ('dom, 'modality, 'mode, 'a, 'b) let_pattern;
         body : ('mode, 'b, 's) term;
       }
         -> ('mode, 'a, 's) term
@@ -242,7 +227,7 @@ module rec Term : sig
         window : ('dom, 'window, 'mode) Modality.t;
         plus_lock : ('a, 'mode, 'window, 'dom, 'aw) plus_lock;
         tms : ('n, ('dom, 'aw, kinetic) term) CubeOf.t;
-        fields : 'dom any_bound_field list;
+        fields : 'dom bound_field list;
         labels : string option list;
         branch : ('mode, 'a, 'n) branch;
         motive : ('mode, 'a, kinetic) term option;
@@ -564,18 +549,12 @@ end = struct
       }
         -> ('mode, 'ac, 's) term
     (* The term being bound in a 'let' is always kinetic.  Thus, if the supplied bound term is potential, the "bound term" here must be the metavariable whose value is set to that term rather than to the (potential) term itself.  We don't need a term-level "letrec" since recursion is implemented in the typechecker by creating a new global metavariable. *)
-    | Let :
-        string option
-        * ('mode, 'modality, 'a, kinetic) modal_term
-        (* A let is also always zero-dimensional. *)
-        * ('mode, ('a, ('modality, D.zero) dim_entry) snoc, 's) term
-        -> ('mode, 'a, 's) term
-    (* A let-binding of a tuple pattern, "let (x, y) := M in N", evaluates M once and binds the variables of the pattern to its projections (see tuple_binder).  As for an ordinary let, the term M being bound is always kinetic. *)
-    | Let_tuple : {
+    | Let : {
         modality : ('dom, 'modality, 'mode) Modality.t;
         plus_lock : ('a, 'mode, 'modality, 'dom, 'am) plus_lock;
         tm : ('dom, 'am, kinetic) term;
-        binder : ('dom, 'modality, 'mode, 'a, 'b) tuple_binder;
+        (* We include let-binding of tuple patterns. *)
+        binder : ('dom, 'modality, 'mode, 'a, 'b) let_pattern;
         body : ('mode, 'b, 's) term;
       }
         -> ('mode, 'a, 's) term
@@ -619,7 +598,7 @@ end = struct
         window : ('dom, 'window, 'mode) Modality.t;
         plus_lock : ('a, 'mode, 'window, 'dom, 'aw) plus_lock;
         tms : ('n, ('dom, 'aw, kinetic) term) CubeOf.t;
-        fields : 'dom any_bound_field list;
+        fields : 'dom bound_field list;
         labels : string option list;
         branch : ('mode, 'a, 'n) branch;
         motive : ('mode, 'a, kinetic) term option;

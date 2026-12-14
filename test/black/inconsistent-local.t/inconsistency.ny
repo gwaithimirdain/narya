@@ -1,4 +1,5 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-direction" "p,rel,Br" "-inconsistent-local") -*- `}
+option parametric p (rel, Br) ≔ 2
+and modal ≔ inconsistent local
 
 def ∇ (A :∇| Disc) : Type ≔ sig ( (_ :□| _) .∇ : A )
 

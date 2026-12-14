@@ -26,7 +26,7 @@ open Dim
    (forcing the user to disambiguate, or reporting that no cell exists, respectively). *)
 
 module TestmodeGen = struct
-  let name = ref "Type"
+  let name = Util.Rollback.ref "Type"
 
   type nonparametric = D.zero
 
@@ -39,7 +39,10 @@ module SharpGen (Testmode : Mode.Generated with module G := TestmodeGen) = struc
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♯"
+  let name = Util.Rollback.ref "♯"
+
+  (* ♯ is a right adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 

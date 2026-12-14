@@ -429,7 +429,7 @@ let rec find_plus_with_locks : type ac dom modality mode.
                       Some (Found_plus_with_locks (plus_with_locks_lock plus l))))
           | Proj _ -> None))
 
-(* Lists of variable-annotation modalities, at the same mode (their codomain), to be made into lists of variables by combining with a dimension.  These are used for the variables bound by a match (or other destructuring), which are annotated by the composite of the window modality of the match with the modality annotating the corresponding argument of the constructor.  We remember both modalities, rather than only their composite, since the cube of variables replacing such an argument has only those dimensions left by filtering with the latter.  (The window modality applies to the discriminee as a whole, whose dimension is that of its type in the locked context.) *)
+(* Lists of variable-annotation modalities, at the same mode (their target), to be made into lists of variables by combining with a dimension.  These are used for the variables bound by a match (or other destructuring), which are annotated by the composite of the window modality of the match with the modality annotating the corresponding argument of the constructor.  We remember both modalities, rather than only their composite, since the cube of variables replacing such an argument has only those dimensions left by filtering with the latter.  (The window modality applies to the discriminee as a whole, whose dimension is that of its type in the locked context.)  Thus the generators in these paths are *pairs* of composable modalities, each treated as an endomorphism of the target of the composite. *)
 
 module VarAnnote = struct
   module Obj = Mode

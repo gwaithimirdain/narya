@@ -10,7 +10,9 @@ The commands in the imported file cannot access any definitions from other files
 
 More precisely, there are two namespaces at any time: the "import" namespace, which determines the names that are available to use in the current file, and the "export" namespace, which determines the names that will be made available to other files that import this one.  The command ``import`` only affects the import namespace, but the variant using the word ``export`` instead affects both.
 
-By contrast, when in interactive mode or executing a command-line ``-e`` string, all definitions from all files and strings that were explicitly specified previously on the command line are available, even if not exported.  This does not carry over transitively to files imported by them.  Standard input (indicated by ``-`` on the command line) is treated as an ordinary file; thus it must import any other files it wants to use, but its definitions are automatically available in ``-e`` strings and interactive mode.
+By contrast, when in interactive mode or executing a command-line ``-e`` string, all definitions from all files and strings that were explicitly specified previously on the command line are available, even if not exported.  This does not carry over transitively to files imported by them.  Standard input (indicated by ``-`` on the command line) is treated mostly like an ordinary file; thus it must import any other files it wants to use, but its definitions are automatically available in ``-e`` strings and interactive mode.  However, like an ``-e`` string, it inherits the :ref:`type theory options<Option>` from previously specified files.
+
+Since there can be only one type theory in any run of Narya, a file can only import files that specify the same type theory with their :ref:`option command<Option>`.  Currently this command is inherited by imported files, but this is deprecated; please update all files using a non-default type theory to start with their own explicit ``option`` command.
 
 No file will be executed more than once during a single run, even if it is imported by multiple other files.  Thus, if both ``b.ny`` and ``c.ny`` import ``d.ny``, and ``a.ny`` imports both ``b.ny`` and ``c.ny``, any effectual commands like ``echo`` in ``d.ny`` will only happen once, there will only be one copy of the definitions from ``d.ny`` in the namespace of ``a.ny``, and the definitions from ``b.ny`` and ``c.ny`` are compatible.  Filenames are normalized before performing this uniqueness check, so for instance importing ``a/c/../b.ny`` and ``a/b.ny`` will not cause the file to be executed twice.  But the normalization does *not* look through symbolic links: a symlink and its target are treated as entirely separate files in separate locations, and ``a/c/../b.ny`` is the same as ``a/b.ny`` even if ``c`` is a symlink to a directory.
 
@@ -138,11 +140,13 @@ Whenever a file ``FILE.ny`` is successfully executed, Narya writes a "compiled" 
 1. ``-source-only`` was not specified,
 2. ``FILE.ny`` was not specified explicitly on the command-line (so that it must have been imported by another file),
 3. ``FILE.nyo`` exists in the same directory,
-4. the same type theory flags (``-parametric``, ``-arity``, ``-direction``, and ``-internal``/``-external``) are in effect now as when ``FILE.nyo`` was compiled,
-5. ``FILE.ny`` has not been modified more recently than ``FILE.nyo``, and
-6. none of the files imported by ``FILE.ny`` are newer than it or their compiled versions,
+4. the same :ref:`type theory options<Option>` are in effect now as when ``FILE.nyo`` was compiled,
+5. ``FILE.ny`` has not changed since ``FILE.nyo`` was compiled from it, and
+6. all the files imported by ``FILE.ny``, directly or indirectly, have compiled versions, and none of them have changed since ``FILE.nyo`` was compiled,
 
 then ``FILE.nyo`` is loaded directly instead of re-executing ``FILE.ny``, skipping the typechecking step.  This can be much faster.
+
+Whether a file has changed is decided by its contents, which are recorded in the compiled file as a hash, not by its modification time.  Thus, merely touching a file doesn't cause it to be recompiled, while compiled files are not trusted just because they appear newer than their sources (as can happen, for instance, when files are copied or unpacked with their modification times preserved).
 
 If any of these conditions fail, then ``FILE.ny`` is executed from source as usual, and a new compiled version ``FILE.nyo`` is saved, overwriting the previous one.  If a new compiled file can't be written (e.g. because the directory isn't writable), Narya emits a warning and continues.  You can also prevent new compiled files from being written (and silence the warning) with the ``-no-write-compiled`` flag.  Note that ``-source-only`` prevents existing compiled files from being *read*, while ``-no-write-compiled`` prevents new compiled files from being *written*; they are independent.
 

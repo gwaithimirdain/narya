@@ -1,3 +1,6 @@
+option parametric p (rel, Br) ≔ 2
+and modal ≔ spatial (discrete ≔ p)
+
 def N : Type ≔ data [ zero. | suc. (_ : N) ]
 
 def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )
@@ -9,4 +12,4 @@ axiom n0 : N
 
 axiom n1 : N
 
-axiom n2 : Id N n0 n1
+axiom n2 : Br N n0 n1

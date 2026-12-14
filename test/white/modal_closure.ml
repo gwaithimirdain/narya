@@ -40,6 +40,8 @@ let key (W w) =
 let () =
   let theory = Sys.argv.(1) in
   let maxlen = int_of_string Sys.argv.(2) in
+  (* Some mode theories consult this when they are installed, to decide the transparencies of their modalities.  That doesn't affect their 2-cells. *)
+  Dim.Endpoints.set ~arity:2 ~refl_char:'e' ~refl_names:[] ~internal:true ~hott:false;
   install theory;
   let modes = Mode.all () in
   let gens =

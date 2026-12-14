@@ -1,3 +1,5 @@
+option modal ≔ spatial
+
 def bool : Type ≔ data [ true. | false. ]
 
 def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )

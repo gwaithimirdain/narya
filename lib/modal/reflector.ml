@@ -4,7 +4,7 @@ open Dim
 (* We define all the "generator" modules at top-level, but don't call the generation code until the "install" function, so that only one mode theory actually gets installed at runtime.  Thus, each generator module has to be parametrized over the results of generation of the previous ones. *)
 
 module TestmodeGen = struct
-  let name = ref "Type"
+  let name = Util.Rollback.ref "Type"
 
   type nonparametric = D.zero
 
@@ -17,7 +17,10 @@ module ReflectorGen (Testmode : Mode.Generated with module G := TestmodeGen) = s
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♯"
+  let name = Util.Rollback.ref "♯"
+
+  (* ♯ is a right adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 

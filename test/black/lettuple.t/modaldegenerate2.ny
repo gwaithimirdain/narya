@@ -1,3 +1,6 @@
+option parametric p (rel, Br) ≔ 2
+and modal ≔ spatial (discrete ≔ p)
+
 def N : Type ≔ data [ zero. | suc. (_ : N) ]
 
 def M : Type ≔ sig ( (x :♭| _) .a : N, y .b : N )

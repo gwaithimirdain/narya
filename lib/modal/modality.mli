@@ -8,6 +8,9 @@ type ('a, 'm, 'b) gen
 
 module Gen : Quiver with module Obj = Mode and type ('a, 'm, 'b) t = ('a, 'm, 'b) gen
 
+(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it.  See modality.ml for the meanings of the values, which are linearly ordered.  Each generating modality has a default transparency given by its mode theory, as part of its [Generator], which the user's overrides can replace with [override_transparencies]; that of a composite is computed from those. *)
+type transparency = [ `None | `Singleton | `Nonrecursive | `Finitary | `Any ]
+
 module type Generator = sig
   type src
   type tgt
@@ -15,6 +18,9 @@ module type Generator = sig
   val src : src Mode.t
   val tgt : tgt Mode.t
   val name : string ref
+
+  (* The default transparency of this generator.  It may depend on other options, such as whether parametricity is internal, so a mode theory should only compute it once those are set, i.e. when the theory is installed. *)
+  val transparency : transparency
 
   type nonparametric
 
@@ -38,16 +44,17 @@ module Map : MAP3_MAKER with module Key := Path.Make(Gen)
 
 module type Theory = sig
   val tangible : ('a, 'm, 'b) t -> bool
-  val pellucid : ('a, 'm, 'b) t -> bool
-  val transparent : ('a, 'm, 'b) t -> bool
-  val translucent : ('a, 'm, 'b) t -> bool
+
+  (* Reduce a modality to an isomorphic normal form; the default is to leave it alone.  Transparency is computed from this, so that a generating factor which the theory's isomorphisms cancel doesn't restrict what can be matched under the composite. *)
+  val normalize : ('a, 'm, 'b) t -> ('a, 'b) wrapped
 end
 
 val choose_theory : (module Theory) -> unit
 val tangible : ('a, 'm, 'b) t -> bool
-val pellucid : ('a, 'm, 'b) t -> bool
-val transparent : ('a, 'm, 'b) t -> bool
-val translucent : ('a, 'm, 'b) t -> bool
+val string_of_transparency : transparency -> string
+val transparency_of_string : string -> transparency option
+val override_transparencies : (string * transparency) list -> unit
+val transparency : ('a, 'm, 'b) t -> transparency
 
 module Cube : (F : Signatures.Fam3) -> sig
   module Parent : sig

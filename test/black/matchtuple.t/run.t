@@ -417,7 +417,10 @@ Labels can put the components of a tuple pattern in a different order from the f
 
 Modal variables and window modalities
 
-  $ narya -v -spatial modal.ny -e 'about swap' -e "about swap'" -e 'about deep'
+  $ narya -v modal.ny -e 'about swap' -e "about swap'" -e 'about deep'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -451,7 +454,10 @@ Modal variables and window modalities
     : (u :♭| prod bool bool) → bool
   
 
-  $ narya -v -spatial modalholes.ny
+  $ narya -v modalholes.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant prod defined
   
@@ -475,7 +481,7 @@ Modal variables and window modalities
   
   [1]
 
-  $ narya -spatial modal.ny -e 'def e (A B :♭| Type) (u :♭| prod A B) : A ≔ match (u :♯| _) [ (a, b) ↦ a ]'
+  $ narya modal.ny -e 'def e (A B :♭| Type) (u :♭| prod A B) : A ≔ match (u :♯| _) [ (a, b) ↦ a ]'
    ￫ error[E1701]
    ￭ command-line exec string
    1 | def e (A B :♭| Type) (u :♭| prod A B) : A ≔ match (u :♯| _) [ (a, b) ↦ a ]
@@ -483,17 +489,20 @@ Modal variables and window modalities
   
   [1]
 
-  $ narya -discrete-spatial -parametric discrete.ny -e 'echo refl (h (zero., suc. zero.)) n2 .fst' -e 'echo refl (h (zero., suc. zero.)) n2 .snd'
-  refl 0
-    : N⁽ᵉ⁾ 0 0
+  $ narya discrete.ny -e 'echo rel (h (zero., suc. zero.)) n2 .fst' -e 'echo rel (h (zero., suc. zero.)) n2 .snd'
+  rel 0
+    : N⁽ᵖ⁾ 0 0
   
   n2
-    : N⁽ᵉ⁾ n0 n1
+    : N⁽ᵖ⁾ n0 n1
   
 
 Modal fields
 
-  $ narya -v -spatial modalfields.ny -e 'about swap' -e 'about join'
+  $ narya -v modalfields.ny -e 'about swap' -e 'about join'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant N defined
   
@@ -528,7 +537,10 @@ Modal fields
     : (A :♯| Type) (x : ♯ (♯ A)) → ♯ A
   
 
-  $ narya -v -spatial modalfieldholes.ny
+  $ narya -v modalfieldholes.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant N defined
   
@@ -1051,7 +1063,10 @@ Higher-dimensional splits
 
 Higher-dimensional splits with window modalities and modal fields
 
-  $ narya -v -spatial cubemodal.ny -e 'about swap' -e 'about idM' -e 'def holes (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ match u2 [ (a, b) ⤇ ? ]'
+  $ narya -v cubemodal.ny -e 'about swap' -e 'about idM' -e 'def holes (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ match u2 [ (a, b) ⤇ ? ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -1112,7 +1127,10 @@ Higher-dimensional splits with window modalities and modal fields
   
   [1]
 
-  $ narya -v -spatial cubemodal.ny -e 'def mholes (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (p, q) ⤇ ? ]'
+  $ narya -v cubemodal.ny -e 'def mholes (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (p, q) ⤇ ? ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -1165,7 +1183,10 @@ Higher-dimensional splits with window modalities and modal fields
 
 A nonparametric window modality doesn't filter the dimension of the new variables
 
-  $ narya -v -discrete-spatial -parametric -direction p,rel,Br discretewindow.ny
+  $ narya -v discretewindow.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant prod defined
   
@@ -1190,7 +1211,7 @@ A nonparametric window modality doesn't filter the dimension of the new variable
    ￮ constant motive defined
   
 
-  $ narya -v -discrete-spatial -parametric -direction p,rel,Br discretewindow.ny -e 'def hole (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : Br A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ⤇ ? ]' 2>&1 | sed -n '/hole ?0/,/^$/p'
+  $ narya -v discretewindow.ny -e 'def hole (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : Br A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ⤇ ? ]' 2>&1 | sed -n '/hole ?0/,/^$/p'
    ￮ hole ?0:
      
      A :♭| Type
@@ -1208,7 +1229,10 @@ A nonparametric window modality doesn't filter the dimension of the new variable
      Br A a.0 a.1
   
 
-  $ narya -v -discrete-spatial -parametric -arity 0 -direction p,rel,Br discretewindow0.ny
+  $ narya -v discretewindow0.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 0, modal ≔ spatial (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant prod defined
   
@@ -1231,10 +1255,10 @@ A nonparametric window modality doesn't filter the dimension of the new variable
 Nor does a nonparametric right adjoint of the modality of a field, although the left adjoint can still make it disappear
 
   $ for th in ambiflector:♮ ambiflection:△□ tconn:△◇ gwpt:△◇; do
-  >   sed "s/MODALITY/${th#*:}/" rightadjoint.in >rightadjoint.ny
+  >   sed "s/MODALITY/${th#*:}/;s/THEORY/${th%:*}/" rightadjoint.in >rightadjoint.ny
   >   echo "== ${th%:*}"
-  >   narya -discrete-${th%:*} -parametric -arity 1 -direction p,rel,Br rightadjoint.ny && echo OK
-  >   narya -discrete-${th%:*} -parametric -arity 1 -direction p,rel,Br -v rightadjoint.ny -e 'def holes (u0 : M) (u1 : Br M u0) : Br M u0 ≔ match u1 [ (p, q) ⤇ ? ]' 2>&1 | grep -v '^$' | tail -n 11
+  >   narya rightadjoint.ny && echo OK
+  >   narya -v rightadjoint.ny -e 'def holes (u0 : M) (u1 : Br M u0) : Br M u0 ≔ match u1 [ (p, q) ⤇ ? ]' 2>&1 | grep -v '^$' | tail -n 11
   > done
   == ambiflector
   OK
@@ -1291,7 +1315,10 @@ Nor does a nonparametric right adjoint of the modality of a field, although the 
 
 A modal field that disappears at the dimension of a split has a cube of new variables with missing faces
 
-  $ narya -v -discrete-spatial -parametric cubediscrete.ny -e 'def holes (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (p, q) ⤇ ? ]'
+  $ narya -v cubediscrete.ny -e 'def holes (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (p, q) ⤇ ? ]'
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -1338,48 +1365,51 @@ A modal field that disappears at the dimension of a split has a cube of new vari
      p.1 :♯| bool
      q.0 : bool
      q.1 : bool
-     q.2 : bool⁽ᵉ⁾ q.0 q.1
+     q.2 : bool⁽ᵖ⁾ q.0 q.1
      u0 ≔ (p.0, q.0) : M
      u1 ≔ (p.1, q.1) : M
-     u2 ≔ (_ ≔ q.2) : M⁽ᵉ⁾ (p.0, q.0) (p.1, q.1)
+     u2 ≔ (_ ≔ q.2) : M⁽ᵖ⁾ (p.0, q.0) (p.1, q.1)
      ----------------------------------------------------------------------
-     M⁽ᵉ⁾ (p.0, q.0) (p.1, q.1)
+     M⁽ᵖ⁾ (p.0, q.0) (p.1, q.1)
   
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
   
   [1]
 
-  $ narya -discrete-spatial -parametric cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Id M u0 u1) : Id bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ⤇ p.2 ]'
+  $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ⤇ p.2 ]'
    ￫ error[E1717]
    ￭ command-line exec string
-   1 | def e (u0 u1 : M) (u2 : Id M u0 u1) : Id bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ⤇ p.2 ]
+   1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ⤇ p.2 ]
      ^ variable p.2 does not exist: field a does not exist at its dimension, since its modality ♭ is discrete there
   
   [1]
 
-  $ narya -discrete-spatial -parametric cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]'
+  $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]'
    ￫ error[E0907]
    ￭ command-line exec string
-   1 | def e (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]
+   1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]
      ^ record field 'a' missing in tuple pattern
   
   [1]
 
-  $ narya -discrete-spatial -parametric cubediscrete.ny -e 'about idM' -e 'echo refl (idM w0 w1 w2)' -e 'echo refl ((true., true.) : M)'
+  $ narya cubediscrete.ny -e 'about idM' -e 'echo rel (idM w0 w1 w2)' -e 'echo rel ((true., true.) : M)'
   u0 u1 u2 ↦ match u2 [ (p, q) ⤇ (b ≔ q.2) ]
-    : (u0 : M) (u1 : M) (u2 : M⁽ᵉ⁾ u0 u1) → M⁽ᵉ⁾ u0 u1
+    : (u0 : M) (u1 : M) (u2 : M⁽ᵖ⁾ u0 u1) → M⁽ᵖ⁾ u0 u1
   
-  ap idM (refl w0) (refl w1) (refl w2)
-    : M⁽ᵉᵉ⁾ (refl w0) (refl w1) (idM w0 w1 w2) (idM w0 w1 w2)
+  rel idM (rel w0) (rel w1) (rel w2)
+    : M⁽ᵖᵖ⁾ (rel w0) (rel w1) (idM w0 w1 w2) (idM w0 w1 w2)
   
   (_ ≔ true.)
-    : M⁽ᵉ⁾ (true., true.) (true., true.)
+    : M⁽ᵖ⁾ (true., true.) (true., true.)
   
 
 Higher-dimensional splits of Gel-like record types
 
-  $ narya -v -parametric cubegel.ny -e 'about ungel' -e 'def holes (A B : Type) (R : A → B → Type) (a0 a1 : A) (a2 : Id A a0 a1) (b0 b1 : B) (b2 : Id B b0 b1) (g0 : Gel A B R a0 b0) (g1 : Gel A B R a1 b1) (g2 : refl (Gel A B R) a2 b2 g0 g1) : refl R a2 b2 (g0 .ungel) (g1 .ungel) ≔ match g2 [ (r,) ⤇ ? ]'
+  $ narya -v cubegel.ny -e 'about ungel' -e 'def holes (A B : Type) (R : A → B → Type) (a0 a1 : A) (a2 : Br A a0 a1) (b0 b1 : B) (b2 : Br B b0 b1) (g0 : Gel A B R a0 b0) (g1 : Gel A B R a1 b1) (g2 : rel (Gel A B R) a2 b2 g0 g1) : rel R a2 b2 (g0 .ungel) (g1 .ungel) ≔ match g2 [ (r,) ⤇ ? ]'
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0000]
    ￮ constant Gel defined
   
@@ -1397,10 +1427,10 @@ Higher-dimensional splits of Gel-like record types
   
   A B R a0 a1 a2 b0 b1 b2 g0 g1 g2 ↦ match g2 [ (_ ≔ r) ⤇ r.2 ]
     : (A : Type) (B : Type) (R : A → B → Type) (a0 : A) (a1 : A)
-      (a2 : Id A a0 a1) (b0 : B) (b1 : B) (b2 : Id B b0 b1)
+      (a2 : Br A a0 a1) (b0 : B) (b1 : B) (b2 : Br B b0 b1)
       (g0 : Gel A B R a0 b0) (g1 : Gel A B R a1 b1)
-      (g2 : Gel⁽ᵉ⁾ (Id A) (Id B) (Id R) a2 b2 g0 g1)
-      → Id R a2 b2 (g0 .ungel) (g1 .ungel)
+      (g2 : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) a2 b2 g0 g1)
+      → Br R a2 b2 (g0 .ungel) (g1 .ungel)
   
    ￫ info[I0000]
    ￮ constant holes defined, containing 1 hole
@@ -1413,18 +1443,18 @@ Higher-dimensional splits of Gel-like record types
      R : A → B → Type
      a0 : A
      a1 : A
-     a2 : Id A a0 a1
+     a2 : Br A a0 a1
      b0 : B
      b1 : B
-     b2 : Id B b0 b1
+     b2 : Br B b0 b1
      r.0 : R a0 b0
      r.1 : R a1 b1
-     r.2 : Id R a2 b2 r.0 r.1
+     r.2 : Br R a2 b2 r.0 r.1
      g0 ≔ (_ ≔ r.0) : Gel A B R a0 b0
      g1 ≔ (_ ≔ r.1) : Gel A B R a1 b1
-     g2 ≔ (_ ≔ r.2) : Gel⁽ᵉ⁾ (Id A) (Id B) (Id R) a2 b2 (_ ≔ r.0) (_ ≔ r.1)
+     g2 ≔ (_ ≔ r.2) : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) a2 b2 (_ ≔ r.0) (_ ≔ r.1)
      ----------------------------------------------------------------------
-     Id R a2 b2 r.0 r.1
+     Br R a2 b2 r.0 r.1
   
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
@@ -1433,7 +1463,7 @@ Higher-dimensional splits of Gel-like record types
 
 A zero-dimensional element of a Gel-like record type is split with ↦
 
-  $ narya -parametric cubegel.ny -e 'def e (A B : Type) (R : A → B → Type) (a : A) (b : B) (g : Gel A B R a b) : R a b ≔ match g [ (r,) ⤇ r ]'
+  $ narya cubegel.ny -e 'def e (A B : Type) (R : A → B → Type) (a : A) (b : B) (g : Gel A B R a b) : R a b ≔ match g [ (r,) ⤇ r ]'
    ￫ error[E0508]
    ￭ command-line exec string
    1 | def e (A B : Type) (R : A → B → Type) (a : A) (b : B) (g : Gel A B R a b) : R a b ≔ match g [ (r,) ⤇ r ]

@@ -5,7 +5,6 @@ module type Variant = sig
 
   val nonparametric : nonparametric D.t
   val name : string
-  val transparent : bool
 end
 
 module Ordinary = struct
@@ -13,15 +12,6 @@ module Ordinary = struct
 
   let nonparametric = D.zero
   let name = "functor"
-  let transparent = false
-end
-
-module Transparent = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
-  let name = "functor"
-  let transparent = true
 end
 
 module Discrete = struct
@@ -29,11 +19,10 @@ module Discrete = struct
 
   let nonparametric = D.one
   let name = "discrete functor"
-  let transparent = false
 end
 
 module DomGen (V : Variant) = struct
-  let name = ref "DomType"
+  let name = Util.Rollback.ref "DomType"
 
   type nonparametric = V.nonparametric
 
@@ -41,7 +30,7 @@ module DomGen (V : Variant) = struct
 end
 
 module CodGen = struct
-  let name = ref "CodType"
+  let name = Util.Rollback.ref "CodType"
 
   type nonparametric = D.zero
 
@@ -58,7 +47,10 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = ref "○"
+  let name = Util.Rollback.ref "○"
+
+  (* ○ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = V.nonparametric
 
@@ -94,13 +86,6 @@ module Functorcell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-module FunctorModalities (V : Variant) : Modality.Theory = struct
-  let tangible _ = true
-  let pellucid _ = false
-  let transparent _ = V.transparent
-  let translucent _ = true
-end
-
 let install (module V : Variant) modes modalities modalcells =
   (match modalcells with
   | [] -> ()
@@ -121,5 +106,4 @@ let install (module V : Variant) modes modalities modalcells =
   | _ -> failwith "wrong number of modality names for functor mode theory");
   Modality.set_one_char true modalities;
   let module Functor = Modality.Generate (CircGen) in
-  Modalcell.choose_theory (module Functorcell (V) (DomMode) (CodMode) (Functor) : Modalcell.Theory);
-  Modality.choose_theory (module FunctorModalities (V) : Modality.Theory)
+  Modalcell.choose_theory (module Functorcell (V) (DomMode) (CodMode) (Functor) : Modalcell.Theory)

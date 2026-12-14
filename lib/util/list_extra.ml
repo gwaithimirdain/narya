@@ -24,3 +24,14 @@ let rec insert : type a. int -> a -> a list -> a list =
     match xs with
     | [] -> raise (Invalid_argument "List_extra.insert")
     | y :: xs -> y :: insert (i - 1) x xs
+
+(* Find and remove an element satisfying a predicate. *)
+let rec extract : type a. (a -> bool) -> a list -> a option * a list =
+ fun f -> function
+  | [] -> (None, [])
+  | x :: xs as xxs -> (
+      if f x then (Some x, xs)
+      else
+        match extract f xs with
+        | None, _ -> (None, xxs)
+        | Some y, ys -> (Some y, x :: ys))

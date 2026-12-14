@@ -3,7 +3,7 @@
 open Dim
 
 module DomGen = struct
-  let name = ref "DomMode"
+  let name = Util.Rollback.ref "DomMode"
 
   type nonparametric = D.zero
 
@@ -11,7 +11,7 @@ module DomGen = struct
 end
 
 module CodGen = struct
-  let name = ref "CodMode"
+  let name = Util.Rollback.ref "CodMode"
 
   type nonparametric = D.zero
 
@@ -27,7 +27,10 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = ref "○"
+  let name = Util.Rollback.ref "○"
+
+  (* ○ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 
@@ -43,7 +46,10 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = ref "▱"
+  let name = Util.Rollback.ref "▱"
+
+  (* ▱ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 
@@ -59,7 +65,10 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = ref "▹"
+  let name = Util.Rollback.ref "▹"
+
+  (* ▹ is not a left adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = D.zero
 

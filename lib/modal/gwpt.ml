@@ -62,7 +62,7 @@ module Discrete = struct
 end
 
 module DiscGen (V : Variant) = struct
-  let name = ref "Disc"
+  let name = Util.Rollback.ref "Disc"
 
   type nonparametric = V.nonparametric
 
@@ -70,7 +70,7 @@ module DiscGen (V : Variant) = struct
 end
 
 module TypeGen = struct
-  let name = ref "Type"
+  let name = Util.Rollback.ref "Type"
 
   type nonparametric = D.zero
 
@@ -87,7 +87,10 @@ struct
 
   let src = Disc.mode
   let tgt = Type.mode
-  let name = ref "△"
+  let name = Util.Rollback.ref "△"
+
+  (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
+  let transparency = if V.tri_pellucid then `Any else `Nonrecursive
 
   type nonparametric = V.nonparametric
 
@@ -104,7 +107,10 @@ struct
 
   let src = Type.mode
   let tgt = Disc.mode
-  let name = ref "□"
+  let name = Util.Rollback.ref "□"
+
+  (* □ is a right adjoint. *)
+  let transparency = `Singleton
 
   type nonparametric = V.nonparametric
 
@@ -121,7 +127,10 @@ struct
 
   let src = Type.mode
   let tgt = Disc.mode
-  let name = ref "◇"
+  let name = Util.Rollback.ref "◇"
+
+  (* ◇ is a left adjoint, and in the discrete external case, whose semantics is in (EI-)inverse diagrams with ◇ being evaluation at 0, it preserves everything. *)
+  let transparency = if V.tri_pellucid && not (Endpoints.internal ()) then `Any else `Nonrecursive
 
   type nonparametric = V.nonparametric
 
@@ -138,7 +147,10 @@ struct
 
   let src = Disc.mode
   let tgt = Type.mode
-  let name = ref "∇"
+  let name = Util.Rollback.ref "∇"
+
+  (* ∇ is a right adjoint, and in the discrete case it isn't even tangible. *)
+  let transparency = if V.nabla_tangible then `Singleton else `None
 
   type nonparametric = V.nonparametric
 
@@ -675,37 +687,18 @@ struct
 
   (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
-    (* The left adjoints (those whose normal forms contain no □ or ∇, namely the identities, △, ◇, and △◇) are transparent. *)
-    let rec transparent_normal : type a m b. (a, m, b) Modality.t -> bool = function
-      | Path (Zero, _) -> true
-      | Path (Suc (m, g), mode) -> (
-          match (Modality.Gen.compare g Box.modality, Modality.Gen.compare g Nabla.modality) with
-          | Eq, _ | _, Eq -> false
-          | Neq, Neq -> transparent_normal (Path (m, mode)))
-
-    let transparent m =
-      let (Normalize (m, _, _)) = normalize m in
-      transparent_normal m
-
-    (* In the discrete case, ∇ is not tangible or translucent, so that it doesn't become discrete (it should be codiscrete).  Since ◇ has no left adjoint, this means there is no way to define a composed modal operator ∇◇ directly, only a positive ◇ and a negative ∇.  *)
+    (* In the discrete case, ∇ is not tangible, so that it doesn't become discrete (it should be codiscrete).  Since ◇ has no left adjoint, this means there is no way to define a composed modal operator ∇◇ directly, only a positive ◇ and a negative ∇. *)
     let tangible : type a m b. (a, m, b) Modality.t -> bool =
      fun m ->
       match Modality.compare m nab with
       | Eq -> V.nabla_tangible
       | Neq -> true
 
-    let translucent m = tangible m
-
-    (* In the discrete case, where we have a specific semantics in mind, △ is pellucid since it has a left adjoint, so is the inverse image of a locally connected geometric morphism.  In the additionally external case, the semantics is in *(EI-)inverse* diagrams with ◇ being evaluation at 0, so it is pellucid, hence so is the composite ◇△. *)
-    let pellucid : type a m b. (a, m, b) Modality.t -> bool =
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
      fun m ->
-      if V.tri_pellucid then
-        if Endpoints.internal () then
-          match Modality.compare m tri with
-          | Eq -> true
-          | Neq -> false
-        else transparent m
-      else false
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 
