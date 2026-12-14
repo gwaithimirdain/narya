@@ -2899,7 +2899,8 @@ and check_split_var : type mode dom window a c ac b.
     [ free; recfaces ];
   match Bindsome.bind_some (Modality.src window, new_vals) newctx with
   | None ->
-      emit ?loc:tm.loc (Split_wont_refine "discriminee can't be rebound");
+      emit ?loc:tm.loc
+        (Split_wont_refine "a boundary face that isn't a variable depends on one that is");
       let ctm, Not_some = split_unrefined_prepared status ctx body prepared (Some motive) in
       ctm
   | Bind_some { checked_perm; oldctx; newctx } ->

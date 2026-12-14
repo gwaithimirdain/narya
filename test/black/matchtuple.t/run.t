@@ -950,7 +950,88 @@ Higher-dimensional splits
   
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cubeholes.ny
-   31 |   ≔ match g true. [ (a, b) ⤇ ? ]
+   31 |   ≔ match u2 [ (a, b) ⤇ ? ]
+      ^ match will not refine the goal or context (a boundary face that isn't a variable depends on one that is);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant cycle defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?5:
+     
+     A : Type
+     B : Type
+     f : prod A B → prod A B
+     u0 : prod A B
+     u2 : prod⁽ᵉ⁾ (Id A) (Id B) u0 (f u0)
+     Q : prod⁽ᵉ⁾ (Id A) (Id B) u0 (f u0) → Type
+     a.0 ≔ u0 .fst : A
+     a.1 ≔ f u0 .fst : A
+     a.2 : Id A (u0 .fst) (f u0 .fst)
+     b.0 ≔ u0 .snd : B
+     b.1 ≔ f u0 .snd : B
+     b.2 : Id B (u0 .snd) (f u0 .snd)
+     ----------------------------------------------------------------------
+     Q u2
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/cubeholes.ny
+   36 |   ≔ match u2 [ (a, b) ⤇ ? ]
+      ^ match will not refine the goal or context (a boundary face that isn't a variable depends on one that is);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant swap defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?6:
+     
+     A : Type
+     u0 : prod A A
+     u2 : prod⁽ᵉ⁾ (Id A) (Id A) u0 (u0 .snd, u0 .fst)
+     Q : prod⁽ᵉ⁾ (Id A) (Id A) u0 (u0 .snd, u0 .fst) → Type
+     a.0 ≔ u0 .fst : A
+     a.1 ≔ u0 .snd : A
+     a.2 : Id A (u0 .fst) (u0 .snd)
+     b.0 ≔ u0 .snd : A
+     b.1 ≔ u0 .fst : A
+     b.2 : Id A (u0 .snd) (u0 .fst)
+     ----------------------------------------------------------------------
+     Q u2
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/cubeholes.ny
+   43 |   ≔ match u2 [ (a, b) ⤇ ? ]
+      ^ match will not refine the goal or context (a boundary face that isn't a variable depends on one that is);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant indirect defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?7:
+     
+     A : Type
+     B : Type
+     P : prod A B → Type
+     h : (v : prod A B) → P v → prod A B
+     u0 : prod A B
+     g : P u0
+     u2 : prod⁽ᵉ⁾ (Id A) (Id B) u0 (h u0 g)
+     Q : prod⁽ᵉ⁾ (Id A) (Id B) u0 (h u0 g) → Type
+     a.0 ≔ u0 .fst : A
+     a.1 ≔ h u0 g .fst : A
+     a.2 : Id A (u0 .fst) (h u0 g .fst)
+     b.0 ≔ u0 .snd : B
+     b.1 ≔ h u0 g .snd : B
+     b.2 : Id B (u0 .snd) (h u0 g .snd)
+     ----------------------------------------------------------------------
+     Q u2
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/cubeholes.ny
+   49 |   ≔ match g true. [ (a, b) ⤇ ? ]
       ^ match will not refine the goal or context (discriminee is not a variable);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
@@ -958,7 +1039,7 @@ Higher-dimensional splits
    ￮ constant term defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?5:
+   ￮ hole ?8:
      
      A : Type
      B : Type
@@ -982,7 +1063,7 @@ Higher-dimensional splits
    ￮ constant subcube defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?6:
+   ￮ hole ?9:
      
      A : Type
      B : Type
@@ -1009,7 +1090,7 @@ Higher-dimensional splits
    ￮ constant square defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?7:
+   ￮ hole ?10:
      
      A : Type
      B : Type
@@ -1050,7 +1131,7 @@ Higher-dimensional splits
    ￮ constant motive defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?8:
+   ￮ hole ?11:
      
      A : Type
      B : Type

@@ -24,6 +24,24 @@ def boundary (A B : Type) (f : bool → prod A B) (u1 : prod A B)
   : Q u2
   ≔ match u2 [ (a, b) ⤇ ? ]
 
+{` But if a face that isn't a free variable depends on one that is, the context can't be reordered: the free face is rebound to a tuple of variables in the new cubes, while faces of those same cubes are let-bound to projections of a term mentioning it.  So nothing is refined. `}
+def cycle (A B : Type) (f : prod A B → prod A B) (u0 : prod A B)
+  (u2 : Id (prod A B) u0 (f u0)) (Q : Id (prod A B) u0 (f u0) → Type)
+  : Q u2
+  ≔ match u2 [ (a, b) ⤇ ? ]
+
+def swap (A : Type) (u0 : prod A A) (u2 : Id (prod A A) u0 (u0 .snd, u0 .fst))
+  (Q : Id (prod A A) u0 (u0 .snd, u0 .fst) → Type)
+  : Q u2
+  ≔ match u2 [ (a, b) ⤇ ? ]
+
+{` The dependence can also go through another variable, whose type mentions the free face. `}
+def indirect (A B : Type) (P : prod A B → Type) (h : (v : prod A B) → P v → prod A B)
+  (u0 : prod A B) (g : P u0) (u2 : Id (prod A B) u0 (h u0 g))
+  (Q : Id (prod A B) u0 (h u0 g) → Type)
+  : Q u2
+  ≔ match u2 [ (a, b) ⤇ ? ]
+
 {` If the discriminee isn't a free variable, nothing is refined, even if its boundary is. `}
 def term (A B : Type) (u0 u1 : prod A B) (g : bool → Id (prod A B) u0 u1)
   (Q : (v0 v1 : prod A B) → Id (prod A B) v0 v1 → Type)
