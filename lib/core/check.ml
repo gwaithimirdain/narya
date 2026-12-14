@@ -3043,17 +3043,6 @@ and split_term : type mode dom window a aw m annotations b ab c.
  fun window plus_lock tms annotate comp perm motive body ->
   Term.Split { window; plus_lock; tms; annotate; comp; perm; body; motive }
 
-(* Check the body of a split, which if it fails becomes a failed term (after its error is reported as mortal), so that the rest of the term can still be checked. *)
-and check_split_body : type mode a b.
-    (mode, b, potential) status ->
-    (mode, a, b) Ctx.t ->
-    a check located ->
-    (mode, kinetic) value ->
-    (mode, b, potential) term =
- fun status ctx body ty ->
-  Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
-  check status ctx body ty
-
 (* Extend a context by m-cubes of new variables for the fields of a record type in a higher-dimensional split, with the given faces free (see ext_field_cubes), and permute its raw indices as for a zero-dimensional split, so that the pattern variables in textual order refer to them. *)
 and ext_split_field_cubes : type mode dom window a b c ac m n mn ca.
     (mode, a, b) Ctx.t ->
@@ -3131,7 +3120,9 @@ and synth_dep_split_cube : type mode a b.
       let body_ty = apply_term emotive filter (CubeOf.singleton (field_tuple values (id_sface m))) in
       let split = split_term window plus_lock tms annotate comp id_perm (Some cmotive) in
       let status = rebase_status status None split in
-      let body = check_split_body status newctx body body_ty in
+      let body =
+        Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
+        check status newctx body body_ty in
       check_highers highers;
       (split body, result_ty)
 
@@ -3461,7 +3452,9 @@ and check_split_var : type mode dom window a b.
           let split =
             split_term window plus_lock (CubeOf.singleton stm) annotate comp checked_perm None in
           let status = rebase_status status (Some (oldctx, newctx)) split in
-          split (check_split_body status newctx body newty))
+          split
+            ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
+              check status newctx body newty ))
 
 (* Synthesize a match against a tuple pattern with an explicit motive, "match x return y ↦ P [ (a, b) ↦ body ]".  The motive is a type family over the type of the discriminee, which here can be any term; the body is checked against the motive applied to the tuple of the new variables, and the match synthesizes the motive applied to the discriminee.  Nothing in the context is refined, so the new variables are simply added to it.  A cube abstraction ⤇ asks for a higher-dimensional split (see synth_dep_split_cube), if the discriminee is higher-dimensional. *)
 and synth_dep_split : type mode a b.
@@ -3522,7 +3515,9 @@ and synth_dep_split_zero : type mode a b.
         split_term window plus_lock (CubeOf.singleton stm) annotate comp id_perm (Some cmotive)
       in
       let status = rebase_status status None split in
-      let body = check_split_body status newctx body body_ty in
+      let body =
+        Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
+        check status newctx body body_ty in
       check_highers highers;
       (split body, result_ty)
 
