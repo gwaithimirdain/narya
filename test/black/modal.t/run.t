@@ -631,6 +631,79 @@ Degenerating a tuple, or evaluating one at a higher dimension, drops a ♭-field
         (_ ≔ rel 0) (_ ≔ rel 0)
   
 
+A match inside the component of a modal field, lower or higher.
+
+  $ narya -v fieldmatch.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ coreflection
+  
+   ￫ info[I0000]
+   ￮ constant W defined
+  
+   ￫ info[I0000]
+   ￮ constant □ defined
+  
+   ￫ info[I0000]
+   ￮ constant t defined
+  
+   ￫ info[I0000]
+   ￮ constant t_computes defined
+  
+   ￫ info[I0000]
+   ￮ constant t' defined
+  
+   ￫ info[I0000]
+   ￮ constant t'_computes defined
+  
+   ￫ info[I0000]
+   ￮ constant t'' defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A :□| Type (locked: □)
+     y : A
+     d ≔ w. y : W A
+     ----------------------------------------------------------------------
+     W A
+  
+   ￫ error[E3002]
+   ￮ file fieldmatch.ny contains open holes
+  
+  [1]
+
+  $ narya -v higherfieldmatch.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
+   ￫ info[I0000]
+   ￮ constant W defined
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+   ￫ info[I0000]
+   ￮ constant √ defined
+  
+   ￫ info[I0000]
+   ￮ constant mk defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     a.0 :♯| A (locked: ♯)
+     a.1 :♯| A (locked: ♯)
+     a.2 :♯| Id A a.0 a.1 (locked: ♯)
+     y : A
+     d ≔ w. y : W A
+     ----------------------------------------------------------------------
+     W A
+  
+   ￫ error[E3002]
+   ￮ file higherfieldmatch.ny contains open holes
+  
+  [1]
+
 If a type is given in a modal field projection, it must be correct.
 
   $ narya -e "option modal ≔ coreflection def □ (A :□| Type) : Disc ≔ sig ((x :△| □ A) .□ : A)" -e "def unbox (A :△□| Type) (u :△| □ A) : A ≔ (u :△| Disc) .□"

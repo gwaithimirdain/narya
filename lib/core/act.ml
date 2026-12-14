@@ -754,6 +754,7 @@ let gact_ty ?err tm ty s c = short_circuit s c ty (Act.gact_ty ?err tm ty)
 let act_ty ?err tm ty s c = short_circuit s c ty (Act.act_ty ?err tm ty)
 let act_evaluation ev s c = short_circuit s c ev (Act.act_evaluation ev)
 let act_lazy_eval v s c = short_circuit s c v (Act.act_lazy_eval v)
+let act_apps = Act.act_apps
 
 let act_value_cube : type mode mu1 mu2 cod a s m n.
     (a -> (mode, s) value) ->

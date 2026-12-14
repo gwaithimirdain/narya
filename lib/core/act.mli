@@ -17,6 +17,12 @@ val act_cube :
 val act_value :
   ('mode, 's) value -> ('m, 'n) deg -> ('mode, 'mu1, 'mu2, 'cod) Modalcell.t -> ('mode, 's) value
 
+val act_apps :
+  ('hmode, 'mode, 'any, 'fail, kinetic) apps ->
+  ('a, 'b) deg ->
+  ('mode, 'mu1, 'mu2, 'cod) Modalcell.t ->
+  any_deg * 'hmode Modalcell.cod2_wrapped * ('hmode, 'mode, 'any, 'fail, kinetic) apps
+
 val act_normal :
   'mode normal -> ('a, 'b) deg -> ('mode, 'mu1, 'mu2, 'cod) Modalcell.t -> 'mode normal
 
