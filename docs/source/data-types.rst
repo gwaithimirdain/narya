@@ -620,7 +620,7 @@ It is also possible to match against a term that is not a free variable, or whos
    
    def efq (A C : Type) (a : A) (na : A → ⊥) : C ≔ match na a [ ]
 
-Note that matching against a let-bound variable is equivalent to matching against its value, so it falls under this category.  This is the case even if the *value* of a let-bound variable is a free variable: to automatically refine the context, the discriminee must be *syntactically* a free variable.
+Note that matching against a let-bound variable is equivalent to matching against its value, so it usually falls under this category.  The exception is when the value of the let-bound variable is itself a free variable, as after ``let y ≔ x``: then matching against ``y`` refines the context exactly like matching against ``x``, replacing ``x`` (and hence ``y``) by the constructor in each branch.
 
 The fact that this kind of match uses the same syntax as the previous one means that if you intend to do a variable match, as above, but the conditions on the match variable and its indices are not satisfied, then Narya will fall back to trying this kind of match.  You will then probably get an error message due to the fact that the goal type didn't get refined in the branches the way you were expecting it to.  Narya tries to help you find bugs of this sort by emitting a hint when that sort of fallback happens.  If you really did mean to write a non-dependent match, you can silence the hint by writing ``match M return _`` (see :ref:`Explicitly dependent matches`).
 

@@ -218,7 +218,7 @@ Hole contexts
   
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/holes.ny
-   22 |   match v [ (a, b) ↦ ? ]
+   22 |   match v [ (b, a) ↦ ? ]
       ^ match will not refine the goal or context (discriminee is let-bound);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
@@ -231,9 +231,24 @@ Hole contexts
      A : Type
      B : Type
      u : prod A B
-     v ≔ u : prod A B
+     v ≔ (u .snd, u .fst) : prod B A
+     b : B
+     a : A
+     ----------------------------------------------------------------------
+     A
+  
+   ￫ info[I0000]
+   ￮ constant letvar defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?5:
+     
+     A : Type
+     B : Type
      a : A
      b : B
+     u ≔ (a, b) : prod A B
+     v ≔ (a, b) : prod A B
      ----------------------------------------------------------------------
      B
   
@@ -241,7 +256,7 @@ Hole contexts
    ￮ constant reordered defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?5:
+   ￮ hole ?6:
      
      A : Type
      B : Type
@@ -1160,17 +1175,11 @@ Higher-dimensional splits
   
   [1]
 
-As for a datatype, a higher-dimensional split of a let-bound variable doesn't refine, even if its value is a free variable; but its boundary is let-bound to projections, so this still typechecks
+As for a datatype, a higher-dimensional split of a variable let-bound to a free variable splits that variable
 
   $ narya -v -e 'def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )' -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ let v ≔ u2 in match v [ (a, b) ⤇ (b.2, a.2) ]'
    ￫ info[I0000]
    ￮ constant prod defined
-  
-   ￫ hint[E1103]
-   ￭ command-line exec string
-   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ let v ≔ u2 in match v [ (a, b) ⤇ (b.2, a.2) ]
-     ^ match will not refine the goal or context (discriminee is let-bound);
-       to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
    ￫ info[I0000]
    ￮ constant e defined
@@ -1669,6 +1678,41 @@ Splitting a face of a cube variable rebinds the faces of its boundary that aren'
      P⁽ᵖᵖ⁾ (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) {x′.00} {x′.01} {x′.02} {x′.10} {x′.11}
        {x′.12} {(_ ≔ r.0)} {(_ ≔ r.1)} (_ ≔ r.2) (rel f0 x′.02) (rel f1 x′.12)
        (g {x′.00} {x′.10} (_ ≔ r.0)) (g {x′.01} {x′.11} (_ ≔ r.1))
+  
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant U defined
+  
+   ￫ info[I0000]
+   ￮ constant later defined, containing 2 holes
+  
+   ￫ info[I3003]
+   ￮ hole ?2:
+     
+     R : bool → bool → Type
+     x′.0 ≔ true. : bool (not in scope)
+     x′.1 : bool (not in scope)
+     s : R true. x′.1
+     x.0 ≔ true. : bool
+     x.1 ≔ x′.1 : bool
+     x.2 ≔ (ungel ≔ s) : Gel bool bool R true. x′.1
+     ----------------------------------------------------------------------
+     Gel bool bool R true. x′.1
+  
+   ￫ info[I3003]
+   ￮ hole ?3:
+     
+     R : bool → bool → Type
+     x′.0 ≔ false. : bool (not in scope)
+     x′.1 : bool (not in scope)
+     s : R false. x′.1
+     x.0 ≔ false. : bool
+     x.1 ≔ x′.1 : bool
+     x.2 ≔ (ungel ≔ s) : Gel bool bool R false. x′.1
+     ----------------------------------------------------------------------
+     Gel bool bool R false. x′.1
   
    ￫ error[E3002]
    ￮ file cubegelcube.ny contains open holes

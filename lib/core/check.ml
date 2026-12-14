@@ -650,6 +650,24 @@ let fresh_variable : type dom window mode.
       | _ -> fatal (Anomaly "local variable bound to a potential term"))
   | _ -> Error "index is not a free variable"
 
+(* If a value is a free variable of a context, with no degeneracy and whose use is unkeyed, look it up there.  A match or split whose discriminee is a variable let-bound to such a value, such as a face of a cube variable that an earlier split has rebound to a face of a new cube (see split_boundary_ctx), refines that variable instead, just as it would if the let-bound variable were the free one.  Since values are evaluated, this looks through any chain of let-bindings; and as for fresh_variable, it looks through the unfolding of a glued neutral. *)
+let free_variable_lookup : type mode a b dom field.
+    (mode, a, b) Ctx.t -> dom normal -> (mode, b, field) Ctx.Ordered.lookup option =
+ fun ctx x ->
+  match view_term x.tm with
+  | Neu { head = Live (Var { level; deg; key }); args = Emp; value; ty = _ } -> (
+      match (force_eval value, is_id_deg deg) with
+      | Unrealized _, Some _ -> (
+          match Ctx.find_level ctx level with
+          | Some (Lookup { result; value; dirt; insert; modality; plus }) -> (
+              match (Modalcell.compare key (Modalcell.id modality), result) with
+              | Eq, `Var v -> Some (Lookup { result = `Var v; value; dirt; insert; modality; plus })
+              | Eq, `Field _ -> .
+              | Neq, _ -> None)
+          | None -> None)
+      | _ -> None)
+  | _ -> None
+
 (* The context in which to bind the new variables of a split, extended by a cube of new variables for the boundary of its discriminee if necessary (see Term.split_boundary), and the faces of the discriminee and its boundary with those variables substituted.  The faces of the boundary in the intrinsic directions of a Gel-like record type aren't split, since they behave like parameters.  So when they are separate variables, they stay where they are in the context, and the new variables for the fields, whose types mention them, can be inserted after them.  But a cube of variables is a single context entry, so when some of them are faces of the same cube as a face of the discriminee that is rebound, the new variables for the fields can't be inserted between them, and rebinding would fail.  So we also rebind the ones that are free variables (see fresh_variable) to the faces of a new cube of variables, which comes before the new variables for the fields; its other faces are missing.  Since the cube being split then moves after the new variables, the types of all the new variables, and the faces of the boundary that the types of the fields mention, must not mention its faces, so we substitute the new variables for them by readback and evaluation.  The new cube is invisible, being bound by nothing that the user wrote, but it is named after the cube it replaces faces of, for display. *)
 type (_, _, _, _, _, _, _) split_boundary_ctx =
   | Split_boundary_ctx : {
@@ -2257,40 +2275,54 @@ and check_implicit_match : type mode a b.
       let fallback reason arg =
         emit ?loc (Matching_wont_refine (reason, Some arg));
         fallback () in
+      let var_match :
+          (mode, b, level * D.zero Field.t) Ctx.Ordered.lookup -> (mode, b, potential) term =
+       fun (Lookup { result; value = { tm = _; ty = varty }; dirt = _; modality; insert; plus }) ->
+        let (Plus_with_locks (comp, locks)) = plus in
+        let lock = Locks.cod locks in
+        (* For a variable match, the variable cannot be locked. *)
+        match (comp, locks) with
+        | Suc _, Suc _ -> fallback "discriminee is locked" (PModality lock)
+        | Zero, Zero _ -> (
+            if
+              (* For a variable match, the window modality, if given, must be the variable's modal annotation. *)
+              not (window_is_annotation ctx window_name modality)
+            then fallback "window modality isn't discriminee's annotation" (PModality modality)
+            else
+              let (Locked (plus, lctx)) = Ctx.lock ctx modality in
+              let iplus = plus_with_locks_of_plus_lock plus in
+              (* For a variable match, the variable must not be let-bound to a value or be a field access variable. *)
+              match result with
+              | `Field (_, field) -> fallback "discriminee is record field" (PField field)
+              | `Var (None, fa) ->
+                  fallback "discriminee is let-bound"
+                    (PTerm (lctx, Var (Index (insert, fa, modality, iplus))))
+              | `Var (Some level, fa) ->
+                  (* In this case we do have a valid variable match. *)
+                  let index = Index (insert, fa, modality, iplus) in
+                  with_loc loc (fun () ->
+                      Annotate.ctx status ctx (locate_opt loc (Synth (Var ix)));
+                      Annotate.ty lctx (Lazy.force varty);
+                      Annotate.tm lctx (Term.Var index));
+                  check_var_match status ctx level index (Lazy.force varty) modality plus brs
+                    refutables highers motive loc) in
       match Ctx.lookup ctx ix with
-      (* An alias isn't a variable, so it can't be matched against. *)
-      | Aliased _ -> plain_fallback ()
-      | Found (Lookup { result; value = { tm = _; ty = varty }; dirt; modality; insert; plus }) -> (
+      (* An alias isn't a variable, so it can only be matched against if its value is one. *)
+      | Aliased { value; dirt; _ } -> (
+          Positivity.record dirt;
+          match free_variable_lookup ctx value with
+          | Some found -> var_match found
+          | None -> plain_fallback ())
+      | Found (Lookup { result; value; dirt; _ } as found) -> (
           (* This is a use of the variable, so we record its dirt for any active occurrence-analysis scope. *)
           Positivity.record dirt;
-          let (Plus_with_locks (comp, locks)) = plus in
-          let lock = Locks.cod locks in
-          (* For a variable match, the variable cannot be locked. *)
-          match (comp, locks) with
-          | Suc _, Suc _ -> fallback "discriminee is locked" (PModality lock)
-          | Zero, Zero _ -> (
-              if
-                (* For a variable match, the window modality, if given, must be the variable's modal annotation. *)
-                not (window_is_annotation ctx window_name modality)
-              then fallback "window modality isn't discriminee's annotation" (PModality modality)
-              else
-                let (Locked (plus, lctx)) = Ctx.lock ctx modality in
-                let iplus = plus_with_locks_of_plus_lock plus in
-                (* For a variable match, the variable must not be let-bound to a value or be a field access variable. *)
-                match result with
-                | `Field (_, field) -> fallback "discriminee is record field" (PField field)
-                | `Var (None, fa) ->
-                    fallback "discriminee is let-bound"
-                      (PTerm (lctx, Var (Index (insert, fa, modality, iplus))))
-                | `Var (Some level, fa) ->
-                    (* In this case we do have a valid variable match. *)
-                    let index = Index (insert, fa, modality, iplus) in
-                    with_loc loc (fun () ->
-                        Annotate.ctx status ctx (locate_opt loc (Synth (Var ix)));
-                        Annotate.ty lctx (Lazy.force varty);
-                        Annotate.tm lctx (Term.Var index));
-                    check_var_match status ctx level index (Lazy.force varty) modality plus brs
-                      refutables highers motive loc)))
+          (* A variable let-bound to a free variable is matched like that variable. *)
+          match result with
+          | `Var (None, _) -> (
+              match free_variable_lookup ctx value with
+              | Some free -> var_match free
+              | None -> var_match found)
+          | `Var (Some _, _) | `Field _ -> var_match found))
   | _ -> fallback ()
 
 (* This subroutine iterates through the branches of a non-refining match, checking them all in an appropriate context against the same motive.  Since a non-dependent match might be either checking or synthesizing, the motive can be obtained in two ways, either supplied by the caller directly, or deduced from a branch whose body synthesizes.  We abstract away from this variation by having the caller of this subroutine supply a callback (of type match_motive) that computes a motive from the list of merged branches (see merge_branches).  Since in the process it might also try synthesizing one or more of the branches, it has to also return a list of errors, a list of already-typechecked branches, and the list of branches remaining to check.  Moreover, in the case of a dependent match when the *user* has specified a dependent motive, that motive has to be specialized differently in each branch; we abstract away from that by having the callback return an abstract type which another callback can specialize in each branch. *)
@@ -2905,18 +2937,29 @@ and check_split : type mode a c ac b.
     match (tm.value, sort) with
     | _, `Nondep -> unrefined None
     | Var ix, `Implicit -> (
+        let var_split :
+            (mode, b, level * D.zero Field.t) Ctx.Ordered.lookup -> (mode, b, potential) term =
+         fun (Lookup { result; modality; plus = Plus_with_locks (comp, locks); _ }) ->
+          match (comp, locks, result) with
+          | Suc _, Suc _, _ -> wont_refine "discriminee is locked"
+          (* The window of the split is the annotation of the variable, so the window modality, if given, must be that annotation. *)
+          | Zero, Zero _, _ when not (window_is_annotation ctx window modality) ->
+              wont_refine "window modality isn't discriminee's annotation"
+          | Zero, Zero _, `Field _ -> wont_refine "discriminee is record field"
+          | Zero, Zero _, `Var (None, _) -> wont_refine "discriminee is let-bound"
+          | Zero, Zero _, `Var (Some level, _) ->
+              check_split_var status ctx tm modality level labels xs cube body motive in
+        (* As for a match, a variable let-bound to a free variable is split like that variable (see free_variable_lookup). *)
         match Ctx.lookup ctx ix with
-        | Aliased _ -> wont_refine "discriminee is let-bound"
-        | Found (Lookup { result; modality; plus = Plus_with_locks (comp, locks); _ }) -> (
-            match (comp, locks, result) with
-            | Suc _, Suc _, _ -> wont_refine "discriminee is locked"
-            (* The window of the split is the annotation of the variable, so the window modality, if given, must be that annotation. *)
-            | Zero, Zero _, _ when not (window_is_annotation ctx window modality) ->
-                wont_refine "window modality isn't discriminee's annotation"
-            | Zero, Zero _, `Field _ -> wont_refine "discriminee is record field"
-            | Zero, Zero _, `Var (None, _) -> wont_refine "discriminee is let-bound"
-            | Zero, Zero _, `Var (Some level, _) ->
-                check_split_var status ctx tm modality level labels xs cube body motive))
+        | Aliased { value; _ } -> (
+            match free_variable_lookup ctx value with
+            | Some found -> var_split found
+            | None -> wont_refine "discriminee is let-bound")
+        | Found (Lookup { result = `Var (None, _); value; _ } as found) -> (
+            match free_variable_lookup ctx value with
+            | Some free -> var_split free
+            | None -> var_split found)
+        | Found found -> var_split found)
     | _, `Implicit -> wont_refine "discriminee is not a variable" in
   check_highers highers;
   result

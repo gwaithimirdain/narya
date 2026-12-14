@@ -37,3 +37,12 @@ echo cube {a} {b} (ungel ≔ r)
 {` In a higher-dimensional split, the faces of the new cube can depend on each other. `}
 def square (g : rel T (Gel A B R) f0 f1) : Br (rel T (Gel A B R) f0 f1) g g
   ≔ x ⤇ match x.22 [ (r,) ⤇ ? ]
+
+{` After such a split, a face of the cube variable that was rebound is let-bound to a face of the new cube, but a match against it still refines. `}
+def bool : Type ≔ data [ true. | false. ]
+
+def U (X : Type) : Type ≔ X → X
+
+def later (R : bool → bool → Type)
+  : rel U (Gel bool bool R) (u ↦ u) (v ↦ v)
+  ≔ x ⤇ match x.2 [ (ungel ≔ s) ↦ match x.0 [ true. ↦ ? | false. ↦ ? ] ]

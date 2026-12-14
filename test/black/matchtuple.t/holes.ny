@@ -17,7 +17,12 @@ def deep (P : bool → Type) (Q : Σ bool P → Type) (u : Σ bool P) : Q u
 def nonvar (A B : Type) (f : A → prod A B) (x : A) : B ≔ match f x [
 | (a, b) ↦ ?]
 
-def letbound (A B : Type) (u : prod A B) : B ≔
+def letbound (A B : Type) (u : prod A B) : A ≔
+  let v : prod B A ≔ (u .snd, u .fst) in
+  match v [ (b, a) ↦ ? ]
+
+{` A variable let-bound to a free variable is split like that variable. `}
+def letvar (A B : Type) (u : prod A B) : B ≔
   let v ≔ u in
   match v [ (a, b) ↦ ? ]
 

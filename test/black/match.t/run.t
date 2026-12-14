@@ -76,6 +76,9 @@
   true.
     : bool
   
+   ￫ info[I0000]
+   ￮ constant letvar defined
+  
 
   $ narya -v multi.ny
    ￫ info[I0100]
