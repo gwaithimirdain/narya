@@ -24,8 +24,10 @@ type (_, _, _, _) is_glue =
 (* The pattern of a let-binding is either a variable, perhaps anonymous, or a tuple pattern. *)
 type (_, _, _, _, _) let_pattern =
   | Bind_var :
+      (* The bound variable is a [string option] for consistency with other places, even though in practice it can never be [None] because a placeholder is parsed as a blank, which doesn't extend the context at all.  *)
       string option
       -> ('dom, 'modality, 'mode, 'a, ('a, ('modality, D.zero) dim_entry) snoc) let_pattern
+  | Bind_blank : ('dom, 'modality, 'mode, 'a, 'a) let_pattern
   | Bind_tuple :
       ('dom, 'modality, 'mode, 'a, 'b) tuple_pattern
       -> ('dom, 'modality, 'mode, 'a, 'b) let_pattern

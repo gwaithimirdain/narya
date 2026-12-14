@@ -440,7 +440,7 @@ and process_let_pattern : type n lt ls rt rs.
     (string option, n) Bwv.t -> (lt, ls, rt, rs) parse located -> n processed_let_pattern =
  fun ctx pat ->
   match (pat.value, tuple_components pat) with
-  | Placeholder _, _ -> Processed_let_pattern (Let_var (locate_opt pat.loc None), Bwv.snoc ctx None)
+  | Placeholder _, _ -> Processed_let_pattern (Let_blank pat.loc, ctx)
   | Ident _, _ ->
       let x = get_var pat in
       Processed_let_pattern (Let_var (locate_opt pat.loc x), Bwv.snoc ctx x)
