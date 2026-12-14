@@ -27,6 +27,7 @@ let install = function
   | "gwpt" -> Gwpt.install (module Gwpt.Ordinary : Gwpt.Variant) [] [] []
   | "comonad" -> Comonad.install (module Comonad.Ordinary : Comonad.Variant) [] [] []
   | "monad" -> Monad_theory.install [] [] []
+  | "comonad-with-coreflector" -> Comonad_coreflector.install [] [] []
   | "adjunction" -> Adjunction.install (module Adjunction.Ordinary : Adjunction.Variant) [] [] []
   | "ambiflector" ->
       Ambiflector.install (module Ambiflector.Ordinary : Ambiflector.Variant) [] [] []
