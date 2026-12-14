@@ -78,7 +78,7 @@ let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, 
         {
           s with
           tms = CubeOf.mmap { map = (fun _ [ x ] -> term f x) } [ s.tms ];
-          branch = branch f s.branch;
+          body = term f s.body;
           motive = Option.map (term f) s.motive;
         }
   | Realize tm -> Realize (term f tm)
