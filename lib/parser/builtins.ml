@@ -2323,7 +2323,9 @@ let rec process_branches : type a n.
                   tm;
                   window;
                   labels;
-                  branch = Raw.Branch (locate_opt tloc xs_names, cube, rest);
+                  xs = locate_opt tloc xs_names;
+                  cube;
+                  body = rest;
                   sort;
                   highers = [];
                 }))

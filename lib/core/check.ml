@@ -453,8 +453,8 @@ type (_, _, _, _, _) ext_field_cubes =
     }
       -> ('mode, 'dom, 'm, 'ac, 'e) ext_field_cubes
 
-(* The data for a match against a tuple pattern (a "split"), computed from its discriminee and pattern (see prepare_split).  The discriminee is synthesized in the context locked by the window modality, and belongs to a record type evaluated at dimension m, the dimension of the split (zero unless it uses ⤇), of intrinsic dimension n (nonzero for a Gel-like record type).  Its faces in the m directions, which also belong to the record type, are split; whereas its faces in the n directions belong to other types and are left alone, since they behave like parameters of the record type.  We also store the uninstantiated record type and its own type, which an explicit motive is a type family over (see motive_of_family); the positions of the components of the pattern among the fields, and their names and labels in the order of the fields; and the terms of the faces that are split, the top one being the discriminee as written by the user. *)
-type (_, _) prepared_split =
+(* The data for a match against a tuple pattern (a "split"), computed from its discriminee and pattern (see prepare_split).  The discriminee is synthesized in the context locked by the window modality, and belongs to a record type evaluated at dimension m, the dimension of the split (zero unless it uses ⤇), of intrinsic dimension n (nonzero for a Gel-like record type).  Its faces in the m directions, which also belong to the record type, are split; whereas its faces in the n directions belong to other types and are left alone, since they behave like parameters of the record type.  We also store the uninstantiated record type and its own type, which an explicit motive is a type family over (see motive_of_family); the pattern variables, the permutation of raw indices that makes them refer, in textual order, to the new variables bound in the order of the fields (see reorder_tuple_perm), and their names and labels in the order of the fields; and the terms of the faces that are split, the top one being the discriminee as written by the user. *)
+type (_, _, _, _) prepared_split =
   | Prepared_split : {
       window : ('dom, 'window, 'mode) Modality.t;
       plus_lock : ('b, 'mode, 'window, 'dom, 'bw) plus_lock;
@@ -466,11 +466,12 @@ type (_, _) prepared_split =
       env : ('dom, 'm, 'ca) env;
       sfields : ('dom, 'ca, 'm, 'n) split_field list;
       motive_dom : ('dom, 'bw, kinetic) term Lazy.t;
-      positions : int list;
+      xs : ('a, 'c, 'ac) Raw.Patternvars.t;
+      perm : ('ac, 'ac) N.permute;
       field_names : string option list;
       field_labels : string option located list;
     }
-      -> ('mode, 'b) prepared_split
+      -> ('mode, 'a, 'ac, 'b) prepared_split
 
 (* The tuple of the faces at fa of the cubes of new variables for some fields, given in field order, omitting the fields that disappear at that face. *)
 let field_tuple : type dom m k. (dom, m) field_cube list -> (k, m) sface -> (dom, kinetic) value =
@@ -513,7 +514,7 @@ let rec patternvar_names : type a c ac. (a, c, ac) Raw.Patternvars.t -> string o
   | Cube x :: xs -> x :: patternvar_names xs
   | Boundary _ :: _ -> fatal (Anomaly "boundary variable in tuple pattern")
 
-(* The permutation of raw indices that puts the last k of them, the pattern variables of a tuple pattern in textual order, into the order of the fields of the record type, given as the positions of the components' fields.  Each successive variable is inserted among the previous ones after those whose fields come earlier. *)
+(* The permutation of raw indices that puts the last k of them, the pattern variables of a tuple pattern in textual order, into the order of the fields of the record type, given as the positions of the components' fields.  The new variables are bound in the order of the fields, since the type of each field can depend on the previous ones, so after extending a context by them (see ext_field_cubes) we permute its raw indices by this so that the pattern variables in textual order refer to them.  Each successive variable is inserted among the previous ones after those whose fields come earlier. *)
 let reorder_tuple_perm : type a c ac.
     a N.t -> (a, c, ac) Raw.Patternvars.t -> int list -> (ac, ac) N.permute =
  fun a xs positions ->
@@ -779,8 +780,7 @@ let rec synth_has_synth : type a. a synth -> bool = function
   | App (fn, _, _) -> head_has_synth fn.value
   | Let { tm = v; body; _ } -> synth_has_synth v.value && check_has_synth body.value
   | Split { sort = `Explicit _; _ } -> true
-  | Split { tm; branch = Branch (_, _, body); _ } ->
-      synth_has_synth tm.value && check_has_synth body.value
+  | Split { tm; body; _ } -> synth_has_synth tm.value && check_has_synth body.value
   | Letrec (_, _, body) -> check_has_synth body.value
   | Letonly (_, _, body) -> synth_has_synth body.value
   | Act (_, _, Some x) -> check_has_synth x.value
@@ -1108,10 +1108,10 @@ let rec check : type mode a b s.
         check status ctx numeral ty
     | Synth (Match { tm; window; sort = `Implicit; branches; refutables; highers }), Potential _ ->
         check_implicit_match status ctx tm window branches refutables highers ty
-    | Synth (Split { tm; window; labels; branch; sort = `Implicit; highers }), Potential _ ->
-        check_split status ctx tm window labels branch `Implicit highers ty
-    | Synth (Split { tm; window; labels; branch; sort = `Nondep; highers }), Potential _ ->
-        check_split status ctx tm window labels branch `Nondep highers ty
+    | Synth (Split { tm; window; labels; xs; cube; body; sort = `Implicit; highers }), Potential _
+      -> check_split status ctx tm window labels xs cube body `Implicit highers ty
+    | Synth (Split { tm; window; labels; xs; cube; body; sort = `Nondep; highers }), Potential _ ->
+        check_split status ctx tm window labels xs cube body `Nondep highers ty
     (* A match against a tuple pattern with an explicit motive synthesizes, so it is caught by the catch-all for checking synthesizing terms, below. *)
     | Synth (Match { tm; window; sort = `Nondep i; branches; refutables = _; highers }), Potential _
       ->
@@ -2797,20 +2797,23 @@ and check_var_match : type dom modality mode a b bm.
       fatal ?loc (Matching_on_nondatatype (PVal (lctx, varty)))
 
 (* Check a match against a tuple pattern, "match x [ (a, b) ↦ body ]", or against a higher-dimensional record type, "match x [ (a, b) ⤇ body ]".  Like a match against a datatype with one constructor whose arguments are the fields, it binds a new free variable for each field, or for a discriminee of dimension m, a new m-cube of variables.  It refines under the same conditions as a match against a datatype (see check_implicit_match): if the discriminee x is an unlocked free variable, not let-bound or a record field, with the window modality (if given) being its annotation, we split it into its fields (see check_split_var).  Otherwise, nothing is refined: the body is checked against the same goal, with the new variables unrelated to the discriminee, as for a match against a datatype with a discriminee that isn't a variable.  In this case we emit a hint (unless the match was explicitly non-dependent), since the user may have expected the variables to be the fields of the discriminee, as they are in a let-binding of a tuple pattern. *)
-and check_split : type mode a b.
+and check_split : type mode a c ac b.
     (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
     a synth located ->
     string located list located option ->
     string option located list ->
-    a Raw.branch ->
+    (a, c, ac) Raw.Patternvars.t located ->
+    [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
+    ac check located ->
     [ `Implicit | `Nondep ] ->
     bool ref located list ->
     (mode, kinetic) value ->
     (mode, b, potential) term =
- fun status ctx tm window labels branch sort highers motive ->
+ fun status ctx tm window labels xs cube body sort highers motive ->
   let unrefined reason =
-    let ctm, Not_some = split_unrefined status ctx tm window labels branch reason (Some motive) in
+    let ctm, Not_some =
+      split_unrefined status ctx tm window labels xs cube body reason (Some motive) in
     ctm in
   let wont_refine reason = unrefined (Some (Split_wont_refine reason)) in
   let result =
@@ -2828,23 +2831,25 @@ and check_split : type mode a b.
             | Zero, Zero _, `Field _ -> wont_refine "discriminee is record field"
             | Zero, Zero _, `Var (None, _) -> wont_refine "discriminee is let-bound"
             | Zero, Zero _, `Var (Some level, _) ->
-                check_split_var status ctx tm modality level labels branch motive))
+                check_split_var status ctx tm modality level labels xs cube body motive))
     | _, `Implicit -> wont_refine "discriminee is not a variable" in
   check_highers highers;
   result
 
 (* Split a free variable belonging to a record type, which has passed the conditions in check_split.  Like a match against a datatype, this splits the discriminee together with its boundary: each face of the discriminee and its boundary is rebound to the tuple of the corresponding faces of the cubes of new variables, replacing it everywhere, so that further matches against those variables can refine the context and the goal.  But unlike the boundary of a datatype, which behaves like its indices, the boundary of a record type behaves like its parameters: it only determines the types of the fields.  So a face of the boundary that can't be rebound, because it isn't a variable that the boundary of a datatype match could rebind (see fresh_variable), needn't prevent the others from being rebound: the corresponding faces of the new cubes are instead let-bound to its projections.  The fields can be arbitrary. *)
-and check_split_var : type mode dom window a b.
+and check_split_var : type mode dom window a c ac b.
     (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
     a synth located ->
     (dom, window, mode) Modality.t ->
     level ->
     string option located list ->
-    a Raw.branch ->
+    (a, c, ac) Raw.Patternvars.t located ->
+    [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
+    ac check located ->
     (mode, kinetic) value ->
     (mode, b, potential) term =
- fun status ctx tm window level labels (Branch (xs, cube, body) as branch) motive ->
+ fun status ctx tm window level labels xs cube body motive ->
   let (Prepared_split
          {
            window;
@@ -2857,7 +2862,8 @@ and check_split_var : type mode dom window a b.
            env;
            sfields;
            motive_dom = _;
-           positions;
+           xs;
+           perm;
            field_names;
            field_labels;
          } as prepared) =
@@ -2877,9 +2883,10 @@ and check_split_var : type mode dom window a b.
       [ recfaces ] in
   (* We build the new cubes of variables, with the given faces free, and rebind the free faces to the tuples of the corresponding faces of the new cubes. *)
   let (Ext_field_cubes { ctx = newctx; values; annotate; comp }) =
-    ext_split_field_cubes ctx window env mn faces
+    ext_field_cubes ctx window env mn faces
       (CubeOf.mmap { map = (fun _ [ l ] -> Option.is_some l) } [ free ])
-      xs.value sfields positions field_names field_labels in
+      [] xs sfields field_names field_labels in
+  let newctx = Ctx.permute_raw newctx perm in
   let new_vals = Hashtbl.create 10 in
   CubeOf.miter
     {
@@ -2893,7 +2900,7 @@ and check_split_var : type mode dom window a b.
   match Bindsome.bind_some (Modality.src window, new_vals) newctx with
   | None ->
       emit ?loc:tm.loc (Split_wont_refine "discriminee can't be rebound");
-      let ctm, Not_some = split_unrefined_prepared status ctx branch prepared (Some motive) in
+      let ctm, Not_some = split_unrefined_prepared status ctx body prepared (Some motive) in
       ctm
   | Bind_some { checked_perm; oldctx; newctx } ->
       let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
@@ -2906,35 +2913,35 @@ and check_split_var : type mode dom window a b.
           check status newctx body newty )
 
 (* A match against a tuple pattern that doesn't refine anything.  As for a match against a datatype with a discriminee that isn't a variable, the discriminee can be any term, synthesized under the window modality if one is given and otherwise the identity, and the new variables are free and unrelated to it.  Unless the match is explicitly non-dependent, we emit a hint, with the reason it doesn't refine, since the user may have expected the variables to be the fields of the discriminee, as they are in a let-binding of a tuple pattern. *)
-and split_unrefined : type mode a b p.
+and split_unrefined : type mode a c ac b p.
     ?synthed:((mode, kinetic) value -> unit) ->
     (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
     a synth located ->
     string located list located option ->
     string option located list ->
-    a Raw.branch ->
+    (a, c, ac) Raw.Patternvars.t located ->
+    [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
+    ac check located ->
     Reporter.Code.t option ->
     ((mode, kinetic) value, p) Perhaps.t ->
     (mode, b, potential) term * ((mode, kinetic) value, p) Perhaps.not =
- fun ?synthed status ctx tm window_name labels (Branch (xs, cube, _) as branch) wont_refine ty ->
+ fun ?synthed status ctx tm window_name labels xs cube body wont_refine ty ->
   (* As for a match against a datatype, the hint comes before the discriminee is synthesized, which may fail, e.g. for lack of a key relating its annotation to the window. *)
   Option.iter (emit ?loc:tm.loc) wont_refine;
   let (Wrap window) = get_window (Ctx.mode ctx) window_name in
-  split_unrefined_prepared ?synthed status ctx branch
-    (prepare_split ctx window tm labels xs cube)
-    ty
+  split_unrefined_prepared ?synthed status ctx body (prepare_split ctx window tm labels xs cube) ty
 
 (* A split that doesn't refine anything, once its discriminee has been synthesized (see prepare_split).  Only the top faces of the new cubes of variables are free, their boundaries being let-bound to the projections of the boundary of the discriminee, as for an explicit motive (see synth_dep_split); and the body is checked in the context extended by them against the same type, or synthesizes a type that mustn't depend on them (see check_or_synth_unrefined_body). *)
-and split_unrefined_prepared : type mode a b p.
+and split_unrefined_prepared : type mode a ac b p.
     ?synthed:((mode, kinetic) value -> unit) ->
     (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
-    a Raw.branch ->
-    (mode, b) prepared_split ->
+    ac check located ->
+    (mode, a, ac, b) prepared_split ->
     ((mode, kinetic) value, p) Perhaps.t ->
     (mode, b, potential) term * ((mode, kinetic) value, p) Perhaps.not =
- fun ?synthed status ctx (Branch (xs, _, body))
+ fun ?synthed status ctx body
      (Prepared_split
         {
           window;
@@ -2946,14 +2953,16 @@ and split_unrefined_prepared : type mode a b p.
           recfaces;
           env;
           sfields;
-          positions;
+          xs;
+          perm;
           field_names;
           field_labels;
           motive_dom = _;
         }) ty ->
   let (Ext_field_cubes { ctx = newctx; values = _; annotate; comp }) =
-    ext_split_field_cubes ctx window env mn faces (top_only recfaces) xs.value sfields positions
-      field_names field_labels in
+    ext_field_cubes ctx window env mn faces (top_only recfaces) [] xs sfields field_names
+      field_labels in
+  let newctx = Ctx.permute_raw newctx perm in
   let status, split =
     split_status_and_term window plus_lock tms annotate comp id_perm None status None in
   let tm, ty = check_or_synth_unrefined_body ?synthed status ctx newctx body ty in
@@ -2977,39 +2986,21 @@ and split_status_and_term : type mode dom window a aw m annotations b ab c x y z
         Term.Split { window; plus_lock; tms; annotate; comp; perm; body; motive }) in
   (status, fun body -> Term.Split { window; plus_lock; tms; annotate; comp; perm; body; motive })
 
-(* Extend a context by m-cubes of new variables for the fields of a record type in a split, with the given faces free (see ext_field_cubes), and permute its raw indices so that the pattern variables in textual order refer to them, although the variables are bound in the order of the fields, since the type of each field can depend on the previous ones. *)
-and ext_split_field_cubes : type mode dom window a b c ac m n mn ca.
-    (mode, a, b) Ctx.t ->
-    (dom, window, mode) Modality.t ->
-    (dom, m, ca) env ->
-    (m, n, mn) D.plus ->
-    (mn, dom normal) CubeOf.t ->
-    (m, bool) CubeOf.t ->
-    (a, c, ac) Raw.Patternvars.t ->
-    (dom, ca, m, n) split_field list ->
-    int list ->
-    string option list ->
-    string option located list ->
-    (mode, dom, m, ac, b) ext_field_cubes =
- fun ctx window env mn faces free xs sfields positions field_names field_labels ->
-  let (Ext_field_cubes { ctx = newctx; values; annotate; comp }) =
-    ext_field_cubes ctx window env mn faces free [] xs sfields field_names field_labels in
-  let newctx = Ctx.permute_raw newctx (reorder_tuple_perm (Ctx.raw_length ctx) xs positions) in
-  Ext_field_cubes { ctx = newctx; values; annotate; comp }
-
 (* Synthesize a match against a tuple pattern with an explicit motive, "match x return y ↦ P [ (a, b) ↦ body ]" (or "⤇" for a higher-dimensional record type).  As for a match against a datatype with an explicit motive, the discriminee can be any term, synthesized under the window modality if one is given and otherwise the identity, and nothing in the context is refined.  The motive is a type family over the type of the discriminee: since the boundary of a record type behaves like a parameter rather than an index, the motive doesn't abstract over it, even if the discriminee is higher-dimensional.  So only the top faces of the new cubes of variables are free, their boundaries being let-bound to the projections of the boundary of the discriminee; the body is checked against the motive applied to the tuple of the top faces, and the match synthesizes the motive applied to the discriminee. *)
-and synth_dep_split : type mode a b.
+and synth_dep_split : type mode a c ac b.
     ?synthed:((mode, kinetic) value -> unit) ->
     (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
     a synth located ->
     string located list located option ->
     string option located list ->
-    a Raw.branch ->
+    (a, c, ac) Raw.Patternvars.t located ->
+    [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
+    ac check located ->
     bool ref located list ->
     a check located ->
     (mode, b, potential) term * (mode, kinetic) value =
- fun ?synthed status ctx tm window_name labels (Branch (xs, cube, body)) highers motive ->
+ fun ?synthed status ctx tm window_name labels xs cube body highers motive ->
   let (Wrap window) = get_window (Ctx.mode ctx) window_name in
   let (Prepared_split
          {
@@ -3023,7 +3014,8 @@ and synth_dep_split : type mode a b.
            env;
            sfields;
            motive_dom;
-           positions;
+           xs;
+           perm;
            field_names;
            field_labels;
          }) =
@@ -3044,8 +3036,9 @@ and synth_dep_split : type mode a b.
   let result_ty = apply_term emotive filter (CubeOf.singleton disc.tm) in
   Option.iter (fun f -> f result_ty) synthed;
   let (Ext_field_cubes { ctx = newctx; values; annotate; comp }) =
-    ext_split_field_cubes ctx window env mn faces (top_only recfaces) xs.value sfields positions
-      field_names field_labels in
+    ext_field_cubes ctx window env mn faces (top_only recfaces) [] xs sfields field_names
+      field_labels in
+  let newctx = Ctx.permute_raw newctx perm in
   let body_ty = apply_term emotive filter (CubeOf.singleton (field_tuple values (id_sface m))) in
   let status, split =
     split_status_and_term window plus_lock tms annotate comp id_perm (Some cmotive) status None
@@ -3065,7 +3058,7 @@ and prepare_split : type mode dom window a b c ac.
     string option located list ->
     (a, c, ac) Raw.Patternvars.t located ->
     [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
-    (mode, b) prepared_split =
+    (mode, a, ac, b) prepared_split =
  fun ctx window tm labels xs cube ->
   let (Locked (plus_lock, lctx)) = Ctx.lock ctx window in
   let stm, varty = synth Kinetic lctx tm in
@@ -3157,7 +3150,8 @@ and prepare_split : type mode dom window a b c ac.
               env;
               sfields;
               motive_dom;
-              positions;
+              xs = xs.value;
+              perm = reorder_tuple_perm (Ctx.raw_length ctx) xs.value positions;
               field_names;
               field_labels;
             })
@@ -5248,9 +5242,9 @@ and synth : type mode a b s.
         (* The synthesized type of the body is also correct for the whole let-expression, because it was synthesized in a context where the variable is bound not just to its type but to its value, so it doesn't include any extra level variables (i.e. it can be silently "strengthened"). *)
         (ctm, ety)
     (* A match against a tuple pattern in synthesizing position, where there is no goal to refine, doesn't refine anything (see split_unrefined). *)
-    | Split { tm; window; labels; branch; sort = `Explicit motive; highers }, Potential _ ->
-        synth_dep_split ?synthed status ctx tm window labels branch highers motive
-    | ( Split { tm; window; labels; branch; sort = (`Implicit | `Nondep) as sort; highers },
+    | Split { tm; window; labels; xs; cube; body; sort = `Explicit motive; highers }, Potential _ ->
+        synth_dep_split ?synthed status ctx tm window labels xs cube body highers motive
+    | ( Split { tm; window; labels; xs; cube; body; sort = (`Implicit | `Nondep) as sort; highers },
         Potential _ ) ->
         let sort =
           match sort with
@@ -5258,7 +5252,7 @@ and synth : type mode a b s.
           | `Nondep -> None in
         let result =
           let ctm, Not_none ety =
-            split_unrefined ?synthed status ctx tm window labels branch sort None in
+            split_unrefined ?synthed status ctx tm window labels xs cube body sort None in
           (ctm, ety) in
         check_highers highers;
         result
@@ -6171,7 +6165,7 @@ let rec synth_mode : type a. a check located -> Modal.Mode.wrapped option =
               | Some mode -> Some mode
               | None -> synth_mode body)
             branches None
-      | Synth (Split { branch = Branch (_, _, body); _ }) -> synth_mode body
+      | Synth (Split { body; _ }) -> synth_mode body
       | Synth (Fail _) -> None
       | Synth (ImplicitSApp (fn, _, _)) -> synth_mode (locate_opt fn.loc (Synth fn.value))
       | Synth (SFirst (_, _)) -> None
