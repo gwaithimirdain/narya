@@ -926,9 +926,7 @@ and unparse_let : type mode n lt ls rt rs s dom modality tl ts tr trs.
     match Modality.compare_id modality with
     | Eq -> Emp <: x <: mktok Coloneq <: Term tm
     | Neq ->
-        (* A modal let-binding "let x : modality | _ := tm in body" prints the modality
-               that was used to lock the value, with the type left as a placeholder since
-               it isn't stored in the core syntax. *)
+        (* A modal let-binding "let x : modality | _ := tm in body" prints the modality that was used to lock the value, with the type left as a placeholder since it isn't stored in the core syntax. *)
         Emp
         <: x
         <: mktok Colon
