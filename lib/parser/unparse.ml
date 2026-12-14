@@ -663,33 +663,32 @@ let decide_keys : type mode a mu nu cod s.
 type any_parse = { parse : 'lt 'ls 'rt 'rs. unit -> ('lt, 'ls, 'rt, 'rs) parse located }
 
 (* Assemble a tuple (pattern) from its components, each with an optional label.  An unlabeled 1-tuple is unparsed as (_ := x), as for tuples. *)
-let tuple_of_components (comps : (string option * any_parse) list) : any_parse =
-  let single = List.length comps = 1 in
-  let coloneq_component first comp =
-    Term
-      (unlocated
-         (infix ~notn:coloneq ~first
-            ~inner:(Single (wstok Coloneq))
-            ~last:(comp.parse ()) ~left_ok:(No.le_refl No.minus_omega)
-            ~right_ok:(No.le_refl No.minus_omega))) in
+let tuple_of_components (comps : (string option * any_parse) Bwd.t) : any_parse =
   let comps =
-    List.map
-      (fun (lbl, comp) ->
-        match lbl with
-        | Some fld -> coloneq_component (unlocated (Ident ([ fld ], []))) comp
-        | None when single -> coloneq_component (unlocated (Placeholder [])) comp
+    Mbwd.mmap
+      (fun [ (lbl, comp) ] ->
+        match
+          match lbl with
+          | Some fld -> Some (Ident ([ fld ], []))
+          | None when Bwd.length comps = 1 -> Some (Placeholder [])
+          | None -> None
+        with
+        | Some label ->
+            Term
+              (unlocated
+                 (infix ~notn:coloneq ~first:(unlocated label)
+                    ~inner:(Single (wstok Coloneq))
+                    ~last:(comp.parse ()) ~left_ok:(No.le_refl No.minus_omega)
+                    ~right_ok:(No.le_refl No.minus_omega)))
         | None -> Term (comp.parse ()))
-      comps in
+      [ comps ] in
   {
     parse =
       (fun () ->
         unlocated
           (outfix ~notn:Postprocess.parens
              ~inner:
-               (Multiple
-                  ( wstok LParen,
-                    Bwd_extra.intersperse (mktok (Op ",")) (Bwd.of_list comps),
-                    wstok RParen ))));
+               (Multiple (wstok LParen, Bwd_extra.intersperse (mktok (Op ",")) comps, wstok RParen))));
   }
 
 (* Unparse a tuple pattern in a let-binding, returning also the names extended by its variables. *)
@@ -703,7 +702,7 @@ let rec unparse_tuple_pattern : type dom modality mode a b.
       b Names.t * any_parse =
    fun vars binder acc ->
     match binder with
-    | Bind_end -> (vars, tuple_of_components (Bwd.to_list acc))
+    | Bind_end -> (vars, tuple_of_components acc)
     | Bind_field { label; field; component; rest; _ } ->
         let label =
           match (label, field) with
