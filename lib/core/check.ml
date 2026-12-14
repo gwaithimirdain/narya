@@ -214,7 +214,7 @@ let key_potential : type hm a mode any f g gmode.
  fun (Adjunction { unit; _ }) head args ->
   if Modalcell.is_id unit then (head, args)
   else
-    let Wrap hcell, args = Act.key_apps args unit in
+    let _, Wrap hcell, args = Act.act_apps args (id_deg D.zero) unit in
     let head : (hm, a) potential_head =
       match head with
       | Constant _ -> head
