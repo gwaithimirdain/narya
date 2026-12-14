@@ -423,27 +423,6 @@ let assign_tuple_pattern_fields : type mode a n.
         fatal ?loc:cloc (Extra_field_in_tuple_pattern None) in
   assign (List.filter (fun fld -> not (List.mem (Field.to_string fld) labeled)) fields) comps
 
-(* The fields of a record type that are present at substitution dimension m.  As in a tuple, a modal field whose left adjoint is nonparametric disappears at a dimension that it filters nontrivially, so it must be omitted from a tuple pattern; naming it explicitly is an error. *)
-let present_fields : type mode a n m.
-    m D.t ->
-    (mode * a * D.zero * n * has_eta) Term.CodatafieldAbwd.entry list ->
-    (string option located * Asai.Range.t option) list ->
-    (mode * a * D.zero * n * has_eta) Term.CodatafieldAbwd.entry list =
- fun m entries comps ->
-  List.filter
-    (fun (Term.CodatafieldAbwd.Entry (fld, Codatafield (_, Adjunction { left; _ }, _, _))) ->
-      let (Has_filter filter) = Modality.filter left m in
-      match Modality.filter_is_trivial m filter with
-      | Some Eq -> true
-      | None ->
-          List.iter
-            (fun ((lbl : string option located), _) ->
-              if lbl.value = Some (Field.to_string fld) then
-                fatal ?loc:lbl.loc (Extra_filtered_field_in_tuple (fld, left)))
-            comps;
-          false)
-    entries
-
 (* The context extended by new variables for the fields of a record type, in a match against a tuple pattern (see check_split): the extended context, the tuple of the new variables as the fields of a struct (at the domain mode of the window modality), and the SplitAnnotate/bcomp data relating the extended raw context to the body, analogous to the MatchAnnotate/bcomp data of a match branch (see Domvars.ext_pi). *)
 type (_, _, _, _, _) ext_fields =
   | Ext_fields : {
@@ -3545,9 +3524,22 @@ and prepare_split : type mode dom window a b c ac.
               fatal ?loc:xs.loc (Anomaly "higher-dimensional zero-dimensional split")
           | _, Zero -> ());
           let m = cod_left_ins ins in
+          (* We filter out the fields that shouldn't exist at this dimension. *)
           let entries =
-            present_fields m (Bwd.to_list fields)
-              (List.map (fun (lbl : string option located) -> (lbl, lbl.loc)) labels) in
+            List.filter
+              (fun (Term.CodatafieldAbwd.Entry (fld, Codatafield (_, Adjunction { left; _ }, _, _)))
+                 ->
+                let (Has_filter filter) = Modality.filter left m in
+                match Modality.filter_is_trivial m filter with
+                | Some Eq -> true
+                | None ->
+                    List.iter
+                      (fun (lbl : string option located) ->
+                        if lbl.value = Some (Field.to_string fld) then
+                          fatal ?loc:lbl.loc (Extra_filtered_field_in_tuple (fld, left)))
+                      labels;
+                    false)
+              (Bwd.to_list fields) in
           let names =
             List.map (fun (Term.CodatafieldAbwd.Entry (fld, _)) -> Field.to_string fld) entries
           in
