@@ -60,7 +60,7 @@ let rec take_args : type dom window mode annotations m n k kn a b ab.
     (kn, dom, kinetic) modal_value_cube list ->
     (dom, window, mode) Modality.t ->
     (dom, window, mode, k, m) Modality.filter_dim ->
-    (n, mode, annotations, mode, mode, b, mode) VarAnnotate.fwd_t ->
+    (n, mode, annotations, mode, mode, b, mode) MatchAnnotate.fwd_t ->
     (mode, b, mode, a, unit, ab) Tctx.bcomp ->
     (mode, m, ab) env =
  fun env k_n dargs window_modality filter_window_k_m annotate comp ->
@@ -554,18 +554,9 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
           match display with
           | Some display -> Unrealized (Some (Stuck { env; tm = mtch; display }, Emp))
           | None -> Unrealized None))
-  (* A split never gets stuck: the values of its pattern variables are the projections of the discriminee, which we pass to its branch like the arguments of a constructor. *)
-  | Split { branch = Failed_branch; _ } -> Realize (failed_untyped (mode_env env))
-  | Split
-      {
-        window;
-        plus_lock;
-        tms;
-        fields;
-        branch = Branch { annotate; comp; perm; tm };
-        labels = _;
-        motive = _;
-      } ->
+  (* A split never gets stuck: the values of its pattern variables are the projections of the discriminee, which we pass to its body like the arguments of a constructor.  If its body failed to typecheck, it realizes to a failed value without looking at the discriminee. *)
+  | Split { body = Failed _; _ } -> Realize (failed_untyped (mode_env env))
+  | Split { window; plus_lock; tms; annotate; comp; perm; body; motive = _ } ->
       (* As for a match, the discriminee is evaluated in the environment locked by the window, at the dimension filtered by it. *)
       let env_dim = dim_env env in
       let kenv = lock_env env plus_lock in
@@ -582,8 +573,8 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
                 let (SFace_of_plus (_, fa, fb)) = sface_of_plus k_n fab in
                 lazy_eval (act_env akenv (opt_op_of_sface fa)) (CubeOf.find tms fb));
           } in
-      let env = bind_fields env k_n values fields window fw annotate comp in
-      eval (Permute (perm, env)) tm
+      let env = bind_fields env k_n values window fw annotate comp in
+      eval (Permute (perm, env)) body
   | Realize tm -> Realize (eval_term env tm)
   | Canonical c -> eval_canonical env c
   | Unshift (n, plusmap, tm) ->
@@ -654,34 +645,25 @@ and bind_tuple : type dom modality mode k m a b.
         bind_component env (Modality.filter_comp comp filter gfilter) field_values component in
       bind_tuple env filter values rest
 
-(* Extend an environment by the cubes of new variables of a split, given the cube of values that are split, whose dimension is the sum of that of the environment filtered by the window and that of the split.  This is like take_args for a match, except that the modality annotating each variable, which is the window composed with the right adjoint of the field's adjunction, filters the dimension of the environment only, and not that of the split.  (See Check.ext_field_cubes.) *)
+(* Extend an environment by the cubes of new variables of a split, given the cube of values that are split, whose dimension is the sum of that of the environment filtered by the window and that of the split.  This is like take_args for a match, except that the modality annotating each variable, which is the window composed with the right adjoint of the field's adjunction, filters the dimension of the environment only, and not that of the split (see Tctx.SplitAnnote).  The values of the variables are the projections of the values that are split, at the fields recorded in the annotations. *)
 and bind_fields : type dom window mode annotations m n k kn a b ab.
     (mode, m, a) env ->
     (k, n, kn) D.plus ->
     (kn, (dom, kinetic) lazy_eval) CubeOf.t ->
-    dom bound_field list ->
     (dom, window, mode) Modality.t ->
     (dom, window, mode, k, m) Modality.filter_dim ->
-    (n, mode, annotations, mode, mode, b, mode) VarAnnotate.fwd_t ->
+    (n, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
     (mode, b, mode, a, unit, ab) Tctx.bcomp ->
     (mode, m, ab) env =
- fun env k_n values fields window wfilter annotate comp ->
-  match (fields, annotate, comp) with
-  | [], Zero _, Zero -> env
-  | ( Bound_field (adj, fld) :: fields,
-      Suc (Annotate (_, modality', comp_id, filter_id), annotate),
+ fun env k_n values window wfilter annotate comp ->
+  match (annotate, comp) with
+  | Zero _, Zero -> env
+  | ( Suc (Annotate { window = window'; adj; field; comp = window_right; _ }, annotate),
       Suc (Dim _, comp) ) -> (
-      let right = Modalcell.adj_right adj in
-      let (Comp window_right) = Modality.comp right in
-      let modality = Modality.comp_out window window_right in
-      match
-        ( Modality.compare modality modality',
-          Modality.compare_id (Modality.filter_modality filter_id) )
-      with
-      | Eq, Eq ->
-          let Zero = comp_id in
-          let Eq = Modality.eq_of_filter_id filter_id in
-          let (Has_filter gfilter) = Modality.filter right (D.plus_left k_n (CubeOf.dim values)) in
+      match Modality.compare window window' with
+      | Eq ->
+          let (Has_filter gfilter) =
+            Modality.filter (Modalcell.adj_right adj) (D.plus_left k_n (CubeOf.dim values)) in
           let (Plus j_n) = D.plus (D.plus_right k_n) in
           let env =
             Ext
@@ -689,12 +671,10 @@ and bind_fields : type dom window mode annotations m n k kn a b ab.
                 env;
                 plus = j_n;
                 filter = Modality.filter_comp window_right wfilter gfilter;
-                values = `Lazy (tuple_component values k_n adj fld D.zero gfilter j_n);
+                values = `Lazy (tuple_component values k_n adj field D.zero gfilter j_n);
               } in
-          bind_fields env k_n values fields window wfilter annotate comp
-      | Neq, _ -> fatal (Modality_mismatch (`Internal, "bind_fields", modality, modality'))
-      | _, Neq -> fatal (Anomaly "nonidentity argument modality in split"))
-  | _ -> fatal (Anomaly "wrong number of fields in split")
+          bind_fields env k_n values window wfilter annotate comp
+      | Neq -> fatal (Modality_mismatch (`Internal, "bind_fields", window, window')))
 
 (* The cube of components of a cube of values for some field of their record type, which has the given adjunction and is evaluated at dimension i.  The dimension of the cube of values is a sum k+n, where n is the dimension of a split (zero for a let-binding), and k comes from that of the environment.  As for a component of a tuple, the component for a modal field with adjunction F ⊣ G lives behind a lock by G, so the dimension k is filtered by G.  (The dimension n is not, since it belongs to the record type in the context outside that lock.)  It is the projection with F of the value transported along the unit of the adjunction, which is a key from the identity to the composite of the locks by G and F.  For ordinary fields, the filters and the unit are all trivial. *)
 and tuple_component : type dom f g gdom i j k n jn kn.
