@@ -83,6 +83,14 @@ let all : entry list =
     };
     {
       default with
+      name = [ "comonad"; "with"; "coreflector" ];
+      flag = "comonad-with-coreflector";
+      install = Comonad_coreflector.install;
+      doc =
+        "The comonad with coreflector mode theory (a coreflector ♭ and a non-idempotent comonad □, unrelated; not locally posetal)";
+    };
+    {
+      default with
       name = [ "monad" ];
       flag = "monad";
       install = Monad_theory.install;
