@@ -2302,10 +2302,7 @@ and check_match_branches : type dom window mode a b bm.
                       branches |> Constr.Map.add constr Term.Failed_branch))
           branches check_branches in
       (* Finally, we check that all the abstractions used the correct symbol ↦ or ⤇ *)
-      List.iter
-        (fun b ->
-          if not !(b.value) then mortal ?loc:b.loc (Zero_dimensional_cube_abstraction "match"))
-        highers;
+      check_highers highers;
       let display =
         match synthed_type with
         | None -> None
@@ -2783,10 +2780,7 @@ and check_var_match : type dom modality mode a b bm.
                                       branches |> Constr.Map.add constr Term.Failed_branch))))
                   | _ -> fatal (Anomaly "created datatype is not a datatype with all its indices"))
               Constr.Map.empty user_branches in
-          List.iter
-            (fun b ->
-              if not !(b.value) then mortal ?loc:b.loc (Zero_dimensional_cube_abstraction "match"))
-            highers;
+          check_highers highers;
           (* A variable match refines the context in each branch rather than applying a motive, so there is no motive to store, but we record that it is implicitly dependent. *)
           Match
             {
