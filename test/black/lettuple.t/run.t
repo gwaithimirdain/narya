@@ -86,7 +86,7 @@ Let-binding tuple patterns
     : (A : Type) (B : Type) (C : Type) (u : triple A B C) → triple C B A
   
 
-The variables appear in hole contexts with their values, and the anonymous variable bound to the value does not appear
+The variables appear in hole contexts with their values, and no extraneous variables appear
 
   $ narya -v holes.ny
    ￫ info[I0000]
