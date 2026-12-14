@@ -663,15 +663,16 @@ let decide_keys : type mode a mu nu cod s.
 type any_parse = { parse : 'lt 'ls 'rt 'rs. unit -> ('lt, 'ls, 'rt, 'rs) parse located }
 
 (* Assemble a tuple (pattern) from its components, each with an optional label.  An unlabeled 1-tuple is unparsed as (_ := x), as for tuples. *)
-let tuple_of_components (comps : (string option * any_parse) Bwd.t) : any_parse =
+let tuple_of_components (comps : ([ `Labeled | `Unlabeled ] * string option * any_parse) Bwd.t) :
+    any_parse =
   let comps =
     Mbwd.mmap
-      (fun [ (lbl, comp) ] ->
+      (fun [ (labeled, field, comp) ] ->
         match
-          match lbl with
-          | Some fld -> Some (Ident ([ fld ], []))
-          | None when Bwd.length comps = 1 -> Some (Placeholder [])
-          | None -> None
+          match (labeled, field) with
+          | `Labeled, Some fld -> Some (Ident ([ fld ], []))
+          | `Unlabeled, _ when Bwd.length comps = 1 -> Some (Placeholder [])
+          | _ -> None
         with
         | Some label ->
             Term
@@ -698,19 +699,18 @@ let rec unparse_tuple_pattern : type dom modality mode a b.
   let rec components : type a.
       a Names.t ->
       (dom, modality, mode, a, b) tuple_pattern ->
-      (string option * any_parse) Bwd.t ->
+      ([ `Labeled | `Unlabeled ] * string option * any_parse) Bwd.t ->
       b Names.t * any_parse =
    fun vars binder acc ->
     match binder with
     | Bind_end -> (vars, tuple_of_components acc)
     | Bind_field { label; field; component; rest; _ } ->
-        let label =
-          match (label, field) with
-          | `Unlabeled, `Field _ -> None
-          | `Labeled, `Field fld -> Some (Field.to_string fld)
-          | _, `Failed label -> label in
+        let fld =
+          match field with
+          | `Field fld -> Some (Field.to_string fld)
+          | `Failed label -> label in
         let vars, component = unparse_let_pattern vars component in
-        components vars rest (Snoc (acc, (label, component))) in
+        components vars rest (Snoc (acc, (label, fld, component))) in
   components vars binder Emp
 
 and unparse_let_pattern : type dom modality mode a b.
