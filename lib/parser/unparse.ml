@@ -1508,9 +1508,10 @@ and unparse_split : type mode window dom n aw m lt ls rt rs.
         let abvars, xs = Names.add_match_vars vars annotate comp in
         let bodyvars = Names.permute perm abvars in
         let comps =
-          List.map2
+          Bwd_extra.of_list_map2
             (fun lbl -> function
-              | Names.Cube_var x -> (lbl, { parse = (fun () -> unparse_var x) })
+              | Names.Cube_var x ->
+                  (`Labeled, lbl, unparser_of_fn { unparse = (fun _ _ -> unparse_var x) })
               | Names.Boundary_var _ -> fatal (Anomaly "boundary variable in tuple pattern"))
             labels xs in
         let ubody = unparse bodyvars body No.Interval.entire No.Interval.entire in
@@ -1521,7 +1522,7 @@ and unparse_split : type mode window dom n aw m lt ls rt rs.
           | Pos _ -> Token.DblMapsto in
         start
         <: mktok (Op "|")
-        <: Term ((tuple_of_components comps).parse ())
+        <: Term ((tuple_of_components comps).unparse No.Interval.entire No.Interval.entire)
         <: mktok mapsto
         <: Term ubody
     (* A failed branch can only be displayed in an error message of the command whose checking failed. *)
