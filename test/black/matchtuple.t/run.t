@@ -1061,6 +1061,22 @@ Higher-dimensional splits
   
   [1]
 
+As for a datatype, a higher-dimensional split of a let-bound variable doesn't refine, even if its value is a free variable; but its boundary is let-bound to projections, so this still typechecks
+
+  $ narya -v -e 'def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )' -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ let v ≔ u2 in match v [ (a, b) ⤇ (b.2, a.2) ]'
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ hint[E1103]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ let v ≔ u2 in match v [ (a, b) ⤇ (b.2, a.2) ]
+     ^ match will not refine the goal or context (discriminee is let-bound);
+       to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant e defined
+  
+
 Higher-dimensional splits with window modalities and modal fields
 
   $ narya -v cubemodal.ny -e 'about swap' -e 'about idM' -e 'def holes (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ match u2 [ (a, b) ⤇ ? ]'
