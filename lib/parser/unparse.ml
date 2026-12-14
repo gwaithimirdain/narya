@@ -671,8 +671,7 @@ let tuple_of_components (comps : ([ `Labeled | `Unlabeled ] * string option * un
         match
           match (labeled, field) with
           | `Labeled, Some fld -> Some (Ident ([ fld ], []))
-          | `Unlabeled, _ when Bwd.length comps = 1 -> Some (Placeholder [])
-          | _ -> None
+          | _ -> if Bwd.length comps = 1 then Some (Placeholder []) else None
         with
         | Some label ->
             Term
