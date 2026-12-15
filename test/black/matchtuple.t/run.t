@@ -1504,7 +1504,17 @@ A modal field that disappears at the dimension of a split has a cube of new vari
    ￫ error[E0907]
    ￭ command-line exec string
    1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]
-     ^ record field 'a' missing in tuple pattern
+     ^ record field 'a' missing in tuple pattern;
+       a higher-dimensional tuple match must include all fields, even modally filtered ones (here 'a')
+  
+  [1]
+
+  $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (q,) ⤇ (b ≔ q.2) ]'
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (q,) ⤇ (b ≔ q.2) ]
+     ^ record field 'b' missing in tuple pattern;
+       a higher-dimensional tuple match must include all fields, even modally filtered ones (here 'a')
   
   [1]
 
