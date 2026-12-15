@@ -91,13 +91,13 @@ type _ modal_binding_cube =
       ('dom, 'modality, 'mode) Modality.t * ('k, 'dom Ctx.Binding.t) CubeOf.t
       -> 'mode modal_binding_cube
 
-(* Walk the already-evaluated iterated pi-type of a datatype constructor's function-type, introducing a cube of new variables for each of its domains, extending the context and environment.  This is used in match typechecking, where the constructor's function-type is stored (rather than a separate telescope of argument types).  In addition to the extended context, the new variables (as values and as normals/bindings), and the VarAnnotate/bcomp data needed to relate the extended raw context to the branch body, we return the residual codomain (the datatype applied to its parameters and this branch's indices) from which those indices can be read off.  The number of pattern variables (xs) is assumed to match the pi-depth (the caller checks this with Telescope.pi_arity), so a mismatch is an anomaly. The composition of the window modality with each domain's annotation, and the resulting variable creation and environment extension, exactly follow what would be done when walking the corresponding telescope entry. *)
+(* Walk the already-evaluated iterated pi-type of a datatype constructor's function-type, introducing a cube of new variables for each of its domains, extending the context and environment.  This is used in match typechecking, where the constructor's function-type is stored (rather than a separate telescope of argument types).  In addition to the extended context, the new variables (as values and as normals/bindings), and the MatchAnnotate/bcomp data needed to relate the extended raw context to the branch body, we return the residual codomain (the datatype applied to its parameters and this branch's indices) from which those indices can be read off.  The number of pattern variables (xs) is assumed to match the pi-depth (the caller checks this with Telescope.pi_arity), so a mismatch is an anomaly. The composition of the window modality with each domain's annotation, and the resulting variable creation and environment extension, exactly follow what would be done when walking the corresponding telescope entry. *)
 type ('dom, 'window, 'mode, 'n, 'ac, 'e) ext_pi =
   | Ext_pi : {
       ctx : ('mode, 'ac, 'em) Ctx.t;
       values : ('n, 'dom, kinetic) modal_value_cube list;
       normals : 'mode modal_binding_cube list;
-      annotate : ('n, 'mode, 'annotations, 'mode, 'mode, 'm, 'mode) VarAnnotate.fwd_t;
+      annotate : ('n, 'mode, 'annotations, 'mode, 'mode, 'm, 'mode) MatchAnnotate.fwd_t;
       comp : ('mode, 'm, 'mode, 'e, unit, 'em) Tctx.bcomp;
       out : ('dom, kinetic) value;
     }

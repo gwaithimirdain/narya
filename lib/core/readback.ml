@@ -236,6 +236,8 @@ let rec is_identity_ordered_env : type mode a b c d.
                            if
                              not
                                (match (Binding.level b, Binding.value_opt b) with
+                               (* A missing face carries no information (see Value.Binding). *)
+                               | None, None when Binding.is_missing b -> true
                                | Some level, _ -> is_plain_var level (act x s pre)
                                | None, Some v -> v.tm == act x s pre
                                | None, None -> false)
@@ -1250,7 +1252,7 @@ and readback_ordered_env : type mode n a b c d.
       (* We also analogously lock the environment we're reading back, for purposes of evaluating types. *)
       let lenv = lock_env aenv dplus in
       (* We apply the accumulated operators, degeneracies, and any prekey action to the entry we found. *)
-      let xs = act_cube { act } (CubeOf.subcube fc xs) fd pre in
+      let xs = act_cube_lazy { act } (CubeOf.subcube fc xs) fd pre in
       (* Now we read back all the terms and types in that environment entry.  We record the normal forms in a hashtbl as we go, to use as instantiation arguments to types of higher-dimensional terms. *)
       let xtytbl = Hashtbl.create 10 in
       let tmxs =
@@ -1259,23 +1261,27 @@ and readback_ordered_env : type mode n a b c d.
             map =
               (fun fab [ tm ] ->
                 let (SFace_of_plus (_, fb, fa)) = sface_of_plus m_k fab in
-                (* The type to read back at comes from the top entry in the codomain context.  This is a term, so we have to evaluate it to get a value before reading back at it.  We evaluate it in our given environment, so that it can use the terms to the left and also lower-dimensional terms in the current entry.  We have to lock that environment to make those latter entries available. *)
-                let ty = (CubeOf.find bindings fa).ty in
-                let ety = eval_term (act_env lenv (opt_op_of_sface fb)) ty in
-                (* Now we instantiate it at the lower-dimensional normal forms that we already computed. *)
-                let ty =
-                  inst ety
-                    (TubeOf.build D.zero
-                       (D.zero_plus (dom_sface fb))
-                       {
-                         build =
-                           (fun fc ->
-                             Hashtbl.find xtytbl (SFace_of (comp_sface fb (sface_of_tface fc))));
-                       }) in
-                (* We use this computed type to make a normal form, and record it in the hashtbl. *)
-                Hashtbl.add xtytbl (SFace_of fb) { tm; ty = Lazy.from_val ty };
-                (* Finally, we read back the term in that instantiated type. *)
-                readback_at Kinetic lctx tm ty);
+                match CubeOf.find bindings fa with
+                (* A missing face of the entry has no value to read back (see Value.Binding). *)
+                | Missing _ -> Term.Failed (Kinetic : kinetic energy)
+                | Known b ->
+                    let tm = Lazy.force tm in
+                    (* The type to read back at comes from the top entry in the codomain context.  This is a term, so we have to evaluate it to get a value before reading back at it.  We evaluate it in our given environment, so that it can use the terms to the left and also lower-dimensional terms in the current entry.  We have to lock that environment to make those latter entries available. *)
+                    let ety = eval_term (act_env lenv (opt_op_of_sface fb)) b.ty in
+                    (* Now we instantiate it at the lower-dimensional normal forms that we already computed. *)
+                    let ty =
+                      inst ety
+                        (TubeOf.build D.zero
+                           (D.zero_plus (dom_sface fb))
+                           {
+                             build =
+                               (fun fc ->
+                                 Hashtbl.find xtytbl (SFace_of (comp_sface fb (sface_of_tface fc))));
+                           }) in
+                    (* We use this computed type to make a normal form, and record it in the hashtbl. *)
+                    Hashtbl.add xtytbl (SFace_of fb) { tm; ty = Lazy.from_val ty };
+                    (* Finally, we read back the term in that instantiated type. *)
+                    readback_at Kinetic lctx tm ty);
           }
           [ xs ] in
       (* For the recursive call, we remove the entry we found. *)
@@ -1319,14 +1325,18 @@ and readback_entry : type mode a x ax b bb dom modality n.
       {
         map =
           (fun _ [ b; d ] ->
-            let nf = Binding.value b in
-            let ty = readback_val lctx (Lazy.force nf.ty) in
-            let tm =
-              match Binding.level b with
-              | Some _ -> None
-              | None -> Some (readback_nf lctx nf) in
-            Binding.force d;
-            ({ tm; ty } : (dom, _) binding));
+            match Binding.missing_code b with
+            (* A missing face has no type or value to read back (see Value.Binding). *)
+            | Some e -> (Missing e : (dom, _) binding)
+            | None ->
+                let nf = Binding.value b in
+                let ty = readback_val lctx (Lazy.force nf.ty) in
+                let tm =
+                  match Binding.level b with
+                  | Some _ -> None
+                  | None -> Some (readback_nf lctx nf) in
+                Binding.force d;
+                (Known { tm; ty } : (dom, _) binding));
       }
       [ bindings; delayed ] in
   Readback_entry (plus_lock, lctx, bindings)
@@ -1335,7 +1345,8 @@ and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a
     = function
   | Emp mode -> Emp mode
   | Snoc (rest, ({ bindings; modality = _; vis; vars } as entry), af) -> (
-      let top = Binding.value (CubeOf.find_top bindings) in
+      (* The top binding is only needed for field variables and display hints, and might be missing (see Value.Binding). *)
+      let top = lazy (Binding.value (CubeOf.find_top bindings)) in
       let (Readback_entry (plus_lock, lctx, bindings)) = readback_entry rest entry af in
       let rest = readback_ordered_ctx rest in
       match vis with
@@ -1346,6 +1357,7 @@ and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a
           let fields =
             Bwv.map
               (fun (f, x, _) ->
+                let top = Lazy.force top in
                 let fldty = readback_val lctx (tyof_field idm top.tm (Lazy.force top.ty) f fins) in
                 (f, x, fldty))
               fields in
@@ -1355,7 +1367,7 @@ and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a
           (* Invisible variables are anonymous, but we can still record display hints from their types, since after readback the types are terms and the hints can no longer be computed on demand.  Since this only affects display, if anything goes wrong computing the type we just skip the hints (though internal errors are still reported). *)
           let hints =
             Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
-            View.hints_of_ty (Lazy.force top.ty) in
+            View.hints_of_ty (Lazy.force (Lazy.force top).ty) in
           Ext (rest, { plus_lock; bindings; vis = Invis { hints }; vars }, af))
   | Lock (ctx, lock) -> Lock (readback_ordered_ctx ctx, lock)
   | Weaken (ctx, code) -> Weaken (readback_ordered_ctx ctx, code)
