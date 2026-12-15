@@ -6,30 +6,26 @@ type word = W : ('a, 'm, 'b) Modality.t -> word
 type any_cell = Cell : ('a, 'm, 'n, 'b) Modalcell.t -> any_cell
 
 let install = function
-  | "trivial" -> Trivial.install [] [] []
-  | "functor" -> Functor.install (module Functor.Ordinary : Functor.Variant) [] [] []
-  | "composable-functors" -> Composable_functors.install [] [] []
-  | "transformation" -> Transformation.install [] [] []
-  | "composable-transformations" -> Composable_transformations.install [] [] []
-  | "interchange" -> Interchange.install [] [] []
-  | "reflector" -> Reflector.install [] [] []
-  | "coreflector" ->
-      Coreflector.install (module Coreflector.Ordinary : Coreflector.Variant) [] [] []
-  | "coreflection" ->
-      Coreflection.install (module Coreflection.Ordinary : Coreflection.Variant) [] [] []
-  | "guarded" -> Guarded.install [] [] []
-  | "local" -> Local.install (module Local.Ordinary : Local.Variant) [] [] []
-  | "tconn" -> Tconn.install (module Tconn.Ordinary : Tconn.Variant) [] [] []
-  | "spatial" -> Spatial.install (module Spatial.Ordinary : Spatial.Variant) [] [] []
-  | "cospatial" -> Cospatial.install (module Cospatial.Ordinary : Cospatial.Variant) [] [] []
-  | "ambiflection" ->
-      Ambiflection.install (module Ambiflection.Ordinary : Ambiflection.Variant) [] [] []
-  | "gwpt" -> Gwpt.install (module Gwpt.Ordinary : Gwpt.Variant) [] [] []
-  | "comonad" -> Comonad.install (module Comonad.Ordinary : Comonad.Variant) [] [] []
-  | "monad" -> Monad_theory.install [] [] []
-  | "adjunction" -> Adjunction.install (module Adjunction.Ordinary : Adjunction.Variant) [] [] []
-  | "ambiflector" ->
-      Ambiflector.install (module Ambiflector.Ordinary : Ambiflector.Variant) [] [] []
+  | "trivial" -> Trivial.install ()
+  | "functor" -> Functor.install (module Functor.Ordinary : Functor.Variant) ()
+  | "composable-functors" -> Composable_functors.install ()
+  | "transformation" -> Transformation.install ()
+  | "composable-transformations" -> Composable_transformations.install ()
+  | "interchange" -> Interchange.install ()
+  | "reflector" -> Reflector.install ()
+  | "coreflector" -> Coreflector.install (module Coreflector.Ordinary : Coreflector.Variant) ()
+  | "coreflection" -> Coreflection.install (module Coreflection.Ordinary : Coreflection.Variant) ()
+  | "guarded" -> Guarded.install ()
+  | "local" -> Local.install (module Local.Ordinary : Local.Variant) ()
+  | "tconn" -> Tconn.install (module Tconn.Ordinary : Tconn.Variant) ()
+  | "spatial" -> Spatial.install (module Spatial.Ordinary : Spatial.Variant) ()
+  | "cospatial" -> Cospatial.install (module Cospatial.Ordinary : Cospatial.Variant) ()
+  | "ambiflection" -> Ambiflection.install (module Ambiflection.Ordinary : Ambiflection.Variant) ()
+  | "gwpt" -> Gwpt.install (module Gwpt.Ordinary : Gwpt.Variant) ()
+  | "comonad" -> Comonad.install (module Comonad.Ordinary : Comonad.Variant) ()
+  | "monad" -> Monad_theory.install ()
+  | "adjunction" -> Adjunction.install (module Adjunction.Ordinary : Adjunction.Variant) ()
+  | "ambiflector" -> Ambiflector.install (module Ambiflector.Ordinary : Ambiflector.Variant) ()
   | t -> failwith ("unknown theory " ^ t)
 
 let loc x = Asai.Range.locate_opt None x
@@ -52,7 +48,7 @@ let () =
             match Modality.of_name_src [ loc g ] m with
             | Ok (Wrap t) -> Some (W t)
             | Error _ -> None)
-          (Modality.all_names ()))
+          (Array.to_list (Gennames.current ()).modalities))
       modes in
   (* All words up to the maximum length, level by level. *)
   let compose (W x) (W g) =
@@ -114,7 +110,7 @@ let () =
               | Some i, Some j -> if not d.(i).(j) then report ("generator " ^ c) i j
               | _ -> ())
           | Error _ -> ())
-        (Modalcell.all_names ()))
+        (Array.to_list (Gennames.current ()).cells))
     modes;
   (* Vertical composition. *)
   for i = 0 to n - 1 do
@@ -221,7 +217,7 @@ let () =
               | Some i, Some j -> listed ("generator " ^ c) i j (Cell cell)
               | _ -> ())
           | Error _ -> ())
-        (Modalcell.all_names ()))
+        (Array.to_list (Gennames.current ()).cells))
     modes;
   for i = 0 to n - 1 do
     for j = 0 to n - 1 do

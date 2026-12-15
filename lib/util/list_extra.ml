@@ -6,6 +6,11 @@ let rec last = function
   | [ x ] -> x
   | _ :: xs -> last xs
 
+let rec last_opt = function
+  | [] -> None
+  | [ x ] -> Some x
+  | _ :: xs -> last_opt xs
+
 (* Split off the last element of a list, if it is nonempty. *)
 let rec split_last = function
   | [] -> None
