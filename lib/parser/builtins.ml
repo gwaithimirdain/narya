@@ -2632,6 +2632,17 @@ let pp_match triv = function
         wbranches )
   | _ -> invalid "(co)match 6"
 
+(* The ⤇ toggles returned by process_branches belong to the outermost match or split it produced, which may lie under let-bindings of variable patterns.  If there is none, nothing was matched, so a ⤇ was an abstraction over a zero-dimensional "match". *)
+let rec attach_highers : type a. a check located -> bool ref located list -> a check located =
+ fun mtch highers ->
+  match (mtch.value, highers) with
+  | Synth (Match data), _ -> locate_opt mtch.loc (Synth (Match { data with highers }))
+  | Synth (Split data), _ -> locate_opt mtch.loc (Synth (Split { data with highers }))
+  | Synth (Let data), _ :: _ ->
+      locate_opt mtch.loc (Synth (Let { data with body = attach_highers data.body highers }))
+  | _, [] -> mtch
+  | _, b :: _ -> fatal ?loc:b.loc (Zero_dimensional_cube_abstraction "match")
+
 let () =
   (* Implicit matches can be multiple and deep matches, with multiple discriminees and multiple patterns. *)
   make implicit_mtch
@@ -2656,14 +2667,7 @@ let () =
               | x :: xs ->
                   let (Bound (ctx, xs, branches, wrap)) = bind_discriminees ctx xs branches in
                   let mtch, highers = process_branches ctx (x :: xs) Emp branches loc `Implicit in
-                  wrap
-                    (match (mtch.value, highers) with
-                    | Synth (Match data), _ ->
-                        locate_opt mtch.loc (Synth (Match { data with highers }))
-                    | Synth (Split data), _ ->
-                        locate_opt mtch.loc (Synth (Split { data with highers }))
-                    | _, [] -> mtch
-                    | _, _ :: _ -> fatal (Anomaly "process_branches didn't produce a match")))
+                  wrap (attach_highers mtch highers))
           | _ -> invalid "implicit_match");
       pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "match"));
       print_term = None;
@@ -2699,11 +2703,7 @@ let () =
             let mtch, highers =
               process_branches ctx [ Left (get_discriminee_window (Wrap tm)) ] Emp branches loc sort
             in
-            match (mtch.value, highers) with
-            | Synth (Match data), _ -> locate_opt mtch.loc (Synth (Match { data with highers }))
-            | Synth (Split data), _ -> locate_opt mtch.loc (Synth (Split { data with highers }))
-            | _, [] -> mtch
-            | _, _ :: _ -> fatal (Anomaly "process_branches didn't produce a match") in
+            attach_highers mtch highers in
           match strip_gen_attributes obs with
           | Token (Match, _)
             :: Term tm
@@ -2759,14 +2759,7 @@ let () =
                       Emp
                       ((ctx, pats, cube, Wrap body) :: branches)
                       loc `Implicit in
-                  let mtch =
-                    match (mtch.value, highers) with
-                    | Synth (Match data), _ ->
-                        locate_opt mtch.loc (Synth (Match { data with highers }))
-                    | Synth (Split data), _ ->
-                        locate_opt mtch.loc (Synth (Split { data with highers }))
-                    | _, [] -> mtch
-                    | _, _ :: _ -> fatal (Anomaly "process_branches didn't produce a match") in
+                  let mtch = attach_highers mtch highers in
                   (* NB: Raw.lams produces only explicit lambdas.  Pattern-matching lambdas can't be used for implicit ones. *)
                   Raw.lams an (Vec.init (fun () -> (unlocated None, ())) n ()) mtch loc
               | _ -> invalid "match")
