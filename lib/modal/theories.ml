@@ -14,8 +14,8 @@ type entry = {
   aliases : name list;
   (* The corresponding command-line flag, without its leading dash.  Used in error messages, and to build the command-line flag list. *)
   flag : string;
-  (* Install this theory's modes, modalities, and cells, with the given user-supplied renamings.  The transparencies of its modalities are those it gives them by default; the user's overrides of these are applied afterwards, by [Modality.override_transparencies]. *)
-  install : string list -> string list -> string list -> unit;
+  (* Install this theory's modes, modalities, and cells, with their default names, and record which of them the user can rename (see Gennames.slots).  The transparencies of its modalities are those it gives them by default; the user's overrides of these are applied afterwards, by [Modality.override_transparencies]. *)
+  install : unit -> unit;
   (* If this theory is the discrete variant of another one, the name of that other one.  A discrete variant is not selected by name, but by a "discrete" clause on its base theory, as in "option modal ≔ tconn (discrete ≔ p)". *)
   discrete_of : name option;
   (* Whether this theory requires parametricity, i.e. forbids higher observational type theory. *)

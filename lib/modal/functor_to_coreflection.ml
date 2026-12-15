@@ -11,7 +11,7 @@ open Dim
    The nonidentity 2-cells between normal forms are the counit ε : ○△□ ⇒ 1_CodType and its whiskering ε○ : ○△□○ ⇒ ○.  (In particular there is no cell between △□○ and 1_DomType: the whiskering △□ε○ is a cell from △□○△□○ ≅ △□○ to △□○, which is the identity by a triangle identity, since □ε is inverse to η□.) *)
 
 module DomGen = struct
-  let name = Util.Rollback.ref "DomType"
+  let name = "DomType"
 
   type nonparametric = D.zero
 
@@ -19,7 +19,7 @@ module DomGen = struct
 end
 
 module CodGen = struct
-  let name = Util.Rollback.ref "CodType"
+  let name = "CodType"
 
   type nonparametric = D.zero
 
@@ -27,7 +27,7 @@ module CodGen = struct
 end
 
 module DiscGen = struct
-  let name = Util.Rollback.ref "Disc"
+  let name = "Disc"
 
   type nonparametric = D.zero
 
@@ -43,7 +43,7 @@ struct
 
   let src = Cod.mode
   let tgt = Disc.mode
-  let name = Util.Rollback.ref "□"
+  let name = "□"
 
   (* □ is a right adjoint. *)
   let transparency = `Singleton
@@ -62,7 +62,7 @@ struct
 
   let src = Disc.mode
   let tgt = Dom.mode
-  let name = Util.Rollback.ref "△"
+  let name = "△"
 
   (* △ is not by itself a left adjoint, only the composite ○△ is; and since the transparency of a composite is the minimum of those of its factors, ○△ gets only the transparency of a bare functor. *)
   let transparency = `Singleton
@@ -81,7 +81,7 @@ struct
 
   let src = Dom.mode
   let tgt = Cod.mode
-  let name = Util.Rollback.ref "○"
+  let name = "○"
 
   (* ○ is not by itself a left adjoint. *)
   let transparency = `Singleton
@@ -260,34 +260,24 @@ struct
   end
 end
 
-let install modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for functor to coreflection mode theory");
-  (match modes with
-  | [ dom; cod; disc ] ->
-      DomGen.name := dom;
-      CodGen.name := cod;
-      DiscGen.name := disc
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for functor to coreflection mode theory");
+let install () =
   let module Dom = Mode.Generate (DomGen) in
   let module Cod = Mode.Generate (CodGen) in
   let module Disc = Mode.Generate (DiscGen) in
-  let module Bx = BoxGen (Cod) (Disc) in
-  let module Tri = TriangleGen (Disc) (Dom) in
-  let module Circ = CircleGen (Dom) (Cod) in
-  (match modalities with
-  | [ box; tri; circ ] ->
-      Bx.name := box;
-      Tri.name := tri;
-      Circ.name := circ
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for functor to coreflection mode theory");
-  Modality.set_one_char true modalities;
-  let module Box = Modality.Generate (Bx) in
-  let module Triangle = Modality.Generate (Tri) in
-  let module Circle = Modality.Generate (Circ) in
+  let module Box = Modality.Generate (BoxGen (Cod) (Disc)) in
+  let module Triangle = Modality.Generate (TriangleGen (Disc) (Dom)) in
+  let module Circle = Modality.Generate (CircleGen (Dom) (Cod)) in
   let module Cells = FunctorToCoreflectionCells (Dom) (Cod) (Disc) (Box) (Triangle) (Circle) in
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory (module Cells.Modalities : Modality.Theory)
+  Modality.choose_theory (module Cells.Modalities : Modality.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Dom.mode; Mode.slot Cod.mode; Mode.slot Disc.mode ];
+      modality_slots =
+        [
+          Modality.gen_slot Box.modality;
+          Modality.gen_slot Triangle.modality;
+          Modality.gen_slot Circle.modality;
+        ];
+      cell_slots = [];
+    }

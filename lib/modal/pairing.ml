@@ -1,3 +1,5 @@
+open Bwd
+
 (* Pairings of the generators occurring in the domain and codomain words of a 2-cell.  In several mode theories containing non-idempotent adjunctions, such as Adjunction and Gwpt, a 2-cell is uniquely determined by the perfect matching ("pairing") that it induces on the generators occurring in its domain and codomain words: each generator is paired with exactly one other generator, either in the other word (a strand passing straight through) or in the same word (a strand that turns back, created by a unit or killed by a counit).  This module supplies the representation and composition of such pairings; the theory-specific part -- the pairing induced by each generating 2-cell -- lives in the individual mode theories. *)
 
 (* An endpoint of a strand: a generator of the domain or the codomain word, numbered in application order starting from 0. *)
@@ -34,13 +36,13 @@ module Pairing = struct
       | Dom i ->
           seen.(i) <- true;
           follow_x (Cod i) in
-    let result = ref [] in
+    let result = ref Emp in
     let paired = ref EndpointMap.empty in
     let start follow e =
       if not (EndpointMap.mem e !paired) then begin
         let p = follow e in
         paired := add_pair !paired (e, p);
-        result := (e, p) :: !result
+        result := Snoc (!result, (e, p))
       end in
     List.iter
       (fun (p, q) ->
@@ -60,7 +62,7 @@ module Pairing = struct
       py;
     if (not allow_loops) && not (Array.for_all Fun.id seen) then
       failwith "closed loop in composite 2-cell (should be impossible)";
-    List.rev !result
+    Bwd.to_list !result
 
   type gen_pairs = {
     gen_pairs : 'a 'm 'n 'b. ('a, 'm, 'n, 'b) Modalcell.Gen.t -> (endpoint * endpoint) list;

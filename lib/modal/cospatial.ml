@@ -41,7 +41,7 @@ module Discrete = struct
 end
 
 module TypeGen = struct
-  let name = Util.Rollback.ref "Type"
+  let name = "Type"
 
   type nonparametric = D.zero
 
@@ -56,7 +56,7 @@ module ShapeGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) =
 
   let src = Type.mode
   let tgt = Type.mode
-  let name = Util.Rollback.ref "ʃ"
+  let name = "ʃ"
 
   (* ʃ is a left adjoint. *)
   let transparency = `Nonrecursive
@@ -72,7 +72,7 @@ module FlatGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) = 
 
   let src = Type.mode
   let tgt = Type.mode
-  let name = Util.Rollback.ref "♭"
+  let name = "♭"
 
   (* ♭ is not a left adjoint. *)
   let transparency = `Singleton
@@ -275,26 +275,18 @@ struct
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for cospatial mode theory");
-  (match modes with
-  | [ ty ] -> TypeGen.name := ty
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for cospatial mode theory");
+let install (module V : Variant) () =
   let module Type = Mode.Generate (TypeGen) in
   let module Sh = ShapeGen (V) (Type) in
   let module Fl = FlatGen (V) (Type) in
-  (match modalities with
-  | [ shape; flat ] ->
-      Sh.name := shape;
-      Fl.name := flat
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for cospatial mode theory");
-  Modality.set_one_char true modalities;
   let module Shape = Modality.Generate (Sh) in
   let module Flat = Modality.Generate (Fl) in
   let module Cells = CospatialCells (V) (Type) (Shape) (Flat) in
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory (module Cells.Modalities : Modality.Theory)
+  Modality.choose_theory (module Cells.Modalities : Modality.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Type.mode ];
+      modality_slots = [ Modality.gen_slot Shape.modality; Modality.gen_slot Flat.modality ];
+      cell_slots = [];
+    }

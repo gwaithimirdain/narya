@@ -59,6 +59,8 @@ Each generating modality has a name, which must be a valid identifier but belong
 
    option modal ≔ adjunction (modes ≔ Set Space, modalities ≔ disc pts)
 
+Renaming modes, modalities, and cells only changes how they are written, so it is local to a file or interactive session.  In particular, one file can import another as long as both use the same mode theory with the same transparency overrides (see :ref:`Windowed matches`), even if they give different names to its modes, modalities, and cells.
+
 Composite modalities are named by a space-separated sequence of generators, in "applicative order": if ``μ`` is a modality from mode ``p`` to mode ``q``, and ``ν`` is a modality from mode ``q`` to mode ``r``, then ``ν μ`` is the composite modality from mode ``p`` to mode ``r``.  In addition, if *all* the modalities in a mode theory have single-unicode-character names (as is the case for the default names of most mode theories), then they can be written without spaces in between, for instance ``△□`` in the coreflection theory.
 
 The primary place that modality names appear in code is as *annotations*, which are written as
