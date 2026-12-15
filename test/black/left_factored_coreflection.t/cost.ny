@@ -1,6 +1,6 @@
 {` CBPV from modalities and a cost object. `}
 
-option modal ≔ functor to coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
+option modal ≔ left factored coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
 
 {` Products of discrete types `}
 

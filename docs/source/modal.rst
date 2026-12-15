@@ -571,7 +571,7 @@ These mode theories have more than one mode, so we list the modes, as well as th
    "``coreflection``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``", "| ``△□ ⇒ 1``, ``□△ ≅ 1``
    | ``△ ⊣ □``", "yes"
-   "``functor to coreflection``", "| ``DomType``,
+   "``left factored coreflection``", "| ``DomType``,
    | ``CodType``,
    | ``Disc``", "| ``□ : CodType → Disc``,
    | ``△ : Disc → DomType``,

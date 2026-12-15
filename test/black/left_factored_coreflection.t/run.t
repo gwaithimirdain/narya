@@ -1,9 +1,9 @@
 The counit ○△□ ⇒ 1 and its whiskering ○△□○ ⇒ ○, the isomorphism 1 ≅ □○△,
 normalization, and the negative □ operator using the sinister modality ○△.
 
-  $ narya -v ftc.ny
+  $ narya -v lfc.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ functor to coreflection
+   ￮ options set: higher observational type theory, modal ≔ left factored coreflection
   
    ￫ info[I0000]
    ￮ constant counit defined
@@ -47,7 +47,7 @@ normalization, and the negative □ operator using the sinister modality ○△.
 
 There is no cell △□○ ⇒ 1 on DomType.
 
-  $ narya -e "option modal ≔ functor to coreflection" -e "axiom A : DomType" -e "def bad (x :△□○| A) : A ≔ x"
+  $ narya -e "option modal ≔ left factored coreflection" -e "axiom A : DomType" -e "def bad (x :△□○| A) : A ≔ x"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def bad (x :△□○| A) : A ≔ x
@@ -57,7 +57,7 @@ There is no cell △□○ ⇒ 1 on DomType.
 
 Nor 1 ⇒ △□○.
 
-  $ narya -e "option modal ≔ functor to coreflection" -e "axiom A : DomType" -e "def △□○ (A :△□○| DomType) : DomType ≔ data [ △□○. (_ :△□○| A) ]" -e "def bad (x : A) : △□○ A ≔ △□○. x"
+  $ narya -e "option modal ≔ left factored coreflection" -e "axiom A : DomType" -e "def △□○ (A :△□○| DomType) : DomType ≔ data [ △□○. (_ :△□○| A) ]" -e "def bad (x : A) : △□○ A ≔ △□○. x"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def bad (x : A) : △□○ A ≔ △□○. x
@@ -67,7 +67,7 @@ Nor 1 ⇒ △□○.
 
 Nor 1 ⇒ ○△□ on CodType (the counit is not invertible).
 
-  $ narya -e "option modal ≔ functor to coreflection" -e "def bad (A : CodType) (x :○△□| A) : A ≔ x"
+  $ narya -e "option modal ≔ left factored coreflection" -e "def bad (A : CodType) (x :○△□| A) : A ≔ x"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def bad (A : CodType) (x :○△□| A) : A ≔ x
@@ -77,7 +77,7 @@ Nor 1 ⇒ ○△□ on CodType (the counit is not invertible).
 
 Nor ○ ⇒ ○△□○.
 
-  $ narya -e "option modal ≔ functor to coreflection" -e "axiom A : DomType" -e "def ○△□○ (A :○△□○| DomType) : CodType ≔ data [ c. (_ :○△□○| A) ]" -e "def bad (x :○| A) : ○△□○ A ≔ c. x"
+  $ narya -e "option modal ≔ left factored coreflection" -e "axiom A : DomType" -e "def ○△□○ (A :○△□○| DomType) : CodType ≔ data [ c. (_ :○△□○| A) ]" -e "def bad (x :○| A) : ○△□○ A ≔ c. x"
    ￫ error[E1705]
    ￭ command-line exec string
    1 | def bad (x :○| A) : ○△□○ A ≔ c. x
@@ -87,7 +87,7 @@ Nor ○ ⇒ ○△□○.
 
 Only ○△ is sinister, not its factors.
 
-  $ narya -e "option modal ≔ functor to coreflection" -e "def bad : Disc ≔ codata [ (_ :△| _) .f : DomType ]"
+  $ narya -e "option modal ≔ left factored coreflection" -e "def bad : Disc ≔ codata [ (_ :△| _) .f : DomType ]"
    ￫ error[E1711]
    ￭ command-line exec string
    1 | def bad : Disc ≔ codata [ (_ :△| _) .f : DomType ]
@@ -95,7 +95,7 @@ Only ○△ is sinister, not its factors.
   
   [1]
 
-  $ narya -e "option modal ≔ functor to coreflection" -e "def bad : DomType ≔ codata [ (_ :○| _) .f : CodType ]"
+  $ narya -e "option modal ≔ left factored coreflection" -e "def bad : DomType ≔ codata [ (_ :○| _) .f : CodType ]"
    ￫ error[E1711]
    ￭ command-line exec string
    1 | def bad : DomType ≔ codata [ (_ :○| _) .f : CodType ]
@@ -105,14 +105,14 @@ Only ○△ is sinister, not its factors.
 
 The modes and modalities can be renamed.
 
-  $ narya -e "option modal ≔ functor to coreflection (modes ≔ D C S, modalities ≔ b t c)" -e "def counit (A :c t b| C) (x :c t b| A) : A ≔ x" -e "echo counit"
+  $ narya -e "option modal ≔ left factored coreflection (modes ≔ D C S, modalities ≔ b t c)" -e "def counit (A :c t b| C) (x :c t b| A) : A ≔ x" -e "echo counit"
   counit
     : (A :ctb| C) (x :ctb| A) → A
   
 
   $ narya -v cost.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ functor to coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
+   ￮ options set: higher observational type theory, modal ≔ left factored coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
   
    ￫ info[I0000]
    ￮ constant D.prod defined

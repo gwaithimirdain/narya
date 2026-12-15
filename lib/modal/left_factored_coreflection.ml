@@ -1,6 +1,6 @@
 open Dim
 
-(* A "functor to a coreflection" has three modes DomType, CodType, and Disc, and three generating modalities
+(* A "left factored coreflection" has three modes DomType, CodType, and Disc, and three generating modalities
 
      □ : CodType → Disc     △ : Disc → DomType     ○ : DomType → CodType
 
@@ -91,7 +91,7 @@ struct
   let nonparametric = D.zero
 end
 
-module FunctorToCoreflectionCells
+module LeftFactoredCoreflectionCells
     (Dom : Mode.Generated with module G := DomGen)
     (Cod : Mode.Generated with module G := CodGen)
     (Disc : Mode.Generated with module G := DiscGen)
@@ -239,7 +239,7 @@ struct
   let find_all m n = Some (Option.to_list (find_unique m n))
 
   let parametric_locker : type a. a Mode.t -> (a Modalcell.parametric_locker, string) Result.t =
-   fun _ -> Error "functor to coreflection"
+   fun _ -> Error "left factored coreflection"
 
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string =
    fun m ->
@@ -267,7 +267,7 @@ let install () =
   let module Box = Modality.Generate (BoxGen (Cod) (Disc)) in
   let module Triangle = Modality.Generate (TriangleGen (Disc) (Dom)) in
   let module Circle = Modality.Generate (CircleGen (Dom) (Cod)) in
-  let module Cells = FunctorToCoreflectionCells (Dom) (Cod) (Disc) (Box) (Triangle) (Circle) in
+  let module Cells = LeftFactoredCoreflectionCells (Dom) (Cod) (Disc) (Box) (Triangle) (Circle) in
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory);
   Gennames.set_slots

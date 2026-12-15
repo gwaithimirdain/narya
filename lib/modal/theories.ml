@@ -191,10 +191,10 @@ let all : entry list =
     };
     {
       default with
-      name = [ "functor"; "to"; "coreflection" ];
-      flag = "functor-to-coreflection";
-      install = Functor_to_coreflection.install;
-      doc = "The functor to coreflection mode theory (a coreflection ○△ ⊣ □ with ○△ factored)";
+      name = [ "left"; "factored"; "coreflection" ];
+      flag = "left-factored-coreflection";
+      install = Left_factored_coreflection.install;
+      doc = "The left factored coreflection mode theory (a coreflection ○△ ⊣ □ with ○△ factored)";
     };
     {
       default with

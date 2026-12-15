@@ -1,4 +1,4 @@
-option modal ≔ functor to coreflection
+option modal ≔ left factored coreflection
 
 ` The counit of ○△ ⊣ □: a ○△□-locked variable can be used directly.
 def counit (A :○△□| CodType) (x :○△□| A) : A ≔ x
