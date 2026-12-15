@@ -1,4 +1,7 @@
   $ narya -v ambiflection.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ ambiflection
+  
    ￫ info[I0000]
    ￮ constant □△ defined
   
@@ -77,11 +80,11 @@ counit to a genuinely plain value (which needs the unit inserted first) does not
    ￭ command-line exec string
    1 | def roundtrip_bad (A : Type) (x : A) : A ≔ counit A x
      ^ term synthesized type
-         A
+         A #η #ε
        but is being checked against type
          A
        unequal head terms:
-         A
+         A #η #ε
        does not equal
          A
   
@@ -94,11 +97,11 @@ We get the same error here:
    ￭ command-line exec string
    1 | option modal ≔ ambiflection def zero (A : Type) (a : A) : A ≔ a #ø
      ^ term synthesized type
-         A
+         A #ø
        but is being checked against type
          A
        unequal head terms:
-         A
+         A #ø
        does not equal
          A
   
@@ -141,6 +144,9 @@ Under arity 1, using a △□-locked argument filters out the parametric dimensi
 -discrete-ambiflector's ♮ and -discrete-tconn's △◇.
 
   $ narya -v discrete_ambiflection.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 1, modal ≔ ambiflection (discrete ≔ p)
+  
    ￫ info[I0001]
    ￮ axiom X assumed
   

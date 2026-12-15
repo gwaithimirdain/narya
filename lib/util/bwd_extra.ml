@@ -32,6 +32,14 @@ let of_list_map f ys =
     | y :: ys -> go (Snoc (xs, f y)) ys in
   go Emp ys
 
+let of_list_map2 f ys zs =
+  let rec go xs ys zs =
+    match (ys, zs) with
+    | [], [] -> xs
+    | y :: ys, z :: zs -> go (Snoc (xs, f y z)) ys zs
+    | _ -> raise (Invalid_argument "Bwd_extra.of_list_map2") in
+  go Emp ys zs
+
 (* Convert to a list while mapping at the same time *)
 let rec prepend_map f xs ys =
   match xs with
@@ -39,6 +47,15 @@ let rec prepend_map f xs ys =
   | Snoc (xs, x) -> prepend_map f xs (f x :: ys)
 
 let to_list_map f xs = prepend_map f xs []
+
+let rec prepend_map_1_2 f xs ys zs =
+  match xs with
+  | Emp -> (ys, zs)
+  | Snoc (xs, x) ->
+      let y, z = f x in
+      prepend_map_1_2 f xs (y :: ys) (z :: zs)
+
+let to_list_map_1_2 f xs = prepend_map_1_2 f xs [] []
 
 (* Insert an element at a specified index (i.e. counting from the right). *)
 let rec insert : type a. int -> a -> a Bwd.t -> a Bwd.t =

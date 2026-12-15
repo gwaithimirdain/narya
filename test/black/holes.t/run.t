@@ -1,4 +1,7 @@
   $ narya -v holes.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -393,6 +396,9 @@
   [1]
 
   $ narya -v dtt-holes.ny
+   ￫ info[I0100]
+   ￮ options set: parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
+  
    ￫ info[I0000]
    ￮ constant f defined
   

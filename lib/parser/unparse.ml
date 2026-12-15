@@ -446,7 +446,7 @@ let rec synths : type mode n s. (mode, n, s) term -> bool =
   (* Applications, actions, and let-bindings can also check.  They only synthesize if the appropriate one of their subterms does.  *)
   | App (_, fn, _, _, _) -> synths fn
   | Act (_, tm, _, _) -> synths tm
-  | Let (_, _, body) -> synths body
+  | Let { body; _ } -> synths body
   (* A key is either omitted from the display, or applied to its body as a postfix that requires the body to synthesize. *)
   | Key { tm; _ } -> synths tm
   (* These are just context-manipulating wrappers. *)
@@ -469,6 +469,8 @@ let rec synths : type mode n s. (mode, n, s) term -> bool =
               | Failed_branch -> false)
             branches
       | `Implicit -> false)
+  (* A match against a tuple pattern synthesizes only if it has an explicit motive. *)
+  | Split { motive; _ } -> Option.is_some motive
   (* An omitted subterm prints as an atom. *)
   | Overflow -> true
 
@@ -659,6 +661,68 @@ let decide_keys : type mode a mu nu cod s.
               | Neq -> `Print)
           | None -> `Print))
 
+(* Assemble a tuple (pattern) from its components, each with an optional label.  An unlabeled 1-tuple is unparsed as (_ := x), as for tuples. *)
+let tuple_of_components (comps : ([ `Labeled | `Unlabeled ] * string option * unparser) Bwd.t) :
+    unparser =
+  let comps =
+    Mbwd.mmap
+      (fun [ (labeled, field, comp) ] ->
+        let tm = comp.unparse No.Interval.entire No.Interval.entire in
+        match
+          match (labeled, field) with
+          | `Labeled, Some fld -> Some (Ident ([ fld ], []))
+          | _ -> if Bwd.length comps = 1 then Some (Placeholder []) else None
+        with
+        | Some label ->
+            Term
+              (unlocated
+                 (infix ~notn:coloneq ~first:(unlocated label)
+                    ~inner:(Single (wstok Coloneq))
+                    ~last:tm ~left_ok:(No.le_refl No.minus_omega)
+                    ~right_ok:(No.le_refl No.minus_omega)))
+        | None -> Term tm)
+      [ comps ] in
+  unparser_of_fn
+    {
+      unparse =
+        (fun _ _ ->
+          unlocated
+            (outfix ~notn:Postprocess.parens
+               ~inner:
+                 (Multiple (wstok LParen, Bwd_extra.intersperse (mktok (Op ",")) comps, wstok RParen))));
+    }
+
+(* Unparse a tuple pattern in a let-binding, returning also the names extended by its variables. *)
+let rec unparse_tuple_pattern : type dom modality mode a b.
+    a Names.t -> (dom, modality, mode, a, b) tuple_pattern -> b Names.t * unparser =
+ fun vars binder ->
+  let rec components : type a.
+      a Names.t ->
+      (dom, modality, mode, a, b) tuple_pattern ->
+      ([ `Labeled | `Unlabeled ] * string option * unparser) Bwd.t ->
+      b Names.t * unparser =
+   fun vars binder acc ->
+    match binder with
+    | Bind_end -> (vars, tuple_of_components acc)
+    | Bind_field { label; field; component; rest; _ } ->
+        let fld =
+          match field with
+          | `Field fld -> Some (Field.to_string fld)
+          | `Failed label -> label in
+        let vars, component = unparse_let_pattern vars component in
+        components vars rest (Snoc (acc, (label, fld, component))) in
+  components vars binder Emp
+
+and unparse_let_pattern : type dom modality mode a b.
+    a Names.t -> (dom, modality, mode, a, b) let_pattern -> b Names.t * unparser =
+ fun vars component ->
+  match component with
+  | Bind_var x ->
+      let x, vars = Names.add_cube D.zero vars (binder_name_of_option x) in
+      (vars, unparser_of_fn { unparse = (fun _ _ -> unparse_var x) })
+  | Bind_blank -> (vars, unparser_of_fn { unparse = (fun _ _ -> unlocated (Placeholder [])) })
+  | Bind_tuple binder -> unparse_tuple_pattern vars binder
+
 (* The primary unparsing function.  Given the variable names, unparse a term into given tightness intervals. *)
 let rec unparse : type mode n lt ls rt rs s.
     n Names.t ->
@@ -720,40 +784,10 @@ let rec unparse : type mode n lt ls rt rs s.
       unparse_act ~sort vars
         (unparser_of_fn { unparse = (fun li ri -> unparse vars tm li ri) })
         s li ri
-  | Let (x, Modal (modality, plus, tm), body) -> (
-      let tm = unparse (Names.add_lock vars plus) tm No.Interval.entire No.Interval.entire in
-      (* If a let-in doesn't fit in its interval, we have to parenthesize it. *)
-      let x, vars = Names.add_cube D.zero vars (binder_name_of_option x) in
-      let binding =
-        match Modality.compare_id modality with
-        | Eq -> Emp <: Term (unparse_var x) <: mktok Coloneq <: Term tm
-        | Neq ->
-            (* A modal let-binding "let x : modality | _ := tm in body" prints the modality
-               that was used to lock the value, with the type left as a placeholder since
-               it isn't stored in the core syntax. *)
-            Emp
-            <: Term (unparse_var x)
-            <: mktok Colon
-            <: unparse_modality_name modality
-            <: mktok (Op "|")
-            <: Term (unlocated (Placeholder []))
-            <: mktok Coloneq
-            <: Term tm in
-      match No.Interval.contains ri No.minus_omega_plus_one with
-      | Some right_ok ->
-          let body = unparse vars body (interval_right letin) ri in
-          unlocated
-            (prefix ~notn:letin
-               ~inner:(Multiple (wstok Let, binding, wstok In))
-               ~last:body ~right_ok)
-      | None ->
-          let body = unparse vars body (interval_right letin) No.Interval.entire in
-          let right_ok = No.minusomega_lt_minusomegaplusone in
-          parenthesize
-            (unlocated
-               (prefix ~notn:letin
-                  ~inner:(Multiple (wstok Let, binding, wstok In))
-                  ~last:body ~right_ok)))
+  | Let { modality; plus_lock; tm; binder; body } ->
+      let tm = unparse (Names.add_lock vars plus_lock) tm No.Interval.entire No.Interval.entire in
+      let vars, pat = unparse_let_pattern vars binder in
+      unparse_let vars (Term (pat.unparse li ri)) modality tm body ri
   (* If a let-only has no clauses to display, we display just its body, without its ascription, degenerated to the dimension of the let-only. *)
   | Letonly { termctx = Permute (_, ctx); env = tmenv; tm = body; ty; _ } when letonly_empty ctx ->
       let _, bodyvars = unparse_letonly_clauses vars ctx tmenv in
@@ -818,43 +852,20 @@ let rec unparse : type mode n lt ls rt rs s.
   | Struct
       (type m et)
       ({ eta = Eta; fields; dim = _; energy = _ } : (mode, m, n, s, et) struct_args) ->
-      unlocated
-        (outfix ~notn:Postprocess.parens
-           ~inner:
-             (Multiple
-                ( wstok LParen,
-                  Bwd_extra.intersperse (mktok (Op ","))
-                    (Bwd.fold_left
-                       (fun acc
-                            (Term.StructfieldAbwd.Entry
-                               (type i)
-                               ((fld, structfield) :
-                                 i Field.t * (i, _ * (m * n * s * et)) Structfield.t)) ->
-                         let (Lower (_adj, plus_lock, fldtm, lbl)) = structfield in
-                         (* A modal field's value lives in the context locked by the right adjoint; unparse it there. *)
-                         let fldvars = Names.add_lock vars plus_lock in
-                         let fldtm = unparse fldvars fldtm No.Interval.entire No.Interval.entire in
-                         Snoc
-                           ( acc,
-                             Term
-                               (match lbl with
-                               | `Labeled ->
-                                   unlocated
-                                     (infix ~notn:coloneq
-                                        ~first:(unlocated (Ident ([ Field.to_string fld ], [])))
-                                        ~inner:(Single (wstok Coloneq))
-                                        ~last:fldtm ~left_ok:(No.le_refl No.minus_omega)
-                                        ~right_ok:(No.le_refl No.minus_omega))
-                               (* An unlabeled 1-tuple is currently unparsed as (_ := M). *)
-                               | `Unlabeled when Bwd.length fields = 1 ->
-                                   unlocated
-                                     (infix ~notn:coloneq ~first:(unlocated (Placeholder []))
-                                        ~inner:(Single (wstok Coloneq))
-                                        ~last:fldtm ~left_ok:(No.le_refl No.minus_omega)
-                                        ~right_ok:(No.le_refl No.minus_omega))
-                               | `Unlabeled -> fldtm) ))
-                       Emp fields),
-                  wstok RParen )))
+      (tuple_of_components
+         (Mbwd.mmap
+            (fun [
+                   Term.StructfieldAbwd.Entry
+                     (type i)
+                     ((fld, structfield) : i Field.t * (i, _ * (m * n * s * et)) Structfield.t);
+                 ] ->
+              let (Lower (_adj, plus_lock, fldtm, lbl)) = structfield in
+              (* A modal field's value lives in the context locked by the right adjoint; unparse it there. *)
+              let fldvars = Names.add_lock vars plus_lock in
+              (lbl, Some (Field.to_string fld), unparser_of_term fldvars fldtm))
+            [ fields ]))
+        .unparse
+        li ri
   | Constr (c, _, args) -> (
       (* TODO: This doesn't print the dimension.  This is correct since constructors don't have to (and in fact *can't* be) written with their dimension, but it could also be somewhat confusing, e.g. printing "refl (0:N)" yields just "0", and similarly "refl (nil. : List N)" yields "nil.". *)
       match unparse_numeral vars tm li ri with
@@ -892,6 +903,9 @@ let rec unparse : type mode n lt ls rt rs s.
   | Struct { eta = Noeta; dim; fields; energy = _ } -> unparse_comatch vars dim fields li ri
   | Match { window = _; plus_lock; tm; dim; motive; branches; display = _ } ->
       unparse_match vars plus_lock tm dim motive branches li ri
+  | Split { plus_lock; tms; annotate; comp; perm; body; motive; window = _ } ->
+      unparse_split vars plus_lock (CubeOf.find_top tms) (CubeOf.dim tms) annotate comp perm body
+        motive
   (* An Unshift lifts its body from the ambient context 'b into the context 'b degenerated by 'n dimensions; that degenerated names-context is exactly what Names.degenerate produces (the same operation used for higher codata fields and comatches). *)
   | Unshift (n, plusmap, tm) -> unparse (Names.degenerate n plusmap vars) tm li ri
   (* An Unact only changes the dimension/action, not which variables are in scope, so for display we can simply unparse its body. *)
@@ -901,6 +915,43 @@ let rec unparse : type mode n lt ls rt rs s.
   | Failed _ -> fatal (Dependent "unparsing failed component")
   (* A subterm omitted from a term too large to display. *)
   | Overflow -> unparse_notation Postprocess.omitted [] (`Single Omitted) li ri
+
+(* Unparse a let-binding of a variable or tuple pattern x, with a modality, to an unparsed value tm, and a body. *)
+and unparse_let : type mode n lt ls rt rs s dom modality tl ts tr trs.
+    n Names.t ->
+    observation ->
+    (dom, modality, mode) Modality.t ->
+    (tl, ts, tr, trs) parse located ->
+    (mode, n, s) term ->
+    (rt, rs) No.iinterval ->
+    (lt, ls, rt, rs) parse located =
+ fun vars x modality tm body ri ->
+  let binding =
+    match Modality.compare_id modality with
+    | Eq -> Emp <: x <: mktok Coloneq <: Term tm
+    | Neq ->
+        (* A modal let-binding "let x : modality | _ := tm in body" prints the modality that was used to lock the value, with the type left as a placeholder since it isn't stored in the core syntax. *)
+        Emp
+        <: x
+        <: mktok Colon
+        <: unparse_modality_name modality
+        <: mktok (Op "|")
+        <: Term (unlocated (Placeholder []))
+        <: mktok Coloneq
+        <: Term tm in
+  match No.Interval.contains ri No.minus_omega_plus_one with
+  | Some right_ok ->
+      let body = unparse vars body (interval_right letin) ri in
+      unlocated
+        (prefix ~notn:letin ~inner:(Multiple (wstok Let, binding, wstok In)) ~last:body ~right_ok)
+  | None ->
+      let body = unparse vars body (interval_right letin) No.Interval.entire in
+      let right_ok = No.minusomega_lt_minusomegaplusone in
+      parenthesize
+        (unlocated
+           (prefix ~notn:letin
+              ~inner:(Multiple (wstok Let, binding, wstok In))
+              ~last:body ~right_ok))
 
 (* The unparser of a term: the master unparsing function, delayed, which can also peel off the abstractions at the front of the term. *)
 and unparser_of_term : type mode n s. n Names.t -> (mode, n, s) term -> unparser =
@@ -1032,8 +1083,12 @@ and unparse_letonly_clauses_pending : type mode n i k b.
           | _ -> acc <: mktok (Op ",") in
         (acc <: Term (unparse_var x), None, names)
       else
+        let topty =
+          match top with
+          | Known { ty; _ } -> ty
+          | Missing _ -> fatal (Anomaly "missing top face of let-only variable") in
         let ty =
-          unparse (Names.add_lock names plus_lock) (uninst_letonly_type n top.ty) No.Interval.entire
+          unparse (Names.add_lock names plus_lock) (uninst_letonly_type n topty) No.Interval.entire
             No.Interval.entire in
         let tm =
           unparse (Names.add_lock vars plus) (CubeOf.find_top tms) No.Interval.entire
@@ -1419,6 +1474,59 @@ and unparse_match : type mode window dom n aw m lt ls rt rs.
       (fun acc (pat, ubody, _, _) ->
         acc <: mktok (Op "|") <: Term pat <: mktok mapsto <: Term ubody)
       start ubranches in
+  unlocated (outfix ~notn ~inner:(Multiple (wstok Match, inner, wstok RBracket)))
+
+(* Unparse a match against a tuple pattern, "match x [ (a, b) ↦ body ]". *)
+and unparse_split : type mode window dom n aw m annotations b nb c lt ls rt rs.
+    n Names.t ->
+    (n, mode, window, dom, aw) plus_lock ->
+    (dom, aw, kinetic) term ->
+    m D.t ->
+    (m, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
+    (mode, b, mode, n, unit, nb) Tctx.bcomp ->
+    (c, nb) permute ->
+    (mode, c, potential) term ->
+    (mode, n, kinetic) term option ->
+    (lt, ls, rt, rs) parse located =
+ fun vars plus_lock tm dim annotate comp perm body motive ->
+  (* As for a match, the discriminee lives in the context locked by the window modality. *)
+  let disc = unparse (Names.add_lock vars plus_lock) tm No.Interval.entire No.Interval.entire in
+  let window = plus_lock_modality plus_lock in
+  let disc =
+    match Modality.compare_id window with
+    | Eq -> disc
+    | Neq -> unparse_modal_ascription disc window in
+  MetaDefs.with_gen @@ fun gen ->
+  (* An explicit motive is displayed in a "return" clause, as for a match. *)
+  let notn, start =
+    match motive with
+    | Some motive ->
+        let umotive = unparse vars motive No.Interval.entire No.Interval.entire in
+        (explicit_mtch, gen <: Term disc <: mktok Return <: Term umotive <: mktok LBracket)
+    | None -> (implicit_mtch, gen <: Term disc <: mktok LBracket) in
+  let inner =
+    match body with
+    (* A failed body can only be displayed in an error message of the command whose checking failed. *)
+    | Failed _ -> start
+    | _ ->
+        let abvars, xs = Names.add_split_vars vars annotate comp in
+        let bodyvars = Names.permute perm abvars in
+        let comps =
+          Bwd_extra.of_list_map
+            (fun (lbl, x) ->
+              (`Labeled, lbl, unparser_of_fn { unparse = (fun _ _ -> unparse_var x) }))
+            xs in
+        let ubody = unparse bodyvars body No.Interval.entire No.Interval.entire in
+        (* A higher-dimensional split, whose pattern variables are cubes, is displayed with the cube abstraction ⤇. *)
+        let mapsto =
+          match D.compare_zero dim with
+          | Zero -> Token.Mapsto
+          | Pos _ -> Token.DblMapsto in
+        start
+        <: mktok (Op "|")
+        <: Term ((tuple_of_components comps).unparse No.Interval.entire No.Interval.entire)
+        <: mktok mapsto
+        <: Term ubody in
   unlocated (outfix ~notn ~inner:(Multiple (wstok Match, inner, wstok RBracket)))
 
 (* Add the pattern variables bound by one argument of a constructor in a match branch to the argument spine of the pattern.  A cube variable is a single explicit argument, while an explicit boundary is one argument for each face, with the strict faces in braces and the top face explicit, exactly as in a non-cube abstraction. *)
@@ -2311,9 +2419,11 @@ let rec unparse_ctx : type dom modality mode a b.
           let lock = Modality.name lock in
           (* Then we iterate forwards through the bindings, unparsing them with these names and adding them to the result. *)
           let do_binding fab (b : (edom, bm) binding) (res : S.t) : unit * S.t =
-            match (hasfields, is_id_sface fab) with
-            | Has_fields, Some _ -> ((), res)
-            | _ ->
+            match (hasfields, is_id_sface fab, b) with
+            | Has_fields, Some _, _ -> ((), res)
+            (* A missing face of a cube of variables isn't displayed (see Value.Binding). *)
+            | _, _, Missing _ -> ((), res)
+            | _, _, Known b ->
                 let ty = Wrap (unparse xnames b.ty No.Interval.entire No.Interval.entire) in
                 let tm =
                   Option.map
@@ -2350,8 +2460,9 @@ let rec unparse_ctx : type dom modality mode a b.
             [ fs; fields ];
           (* If an alias is zero-dimensional and its value is a metavariable, we record its name for that metavariable (see Names.add_alias). *)
           let names =
-            match (evars, D.compare_zero (CubeOf.dim bindings), (CubeOf.find_top bindings).tm) with
-            | Alias, Zero, Some tm -> Names.add_alias names (fst (NICubeOf.find_top vardata)) tm
+            match (evars, D.compare_zero (CubeOf.dim bindings), CubeOf.find_top bindings) with
+            | Alias, Zero, Known { tm = Some tm; _ } ->
+                Names.add_alias names (fst (NICubeOf.find_top vardata)) tm
             | _ -> names in
           (names, !result))
 

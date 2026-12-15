@@ -429,9 +429,9 @@ let rec find_plus_with_locks : type ac dom modality mode.
                       Some (Found_plus_with_locks (plus_with_locks_lock plus l))))
           | Proj _ -> None))
 
-(* Lists of variable-annotation modalities, at the same mode (their target), to be made into lists of variables by combining with a dimension.  These are used for the variables bound by a match (or other destructuring), which are annotated by the composite of the window modality of the match with the modality annotating the corresponding argument of the constructor.  We remember both modalities, rather than only their composite, since the cube of variables replacing such an argument has only those dimensions left by filtering with the latter.  (The window modality applies to the discriminee as a whole, whose dimension is that of its type in the locked context.)  Thus the generators in these paths are *pairs* of composable modalities, each treated as an endomorphism of the target of the composite. *)
+(* Lists of variable-annotation modalities, at the same mode (their target), to be made into lists of variables by combining with a dimension.  These are used for the variables bound by a match against a datatype, which are annotated by the composite of the window modality of the match with the modality annotating the corresponding argument of the constructor.  We remember both modalities, rather than only their composite, since the cube of variables replacing such an argument has only those dimensions left by filtering with the latter.  (The window modality applies to the discriminee as a whole, whose dimension is that of its type in the locked context.)  Thus the generators in these paths are *pairs* of composable modalities, each treated as an endomorphism of the target of the composite. *)
 
-module VarAnnote = struct
+module MatchAnnote = struct
   module Obj = Mode
 
   (* The "name" is the display name (or names) of the variable, carried so that it can be recovered when reading back/unparsing a match branch.  It is irrelevant to the type indices and to all categorical operations (src/tgt/compare). *)
@@ -461,11 +461,11 @@ module VarAnnote = struct
     | _ -> Neq
 end
 
-module VarAnnotations = Path.Make (VarAnnote)
+module MatchAnnotations = Path.Make (MatchAnnote)
 
-module VarAnnotator = struct
+module MatchAnnotator = struct
   module Param = D
-  module Dom = VarAnnote
+  module Dom = MatchAnnote
   module Cod = TEntry
 
   module Obj = struct
@@ -532,7 +532,100 @@ module VarAnnotator = struct
     Eq
 end
 
-module VarAnnotate = Path.Fmap2 (VarAnnote) (TEntry) (VarAnnotator)
+module MatchAnnotate = Path.Fmap2 (MatchAnnote) (TEntry) (MatchAnnotator)
+
+(* Lists of annotations for the variables bound by a match against a tuple pattern (a "split"), one for each field of the record type, to be made into lists of variables by combining with a dimension.  The variables for a field with adjunction F ⊣ G live behind a lock by G, like the components of a tuple, so they are annotated by the composite of the window modality with G.  But unlike the modality of a constructor argument, G doesn't filter the dimension of the split.  This is because higher-dimensional constructors require their boundaries to have the *same* values of modally discrete fields and hence are filtered to a lower dimension, so that modal datatypes become discrete; whereas higher-dimensional tuples allow arbitrary values in their boundaries and hence are "cofiltered" with just missing faces, so that modal records become codiscrete.  So the cube of variables for each field has the full dimension of the split, with missing faces where the field disappears (see Check.ext_field_cubes).  We remember the window and the adjunction, rather than only their composite, along with the field, which evaluation projects out of the discriminee, and the name of the variable and the label of the component of the pattern, for display.  As for matches, the generators in these paths are treated as endomorphisms of the target of the composite. *)
+
+module SplitAnnote = struct
+  module Obj = Mode
+
+  (* The name and label are irrelevant to the type indices and to all categorical operations (src/tgt/compare). *)
+  type (_, _, _) t =
+    | Annote : {
+        name : string;
+        window : ('dom, 'window, 'mode) Modality.t;
+        adj : ('dom, 'f, 'g, 'gdom) Modalcell.adjunction;
+        field : D.zero Field.t;
+        label : string option;
+      }
+        -> ('mode, 'window * 'g, 'mode) t
+
+  let src : type a m b. (a, m, b) t -> a Obj.t = fun (Annote { window; _ }) -> Modality.tgt window
+  let tgt : type a m b. (a, m, b) t -> b Obj.t = fun (Annote { window; _ }) -> Modality.tgt window
+
+  let src_uniq : type a1 a2 m b1 b2. (a1, m, b1) t -> (a2, m, b2) t -> (a1, a2) Eq.t =
+   fun (Annote { window = w1; _ }) (Annote { window = w2; _ }) -> Modality.tgt_uniq w1 w2
+
+  let tgt_uniq : type a1 a2 m b1 b2. (a1, m, b1) t -> (a2, m, b2) t -> (b1, b2) Eq.t =
+   fun (Annote { window = w1; _ }) (Annote { window = w2; _ }) -> Modality.tgt_uniq w1 w2
+
+  let compare : type a1 a2 m1 m2 b1 b2.
+      (a1, m1, b1) t -> (a2, m2, b2) t -> (a1 * m1 * b1, a2 * m2 * b2) Eq.compare =
+   fun (Annote { window = w1; adj = adj1; field = f1; _ })
+       (Annote { window = w2; adj = adj2; field = f2; _ }) ->
+    match Modality.compare w1 w2 with
+    | Neq -> Neq
+    | Eq -> (
+        match (Modalcell.compare_adjunction adj1 adj2, Field.equal f1 f2) with
+        | Eq, Eq -> Eq
+        | _ -> Neq)
+end
+
+module SplitAnnotations = Path.Make (SplitAnnote)
+
+module SplitAnnotator = struct
+  module Param = D
+  module Dom = SplitAnnote
+  module Cod = TEntry
+  module Obj = MatchAnnotator.Obj
+
+  (* The dimension of the split is not filtered, while the resulting variables are annotated by the composite of the window with the right adjoint. *)
+  type (_, _, _, _, _, _, _) t =
+    | Annotate : {
+        name : string;
+        window : ('dom, 'window, 'mode) Modality.t;
+        adj : ('dom, 'f, 'g, 'gdom) Modalcell.adjunction;
+        field : D.zero Field.t;
+        label : string option;
+        comp : ('gdom, 'g, 'dom, 'window, 'mode, 'wg) Modality.comp;
+      }
+        -> ('n, 'mode, 'window * 'g, 'mode, 'mode, ('wg, 'n) dim_entry, 'mode) t
+
+  type (_, _, _, _) exists =
+    | Exists : ('param, 'a, 'm, 'b, 'x, 'n, 'y) t -> ('param, 'a, 'm, 'b) exists
+
+  let dom : type param a m b x n y. (param, a, m, b, x, n, y) t -> (a, m, b) Dom.t =
+   fun (Annotate { name; window; adj; field; label; comp = _ }) ->
+    Annote { name; window; adj; field; label }
+
+  let cod : type param a m b x n y. param Param.t -> (param, a, m, b, x, n, y) t -> (x, n, y) Cod.t
+      =
+   fun n (Annotate { window; comp; _ }) -> Dim (n, Modality.comp_out window comp)
+
+  let src : type param a m b x n y. (param, a, m, b, x, n, y) t -> (param, a, x) Obj.t =
+   fun (Annotate { window; _ }) -> Eq (Modality.tgt window)
+
+  let tgt : type param a m b x n y. (param, a, m, b, x, n, y) t -> (param, b, y) Obj.t =
+   fun (Annotate { window; _ }) -> Eq (Modality.tgt window)
+
+  let exists : type param a m b. param Param.t -> (a, m, b) Dom.t -> (param, a, m, b) exists =
+   fun _ (Annote { name; window; adj; field; label }) ->
+    let (Comp comp) = Modality.comp (Modalcell.adj_right adj) in
+    Exists (Annotate { name; window; adj; field; label; comp })
+
+  let uniq : type param a m b x1 n1 y1 x2 n2 y2.
+      (param, a, m, b, x1, n1, y1) t ->
+      (param, a, m, b, x2, n2, y2) t ->
+      (x1 * n1 * y1, x2 * n2 * y2) Eq.t =
+   fun (Annotate { window = w1; adj = adj1; comp = c1; _ })
+       (Annotate { window = w2; adj = adj2; comp = c2; _ }) ->
+    let Eq = Modality.src_uniq w1 w2 in
+    let Eq = Modality.src_uniq (Modalcell.adj_right adj1) (Modalcell.adj_right adj2) in
+    let Eq = Modality.comp_uniq c1 c2 in
+    Eq
+end
+
+module SplitAnnotate = Path.Fmap2 (SplitAnnote) (TEntry) (SplitAnnotator)
 
 (* Insertions and permutations.  We only allow inserting and permuting dimensions in between locks; this makes sense because dimensions are all endomorphisms in this free category. *)
 

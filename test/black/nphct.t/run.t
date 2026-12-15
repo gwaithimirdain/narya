@@ -3,6 +3,9 @@ not degenerated in the contexts of higher fields, so field types can refer to it
 directly, and its instances construct and project as expected.
 
   $ narya -v nphct.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant ♭√ defined
   
@@ -60,6 +63,9 @@ of type Type⁽ᵉ⁾ A.0 A.1, which is not a Type.
   [1]
 
   $ narya -v param_sqrt.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+  
    ￫ info[I0000]
    ￮ constant eq defined
   

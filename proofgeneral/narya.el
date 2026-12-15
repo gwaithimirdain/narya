@@ -538,6 +538,22 @@ handling in Proof General."
                     (byte-to-position (+ cmd-start-bytes end-byte)))))))
             ;; We nil it out so that subsequent invisible commands won't see it.
             (setq narya-current-error-start nil))
+          ;; An "option" command that disagrees with a type theory fixed
+          ;; by commands that have since been retracted (or failed) can
+          ;; only succeed after restarting Narya, so we offer to do that.
+          ;; Other errors from "option" commands, such as a misplaced or
+          ;; second one, wouldn't be fixed by restarting.  We ask from a
+          ;; timer, since we are in a process filter here.
+          (when (string-match-p "error\\[E2327\\]" string)
+            (run-with-timer
+             0 nil
+             (lambda ()
+               (when (and (proof-shell-live-buffer)
+                          (not proof-shell-exit-in-progress)
+                          (y-or-n-p "The type theory can only be changed by restarting Narya.  Restart it? "))
+                 (narya-clear-error-highlights)
+                 (proof-shell-exit t)
+                 (message "Narya restarted: process the buffer again")))))
           (narya-display-response flags (substring string rstart rend)))
       ;; If no errors, proceed with normal processing.
       ;; Check for the goals marker in the output, setting positions to slice
@@ -837,15 +853,120 @@ shown with this response after all, by the advice
 (define-advice proof-retract-target
     (:around (orig target undo-action displayflags) narya-options)
   (cond
-   ((not (and (eq proof-assistant-symbol 'narya)
-              (cl-some (lambda (ovl) (narya-option-command-p (overlay-get ovl 'cmd)))
-                       (overlays-in (span-start target) (proof-unprocessed-begin)))))
+   ((not (eq proof-assistant-symbol 'narya))
     (funcall orig target undo-action displayflags))
    (proof-shell-exit-in-progress nil)
+   ((not (cl-some (lambda (ovl) (narya-option-command-p (overlay-get ovl 'cmd)))
+                  (overlays-in (span-start target) (proof-unprocessed-begin))))
+    (funcall orig target undo-action displayflags))
    ((y-or-n-p "Retracting \"option\" commands requires restarting Narya.  Restart it? ")
     ;; Killing the process removes the locked regions of all buffers.
     (proof-shell-exit t))
    (t (user-error "\"option\" commands can't be retracted without restarting Narya"))))
+
+(defvar-local narya-declined-prog-args nil
+  "The values of `narya-prog-args' the user last declined to reset.
+A list (CURRENT NEW) of its value and the one its local variables give,
+so that `narya-check-prog-args' doesn't ask again about the same ones.")
+
+(defun narya-local-prog-args ()
+  "The value of `narya-prog-args' given by the current buffer's local variables.
+Return (SOURCE . VALUE), where SOURCE is `file' if the file's local
+variables (the -*- line or a Local Variables list) set it, otherwise
+`dir' if directory-local variables set it, otherwise `default' if its
+current local value was set by local variables, and VALUE is the value
+they give it, which for `default' is its global value.  Return nil if
+the local variables don't determine its value, or can't be read."
+  (let ((enable-local-variables
+         (and local-enable-local-variables enable-local-variables))
+        (usable (lambda (spec)
+                  (and spec
+                       (not (memq 'narya-prog-args ignored-local-variables))
+                       (not (member spec ignored-local-variable-values))
+                       (or (not (eq enable-local-variables :safe))
+                           (safe-local-variable-p (car spec) (cdr spec)))
+                       spec))))
+    (when enable-local-variables
+      (condition-case nil
+          (let ((file (and (not (inhibit-local-variables-p))
+                           (funcall usable
+                                    ;; As in `hack-local-variables', a Local
+                                    ;; Variables list overrides the -*- line.
+                                    (assq 'narya-prog-args
+                                          (append (hack-local-variables--find-variables 'no-mode)
+                                                  (hack-local-variables-prop-line 'no-mode))))))
+                (dir (funcall usable
+                              (assq 'narya-prog-args
+                                    (cdr (hack-dir-local--get-variables nil))))))
+            (cond
+             (file (cons 'file (cdr file)))
+             (dir (cons 'dir (cdr dir)))
+             ((assq 'narya-prog-args file-local-variables-alist)
+              (cons 'default (default-value 'narya-prog-args)))))
+        (error nil)))))
+
+(defun narya-check-prog-args ()
+  "Offer to reset `narya-prog-args' if it's stale with respect to local variables.
+This happens if the -*- line or Local Variables list (or the directory
+local variables) has been edited since the file was visited, or the
+variable has been set by hand.  If the user declines, don't ask again
+until one of the values changes."
+  (let ((local (narya-local-prog-args)))
+    (when (and local
+               (not (equal narya-prog-args (cdr local)))
+               (not (equal narya-declined-prog-args
+                           (list narya-prog-args (cdr local)))))
+      (if (y-or-n-p
+           (if (eq (car local) 'default)
+               (format "Local variables no longer set `narya-prog-args'; reset it from %S to %S? "
+                       narya-prog-args (cdr local))
+             (format "%s local variables set `narya-prog-args' to %S, but it is %S.  Reset it? "
+                     (if (eq (car local) 'file) "The file's" "Directory")
+                     (cdr local) narya-prog-args)))
+          (progn
+            (setq file-local-variables-alist
+                  (assq-delete-all 'narya-prog-args file-local-variables-alist))
+            (if (eq (car local) 'default)
+                (kill-local-variable 'narya-prog-args)
+              (setq-local narya-prog-args (cdr local))
+              (push (cons 'narya-prog-args (cdr local)) file-local-variables-alist))
+            (setq narya-declined-prog-args nil))
+        (setq narya-declined-prog-args (list narya-prog-args (cdr local)))))))
+
+;; Narya can only talk to ProofGeneral when given "-proofgeneral", so we
+;; make sure it is, even if `narya-prog-args' has been set (perhaps by
+;; local variables) without it.  We add it only while starting Narya,
+;; rather than changing the variable, which would then disagree with the
+;; local variables that set it (see `narya-check-prog-args').
+(define-advice proof-shell-start
+    (:around (orig &rest args) narya-proofgeneral-flag)
+  (if (and (eq proof-assistant-symbol 'narya)
+           (not (member "-proofgeneral" narya-prog-args)))
+      (let ((narya-prog-args (cons "-proofgeneral" narya-prog-args)))
+        (apply orig args))
+    (apply orig args)))
+
+;; Each buffer may need Narya started differently: its "option" command
+;; fixes the type theory, which a previous buffer may already have fixed
+;; differently (or a query fixed with the default options), and
+;; `narya-prog-args' may be set locally.  So activating scripting in a
+;; buffer restarts Narya if it's running, after checking that
+;; `narya-prog-args' agrees with the local variables.  Killing Narya
+;; deactivates scripting in the previously active buffer, retracting it
+;; without telling Narya (see above), as PG would have done anyway
+;; because of `proof-no-fully-processed-buffer'.  Then
+;; `proof-activate-scripting' starts a new Narya.
+(define-advice proof-activate-scripting
+    (:before (&rest _) narya-restart)
+  (when (and (eq proof-assistant-symbol 'narya)
+             (eq proof-buffer-type 'script)
+             (not (eq (current-buffer) proof-script-buffer))
+             (not proof-shell-exit-in-progress))
+    (when (and (proof-shell-live-buffer) proof-shell-busy)
+      (error "Proof process busy!"))
+    (narya-check-prog-args)
+    (when (proof-shell-live-buffer)
+      (proof-shell-exit t))))
 
 ;; Interactive commands
 

@@ -540,11 +540,10 @@ let rec normalize : type x m n y. (x, m, n, y) nf -> (x, m, n, y) nf =
       | Some Eq -> normalize x
       | None -> Nf_vcomp (normalize x, w))
 
-let rec nf_name : type x m n y. (x, m, n, y) nf -> string list list -> string list list =
- fun x names ->
-  match x with
-  | Nf_id _ -> names
-  | Nf_vcomp (x, n) -> nf_name x (necklace_name n Nil [] :: names)
+(* The names of the necklaces of a normal form, innermost (first applied) first.  In Nf_vcomp (x, n) the necklace n is applied before x. *)
+let rec nf_name : type x m n y. (x, m, n, y) nf -> string list list = function
+  | Nf_id _ -> []
+  | Nf_vcomp (x, n) -> necklace_name n Nil [] :: nf_name x
 
 let name : type a m n b. (a, m, n, b) t -> string list list =
- fun x -> nf_name (normalize (pre_nf x)) []
+ fun x -> nf_name (normalize (pre_nf x))
