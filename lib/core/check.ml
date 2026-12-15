@@ -2905,7 +2905,30 @@ and check_or_synth_split_unrefined : type mode a ac b p.
   let newctx = Ctx.permute_raw newctx perm in
   let status, split =
     split_status_and_term window plus_lock tms annotate comp id_perm None status None in
-  let tm, ty = check_or_synth_unrefined_body ?synthed status ctx newctx body ty in
+  (* Now we check or synthesize the body in the context extended by its new variables. *)
+  let tm, (ty : ((mode, kinetic) value, p) Perhaps.not) =
+    match (ty, body) with
+    (* When checking, a failing body becomes a failed term, its error reported as mortal, so that the caller's check_highers still runs.  When synthesizing we can't do this, since the type of the match is that of the body. *)
+    | Some ty, _ ->
+        ( ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
+            check status newctx body ty ),
+          Not_some )
+    | None, { value = Synth sbody; loc } ->
+        (* A synthesized type is only valid for the whole match if it doesn't depend on the new variables, which we check by reading it back into the original context as soon as it is known, as for a synthesizing branch of a match against a datatype (see synth_nondep_match). *)
+        let synthed sty =
+          ( Reporter.try_with ~fatal:(fun d ->
+                match d.message with
+                | No_such_level _ ->
+                    fatal ?loc:d.explanation.loc
+                      (Invalid_synthesized_type
+                         ("synthesizing body of match against a tuple pattern", PVal (newctx, sty)))
+                | _ -> fatal_diagnostic d)
+          @@ fun () -> ignore (readback_val ctx sty) );
+          Option.iter (fun f -> f sty) synthed in
+        let sbody, sty = synth ~synthed status newctx { value = sbody; loc } in
+        (sbody, Not_none sty)
+    | None, _ -> fatal (Nonsynthesizing "match against a tuple pattern with nonsynthesizing body")
+  in
   (split tm, ty)
 
 (* Update the status for a split, given the data of its single branch and its body, and also return a function that builds the final split after the body is checked. *)
@@ -3246,37 +3269,6 @@ and check_highers : bool ref located list -> unit =
   List.iter
     (fun b -> if not !(b.value) then mortal ?loc:b.loc (Zero_dimensional_cube_abstraction "match"))
     highers
-
-(* Check the body of a match against a tuple pattern that doesn't refine anything, in the context extended by its new variables, against the same type as the match, or synthesize its type.  In the latter case, the type is only valid for the whole match if it doesn't depend on the new variables, which we check by reading it back into the original context as soon as it is known, as for a synthesizing branch of a match against a datatype (see synth_nondep_match). *)
-and check_or_synth_unrefined_body : type mode a b ab ec p.
-    ?synthed:((mode, kinetic) value -> unit) ->
-    (mode, ec, potential) status ->
-    (mode, a, b) Ctx.t ->
-    (mode, ab, ec) Ctx.t ->
-    ab check located ->
-    ((mode, kinetic) value, p) Perhaps.t ->
-    (mode, ec, potential) term * ((mode, kinetic) value, p) Perhaps.not =
- fun ?synthed status ctx newctx body ty ->
-  match (ty, body) with
-  (* When checking, a failing body becomes a failed term, its error reported as mortal, so that the caller's check_highers still runs.  When synthesizing we can't do this, since the type of the match is that of the body. *)
-  | Some ty, _ ->
-      ( ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
-          check status newctx body ty ),
-        Not_some )
-  | None, { value = Synth sbody; loc } ->
-      let synthed sty =
-        ( Reporter.try_with ~fatal:(fun d ->
-              match d.message with
-              | No_such_level _ ->
-                  fatal ?loc:d.explanation.loc
-                    (Invalid_synthesized_type
-                       ("synthesizing body of match against a tuple pattern", PVal (newctx, sty)))
-              | _ -> fatal_diagnostic d)
-        @@ fun () -> ignore (readback_val ctx sty) );
-        Option.iter (fun f -> f sty) synthed in
-      let sbody, sty = synth ~synthed status newctx { value = sbody; loc } in
-      (sbody, Not_none sty)
-  | None, _ -> fatal (Nonsynthesizing "match against a tuple pattern with nonsynthesizing body")
 
 and make_match_status : type dom window mode annotations a am b ab c n x y z.
     (mode, a, potential) status ->
