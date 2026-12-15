@@ -2770,10 +2770,8 @@ and check_split : type mode a c ac b.
   let unrefined reason =
     Option.iter (emit ?loc:tm.loc) reason;
     let (Wrap window) = get_window (Ctx.mode ctx) window in
-    let ctm, Not_some =
-      split_unrefined_prepared status ctx body
-        (prepare_split ctx window tm labels xs cube)
-        (Some motive) in
+    let prepared = prepare_split ctx window tm labels xs cube in
+    let ctm, Not_some = check_or_synth_split_unrefined status ctx body prepared (Some motive) in
     ctm in
   let wont_refine reason = unrefined (Some (Split_wont_refine reason)) in
   let result =
@@ -2862,7 +2860,7 @@ and check_split_var : type mode dom window a c ac b.
       emit ?loc:tm.loc
         (Split_wont_refine
            "no context permutation: maybe a non-variable face depends on a variable face");
-      let ctm, Not_some = split_unrefined_prepared status ctx body prepared (Some motive) in
+      let ctm, Not_some = check_or_synth_split_unrefined status ctx body prepared (Some motive) in
       ctm
   | Bind_some { checked_perm; oldctx; newctx } ->
       let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
@@ -2874,8 +2872,8 @@ and check_split_var : type mode dom window a c ac b.
         ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
           check status newctx body newty )
 
-(* A split that doesn't refine anything, once its discriminee has been synthesized (see prepare_split).  Only the top faces of the new cubes of variables are free, their boundaries being let-bound to the projections of the boundary of the discriminee, as for an explicit motive (see synth_dep_split); and the body is checked in the context extended by them against the same type, or synthesizes a type that mustn't depend on them (see check_or_synth_unrefined_body). *)
-and split_unrefined_prepared : type mode a ac b p.
+(* A split that doesn't refine anything, once its discriminee has been synthesized (see prepare_split).  Only the top faces of the new cubes of variables are free, their boundaries being let-bound to the projections of the boundary of the discriminee, as for an explicit motive (see synth_dep_split); and the body is checked in the context extended by them against the same type, or synthesizes a type that mustn't depend on them. *)
+and check_or_synth_split_unrefined : type mode a ac b p.
     ?synthed:((mode, kinetic) value -> unit) ->
     (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
@@ -5211,10 +5209,9 @@ and synth : type mode a b s.
         let result =
           Option.iter (emit ?loc:tm.loc) sort;
           let (Wrap window) = get_window (Ctx.mode ctx) window in
+          let prepared = prepare_split ctx window tm labels xs cube in
           let ctm, Not_none ety =
-            split_unrefined_prepared ?synthed status ctx body
-              (prepare_split ctx window tm labels xs cube)
-              None in
+            check_or_synth_split_unrefined ?synthed status ctx body prepared None in
           (ctm, ety) in
         check_highers highers;
         result
