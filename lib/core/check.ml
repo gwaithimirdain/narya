@@ -3071,7 +3071,7 @@ and prepare_split : type mode dom window a b c ac.
       | Some mn ->
           let m = cod_left_ins ins in
           (match (cube, D.compare_zero m) with
-          | `Normal loc, Pos _ -> fatal ?loc (Noncube_abstraction_in_higher_dimensional_match m)
+          | `Normal loc, Pos _ -> mortal ?loc (Noncube_abstraction_in_higher_dimensional_match m)
           | `Cube bs, Pos _ -> List.iter (fun b -> b.value := true) bs
           | _, Zero -> ());
           (* A modal field whose left adjoint is nonparametric disappears at the faces whose dimensions it filters, such as the top face of a higher-dimensional split, but not at others, such as the vertices.  So the pattern must include it, and at the faces where it disappears, the cube of new variables for it is missing (see Value.Binding) and the tuples of the new variables omit it. *)
