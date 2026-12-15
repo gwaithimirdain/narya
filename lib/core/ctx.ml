@@ -71,7 +71,7 @@ let bindings_entry : type dom modality mode f n b bb.
 let variables_entry : type dom modality mode f n b bb.
     (dom, modality, mode, f, n, b, bb) entry -> n variables = function
   | { vis = Vis { dim; plusdim; names; _ }; _ } -> Variables (dim, plusdim, names)
-  | { vis = Invis { name }; bindings; _ } ->
+  | { vis = Invis { name; _ }; bindings; _ } ->
       singleton_variables (CubeOf.dim bindings) (`Anon (invis_hints name bindings))
 
 (* Test whether a cube of bindings has a missing face (see Value.Binding), and so can't be abstracted over or applied to. *)
@@ -191,12 +191,13 @@ module Ordered = struct
 
   let invis : type dom modality mode a b n.
       ?name:string ->
+      ?id:int ->
       (mode, a, b) t ->
       (dom, modality, mode) Modality.t ->
       (n, dom Binding.t) CubeOf.t ->
       (mode, a, (b, (modality, n) dim_entry) snoc) t =
-   fun ?name ctx modality bindings ->
-    Snoc (ctx, { bindings; modality; vis = Invis { name }; vars = Vars }, Zero)
+   fun ?name ?id ctx modality bindings ->
+    Snoc (ctx, { bindings; modality; vis = Invis { name; id }; vars = Vars }, Zero)
 
   let rec raw_length : type mode a b. (mode, a, b) t -> a N.t = function
     | Emp _ -> N.zero
@@ -540,11 +541,32 @@ module Ordered = struct
             match NICubeOf.find_top names with
             | `Named x -> Some x
             | `Anon _ -> None)
-        | true, Invis { name } -> name
+        | true, Invis { name; _ } -> name
         | false, _ -> name_of_level ctx i)
     | Snoc (ctx, { vars = Alias; _ }, _) -> name_of_level ctx i
     | Lock (ctx, _) -> name_of_level ctx i
     | Weaken (ctx, _) -> name_of_level ctx i
+
+  (* An identifier for an invisible cube of variables whose faces show other faces for display (see Value.Binding) that isn't yet used in the context.  These are rare, so we just scan for the largest one in use. *)
+  let rec fresh_display_id : type mode a b. (mode, a, b) t -> int = function
+    | Emp _ -> 0
+    | Snoc (ctx, { bindings; vis; _ }, _) ->
+        let m = ref (fresh_display_id ctx) in
+        (match vis with
+        | Invis { id = Some i; _ } -> m := max !m (i + 1)
+        | Invis { id = None; _ } | Vis _ -> ());
+        CubeOf.miter
+          {
+            it =
+              (fun _ [ b ] ->
+                match Binding.shown_by b with
+                | Some (i, _) -> m := max !m (i + 1)
+                | None -> ());
+          }
+          [ bindings ];
+        !m
+    | Lock (ctx, _) -> fresh_display_id ctx
+    | Weaken (ctx, _) -> fresh_display_id ctx
 
   (* Replace the bindings of some free variables, at a given mode, by given ones, keeping everything else.  The result is not a well-formed context in general, since the new bindings needn't be the variables they replace: it is only for evaluating terms in, to substitute values for those variables. *)
   let rec replace_bindings : type mode dmode a b.
@@ -653,7 +675,7 @@ module Ordered = struct
                D.plus_out dim plusdim,
                filter_entry "Ctx.lam" entry,
                tree ))
-    | Snoc (ctx, ({ bindings; vis = Invis { name }; vars = Vars; _ } as entry), _)
+    | Snoc (ctx, ({ bindings; vis = Invis { name; _ }; vars = Vars; _ } as entry), _)
       when all_free bindings ->
         let hints = invis_hints name bindings in
         lam ctx
@@ -833,8 +855,8 @@ let vis_fields (Permute { perm; level; ctx }) xs vars fields fplus af =
       ctx = Ordered.vis_fields ctx xs vars fields fplus bf;
     }
 
-let invis ?name (Permute { perm; level; ctx }) modality vars =
-  Permute { perm; level = level + 1; ctx = Ordered.invis ?name ctx modality vars }
+let invis ?name ?id (Permute { perm; level; ctx }) modality vars =
+  Permute { perm; level = level + 1; ctx = Ordered.invis ?name ?id ctx modality vars }
 
 type (_, _, _, _, _) locked =
   | Locked :
@@ -888,6 +910,7 @@ let lookup (Permute { perm; ctx; _ }) i = Ordered.lookup ctx (N.perm_apply perm 
 let find_level (Permute { ctx; _ }) x = Ordered.find_level ctx x
 let level_has_fields (Permute { ctx; _ }) x = Ordered.level_has_fields ctx x
 let name_of_level (Permute { ctx; _ }) x = Ordered.name_of_level ctx x
+let fresh_display_id (Permute { ctx; _ }) = Ordered.fresh_display_id ctx
 
 let replace_bindings (Permute { perm; level; ctx }) dmode tbl =
   Permute { perm; level; ctx = Ordered.replace_bindings ctx dmode tbl }

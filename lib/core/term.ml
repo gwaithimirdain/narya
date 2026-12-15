@@ -344,7 +344,11 @@ module rec Term : sig
         -> ('mode, 'atgt, 'n, 'b) env
 
   and ('mode, 'b) binding =
-    | Known of { ty : ('mode, 'b, kinetic) term; tm : ('mode, 'b, kinetic) term option }
+    | Known of {
+        ty : ('mode, 'b, kinetic) term;
+        tm : ('mode, 'b, kinetic) term option;
+        shown_by : (int * any_sface) option;
+      }
     | Missing of Reporter.Code.t
 
   and (_, _) has_fields =
@@ -377,6 +381,7 @@ module rec Term : sig
     | Invis : {
         hints : hints;
         name : string option;
+        id : int option;
       }
         -> ('dom, 'modality, 'mode, 'b, 'bm, N.zero, 'n) visibility
 
@@ -760,7 +765,11 @@ end = struct
 
   (* A binding in a termctx is usually known, with a type and possibly a value (if it is let-bound).  It can also be missing: a face of a cube of variables that doesn't exist (see Value.Binding), with the error to report if it is accessed. *)
   and ('mode, 'b) binding =
-    | Known of { ty : ('mode, 'b, kinetic) term; tm : ('mode, 'b, kinetic) term option }
+    | Known of {
+        ty : ('mode, 'b, kinetic) term;
+        tm : ('mode, 'b, kinetic) term option;
+        shown_by : (int * any_sface) option;
+      }
     | Missing of Reporter.Code.t
 
   and (_, _) has_fields =
@@ -795,6 +804,7 @@ end = struct
     | Invis : {
         hints : hints;
         name : string option;
+        id : int option;
       }
         -> ('dom, 'modality, 'mode, 'b, 'bm, N.zero, 'n) visibility
 
@@ -1078,7 +1088,7 @@ module Termctx = struct
     Permute (Insert (p, Top), ctx)
 
   let ext (Permute (p, ctx)) al xs ty =
-    let ctx = ordered_ext_let ctx al xs (Known { ty; tm = None }) in
+    let ctx = ordered_ext_let ctx al xs (Known { ty; tm = None; shown_by = None }) in
     Permute (Insert (p, Top), ctx)
 
   let rec ordered_mode : type mode a b. (mode, a, b) ordered_termctx -> mode Mode.t = function

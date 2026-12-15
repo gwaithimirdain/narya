@@ -60,12 +60,20 @@ module rec Value : sig
   module Binding : sig
     type 'mode t
 
-    val make : ?dirt:Positivity.recursion -> level option -> 'mode Value.normal -> 'mode t
+    val make :
+      ?dirt:Positivity.recursion ->
+      ?shown_by:int * any_sface ->
+      level option ->
+      'mode Value.normal ->
+      'mode t
+
     val level : 'mode t -> level option
     val value : 'mode t -> 'mode Value.normal
     val value_opt : 'mode t -> 'mode Value.normal option
     val dirt : 'mode t -> Positivity.recursion
     val set_dirt : 'mode t -> Positivity.recursion -> unit
+    val shown_by : 'mode t -> (int * any_sface) option
+    val set_shown_by : 'mode t -> (int * any_sface) option -> unit
     val unknown : unit -> 'mode t
     val specify : 'mode t -> level option -> 'mode Value.normal -> unit
     val delay : 'mode t -> 'mode t
@@ -87,7 +95,11 @@ module rec Value : sig
       | Vis :
           ('dom, 'modality, 'mode, 'b, 'bm, 'm, 'n, 'mn, 'f1, 'f2, 'f, 'fldty) vis_data
           -> ('dom, 'modality, 'mode, 'f, 'mn) visibility
-      | Invis : { name : string option } -> ('dom, 'modality, 'mode, N.zero, 'n) visibility
+      | Invis : {
+          name : string option;
+          id : int option;
+        }
+          -> ('dom, 'modality, 'mode, N.zero, 'n) visibility
   end
 
   module Ordered_ctx : sig
@@ -348,9 +360,14 @@ end = struct
       | Delayed of level option * 'mode Value.normal
       | Missing of Reporter.Code.t
 
-    type 'mode t = { state : 'mode state ref; mutable dirt : Positivity.recursion }
+    (* A face of a cube of variables can also be marked, for display only, as being shown by the face of an invisible cube with a given identifier, such as a face of a cube variable that a split has rebound to a face of the cube of new variables for the boundary of its discriminee (see Check.split_boundary_ctx).  The face is that face of the invisible cube, which is compared structurally, as faces are when they are keys of hash tables. *)
+    type 'mode t = {
+      state : 'mode state ref;
+      mutable dirt : Positivity.recursion;
+      mutable shown_by : (int * any_sface) option;
+    }
 
-    let make ?(dirt = `Nonrecursive) i x = { state = ref (Known (i, x)); dirt }
+    let make ?(dirt = `Nonrecursive) ?shown_by i x = { state = ref (Known (i, x)); dirt; shown_by }
 
     let level b =
       match !(b.state) with
@@ -370,9 +387,11 @@ end = struct
 
     let dirt b = b.dirt
     let set_dirt b d = b.dirt <- d
-    let unknown () = { state = ref Unknown; dirt = `Nonrecursive }
+    let shown_by b = b.shown_by
+    let set_shown_by b s = b.shown_by <- s
+    let unknown () = { state = ref Unknown; dirt = `Nonrecursive; shown_by = None }
     let specify b i x = b.state := Known (i, x)
-    let missing e = { state = ref (Missing e); dirt = `Nonrecursive }
+    let missing e = { state = ref (Missing e); dirt = `Nonrecursive; shown_by = None }
 
     let missing_code b =
       match !(b.state) with
@@ -384,7 +403,8 @@ end = struct
     let delay b =
       match !(b.state) with
       | Missing _ -> b
-      | Known _ | Unknown | Delayed _ -> { state = ref (Delayed (level b, value b)); dirt = b.dirt }
+      | Known _ | Unknown | Delayed _ ->
+          { state = ref (Delayed (level b, value b)); dirt = b.dirt; shown_by = b.shown_by }
 
     let force b =
       match !(b.state) with
@@ -405,7 +425,11 @@ end = struct
       | Vis :
           ('dom, 'modality, 'mode, 'b, 'bm, 'm, 'n, 'mn, 'f1, 'f2, 'f, 'fldty) vis_data
           -> ('dom, 'modality, 'mode, 'f, 'mn) visibility
-      | Invis : { name : string option } -> ('dom, 'modality, 'mode, N.zero, 'n) visibility
+      | Invis : {
+          name : string option;
+          id : int option;
+        }
+          -> ('dom, 'modality, 'mode, N.zero, 'n) visibility
   end
 
   (* An ordered context: a context without a permutation of its raw indices.  See Ctx for more explanation.  We define this in a submodule so that it can be included later in Ctx.Ordered. *)

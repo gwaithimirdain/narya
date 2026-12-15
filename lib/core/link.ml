@@ -227,7 +227,8 @@ and entry : type dom modality mode bb bm f mn b.
         map =
           (fun _ [ (b : (dom, bm) binding) ] : (dom, bm) binding ->
             match b with
-            | Known { ty; tm } -> Known { ty = term f ty; tm = Option.map (term f) tm }
+            | Known { ty; tm; shown_by } ->
+                Known { ty = term f ty; tm = Option.map (term f) tm; shown_by }
             | Missing e -> Missing e);
       }
       [ e.bindings ] in

@@ -419,7 +419,7 @@ let rec of_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> b t = func
             (Field.to_string f, x))
           (Bwv.to_bwd fields) in
       { ctx = Snoc (ctx, Variables (dim, plusdim, vars), fields); used = !used; hidden; aliases }
-  | Snoc (ctx, { bindings; vis = Invis { name }; vars = Vars; _ }, _) ->
+  | Snoc (ctx, { bindings; vis = Invis { name; _ }; vars = Vars; _ }, _) ->
       (* Invisible variables are anonymous unless named, but we can still give them hints from their types. *)
       snd
         (add_cube (CubeOf.dim bindings) (of_ordered_ctx ctx)

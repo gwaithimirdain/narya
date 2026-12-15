@@ -2153,7 +2153,7 @@ let eval_bindings : type dom modality mode a b bb n bm.
           (fun fa [ (b : (dom, bm) binding); vb ] ->
             match b with
             | Missing _ -> ()
-            | Known { ty = cty; tm = ctm } ->
+            | Known { ty = cty; tm = ctm; shown_by } ->
                 (* Unlike in dom_vars, we don't need to instantiate the types, since their instantiations should have been preserved by readback and will reappear correctly here. *)
                 let ety = eval_term (Ctx.Ordered.env tempctx) cty in
                 let level = (i, !j) in
@@ -2169,7 +2169,8 @@ let eval_bindings : type dom modality mode a b bb n bm.
                         { tm = eval_term (Ctx.Ordered.env tempctx) ctm; ty = Lazy.from_val ety } )
                 in
                 Hashtbl.add argtbl (SFace_of fa) v;
-                Ctx.Binding.specify vb lvl v);
+                Ctx.Binding.specify vb lvl v;
+                Ctx.Binding.set_shown_by vb shown_by);
       }
       [ cbs; vbs ] in
   vbs
@@ -2183,7 +2184,7 @@ let eval_entry : type dom modality mode a b bb f n bm.
   let bindings = eval_bindings vars ctx modality plus_lock bindings in
   match vis with
   | Vis v -> { modality; bindings; vis = Vis v; vars }
-  | Invis { name; _ } -> { modality; bindings; vis = Invis { name }; vars }
+  | Invis { name; id; _ } -> { modality; bindings; vis = Invis { name; id }; vars }
 
 let rec eval_ordered_ctx : type mode a b. (mode, a, b) ordered_termctx -> (mode, a, b) Ctx.Ordered.t
     = function

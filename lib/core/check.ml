@@ -687,8 +687,9 @@ let split_boundary_ctx : type mode dom window a b bw m n mn.
     (m, level option) CubeOf.t ->
     (level, unit) Hashtbl.t ->
     (level, dom normal) Hashtbl.t ->
+    (level, int * any_sface) Hashtbl.t ->
     (mode, dom, window, bw, a, b, mn) split_boundary_ctx =
- fun ctx window plus_lock level mn faces free seen new_vals ->
+ fun ctx window plus_lock level mn faces free seen new_vals shown ->
   (* The cubes of variables containing faces of the discriminee that are rebound. *)
   let entries = ref [] in
   CubeOf.miter
@@ -724,6 +725,8 @@ let split_boundary_ctx : type mode dom window a b bw m n mn.
     let slctx = Ctx.lock_to (Ctx.replace_bindings ctx (Modality.src window) tbl) window plus_lock in
     let subst_val v = eval_term (Ctx.env slctx) (readback_val lctx v) in
     let ylevel = Ctx.level ctx in
+    (* The rebound faces are shown, for display, by the corresponding faces of the new cube (see Value.Binding). *)
+    let id = Ctx.fresh_display_id ctx in
     let j = ref 0 in
     let missing = Code.Anomaly "missing face of split boundary" in
     let results =
@@ -741,6 +744,7 @@ let split_boundary_ctx : type mode dom window a b bw m n mn.
                     let v = { tm = var window lvl ty; ty = Lazy.from_val ty } in
                     Binding.specify (Hashtbl.find tbl l) None v;
                     Hashtbl.add new_vals l v;
+                    Hashtbl.add shown l (id, Any_sface fab);
                     (v, Binding.make (Some lvl) v, Some (readback_nf lctx nf))
                 | None ->
                     ({ tm = subst_val nf.tm; ty = Lazy.from_val ty }, Binding.missing missing, None));
@@ -751,7 +755,7 @@ let split_boundary_ctx : type mode dom window a b bw m n mn.
     let tms = CubeOf.mmap { map = (fun _ [ (_, _, t) ] -> t) } [ results ] in
     let name = Ctx.name_of_level ctx level in
     Split_boundary_ctx
-      { ctx = Ctx.invis ?name ctx window bindings; boundary = Boundary { name; tms }; faces }
+      { ctx = Ctx.invis ?name ~id ctx window bindings; boundary = Boundary { name; tms }; faces }
 
 (* Whether the window modality of a match against a variable, if given, is the variable's modal annotation, as it must be for the match to refine.  If not, the match falls back to a non-refining one, whose discriminee is synthesized in the context locked by the window, which succeeds if there is a unique key relating the annotation to the window. *)
 let window_is_annotation : type mode a b dom modality.
@@ -2813,7 +2817,7 @@ and check_var_match : type dom modality mode a b bm.
                                 [ vs; cs ])
                             [ index_vars; indices ];
                           (* Now we let-bind the match variable to the constructor applied to these new variables, the "index_vars" to the index values, and the inst_vars to the boundary constructor values.  The operation bind_some automatically substitutes these new values into the types and values of other variables in the context, and reorders it if necessary so that each variable only depends on previous ones. *)
-                          match Bindsome.bind_some (ctxmode, new_vals) newctx with
+                          match Bindsome.bind_some (ctxmode, new_vals, Hashtbl.create 1) newctx with
                           | None -> fatal (Anomaly "no consistent permutation of context")
                           | Bind_some { checked_perm; oldctx; newctx } -> (
                               (* The type of the match must be specialized in the branches by substituting different constructors for the match variable, as well as the index values for the index variables, and lower-dimensional versions of each constructor for the instantiation variables.  Thus, we readback-eval this type into the new context, to obtain the type at which the branch body will be checked. *)
@@ -3010,9 +3014,10 @@ and check_split_var : type mode dom window a c ac b.
       }
       [ recfaces ] in
   let new_vals = Hashtbl.create 10 in
+  let shown = Hashtbl.create 10 in
   (* If necessary, we first bind new variables for faces of the boundary that aren't split. *)
   let (Split_boundary_ctx { ctx = bctx; boundary; faces }) =
-    split_boundary_ctx ctx window plus_lock level mn faces free seen new_vals in
+    split_boundary_ctx ctx window plus_lock level mn faces free seen new_vals shown in
   (* We build the new cubes of variables, with the given faces free, and rebind the free faces to the tuples of the corresponding faces of the new cubes. *)
   let (Ext_field_cubes { ctx = newctx; values; annotate; comp }) =
     ext_field_cubes bctx window env mn faces
@@ -3028,7 +3033,7 @@ and check_split_var : type mode dom window a c ac b.
           | Some level -> Hashtbl.add new_vals level { tm = field_tuple values fa; ty = nf.ty });
     }
     [ free; recfaces ];
-  match Bindsome.bind_some (Modality.src window, new_vals) newctx with
+  match Bindsome.bind_some (Modality.src window, new_vals, shown) newctx with
   | None ->
       emit ?loc:tm.loc
         (Split_wont_refine "a boundary face that isn't a variable depends on one that is");

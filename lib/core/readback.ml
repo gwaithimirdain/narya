@@ -1336,7 +1336,7 @@ and readback_entry : type mode a x ax b bb dom modality n.
                   | Some _ -> None
                   | None -> Some (readback_nf lctx nf) in
                 Binding.force d;
-                (Known { tm; ty } : (dom, _) binding));
+                (Known { tm; ty; shown_by = Binding.shown_by b } : (dom, _) binding));
       }
       [ bindings; delayed ] in
   Readback_entry (plus_lock, lctx, bindings)
@@ -1363,7 +1363,7 @@ and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a
               fields in
           let vis = Vis { dim; plusdim; names; hasfields; fields; fplus } in
           Ext (rest, { plus_lock; bindings; vis; vars }, af)
-      | Invis { name } ->
+      | Invis { name; id } ->
           (* Invisible variables are anonymous unless named, but we can still record display hints from their types, since after readback the types are terms and the hints can no longer be computed on demand.  Since this only affects display, if anything goes wrong computing the type we just skip the hints (though internal errors are still reported). *)
           let hints =
             match name with
@@ -1371,7 +1371,7 @@ and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a
             | None ->
                 Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
                 View.hints_of_ty (Lazy.force (Lazy.force top).ty) in
-          Ext (rest, { plus_lock; bindings; vis = Invis { hints; name }; vars }, af))
+          Ext (rest, { plus_lock; bindings; vis = Invis { hints; name; id }; vars }, af))
   | Lock (ctx, lock) -> Lock (readback_ordered_ctx ctx, lock)
   | Weaken (ctx, code) -> Weaken (readback_ordered_ctx ctx, code)
 

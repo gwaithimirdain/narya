@@ -62,13 +62,15 @@ module Nbwd = Flatten.Dom
 
 (* The caller of bind_some passes it a hashtable associating level variables to the normals to which they are to be re-bound.  Normals are parametrized by mode, and all the variables to be re-bound are always at the same mode.  But they might start out behind some locks in the context, so we need to check when doing the rebinding that the modes agree; hence we store the mode along with the hashtable. *)
 
-type 'mode var_binder = 'mode Mode.t * (level, 'mode normal) Hashtbl.t
+(* The caller can also mark some of the re-bound variables as shown, for display, by the faces of an invisible cube (see Value.Binding). *)
+type 'mode var_binder =
+  'mode Mode.t * (level, 'mode normal) Hashtbl.t * (level, int * any_sface) Hashtbl.t
 
-let bind_var : type bindmode mode. bindmode var_binder -> level -> mode Mode.t -> mode normal option
-    =
- fun (bindmode, vars) lvl mode ->
+let bind_var : type bindmode mode.
+    bindmode var_binder -> level -> mode Mode.t -> (mode normal * (int * any_sface) option) option =
+ fun (bindmode, vars, shown) lvl mode ->
   match Mode.compare bindmode mode with
-  | Eq -> Hashtbl.find_opt vars lvl
+  | Eq -> Option.map (fun v -> (v, Hashtbl.find_opt shown lvl)) (Hashtbl.find_opt vars lvl)
   | Neq -> None
 
 module Ordered = struct
@@ -260,18 +262,21 @@ module Ordered = struct
                     | Some newnf ->
                         (* Now we allow this variable to be used when reading back other variables, and specify the newly evaluated version to be used in the new context. *)
                         Binding.force oldb;
-                        Binding.specify newb None newnf
+                        Binding.specify newb None newnf;
+                        Binding.set_shown_by newb (Binding.shown_by b)
                     | None -> raise_notrace Short_circuit)
                 | Some old_level -> (
                     (* For variables that were not let-bound in the old context, we first check whether we're newly binding them. *)
                     match bind_var binder old_level (Modality.src modality) with
                     (* `Nonbindable means only that the *top* variable is nonbindable. *)
-                    | Some oldnf when bindable = `Bindable || Option.is_none (is_id_sface fa) -> (
+                    | Some (oldnf, shown_by)
+                      when bindable = `Bindable || Option.is_none (is_id_sface fa) -> (
                         (* If so, then the value returned by the binder callback is in the old context, so we readback-eval it and proceed as before. *)
                         match eval_readback_nf ~level ~oldctx ~newctx oldnf with
                         | Some newnf ->
                             Binding.force oldb;
-                            Binding.specify newb None newnf
+                            Binding.specify newb None newnf;
+                            Binding.set_shown_by newb shown_by
                         | None -> raise_notrace Short_circuit)
                     | None -> (
                         (* Otherwise, we readback-eval only its type, and create a new De Bruijn level for the new context. *)
@@ -282,7 +287,8 @@ module Ordered = struct
                             let newnf =
                               { tm = var modality new_level newty; ty = Lazy.from_val newty } in
                             Binding.force oldb;
-                            Binding.specify newb (Some new_level) newnf
+                            Binding.specify newb (Some new_level) newnf;
+                            Binding.set_shown_by newb (Binding.shown_by b)
                         | None -> raise_notrace Short_circuit)
                     | _ -> fatal (Anomaly "attempt to bind variable with field views")));
         }
