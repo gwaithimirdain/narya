@@ -52,7 +52,7 @@ let rename_kind kind defaults slots renamings =
   let names = Dynarray.to_array defaults in
   match renamings with
   | [] -> Ok names
-  | _ when List.compare_lengths slots renamings <> 0 -> Error kind
+  | _ when List.compare_lengths slots renamings <> 0 -> Error (kind, List.length slots)
   | _ ->
       List.iter2 (fun i name -> names.(i) <- name) slots renamings;
       Ok names
@@ -69,7 +69,7 @@ let build modes modalities cells one_char =
   }
 
 (* A complete assignment of names, given the renamings of each kind, or the kinds for which the wrong number of new names is given. *)
-let make ~modes ~modalities ~cells : (t, kind list) Result.t =
+let make ~modes ~modalities ~cells : (t, (kind * int) list) Result.t =
   let { mode_slots; modality_slots; cell_slots } = !slots in
   match
     ( rename_kind `Mode Defaults.modes mode_slots modes,

@@ -96,13 +96,13 @@ let make_names (theory : Modal.Theories.name) modes modalities modalcells transp
   | Error kinds ->
       Error
         (List.map
-           (fun kind ->
-             Printf.sprintf "wrong number of %s names for %s mode theory"
+           (fun (kind, n) ->
+             Printf.sprintf "wrong number of %s names for %s mode theory (need %d)"
                (match kind with
                | `Mode -> "mode"
                | `Modality -> "modality"
                | `Cell -> "modal cell")
-               (Modal.Theories.to_string theory))
+               (Modal.Theories.to_string theory) n)
            kinds)
   | Ok names -> (
       match check_names names modes modalities modalcells transparencies with

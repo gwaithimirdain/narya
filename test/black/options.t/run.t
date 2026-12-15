@@ -611,7 +611,7 @@ transparency for a modality the theory doesn't have, or the wrong number of name
   $ printf '%s\n\f\n' 'option modal ≔ spatial (modalities ≔ a)' 'option modal ≔ spatial' 'axiom A : Type' | narya -proofgeneral | pgfilter
    1 | option modal ≔ spatial (modalities ≔ a)
      ^ invalid type theory options:
-       wrong number of modality names for spatial mode theory
+       wrong number of modality names for spatial mode theory (need 2)
   0 6
    ￮ options set: higher observational type theory, modal ≔ spatial
    ￮ axiom A assumed
@@ -621,7 +621,7 @@ A renaming in a failed command doesn't affect the default names.
   $ printf '%s\n\f\n' 'option modal ≔ spatial (modes ≔ U, modalities ≔ a)' 'option modal ≔ spatial' 'axiom A : Type' 'echo A' | narya -proofgeneral | pgfilter
    1 | option modal ≔ spatial (modes ≔ U, modalities ≔ a)
      ^ invalid type theory options:
-       wrong number of modality names for spatial mode theory
+       wrong number of modality names for spatial mode theory (need 2)
   0 6
    ￮ options set: higher observational type theory, modal ≔ spatial
    ￮ axiom A assumed

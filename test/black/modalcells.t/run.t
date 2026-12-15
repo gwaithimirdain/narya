@@ -21,7 +21,7 @@ Passing the wrong number of modal cell names is an error.
    ￭ command-line exec string
    1 | option modal ≔ adjunction (modalcells ≔ onlyone) echo 1
      ^ invalid type theory options:
-       wrong number of modal cell names for adjunction mode theory
+       wrong number of modal cell names for adjunction mode theory (need 2)
   
   [1]
 
@@ -32,7 +32,7 @@ A locally posetal theory has no nameable cells, so any -modalcells names are rej
    ￭ command-line exec string
    1 | option modal ≔ spatial (modalcells ≔ x) def foo : Type ≔ Type
      ^ invalid type theory options:
-       wrong number of modal cell names for spatial mode theory
+       wrong number of modal cell names for spatial mode theory (need 0)
   
   [1]
 
