@@ -50,6 +50,7 @@ type t
 
 val set_theory_names : trie -> unit
 val include_theory_names : unit -> unit
+val set_gennames : Modal.Gennames.t -> unit
 val resolve : Trie.path -> (Param.data * Param.tag) option
 val modify_export : ?context_export:Param.context -> Param.hook Yuujinchou.Language.t -> unit
 

@@ -270,7 +270,7 @@ type pattern_var =
 (* Extend a name-context by the pattern variables of a match branch, using the names stored in the branch's "annotate" witness (one per argument of the constructor) and the dimensions stored in its "comp" witness.  Returns the extended name-context (for the branch's pre-permutation context) together with the variables in order, for displaying the constructor pattern.  Mirrors Norm.take_args, which does the same for the value environment. *)
 let rec add_match_vars : type n mode annotations a b ab.
     a t ->
-    (n, mode, annotations, mode, mode, b, mode) VarAnnotate.fwd_t ->
+    (n, mode, annotations, mode, mode, b, mode) MatchAnnotate.fwd_t ->
     (mode, b, mode, a, unit, ab) Tctx.bcomp ->
     ab t * pattern_var list =
  fun names annotate comp ->
@@ -284,6 +284,20 @@ let rec add_match_vars : type n mode annotations a b ab.
       let x, names = add_boundary m names bdry in
       let names, xs = add_match_vars names annotate comp in
       (names, Boundary_var x :: xs)
+
+(* Extend a name-context by the pattern variables of a match against a tuple pattern (a split), using the names stored in its "annotate" witness (one per field of the record type) and the dimensions stored in its "comp" witness.  Returns the extended name-context (for the pre-permutation context of the body) together with the variables in the order of the fields, each with the label of its component in the pattern, for displaying the tuple pattern.  Mirrors Norm.bind_fields, which does the same for the value environment. *)
+let rec add_split_vars : type n mode annotations a b ab.
+    a t ->
+    (n, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
+    (mode, b, mode, a, unit, ab) Tctx.bcomp ->
+    ab t * (string option * string) list =
+ fun names annotate comp ->
+  match (annotate, comp) with
+  | Zero _, Zero -> (names, [])
+  | Suc (Annotate { name; label; _ }, annotate), Suc (Dim (m, _), comp) ->
+      let x, names = add_cube m names (Variables.binder_name_of_option (Some name)) in
+      let names, xs = add_split_vars names annotate comp in
+      (names, (label, x) :: xs)
 
 (* Add a single (cube) self-variable for a record type, with its fields exposed as named variables (mirroring Ctx.vis_fields and of_ordered_ctx).  The self-variable itself is anonymous: its fields are exposed so that field-projections of the self read back as field variables.  Unlike other bound variables, the field variables are NOT uniquified: their names are exactly the record's field names, which cannot be renamed without changing the meaning.  Hence if any field name clashes with a name already in scope (so that displaying it as a field variable would shadow that name), we return None, and the caller falls back to self-variable syntax.  On success, returns the field variable names (= the field names, in order) for use as the field patterns. *)
 let add_fields : type b n m.

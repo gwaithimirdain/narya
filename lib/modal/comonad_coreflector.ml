@@ -9,7 +9,7 @@ open Dim
    In particular, the theory is not locally posetal, since its comonad part isn't.  It has no discrete variant: we could make ♭ discrete as in Coreflector, but there has been no need. *)
 
 module TestmodeGen = struct
-  let name = Util.Rollback.ref "Type"
+  let name = "Type"
 
   type nonparametric = D.zero
 
@@ -22,7 +22,7 @@ module FlatGen (Testmode : Mode.Generated with module G := TestmodeGen) = struct
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = Util.Rollback.ref "♭"
+  let name = "♭"
 
   (* ♭ is a coreflector, hence a right adjoint. *)
   let transparency = `Singleton
@@ -38,7 +38,7 @@ module BoxGen (Testmode : Mode.Generated with module G := TestmodeGen) = struct
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = Util.Rollback.ref "□"
+  let name = "□"
 
   (* As in Comonad, □ is treated as a right adjoint. *)
   let transparency = `Singleton
@@ -214,29 +214,18 @@ struct
    fun c -> "[" ^ String.concat "," (List.map string_of_int (signature c)) ^ "]"
 end
 
-let install modes modalities modalcells =
-  (match modes with
-  | [ ty ] -> TestmodeGen.name := ty
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for comonad with coreflector mode theory");
+let install () =
   let module Testmode = Mode.Generate (TestmodeGen) in
   let module Flat = FlatGen (Testmode) in
   let module Box = BoxGen (Testmode) in
-  (match modalities with
-  | [ flat; box ] ->
-      Flat.name := flat;
-      Box.name := box
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for comonad with coreflector mode theory");
-  Modality.set_one_char true modalities;
   let module Flat = Modality.Generate (Flat) in
   let module Box = Modality.Generate (Box) in
   let module Cells = Cells (Testmode) (Flat) (Box) in
+  Modalcell.choose_theory (module Cells : Modalcell.Theory);
   (* Only the cells of the comonad □ can be renamed, since those of the coreflector ♭ are determined by their domain and codomain. *)
-  (match modalcells with
-  | [] -> ()
-  | [ eps; delta ] ->
-      Modalcell.rename Cells.box_counit eps;
-      Modalcell.rename Cells.box_comult delta
-  | _ -> failwith "wrong number of modal cell names for comonad with coreflector mode theory");
-  Modalcell.choose_theory (module Cells : Modalcell.Theory)
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Testmode.mode ];
+      modality_slots = [ Modality.gen_slot Flat.modality; Modality.gen_slot Box.modality ];
+      cell_slots = [ Modalcell.slot Cells.box_counit_gen; Modalcell.slot Cells.box_comult_gen ];
+    }

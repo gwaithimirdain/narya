@@ -481,13 +481,31 @@ Modal variables and window modalities
   
   [1]
 
-  $ narya modal.ny -e 'def e (A B :♭| Type) (u :♭| prod A B) : A ≔ match (u :♯| _) [ (a, b) ↦ a ]'
-   ￫ error[E1701]
+A window modality other than the variable's annotation doesn't refine, but the discriminee can still be split under it if there is a unique key relating them, and the new variables get the window as their annotation
+
+  $ narya -v modal.ny -e 'def e (A B :♭| Type) (u :♭| prod A B) (g : (x :♯| A) → B) : B ≔ match (u :♯| _) [ (a, b) ↦ g a ]' 2>&1 | sed -n '/hint/,$p'
+   ￫ hint[E1103]
    ￭ command-line exec string
-   1 | def e (A B :♭| Type) (u :♭| prod A B) : A ≔ match (u :♯| _) [ (a, b) ↦ a ]
-     ^ modality mismatch in checking match (♯ ≠ ♭)
+   1 | def e (A B :♭| Type) (u :♭| prod A B) (g : (x :♯| A) → B) : B ≔ match (u :♯| _) [ (a, b) ↦ g a ]
+     ^ match will not refine the goal or context (window modality isn't discriminee's annotation);
+       to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
-  [1]
+   ￫ info[I0000]
+   ￮ constant e defined
+  
+
+  $ narya -v modal.ny -e 'def e (A B : Type) (u : prod A B) : A ≔ match (u :♭| _) [ (a, b) ↦ a ]' 2>&1 | sed -n '/hint/,$p'
+   ￫ hint[E1103]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ match (u :♭| _) [ (a, b) ↦ a ]
+     ^ match will not refine the goal or context (window modality isn't discriminee's annotation);
+       to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ match (u :♭| _) [ (a, b) ↦ a ]
+     ^ use of id variable behind ♭ lock requires a key
+  
 
   $ narya discrete.ny -e 'echo rel (h (zero., suc. zero.)) n2 .fst' -e 'echo rel (h (zero., suc. zero.)) n2 .snd'
   rel 0
@@ -932,7 +950,88 @@ Higher-dimensional splits
   
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cubeholes.ny
-   31 |   ≔ match g true. [ (a, b) ⤇ ? ]
+   31 |   ≔ match u2 [ (a, b) ⤇ ? ]
+      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant cycle defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?5:
+     
+     A : Type
+     B : Type
+     f : prod A B → prod A B
+     u0 : prod A B
+     u2 : prod⁽ᵉ⁾ (Id A) (Id B) u0 (f u0)
+     Q : prod⁽ᵉ⁾ (Id A) (Id B) u0 (f u0) → Type
+     a.0 ≔ u0 .fst : A
+     a.1 ≔ f u0 .fst : A
+     a.2 : Id A (u0 .fst) (f u0 .fst)
+     b.0 ≔ u0 .snd : B
+     b.1 ≔ f u0 .snd : B
+     b.2 : Id B (u0 .snd) (f u0 .snd)
+     ----------------------------------------------------------------------
+     Q u2
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/cubeholes.ny
+   36 |   ≔ match u2 [ (a, b) ⤇ ? ]
+      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant swap defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?6:
+     
+     A : Type
+     u0 : prod A A
+     u2 : prod⁽ᵉ⁾ (Id A) (Id A) u0 (u0 .snd, u0 .fst)
+     Q : prod⁽ᵉ⁾ (Id A) (Id A) u0 (u0 .snd, u0 .fst) → Type
+     a.0 ≔ u0 .fst : A
+     a.1 ≔ u0 .snd : A
+     a.2 : Id A (u0 .fst) (u0 .snd)
+     b.0 ≔ u0 .snd : A
+     b.1 ≔ u0 .fst : A
+     b.2 : Id A (u0 .snd) (u0 .fst)
+     ----------------------------------------------------------------------
+     Q u2
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/cubeholes.ny
+   43 |   ≔ match u2 [ (a, b) ⤇ ? ]
+      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
+        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant indirect defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?7:
+     
+     A : Type
+     B : Type
+     P : prod A B → Type
+     h : (v : prod A B) → P v → prod A B
+     u0 : prod A B
+     g : P u0
+     u2 : prod⁽ᵉ⁾ (Id A) (Id B) u0 (h u0 g)
+     Q : prod⁽ᵉ⁾ (Id A) (Id B) u0 (h u0 g) → Type
+     a.0 ≔ u0 .fst : A
+     a.1 ≔ h u0 g .fst : A
+     a.2 : Id A (u0 .fst) (h u0 g .fst)
+     b.0 ≔ u0 .snd : B
+     b.1 ≔ h u0 g .snd : B
+     b.2 : Id B (u0 .snd) (h u0 g .snd)
+     ----------------------------------------------------------------------
+     Q u2
+  
+   ￫ hint[E1103]
+   ￭ $TESTCASE_ROOT/cubeholes.ny
+   49 |   ≔ match g true. [ (a, b) ⤇ ? ]
       ^ match will not refine the goal or context (discriminee is not a variable);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
@@ -940,7 +1039,7 @@ Higher-dimensional splits
    ￮ constant term defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?5:
+   ￮ hole ?8:
      
      A : Type
      B : Type
@@ -964,7 +1063,7 @@ Higher-dimensional splits
    ￮ constant subcube defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?6:
+   ￮ hole ?9:
      
      A : Type
      B : Type
@@ -991,7 +1090,7 @@ Higher-dimensional splits
    ￮ constant square defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?7:
+   ￮ hole ?10:
      
      A : Type
      B : Type
@@ -1032,7 +1131,7 @@ Higher-dimensional splits
    ￮ constant motive defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?8:
+   ￮ hole ?11:
      
      A : Type
      B : Type
@@ -1060,6 +1159,22 @@ Higher-dimensional splits
      ^ cube abstraction not allowed for zero-dimensional match
   
   [1]
+
+As for a datatype, a higher-dimensional split of a let-bound variable doesn't refine, even if its value is a free variable; but its boundary is let-bound to projections, so this still typechecks
+
+  $ narya -v -e 'def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )' -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ let v ≔ u2 in match v [ (a, b) ⤇ (b.2, a.2) ]'
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ hint[E1103]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ let v ≔ u2 in match v [ (a, b) ⤇ (b.2, a.2) ]
+     ^ match will not refine the goal or context (discriminee is let-bound);
+       to bind the pattern variables to the fields of the discriminee, use 'let' instead
+  
+   ￫ info[I0000]
+   ￮ constant e defined
+  
 
 Higher-dimensional splits with window modalities and modal fields
 
@@ -1389,7 +1504,17 @@ A modal field that disappears at the dimension of a split has a cube of new vari
    ￫ error[E0907]
    ￭ command-line exec string
    1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]
-     ^ record field 'a' missing in tuple pattern
+     ^ record field 'a' missing in tuple pattern;
+       a higher-dimensional tuple match must include all fields, even modally filtered ones (here 'a')
+  
+  [1]
+
+  $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (q,) ⤇ (b ≔ q.2) ]'
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (q,) ⤇ (b ≔ q.2) ]
+     ^ record field 'b' missing in tuple pattern;
+       a higher-dimensional tuple match must include all fields, even modally filtered ones (here 'a')
   
   [1]
 
