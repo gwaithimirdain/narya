@@ -618,6 +618,9 @@ A stuck match that has been applied to further arguments, or had fields projecte
 This works also when the field projected is modal, in which case the let-only is displayed in the context locked by its modality.
 
   $ narya -fake-interact 'option modal ≔ adjunction def □ (A :□| Type) : Disc ≔ codata [ (_ :△| _) .□ : A ] def box (A :□| Type) (a :□| A) : □ A ≔ [ .□ ↦ a ] def B : Disc ≔ data [ t. | f. ] def sel (A :□| Type) (a1 a2 :□| A) (b : B) : □ A ≔ match b [ t. ↦ box A a1 | f. ↦ box A a2 ] def T (A :△□| Type) (a1 a2 :△□| A) (b :△| B) : A ≔ ? about in 0 (sel A a1 a2 b :△| _) .□'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ adjunction
+  
    ￫ info[I0000]
    ￮ constant □ defined
   

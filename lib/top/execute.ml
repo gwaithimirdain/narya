@@ -56,6 +56,8 @@ module Loadstate = struct
     source : string;
     (* Whether the current source is a file, and if so whether it was given on the command line or imported by another source, which determines what it may inherit if it has no "option" command (see fix_source_options). *)
     file_role : [ `Top | `Imported ] option;
+    (* Whether the current file, having no "option" command, inherited non-default options from the command line or the file importing it, which is deprecated.  Stored in compiled files to repeat the deprecation warning whenever they're loaded. *)
+    inherited_options : bool;
   }
 end
 
@@ -219,7 +221,10 @@ let fix_source_options ~(source : string)
       [ `Some of Options.t Asai.Range.located | `None | `Omitted of [ `Top | `Imported ] ]) =
   let flags = Flags.read () in
   let conflict loc other ds = fatal ?loc (Conflicting_options (source, other, ds)) in
-  let inherit_options opts = if opts <> Options.defaults then emit (Inherited_options source) in
+  let inherit_options opts =
+    if opts <> Options.defaults then (
+      emit (Inherited_options source);
+      Loading.modify (fun s -> { s with inherited_options = true })) in
   match (Options.installed (), !installed_names) with
   | Some current, Some current_names ->
       (* Check that the source agrees with the options in force, given the names that it gives, which are also those in which we report any disagreement. *)
@@ -295,13 +300,26 @@ let end_option_block (declared : Options.t Asai.Range.located option) =
     | None, Some role -> `Omitted role
     | None, None -> `None in
   fix_source_options ~source declared;
-  Versioned.set Options.state `Closed
+  Versioned.set Options.state
+    (`Closed
+       (match declared with
+       | `Some _ -> `Option
+       | `None | `Omitted _ -> `Command))
 
 (* Execute an "option" command, given the options it specifies.  Since there is only one, it fixes the type theory at once. *)
 let declare_option (opts : Options.t Asai.Range.located) =
-  match Versioned.get Options.state with
-  | `Closed -> fatal ?loc:opts.loc Option_not_at_start
-  | `Open -> end_option_block (Some opts)
+  match (Versioned.get Options.state, Origin.current (), Options.installed ()) with
+  | `Open, _, _ ->
+      end_option_block (Some opts);
+      emit (Options_set opts.value)
+  (* Interactively, if the option block was closed by commands that have all been undone (see Options.state), this "option" command is at the start, so it is accepted if it agrees with the type theory in force.  If it doesn't, restarting Narya would let it succeed, so we report that with an error of its own, which ProofGeneral can respond to by offering to restart. *)
+  | `Closed `Command, Instant i, Some current when i = Instant.of_int 0 -> (
+      match Options.disagreements opts.value current with
+      | [] ->
+          Versioned.set Options.state (`Closed `Option);
+          emit (Options_set opts.value)
+      | ds -> fatal ?loc:opts.loc (Options_fixed_by_undone ds))
+  | `Closed _, _, _ -> fatal ?loc:opts.loc Option_not_at_start
 
 (* How a source treats the end of its option block.  Files and strings end it at the end of the source if not before.  Interactive and ProofGeneral input arrives one command at a time, each a separate source, so its option block can only end with an "option" command or a command that depends on the type theory. *)
 type block = [ `File | `String | `Interactive ]
@@ -310,7 +328,7 @@ type block = [ `File | `String | `Interactive ]
 let before_theory () =
   match Versioned.get Options.state with
   | `Open -> Some (fun () -> end_option_block None)
-  | `Closed -> None
+  | `Closed _ -> None
 
 (* Fix the type theory, if it hasn't been fixed already.  This is for when there is no input at all, and as a fallback for commands that are executed without having been parsed by a parser that ends the option block. *)
 let fix_options () =
@@ -363,6 +381,7 @@ let marshal (file : File.t) (filename : FilePath.filename) (digest : Digest.t) (
            Global.to_channel_origin chan (File file) [];
            Parser.Scope.to_channel chan trie [];
            Marshal.to_channel chan (Loading.get ()).actions [];
+           Marshal.to_channel chan (Loading.get ()).inherited_options [];
            Out_channel.output_string chan compiled_trailer;
            (* Closing flushes the channel, which can also fail. *)
            Out_channel.close chan
@@ -430,6 +449,9 @@ let rec unmarshal (file : File.t) (lookup : FilePath.filename -> File.t)
               let trie = Parser.Scope.from_istream chan find_in_table in
               (* We check whether the compiled file had any actions, and issue a warning if so *)
               if (Istream.unmarshal chan : bool) then emit (Actions_in_compiled_file ofile);
+              (* And whether it inherited its options, which it would do again if loaded from source (since the options in force are the ones it was compiled with), so we give the same deprecation warning. *)
+              if (Istream.unmarshal chan : bool) then
+                emit (Inherited_options (Loading.get ()).source);
               (* We return the imports with their *new* file identifiers, since they will be stored with this file and copied into the imports of any file that imports it, hence also into its compiled file.  The old identifiers are only meaningful relative to the run that compiled this file, and in the current run they could belong to different files. *)
               Some (trie, unit_entry, Bwd.map (fun (_, ifile) -> (lookup ifile, ifile)) old_imports))
             else None
@@ -487,6 +509,7 @@ and load_file ?(check_imports = true) filename top =
               actions = false;
               source;
               file_role = Some (if top then `Top else `Imported);
+              inherited_options = false;
             }
         @@ fun () ->
         (* If there's a compiled version, and we aren't in source-only mode, and this file wasn't specified explicitly on the command-line, we try loading the compiled version. *)
@@ -644,5 +667,16 @@ and execute_command cmd =
   (* Any command that depends on the type theory ends the source's option block and fixes the type theory.  Normally the parser has already done that, before parsing the command (see before_theory). *)
   if (not (Parser.Command.precedes_theory cmd)) && Versioned.get Options.state = `Open then
     end_option_block None;
-  try Parser.Command.execute ~action_taken ~get_file ~declare_option cmd
-  with Failure str -> fatal (Anomaly ("failure: " ^ str))
+  let before = Origin.current () in
+  let result =
+    try Parser.Command.execute ~action_taken ~get_file ~declare_option cmd
+    with Failure str -> fatal (Anomaly ("failure: " ^ str)) in
+  (* A query that succeeds at the instant where a command closed the option block marks it as closed by a query, since ProofGeneral won't tell us if the query is retracted (see Options.state).  We recognize a query by its staying at the same instant. *)
+  (match Origin.current () with
+  | Instant _ as now
+    when now = before
+         && (not (Parser.Command.precedes_theory cmd))
+         && Versioned.get Options.state = `Closed `Command ->
+      Versioned.set Options.state (`Closed `Query)
+  | _ -> ());
+  result

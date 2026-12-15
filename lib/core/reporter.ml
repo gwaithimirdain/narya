@@ -143,6 +143,9 @@ module Code = struct
     | Extra_method_in_comatch : (string * string list) -> t
     | Invalid_field_in_tuple : t
     | Duplicate_field_in_tuple : string -> t
+    | Tuple_pattern_at_nonrecord : printable -> t
+    | Missing_field_in_tuple_pattern : string -> t
+    | Extra_field_in_tuple_pattern : string option -> t
     | Duplicate_method_in_codata : 'i Field.t -> t
     | Lower_and_higher_methods_in_codata : string -> t
     | Duplicate_field_in_record : 'i Field.t -> t
@@ -214,6 +217,7 @@ module Code = struct
     | Duplicate_constructor_in_data : Constr.t -> t
     | Matching_on_nondatatype : printable -> t
     | Matching_wont_refine : string * printable option -> t
+    | Split_wont_refine : string -> t
     | Dimension_mismatch : string * 'a D.t * 'b D.t -> t
     | Mode_mismatch :
         [ `User | `Internal ]
@@ -295,7 +299,8 @@ module Code = struct
         -> t
     (* A modal field whose modality is nonparametric "disappears" at a dimension it filters nontrivially: it cannot be projected there, nor supplied in a tuple/comatch at that dimension. *)
     | Modal_field_filtered_away : string * ('dom, 'mu, 'cod) Modality.t -> t
-    | Extra_filtered_field_in_tuple : string * ('dom, 'mu, 'cod) Modality.t -> t
+    | Extra_filtered_field_in_tuple : 'i Field.t * ('dom, 'mu, 'cod) Modality.t -> t
+    | Missing_face_of_filtered_field : string * string * ('dom, 'mu, 'cod) Modality.t -> t
     | Hole : string * printable -> t
     | No_open_holes : t
     | Open_holes : int -> t
@@ -330,6 +335,7 @@ module Code = struct
     | Invalid_options : string list -> t
     | Inherited_options : string -> t
     | Option_not_at_start : t
+    | Options_fixed_by_undone : string list -> t
     | Option_clause_conflict : t
     | Discrete_direction : char * char option -> t
     | No_such_hole : int -> t
@@ -342,7 +348,7 @@ module Code = struct
     | Invalid_section_name : string list -> t
     | No_such_section : t
     | Display_set : string * string -> t
-    | Option_set : string * string -> t
+    | Options_set : Options.t -> t
     | Break : t
     | Dependent : string -> t
     | Fatalize : string -> t
@@ -393,6 +399,9 @@ module Code = struct
     | Extra_method_in_comatch _ -> Error
     | Invalid_field_in_tuple -> Error
     | Duplicate_field_in_tuple _ -> Error
+    | Tuple_pattern_at_nonrecord _ -> Error
+    | Missing_field_in_tuple_pattern _ -> Error
+    | Extra_field_in_tuple_pattern _ -> Error
     | Duplicate_method_in_codata _ -> Error
     | Lower_and_higher_methods_in_codata _ -> Error
     | Duplicate_field_in_record _ -> Error
@@ -439,6 +448,7 @@ module Code = struct
     | Duplicate_constructor_in_data _ -> Error
     | Matching_on_nondatatype _ -> Error
     | Matching_wont_refine _ -> Hint
+    | Split_wont_refine _ -> Hint
     | Nonrefutable_modal_variable _ -> Hint
     | Dimension_mismatch _ -> Bug (* Sometimes Error? *)
     | Mode_mismatch (`Internal, _, _, _, _) -> Bug
@@ -492,6 +502,7 @@ module Code = struct
     | Wrong_locking_modality _ -> Error
     | Modal_field_filtered_away _ -> Error
     | Extra_filtered_field_in_tuple _ -> Error
+    | Missing_face_of_filtered_field _ -> Error
     | Hole _ -> Info
     | No_open_holes -> Info
     | Open_holes _ -> Warning
@@ -525,6 +536,7 @@ module Code = struct
     | Invalid_options _ -> Error
     | Inherited_options _ -> Warning
     | Option_not_at_start -> Error
+    | Options_fixed_by_undone _ -> Error
     | Option_clause_conflict -> Error
     | Discrete_direction _ -> Error
     | No_such_hole _ -> Error
@@ -539,7 +551,7 @@ module Code = struct
     | Invalid_section_name _ -> Error
     | No_such_section -> Error
     | Display_set _ -> Info
-    | Option_set _ -> Info
+    | Options_set _ -> Info
     | Break -> Error
     | Dependent _ -> Error
     | Fatalize _ -> Error
@@ -632,6 +644,9 @@ module Code = struct
     | Extra_field_in_tuple _ -> "E0903"
     | Duplicate_field_in_tuple _ -> "E0904"
     | Invalid_field_in_tuple -> "E0905"
+    | Tuple_pattern_at_nonrecord _ -> "E0906"
+    | Missing_field_in_tuple_pattern _ -> "E0907"
+    | Extra_field_in_tuple_pattern _ -> "E0908"
     (* Datatype constructors *)
     | No_such_constructor _ -> "E1000"
     | Wrong_number_of_arguments_to_constructor _ -> "E1001"
@@ -642,6 +657,7 @@ module Code = struct
     (* - Match variable *)
     | Unnamed_variable_in_match -> "E1100"
     | Matching_wont_refine _ -> "E1101"
+    | Split_wont_refine _ -> "E1103"
     | Nonrefutable_modal_variable _ -> "E1102"
     (* - Match type *)
     | Matching_on_nondatatype _ -> "E1200"
@@ -695,6 +711,7 @@ module Code = struct
     | Wrong_locking_modality _ -> "E1712"
     | Modal_field_filtered_away _ -> "E1713"
     | Extra_filtered_field_in_tuple _ -> "E1714"
+    | Missing_face_of_filtered_field _ -> "E1717"
     | Invalid_mode_theory _ -> "E1710"
     | Intangible_modality _ -> "E1709"
     | Nontransparent_window_modality _ -> "E1715"
@@ -735,6 +752,7 @@ module Code = struct
     | Option_clause_conflict -> "E2324"
     | Discrete_direction _ -> "E2325"
     | Inherited_options _ -> "E2326"
+    | Options_fixed_by_undone _ -> "E2327"
     (* chdir *)
     | Directory_changed _ -> "I2310"
     (* echo *)
@@ -766,7 +784,7 @@ module Code = struct
     | Section_opened _ -> "I0007"
     | Section_closed _ -> "I0008"
     | Split_term _ -> "I0009"
-    | Option_set _ -> "I0100"
+    | Options_set _ -> "I0100"
     | Display_set _ -> "I0101"
     (* Control of execution *)
     | Quit _ -> "I0200"
@@ -775,6 +793,31 @@ module Code = struct
     | Show _ -> "I9999"
 
   let debug_printing = true
+
+  (* Describe a complete set of type theory options in the syntax of an "option" command, except that higher observational type theory, which is specified by the absence of a "parametric" setting, is named explicitly.  The mode theory is always shown, even when it's the default trivial one. *)
+  let show_options (opts : Options.t) =
+    let paren_list xs = if xs = [] then "" else " (" ^ String.concat ", " xs ^ ")" in
+    let parametric =
+      if opts.hott then "higher observational type theory"
+      else
+        Printf.sprintf "parametric %c%s ≔ %d%s" opts.refl_char (paren_list opts.refl_names)
+          opts.arity
+          (if opts.internal then "" else " (external)") in
+    (* A discrete variant of a mode theory is selected by a "discrete" clause on its base theory. *)
+    let theory, discrete =
+      match Option.bind (Theories.find opts.theory) (fun e -> e.discrete_of) with
+      | Some base -> (base, [ Printf.sprintf "discrete ≔ %c" opts.refl_char ])
+      | None -> (opts.theory, []) in
+    let names label xs = if xs = [] then [] else [ label ^ " ≔ " ^ String.concat " " xs ] in
+    let clauses =
+      discrete
+      @ names "modes" opts.modes
+      @ names "modalities" opts.modalities
+      @ names "modalcells" opts.modalcells
+      @ List.map
+          (fun (m, t) -> Printf.sprintf "transparent %s ≔ %s" m (Modality.string_of_transparency t))
+          opts.transparencies in
+    Printf.sprintf "%s, modal ≔ %s%s" parametric (Theories.to_string theory) (paren_list clauses)
 
   let rec default_text (err : t) : text =
     (* We notice printing errors that occur while formatting this message, and later report them as part of the message. *)
@@ -867,6 +910,14 @@ module Code = struct
       | Invalid_field_in_tuple -> text "invalid field in tuple"
       | Invalid_method_in_comatch -> text "invalid method in comatch"
       | Duplicate_field_in_tuple f -> textf "record field '%s' appears more than once in tuple" f
+      | Tuple_pattern_at_nonrecord ty ->
+          textf "@[<hv 0>matching tuple pattern against non-record type@;<1 2>%a@]" pp_printed
+            (print ty)
+      | Missing_field_in_tuple_pattern f -> textf "record field '%s' missing in tuple pattern" f
+      | Extra_field_in_tuple_pattern f -> (
+          match f with
+          | Some f -> textf "field '%s' in tuple pattern doesn't occur in record type" f
+          | None -> text "too many un-labeled fields in tuple pattern")
       | Duplicate_method_in_comatch (f, p) ->
           textf "method '%s' appears more than once in comatch" (Field.strings_to_string f p)
       | Missing_constructor_in_match c ->
@@ -1043,6 +1094,10 @@ module Code = struct
             (print d)
       | Matching_wont_refine (msg, None) ->
           textf "match will not refine the goal or context (%s)" msg
+      | Split_wont_refine msg ->
+          textf
+            "@[<hv 0>match will not refine the goal or context (%s);@ to bind the pattern variables to the fields of the discriminee, use 'let' instead@]"
+            msg
       | Dimension_mismatch (op, a, b) ->
           textf "dimension mismatch in %s (%s ≠ %s)" op (string_of_dim0 a) (string_of_dim0 b)
       | Mode_mismatch (_, op, a, why, b) ->
@@ -1131,9 +1186,13 @@ module Code = struct
       | Modal_field_filtered_away (field, m) ->
           textf "field %s does not exist at this dimension: its modality %s is discrete there" field
             (Modality.to_string m)
+      | Missing_face_of_filtered_field (face, field, m) ->
+          textf
+            "variable %s does not exist: field %s does not exist at its dimension, since its modality %s is discrete there"
+            face field (Modality.to_string m)
       | Extra_filtered_field_in_tuple (field, m) ->
           textf "field %s must be omitted at this dimension: its modality %s is discrete there"
-            field (Modality.to_string m)
+            (Field.to_string field) (Modality.to_string m)
       | Anomaly str -> textf "anomaly: %s" str
       | Self_used -> text "uncaught use of self-variable in a field-variable record display"
       | No_such_level i -> textf "@[<hov 2>no level variable@ %a@ in context@]" pp_printed (print i)
@@ -1324,6 +1383,10 @@ module Code = struct
             "deprecated: %s inherits a parametric or modal type theory:@ give it an 'option' command"
             src
       | Option_not_at_start -> textf "'option' must precede any other command and be unique"
+      | Options_fixed_by_undone diffs ->
+          textf
+            "the type theory was fixed by commands that have since been undone or that failed,@ and can only be changed by restarting Narya:@ %s"
+            (String.concat ", " diffs)
       | Option_clause_conflict -> textf "'option' clause conflict"
       | Discrete_direction (named, Some declared) ->
           textf "'discrete' clause names direction %c, but the direction of parametricity is %c"
@@ -1349,7 +1412,7 @@ module Code = struct
       | Section_opened prefix -> textf "section %s opened" (String.concat "." prefix)
       | Section_closed prefix -> textf "section %s closed" (String.concat "." prefix)
       | Display_set (setting, str) -> textf "display set %s to %s" setting str
-      | Option_set (setting, str) -> textf "option set %s to %s" setting str
+      | Options_set opts -> textf "options set: %s" (show_options opts)
       | No_such_section -> text "no section here to end"
       | Invalid_section_name name -> textf "invalid section name: %s" (String.concat "." name)
       | Break -> text "user interrupt"

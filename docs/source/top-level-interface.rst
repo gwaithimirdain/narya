@@ -88,7 +88,7 @@ Not all combinations of options are compatible.  The absence of a ``parametric``
 
 There can be only one type theory in a single run of Narya; to change the type theory you must restart it.  Thus, there can be only one option command, which must come at the beginning of a file, before any other commands (although it can be preceded by comments), and :ref:`imported <File imports>` files must contain the same option command.  Currently options are inherited by imported files, but this is deprecated; please update all files to specify their own options explicitly.  (In the future, it may be possible to translate between theories, for instance to import a file from the trivial mode theory to a nontrivial one.)
 
-By contrast, command-line ``-e`` strings, standard input (``-``), and interactive mode (including Proof General) without an option command accept whatever options are already in force from other files or strings that may already have been executed.  They may also begin with an option command, which must then specify exactly the options already in force, if any.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command other than ``option``, ``chdir``, ``display``, ``show``, or ``undo`` is executed.  Thus, if several ``-e`` strings are given, the options must be specified in the first one.  In interactive mode, the ``option`` command fixes the type theory immediately.  It can't be undone: to change the type theory you must restart Narya.
+By contrast, command-line ``-e`` strings, standard input (``-``), and interactive mode (including Proof General) without an option command accept whatever options are already in force from other files or strings that may already have been executed.  They may also begin with an option command, which must then specify exactly the options already in force, if any.  The type theory is fixed as soon as the first file or string is loaded, or the first interactive command other than ``option``, ``chdir``, ``display``, ``show``, or ``undo`` is executed.  Thus, if several ``-e`` strings are given, the options must be specified in the first one.  In interactive mode, the ``option`` command fixes the type theory immediately.  It can't be undone: to change the type theory you must restart Narya.  The type theory also stays fixed when the commands that fixed it are undone (as when Proof General retracts a whole buffer), so an ``option`` command entered after that is accepted only if it agrees with the type theory they fixed; if it doesn't, Narya must be restarted, which Proof General offers to do.
 
 
 Def
@@ -523,6 +523,21 @@ It is not currently possible to reformat code without typechecking it.  The pres
 Currently there is only one configuration option for the code formatter: whether to print Unicode characters such as → or their ASCII equivalents such as ``->``.  This can be set on the command line with the flags ``-unicode`` and ``-ascii``, and in ProofGeneral with the state-preserving ``display`` command.  In accord with the goal of opinionated code formatters -- to eliminate time wasted by arguing about formatting, including formatter options -- I do not plan to add more configuration options; although I'll listen if you have a case to make for one.  Suggestions for improvements and changes to the standard formatting style are also welcome, although I can't promise to adopt them.
 
 It is possible to turn off the code formatter.  Unsetting the Emacs customization variable ``narya-reformat-commands`` will turn off reformatting in ProofGeneral, and the command-line option ``-no-reformat`` will turn off reformatting of input files.  However, if you don't like the way Narya reformats your code, I would appreciate it if you give me feedback about this rather than (or, at least, in addition to) turning it off entirely.  If ``narya-reformat-commands`` is turned off, you can manually reformat a command in the processed region with ``C-M-q``.  (Reformatting unprocessed commands would be too error-prone, as noted above: Narya wouldn't be able to tell which notations are in scope.)
+
+
+VS Code extension
+-----------------
+
+As an alternative to ProofGeneral, there is an *experimental* extension for VS Code called `narya-lsp <https://github.com/gwaithimirdain/narya-lsp>`_, which is developed in a separate repository; see :ref:`Installing VS Code extension` for how to install it.  It includes its own copy of Narya, and provides:
+
+- Errors reported as you write, with a panel for goals and messages.
+- Step-by-step processing and undo, as in ProofGeneral.
+- Commands to solve and split holes and to display their goals and contexts.
+- Suggestions for the hole under the cursor, and a search for terms that solve a hole.
+- Jumping to definitions, types on hover, and semantic highlighting.
+- Unicode input (e.g. ``\to`` for →) and reformatting.
+
+The keys, settings, and details of each feature are described in the extension's own `manual <https://github.com/gwaithimirdain/narya-lsp/blob/master/MANUAL.md>`_ rather than here.  Being experimental, the extension is likely to change substantially, and it may lag behind changes to Narya itself.  Most of the rest of this documentation describes interaction in terms of ProofGeneral, which remains the recommended interface.  Please report problems with the extension at `its own issue tracker <https://github.com/gwaithimirdain/narya-lsp/issues>`_.
 
 
 jsNarya

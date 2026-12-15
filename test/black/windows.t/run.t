@@ -1,6 +1,9 @@
 Composition of modal operators is preserved up to isomorphism:
 
   $ narya -v compose.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ composable functors
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -29,20 +32,47 @@ Composition of modal operators is preserved up to isomorphism:
    ￮ constant colax∘lax defined
   
 
-Matching with the wrong window modality is an error:
+Matching with a window modality other than the variable's annotation doesn't refine, and requires a key relating them:
 
-  $ narya compose.ny -e "def fwd2 (X :▱○| AType) (u : ▱ (○ X)) : ▱○ X ≔ match u [ ▱. y ↦ match (y :▱○| _) [ ○. x ↦ ▱○. x ]]"
-   ￫ error[E1701]
+  $ narya -v compose.ny -e "def fwd2 (X :▱○| AType) (u : ▱ (○ X)) : ▱○ X ≔ match u [ ▱. y ↦ match (y :▱○| _) [ ○. x ↦ ▱○. x ]]" 2>&1 | sed -n '/hint/,$p'
+   ￫ hint[E1101]
    ￭ command-line exec string
    1 | def fwd2 (X :▱○| AType) (u : ▱ (○ X)) : ▱○ X ≔ match u [ ▱. y ↦ match (y :▱○| _) [ ○. x ↦ ▱○. x ]]
-     ^ modality mismatch in checking implicit match (▱○ ≠ ▱)
+     ^ match will not refine the goal or context (window modality isn't discriminee's annotation):
+         ▱
   
-  [1]
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def fwd2 (X :▱○| AType) (u : ▱ (○ X)) : ▱○ X ≔ match u [ ▱. y ↦ match (y :▱○| _) [ ○. x ↦ ▱○. x ]]
+     ^ use of ▱ variable behind ▱○ lock requires a key
+  
+
+With a unique key, it works:
+
+  $ narya -v -e 'option modal ≔ spatial' -e 'def wrap (A : Type) : Type ≔ data [ w. (a : A) ]' -e 'def e (A :♭| Type) (x :♭| wrap A) (g : (y :♯| A) → A) : A ≔ match (x :♯| _) [ w. a ↦ g a ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
+   ￫ info[I0000]
+   ￮ constant wrap defined
+  
+   ￫ hint[E1101]
+   ￭ command-line exec string
+   1 | def e (A :♭| Type) (x :♭| wrap A) (g : (y :♯| A) → A) : A ≔ match (x :♯| _) [ w. a ↦ g a ]
+     ^ match will not refine the goal or context (window modality isn't discriminee's annotation):
+         ♭
+  
+   ￫ info[I0000]
+   ￮ constant e defined
+  
 
 A transparent modal operator preserves the empty type and binary disjoint
 unions up to isomorphism:
 
   $ narya -v preserve.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -357,6 +387,9 @@ Declaring ○ 'nonrecursive' is still not enough for a recursive datatype; 'any'
   [1]
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ any) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ any)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -373,6 +406,9 @@ instance of the family being defined.  ℕ is finitary; a W-type, whose construc
 whole B-indexed family of predecessors, is not.
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ finitary)
+  
    ￫ info[I0000]
    ￮ constant ○ defined
   
@@ -417,6 +453,9 @@ of a type that is itself an instance of the family.
 The modality is named as the user writes it, so a renaming applies to the clause too.
 
   $ narya -v -e 'option modal ≔ functor (modalities ≔ c, transparent c ≔ any) axiom A : DomType'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ functor (modalities ≔ c, transparent c ≔ any)
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   

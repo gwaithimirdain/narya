@@ -164,6 +164,17 @@ There is no direct way to declare a modality to "be codiscrete": codiscreteness 
 
 If a modality is neither tangible nor sinister, like ``♯`` and ``∇``, then it cannot appear in function-types, datatypes, or record/codatatypes.  Thus, whether or not it is discrete is undetectable to the theory.  But for consistency, we call these modalities discrete when they have a discrete mode as their source or target.
 
+:ref:`Matching against tuple patterns` also acquires an extra subtlety in the presence of fields annotated by discrete modalities.  If a discretely modal field disappears at the dimension of the discriminee, it still exists at the vertices of the discriminee.  So the tuple pattern must *include* it; but the cube of new variables for it is missing its faces where the field disappears.  For instance, consider the following record type in the discrete ``spatial`` mode theory:
+
+.. code-block:: none
+
+   def M : Type ≔ sig (
+     (x :♭| _) .fst : Bool,
+     y .snd : Bool )
+
+Then ``u : Id M u₀ u₁`` has no ``fst`` field,  but matching against ``u`` must still use a pattern of the form ``(p, q)``.  It then introduces a "partial cube" of variables with ``p.0`` and ``p.1`` but no ``p.2`` (plus a full cube of variables ``q.0``, ``q.1``, and ``q.2``), and binds ``u₀`` to ``(p.0, q.0)`` and ``u`` to ``(snd ≔ q.2)``.
+
+
 
 Higher codatatypes and discreteness
 -----------------------------------

@@ -160,6 +160,28 @@ with a deprecation warning, so here hott.ny is checked in the wrong theory.
   
   [1]
 
+The deprecation warning is repeated when such a file is loaded from its compiled version,
+since it would inherit the same options again if loaded from source.
+
+  $ rm -f *.nyo
+
+  $ narya inheritor.ny
+   ￫ warning[E2326]
+   ￮ deprecated: file 'noopts.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
+  
+  B
+    : Type
+  
+  $ narya inheritor.ny
+   ￫ warning[E2326]
+   ￮ deprecated: file 'noopts.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
+  
+  B
+    : Type
+  
+
 The whole set of options is validated at once, so the errors describe the configuration
 rather than depending on the order the settings were written in.
 
@@ -457,6 +479,7 @@ commands.  These don't depend on the type theory, so the options can come after 
   $ printf '%s\n\f\n' 'chdir "."' 'display implicits ≔ off' 'show holes' 'option parametric p (rel, Br) ≔ 2' 'axiom A : Type' 'echo Br A' | narya -proofgeneral | pgfilter | grep -v -e directory -e TESTCASE -e '^  */'
    ￮ display set implicits to off
    ￮ no open holes
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
    ￮ axiom A assumed
   Br A
     : Type⁽ᵖ⁾ A A
@@ -464,7 +487,9 @@ commands.  These don't depend on the type theory, so the options can come after 
 Files imported interactively use the same type theory.
 
   $ printf '%s\n\f\n' 'option parametric p (rel, Br) ≔ 2' 'import "param"' 'echo Br A' | narya -source-only -proofgeneral | pgfilter
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
    ￮ loading file: $TESTCASE_ROOT/param.ny
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
    ￮ axiom A assumed
   Br A
     : Type⁽ᵖ⁾ A A
@@ -476,6 +501,7 @@ In ProofGeneral, the "option" command fixes the type theory at once.  It can't b
 only way to change the type theory is to restart Narya.
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2 and modal ≔ spatial' 'axiom A : Type' 'echo A⁽ᵖ⁾' 'undo 2' | narya -proofgeneral | pgfilter
+   ￮ options set: parametric p ≔ 2, modal ≔ spatial
    ￮ axiom A assumed
   A⁽ᵖ⁾
     : Type⁽ᵖ⁾ A A
@@ -484,6 +510,7 @@ only way to change the type theory is to restart Narya.
 So there can't be another "option" command...
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'option modal ≔ spatial' | narya -proofgeneral | pgfilter
+   ￮ options set: parametric p ≔ 2, modal ≔ trivial
    1 | option modal ≔ spatial
      ^ 'option' must precede any other command and be unique
   0 6
@@ -496,6 +523,58 @@ So there can't be another "option" command...
      ^ 'option' must precede any other command and be unique
   0 6
 
+But when ProofGeneral retracts a whole buffer, the commands that fixed the type theory are
+undone, so an "option" command added at the top is at the start.  It is accepted if it agrees
+with the type theory they fixed, and then there still can't be another one.
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'undo 1' 'option modal ≔ trivial' 'option modal ≔ trivial' 'axiom A : Type' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+   ￮ 1 command undone
+   ￮ options set: higher observational type theory, modal ≔ trivial
+   1 | option modal ≔ trivial
+     ^ 'option' must precede any other command and be unique
+  0 6
+   ￮ axiom A assumed
+
+If it disagrees, it can only succeed after restarting Narya, which has its own error.  The
+same goes for a command that failed.
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'undo 1' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+   ￮ 1 command undone
+   1 | option parametric p ≔ 2
+     ^ the type theory was fixed by commands that have since been undone or that failed,
+       and can only be changed by restarting Narya:
+       theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names ((none) vs. refl,Id,ap)
+  0 6
+
+  $ printf '%s\n\f\n' 'axiom A : Typo' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
+   1 | axiom A : Typo
+     ^ unbound variable: Typo
+  10 14
+   1 | option parametric p ≔ 2
+     ^ the type theory was fixed by commands that have since been undone or that failed,
+       and can only be changed by restarting Narya:
+       theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names ((none) vs. refl,Id,ap)
+  0 6
+
+Only commands that are undone count: ProofGeneral doesn't tell Narya when it retracts a query,
+so after one that succeeded the "option" command may still be misplaced.
+
+  $ printf '%s\n\f\n' 'echo Type' 'option modal ≔ trivial' | narya -proofgeneral | pgfilter
+  Type
+    : Type
+   1 | option modal ≔ trivial
+     ^ 'option' must precede any other command and be unique
+  0 6
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'echo A' 'undo 1' 'option modal ≔ trivial' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+  A
+    : Type
+   ￮ 1 command undone
+   ￮ options set: higher observational type theory, modal ≔ trivial
+
 If it fails, it has no effect, and can be corrected.
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2 (external)' 'option parametric p ≔ 2' 'axiom A : Type' 'echo A⁽ᵖ⁾' | narya -proofgeneral | pgfilter
@@ -503,6 +582,7 @@ If it fails, it has no effect, and can be corrected.
      ^ invalid type theory options:
        external parametricity requires a compatible mode theory, not trivial
   0 6
+   ￮ options set: parametric p ≔ 2, modal ≔ trivial
    ￮ axiom A assumed
   A⁽ᵖ⁾
     : Type⁽ᵖ⁾ A A
@@ -512,6 +592,7 @@ If it fails, it has no effect, and can be corrected.
      ^ first clause
      ^ 'option' clause conflict
   30 48
+   ￮ options set: parametric d ≔ 2, modal ≔ trivial
    ￮ axiom A assumed
   A⁽ᵈ⁾
     : Type⁽ᵈ⁾ A A
@@ -524,6 +605,7 @@ transparency for a modality the theory doesn't have, or the wrong number of name
      ^ invalid type theory options:
        no generating modality named 'zzz', so it has no transparency
   0 6
+   ￮ options set: higher observational type theory, modal ≔ spatial
    ￮ axiom A assumed
 
   $ printf '%s\n\f\n' 'option modal ≔ spatial (modalities ≔ a)' 'option modal ≔ spatial' 'axiom A : Type' | narya -proofgeneral | pgfilter
@@ -531,6 +613,7 @@ transparency for a modality the theory doesn't have, or the wrong number of name
      ^ invalid type theory options:
        wrong number of modality names for spatial mode theory
   0 6
+   ￮ options set: higher observational type theory, modal ≔ spatial
    ￮ axiom A assumed
 
 A renaming in a failed command doesn't affect the default names.
@@ -540,6 +623,7 @@ A renaming in a failed command doesn't affect the default names.
      ^ invalid type theory options:
        wrong number of modality names for spatial mode theory
   0 6
+   ￮ options set: higher observational type theory, modal ≔ spatial
    ￮ axiom A assumed
   A
     : Type

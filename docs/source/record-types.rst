@@ -135,6 +135,40 @@ A field projection ``M .fld`` requires ``M`` to synthesize a record type, and th
 Like unlabeled tuples that default to the order in which fields were declared in the record type, fields can also be projected out by index: ``M .0`` means the zeroth field declared in the record type, ``M .1`` means the first field, and so on.  It's important to note that this is in reference to the order in which fields were declared in the record *type*, not in any tuple, even if labels were used in the tuple to give the components in a different order.  For instance, ``((snd ≔ b, fst ≔ a) : Σ A B) .0`` equals ``a``.  As with tuples, positional field access is convenient for small examples (especially when using positional tuples as well), but confusing and brittle when there are many fields.
 
 
+Let-binding tuple patterns
+--------------------------
+
+If ``M`` belongs to a record type, you can bind variables to all of its fields at once by writing a *tuple pattern* in place of the variable in a :ref:`Let-binding`.  A tuple pattern looks just like a :ref:`tuple<Tuples>`, except that instead of terms it contains new variables to be bound.  For instance, if ``M`` belongs to ``Σ A B`` with fields ``fst`` and ``snd``, then
+
+.. code-block:: none
+
+   let (a, b) ≔ M in N
+
+is equivalent to ``let a ≔ M .fst in let b ≔ M .snd in N``, except that ``M`` is typechecked and evaluated only once.  In particular, while typechecking ``N`` the variables ``a`` and ``b`` are bound to the values ``M .fst`` and ``M .snd``.
+
+A tuple pattern is written like a :ref:`tuple<Tuples>`, and its components are matched up with the fields of the record type in the same way: a labeled component ``fld ≔ x`` binds ``x`` to the value of the field ``fld``, while the unlabeled variables are bound to the remaining fields in the order they were declared in the record type.  Every field of the record type must occur exactly once, although you can write ``_`` in place of a variable name to omit that binding (the variable will then be given an anonymous name).  Thus, the above let-binding can also be written ``let (fst ≔ a, snd ≔ b) ≔ M in N`` or ``let (snd ≔ b, fst ≔ a) ≔ M in N`` or ``let (a, snd ≔ b) ≔ M in N``, etc.
+
+Tuple patterns can also be nested; for instance, ``let ((a, b), c) ≔ M in N`` binds ``a``, ``b``, and ``c`` to ``M .fst .fst``, ``M .fst .snd``.  As with tuples, an unlabeled tuple pattern with one component must be written ``(_ ≔ x)`` or ``(x,)``.
+
+
+Matching against tuple patterns
+-------------------------------
+
+Another way to break apart an element of a record type is with a match.  Matches are more commonly used for datatypes, and are discussed in more detail in :ref:`Inductive datatypes and matching`, but they can also be used for records.  A match on a record type is written as follows:
+
+.. code-block:: none
+
+   match M [ (a, b) ↦ N ]
+
+Here ``(a,b)`` can be any tuple pattern just as with :ref:`Let-binding tuple patterns`, including the possibility of nesting.  Such a match is *computationally* identical to ``let (a, b) ≔ M in N``, that is, it computes by setting ``a`` to ``M .fst`` and ``b`` to ``M .snd`` when evaluating ``N``.  However, a match behaves differently than a let-binding while *type-checking* ``N``.
+
+Specifically, when type-checking the body of a match statement, the pattern variables ``a`` and ``b`` are always free: they are not let-bound to ``M .fst`` and ``M .snd``.  In general, this means that ``N`` doesn't know of any connection between these new variables and ``M``.  Thus, tuple let-binding is usually more useful than this sort of match, especially when proving things about ``M``.
+
+However, if ``M`` (the "discriminee") is *itself* a free variable, say ``u``, then when typechecking ``N``, *that* variable ``u`` is let-bound to the tuple built from the new free pattern variables such as ``a`` and ``b``.  This restores the connection between these variables, so that the body can prove statements about ``M`` by using ``a`` and ``b``.  This is especially useful when these pattern variables belong to datatypes so that a further match on them can continue to refine the context; see :ref:`Inductive datatypes and matching`.
+
+It is also possible to retain some connection to a discriminee that is not a free variable by giving an explicit ``return`` type to the match.  See :ref:`Explicitly dependent matches`.
+
+
 Parsing field projections
 -------------------------
 

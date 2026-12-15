@@ -1,4 +1,7 @@
   $ narya -v monad.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ monad
+  
    ￫ info[I0000]
    ￮ constant ♯ defined
   
