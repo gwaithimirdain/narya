@@ -391,38 +391,6 @@ type (_, _, _, _, _) bound_component =
       ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) Term.let_pattern
       -> ('dom, 'modality, 'mode, 'c, 'b) bound_component
 
-(* Assign a field of a record type, given by the entries of its fields in order, to each component of a tuple pattern, in the same way as for a tuple: the labeled components get the fields they are labeled with, and the unlabeled ones get the remaining fields in order.  Every field must be assigned to exactly one component.  We return the fields assigned to the components in textual order. *)
-let assign_tuple_pattern_fields : type mode a n.
-    (mode * a * D.zero * n * has_eta) Term.CodatafieldAbwd.entry list ->
-    (string option located * Asai.Range.t option) list ->
-    Asai.Range.t option ->
-    string list =
- fun entries comps loc ->
-  let fields =
-    List.map
-      (fun (Term.CodatafieldAbwd.Entry (fld, Codatafield (_, _, _, Lower _)) :
-             (mode * a * D.zero * n * has_eta) Term.CodatafieldAbwd.entry) : D.zero Field.t -> fld)
-      entries in
-  let names = List.map Field.to_string fields in
-  let labeled = List.filter_map (fun ((lbl : string option located), _) -> lbl.value) comps in
-  List.iter
-    (fun ((lbl : string option located), _) ->
-      match lbl.value with
-      | Some fld when not (List.mem fld names) ->
-          fatal ?loc:lbl.loc (Extra_field_in_tuple_pattern (Some fld))
-      | _ -> ())
-    comps;
-  let rec assign unclaimed comps =
-    match (comps, unclaimed) with
-    | [], [] -> []
-    | [], fld :: _ -> fatal ?loc (Missing_field_in_tuple_pattern fld)
-    | ({ value = Some fld; loc = _ }, _) :: comps, _ -> fld :: assign unclaimed comps
-    | ({ value = None; loc = _ }, _) :: comps, fld :: unclaimed ->
-        Field.to_string fld :: assign unclaimed comps
-    | ({ value = None; loc = _ }, cloc) :: _, [] ->
-        fatal ?loc:cloc (Extra_field_in_tuple_pattern None) in
-  assign (List.filter (fun fld -> not (List.mem (Field.to_string fld) labeled)) fields) comps
-
 (* A field of a record type, as needed for a split (see prepare_split): its name, the adjunction of its modality (trivial for an ordinary field), its type, which lives in the record's context locked by the right adjoint and extended by the self variable annotated by the left adjoint, and the projections of the faces of the discriminee for that field, which live behind the lock by the right adjoint like the components of a tuple. *)
 type (_, _, _, _) split_field =
   | Split_field : {
@@ -1666,7 +1634,7 @@ and bind_let_patterns : type dom modality mode a b c z m n mn.
       List.iter
         (function
           | Term.CodatafieldAbwd.Entry (fld, _), `Present, _ ->
-              mortal ?loc:pat.loc (Missing_field_in_tuple_pattern fld)
+              mortal ?loc:pat.loc (Missing_field_in_tuple_pattern (Field.to_string fld))
           | _ -> ())
         fields;
       Bound_tuple (ctx, Bind_end)
@@ -3079,18 +3047,14 @@ and prepare_split : type mode dom window a b c ac.
                     [ nf; (if Option.is_some (is_id_sface fa) then stm else readback_nf lctx nf) ]);
               }
               (Cons (Cons Nil)) in
-          (* The fields, with the corresponding components of those faces (for the faces of the new cubes that are let-bound).  As for a component of a tuple, the component for a modal field lives behind a further lock by the right adjoint of its adjunction (see Norm.tuple_component). *)
-          let entries = Bwd.to_list fields in
-          let [ sfields; names ] =
-            Mlist.pmap
-              (fun [
-                     (Entry
-                        ( fld,
-                          Codatafield
-                            (_, (Adjunction { left; unit; _ } as adj), fld_plus_lock, Lower fldty)
-                        ) :
-                       (_ * _ * D.zero * _ * has_eta) Term.CodatafieldAbwd.entry);
-                   ] ->
+          (* The fields of the record type, with the corresponding components of those faces (for the faces of the new cubes that are let-bound).  As for a component of a tuple, the component for a modal field lives behind a further lock by the right adjoint of its adjunction (see Norm.tuple_component). *)
+          let sfields, names =
+            Bwd_extra.to_list_map_1_2
+              (fun (Entry
+                      ( fld,
+                        Codatafield
+                          (_, (Adjunction { left; unit; _ } as adj), fld_plus_lock, Lower fldty) ) :
+                     (_ * _ * D.zero * _ * has_eta) Term.CodatafieldAbwd.entry) ->
                 let projs =
                   CubeOf.mmap
                     {
@@ -3107,12 +3071,36 @@ and prepare_split : type mode dom window a b c ac.
                             (Modality.filter_is_trivial k kfilter));
                     }
                     [ recfaces ] in
-                [ Split_field { fld; adj; fld_plus_lock; fldty; projs }; Field.to_string fld ])
-              [ entries ] (Cons (Cons Nil)) in
-          let assigned =
-            assign_tuple_pattern_fields entries
-              (List.map (fun (lbl : string option located) -> (lbl, lbl.loc)) labels)
-              xs.loc in
+                (Split_field { fld; adj; fld_plus_lock; fldty; projs }, Field.to_string fld))
+              fields in
+          (* Check that all the supplied labels appear in the record type, and make a list of all the labels supplied. *)
+          let labeled =
+            List.filter_map
+              (fun (lbl : string option located) ->
+                match lbl.value with
+                | Some fld ->
+                    if not (List.mem fld names) then
+                      mortal ?loc:lbl.loc (Extra_field_in_tuple_pattern (Some fld));
+                    Some fld
+                | None -> None)
+              labels in
+          (* The fields from the record type that weren't given as labels by the user. *)
+          let unclaimed = List.filter (fun fld -> not (List.mem fld labeled)) names in
+          (* A list of all the actual field names, in the order given by the user, with unlabeled entries filled in correctly. *)
+          let rec assign (labels : string option located list) (unclaimed : string list) :
+              string list =
+            match (labels, unclaimed) with
+            (* If there are no more fields in the pattern, any remaining fields in the record are errors. *)
+            | [], [] -> []
+            | [], fld :: _ -> fatal ?loc:xs.loc (Missing_field_in_tuple_pattern fld)
+            (* A labeled field in the pattern appears in place as itself. *)
+            | { value = Some fld; loc = _ } :: labels, _ -> fld :: assign labels unclaimed
+            (* An unlabeled field in the pattern take the first unclaimed field from the record, if any. *)
+            | { value = None; loc = _ } :: labels, fld :: unclaimed ->
+                fld :: assign labels unclaimed
+            | { value = None; loc } :: _, [] -> fatal ?loc (Extra_field_in_tuple_pattern None) in
+          let assigned = assign labels unclaimed in
+          (* This is a list, in the textual order of fields supplied by the user pattern, of the position that the fields appear in the record type.  So for instance if the record type gives (fst, snd, thd) and the user said (thd, fst, snd) this is the list (2, 0, 1). *)
           let positions =
             List.map
               (fun fld ->
@@ -3121,11 +3109,8 @@ and prepare_split : type mode dom window a b c ac.
                   | f :: fs -> if f = fld then i else pos (i + 1) fs in
                 pos 0 names)
               assigned in
+          (* Using this, we sort the user-supplied labels and variables into the order from the record type, and create the corresponding permutation on the raw indices. *)
           let in_field_order xs = List.map snd (List.sort compare (List.combine positions xs)) in
-          let field_labels = in_field_order labels in
-          let field_names = in_field_order (patternvar_names xs.value) in
-          let motive_dom = lazy (readback_val lctx varty) in
-          let perm = reorder_tuple_perm (Ctx.raw_length ctx) xs.value positions in
           Prepared_split
             {
               window;
@@ -3137,11 +3122,11 @@ and prepare_split : type mode dom window a b c ac.
               recfaces;
               env;
               sfields;
-              motive_dom;
+              motive_dom = lazy (readback_val lctx varty);
               xs = xs.value;
-              perm;
-              field_names;
-              field_labels;
+              perm = reorder_tuple_perm (Ctx.raw_length ctx) xs.value positions;
+              field_names = in_field_order (patternvar_names xs.value);
+              field_labels = in_field_order labels;
             })
   | _ -> nonrecord ()
 

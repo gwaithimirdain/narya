@@ -48,6 +48,15 @@ let rec prepend_map f xs ys =
 
 let to_list_map f xs = prepend_map f xs []
 
+let rec prepend_map_1_2 f xs ys zs =
+  match xs with
+  | Emp -> (ys, zs)
+  | Snoc (xs, x) ->
+      let y, z = f x in
+      prepend_map_1_2 f xs (y :: ys) (z :: zs)
+
+let to_list_map_1_2 f xs = prepend_map_1_2 f xs [] []
+
 (* Insert an element at a specified index (i.e. counting from the right). *)
 let rec insert : type a. int -> a -> a Bwd.t -> a Bwd.t =
  fun i x xs ->
