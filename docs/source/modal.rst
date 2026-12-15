@@ -240,7 +240,7 @@ but attempting to define a transformation the other way runs into a problem.  We
 
 We would now like to match on ``y``, destructing it into ``circ. x``, and return ``parcirc. x``.  But in the hole context we have ``y :▱| ○ X``, and in fact ``y`` doesn't even live at the mode ``CType`` where we are working, so it seems that an ordinary ``match y`` would be impossible.
 
-In MTT this problem is solved by *window modalities*.  The discriminee of a match can be annotated by a modality, called a "window modality".  In this case it is checked or synthesized in a context locked by that window modality, and the window modality is composed with any annotations on the pattern variables in the baranches of the resulting match (to put them at the correct mode).
+In MTT this problem is solved by *window modalities*.  The discriminee of a match can be annotated by a modality, called a "window modality".  In this case it is checked or synthesized in a context locked by that window modality, and the window modality is composed with any annotations on the pattern variables in the branches of the resulting match (to put them at the correct mode).
 
 In particular, in the above case we can write
 
@@ -306,6 +306,8 @@ The transparency of a composite modality is the smallest transparency of its fac
 
 A modality with transparency at least ``singleton`` can also be a window for *indexed* single-constructor non-recursive datatypes, which in particular means it preserves the Martin-Löf identity type, and therefore preserves finite limits internally.  However, even a modality with transparency ``none`` preserves finite products, and in the standard categorical semantics it must preserve at least pullbacks of display maps.  Moreover, when :ref:`Higher Observational Type Theory` is on, all modal operators preserve the observational identity types; this follows from the remarks above about higher-dimensional versions of modal datatypes.  Thus, one should really think of *all* modal operators as semantically corresponding to *finite-limit-preserving* functors.  (This is particularly convenient for applications to topos theory, in which a geometric morphism is an adjoint pair of finite-limit-preserving functors.)
 
+Since record types satisfy η-conversion, *any* modality can be a window when :ref:`Matching against tuple patterns`.  As usual, of course all the pattern variables inherit the window as an annotation.
+
 
 Modal records and codata
 ------------------------
@@ -314,9 +316,9 @@ The "positive" modal operators obtained as a special case of modal datatypes are
 
 Dually to modal constructors of datatypes, any record or codatatype can have *modal fields*.  And just as a modal constructor can be viewed as a modal function, so can a modal field.  But now since the domain of a field-qua-function is the record/codata type itself, that is what gets modally annotated.
 
-For technical reasons, the modality which is used in such an annotation is required to have a right adjoint (that is, to be a left adjoint) in the mode 2-category.  Each mode theory can mark some of its modalities as *sinister* by supplying a right adjoint to them; they can then annotate modal fields.  All left adjoints in the standard mode theories are sinister.)
+For technical reasons, the modality which is used in such an annotation is required to have a right adjoint (that is, to be a left adjoint) in the mode 2-category.  Each mode theory can mark some of its modalities as *sinister* by supplying a right adjoint to them; they can then annotate modal fields.  All left adjoints in the standard mode theories are sinister.
 
-The simplest sort of modal codatatype has one field that is modally annotated.  For instance, in the mode theory ``adjunction`` the modality ``△ : Disc → Type`` is sinister, with left adjoint ``□ : Type → Disc``, and so we can define:
+The simplest sort of modal codatatype has one field that is modally annotated.  For instance, in the mode theory ``adjunction`` the modality ``△ : Disc → Type`` is sinister, with right adjoint ``□ : Type → Disc``, and so we can define:
 
 .. code-block:: none
 
@@ -371,6 +373,8 @@ When *projecting* a modal field from an element of a modal datatype, however, th
    def unbox (A :△□| Type) (u :△| □ A) : A ≔ (u :△| _) .unbox
 
 Once again, you can also write ``(u :△| □ A) .unbox`` if desired.
+
+A record with modal fields also admits :ref:`Matching against tuple patterns`.  In this case the new free variables in a tuple match corresponding to modal fields are annotated by the right adjoint of the field's adjunction, composed with any window modality.
 
 The unit and counit of the adjunction ``△ ⊣ □`` are used in the reduction and equality-checking rules.  For instance, with the above definitions, in context of ``A :△□| Type`` and ``a :△□| A`` we can write ``unbox A (box A a)``, which then reduces to ``a`` but with the counit cell ``△□ ⇒ 1`` applied as a key.
 

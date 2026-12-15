@@ -790,3 +790,29 @@ A match not occurring inside any ``let`` value doesn't have a user-assigned name
 The advantage of "bare" matches of this sort is that, unlike the value of a let-bound variable, they can check rather than synthesize.  For instance, if ``e`` is an element of an empty datatype, then ``match e [ ]`` can be written anywhere and will typecheck at any type.
 
 However, overuse of local case trees can make it difficult to prove theorems about a function: facts one may need about its components cannot easily be separated out into lemmas since the pieces cannot easily be referred to.  Thus, while this sort of code can be convenient for programming, and in simple proofs, it is often better eschewed in favor of additional explicit global helper functions.  For this reason, Narya currently emits a hint whenever it detects a "bare" case-tree-only construct and interprets it in this way.
+
+
+Constructor and tuple matches
+-----------------------------
+
+All of the above considerations apply to :ref:`Matching against tuple patterns` as well, with the obvious proviso that since a record type has only one "constructor" it only gives rise to one branch.  However, constructor patterns and tuple patterns can be combined in a :ref:`deep or multiple match<Multiple and deep matches>`, leading to tuples appearing in multiple branches such as
+
+.. code-block:: none
+
+   def Σbool (P : Bool → Type) (f : P true. → P false.) (u : Σ Bool P) : P false. ≔ match u [
+   | (true., p) ↦ f p
+   | (false., p) ↦ p ]
+
+A tuple pattern that appears in multiple branches must have the same labels in the same order in all of its branches.  For instance, the above could be written as
+
+.. code-block:: none
+
+   def Σbool (P : Bool → Type) (f : P true. → P false.) (u : Σ Bool P) : P false. ≔ match u [
+   | (snd ≔ p, true.) ↦ f p
+   | (snd ≔ p, false.) ↦ p ]
+
+but you could not write one branch one way and the other branch the other way.
+
+In general, the behavior of tuple matches is the same as that of constructor matches.  The new pattern variables are always free; this enables them to be matched against later on with context refinement, as in the above example.  If the discriminee is a free variable then it is bound to a new term constructed from the pattern variables when typechecking the body of the match, refining the context and the goal type.  A tuple match can synthesize if its unique branch does, and can have an explicit ``return`` annotation.
+
+One difference between tuple matches and constructor matches is that a tuple match can never be stuck.  Because of η-conversion for record types, a tuple match can always compute, with the pattern variables being bound to the fields of the discriminee value.
