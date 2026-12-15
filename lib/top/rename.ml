@@ -1,3 +1,4 @@
+open Bwd
 open Parser
 
 (* Whether a user-supplied name is usable as a single identifier token: nonempty, not starting with an underscore or a digit, and containing no dots or whitespace (which the lexer would split into separate tokens). *)
@@ -33,8 +34,8 @@ let is_concatenation s parts =
 
 (* Check the user's renamings, given the assignment of names that they result in, returning the problems found. *)
 let check_names (names : Modal.Gennames.t) modes modalities modalcells transparencies =
-  let errors = ref [] in
-  let err fmt = Printf.ksprintf (fun s -> errors := s :: !errors) fmt in
+  let errors = ref Emp in
+  let err fmt = Printf.ksprintf (fun s -> errors := Snoc (!errors, s)) fmt in
   (* 6. All user-supplied names must be valid single identifiers. *)
   List.iter
     (fun (kind, names) ->
@@ -86,7 +87,7 @@ let check_names (names : Modal.Gennames.t) modes modalities modalcells transpare
       if not (List.mem m eff_modalities) then
         err "no generating modality named '%s', so it has no transparency" m)
     transparencies;
-  List.rev !errors
+  Bwd.to_list !errors
 
 (* Make the assignment of names to the generators of the installed mode theory that results from the user's renamings of its modes, modalities, and modal cells (each empty if that kind was not renamed), checking them for sanity, and that the given transparencies are for modalities that exist under those names.  The effective names of each kind (user-supplied ones plus any left at their defaults) are only known once the mode theory has been generated, so this must be called *after* installing it; but it doesn't change the installed theory.  Because renaming is all-or-nothing per kind, checks that could be triggered by a theory's default names are only run for the kinds the user actually renamed. *)
 let make_names (theory : Modal.Theories.name) modes modalities modalcells transparencies :

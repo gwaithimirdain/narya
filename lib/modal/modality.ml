@@ -429,12 +429,12 @@ let of_name_src : type a.
 (* The generators named by a modality name, by index (see [gen_slot]), without checking that they compose.  This identifies a modality independently of the names in force, so that a name written in one source can be recognized in another source that names the generators differently. *)
 let gen_slots_of_names (cs : string located list) : (int list, string located) result =
   let rec go acc = function
-    | [] -> Ok (List.rev acc)
+    | [] -> Ok (Bwd.to_list acc)
     | (c : string located) :: cs -> (
         match Gen.of_name c.value with
-        | Some (Wrap g) -> go (Gen.slot g :: acc) cs
+        | Some (Wrap g) -> go (Snoc (acc, Gen.slot g)) cs
         | None -> Error c) in
-  go [] (split_names cs)
+  go Emp (split_names cs)
 
 (* The names in force of the generators with given indices. *)
 let names_of_gen_slots (slots : int list) : string list =

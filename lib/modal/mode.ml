@@ -67,10 +67,10 @@ module Data = struct
   let unique : wrapped option ref = Rollback.ref None
 end
 
-(* All the modes with the names in force, most recently generated first. *)
+(* All the modes with the names in force. *)
 let all () =
   let names = (Gennames.current ()).modes in
-  List.rev (List.init (Array.length names) (fun i -> (names.(i), Wrap (PK i))))
+  List.init (Array.length names) (fun i -> (names.(i), Wrap (PK i)))
 
 let unique () = !Data.unique
 let name : type m. m t -> string = fun (PK i) -> (Gennames.current ()).modes.(i)

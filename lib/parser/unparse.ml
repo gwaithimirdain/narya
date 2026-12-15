@@ -180,8 +180,8 @@ let word_like_notation : type lt ls rt rs.
       | _, ([] | [ _ ]) -> false
       | `Left, (Token (tok, _) | Ss_token ((tok, _), _)) :: _ -> Token.word_like_edge `Left tok
       | `Right, obs -> (
-          match List.rev obs with
-          | Token (tok, _) :: _ -> Token.word_like_edge `Right tok
+          match List_extra.last_opt obs with
+          | Some (Token (tok, _)) -> Token.word_like_edge `Right tok
           (* A superscript follows the token, so the edge is not word-like. *)
           | _ -> false)
       | `Left, _ -> false)
