@@ -421,7 +421,7 @@ type (_, _, _, _, _) ext_field_cubes =
     }
       -> ('mode, 'dom, 'm, 'ac, 'e) ext_field_cubes
 
-(* The data for a match against a tuple pattern (a "split"), computed from its discriminee and pattern (see prepare_split).  The discriminee is synthesized in the context locked by the window modality, and belongs to a record type evaluated at dimension m, the dimension of the split (zero unless it uses ⤇), of intrinsic dimension n (nonzero for a Gel-like record type).  Its faces in the m directions, which also belong to the record type, are split; whereas its faces in the n directions belong to other types and are left alone, since they behave like parameters of the record type.  We also store the uninstantiated record type and its own type, which an explicit motive is a type family over (see motive_of_family); the pattern variables, the permutation of raw indices that makes them refer, in textual order, to the new variables bound in the order of the fields (see reorder_tuple_perm), and their names and labels in the order of the fields; and the terms of the faces that are split, the top one being the discriminee as written by the user. *)
+(* The data for a match against a tuple pattern (a "split"), computed from its discriminee and pattern (see prepare_split).  The discriminee is synthesized in the context locked by the window modality, and belongs to a record type evaluated at dimension m, the dimension of the split (zero unless it uses ⤇), of intrinsic dimension n (nonzero for a Gel-like record type).  Its faces in the m directions, which also belong to the record type, are split; whereas its faces in the n directions belong to other types and are left alone, since they behave like parameters of the record type.  We also store the uninstantiated record type and its own type, which an explicit motive is a type family over (see motive_of_family); the pattern variables, the permutation of raw indices that makes them refer, in textual order, to the new variables bound in the order of the fields, and their names and labels in the order of the fields; and the terms of the faces that are split, the top one being the discriminee as written by the user. *)
 type (_, _, _, _) prepared_split =
   | Prepared_split : {
       window : ('dom, 'window, 'mode) Modality.t;
@@ -469,27 +469,6 @@ let rec patternvar_names : type a c ac. (a, c, ac) Raw.Patternvars.t -> string o
   | [] -> []
   | Cube x :: xs -> x :: patternvar_names xs
   | Boundary _ :: _ -> fatal (Anomaly "boundary variable in tuple pattern")
-
-(* The permutation of raw indices that puts the last k of them, the pattern variables of a tuple pattern in textual order, into the order of the fields of the record type, given as the positions of the components' fields.  The new variables are bound in the order of the fields, since the type of each field can depend on the previous ones, so after extending a context by them (see ext_field_cubes) we permute its raw indices by this so that the pattern variables in textual order refer to them.  Each successive variable is inserted among the previous ones after those whose fields come earlier. *)
-let reorder_tuple_perm : type a c ac.
-    a N.t -> (a, c, ac) Raw.Patternvars.t -> int list -> (ac, ac) N.permute =
- fun a xs positions ->
-  let rec go : type b bc d.
-      (b, b) N.permute ->
-      b N.t ->
-      (b, d, bc) Raw.Patternvars.t ->
-      int list ->
-      int list ->
-      (bc, bc) N.permute =
-   fun p b xs positions placed ->
-    match (xs, positions) with
-    | [], [] -> p
-    | Cube _ :: xs, pos :: positions ->
-        let depth = List.length (List.filter (fun pos' -> pos' > pos) placed) in
-        let i = N.index_of_int (N.suc b) depth <|> Anomaly "reorder_tuple_perm" in
-        go (N.insert p i) (N.suc b) xs positions (pos :: placed)
-    | _ -> fatal (Anomaly "wrong number of pattern variables in tuple pattern") in
-  go N.Id a xs positions []
 
 (* In HOTT mode, the user isn't allowed to define gel-types, so we bail out at typechecking time if we detect one.  But in parametricity mode, and when bootstrapping the definition of glue, we set this flag to true. *)
 let gel_ok = ref false
@@ -3117,6 +3096,21 @@ and prepare_split : type mode dom window a b c ac.
               assigned in
           (* Using this, we sort the user-supplied labels and variables into the order from the record type, and create the corresponding permutation on the raw indices. *)
           let in_field_order xs = List.map snd (List.sort compare (List.combine positions xs)) in
+          let rec reorder_perm : type b bc d.
+              (b, b) N.permute ->
+              b N.t ->
+              (b, d, bc) Raw.Patternvars.t ->
+              int list ->
+              int list ->
+              (bc, bc) N.permute =
+           fun p b xs positions placed ->
+            match (xs, positions) with
+            | [], [] -> p
+            | Cube _ :: xs, pos :: positions ->
+                let depth = List.length (List.filter (fun pos' -> pos' > pos) placed) in
+                let i = N.index_of_int (N.suc b) depth <|> Anomaly "reorder_tuple_perm" in
+                reorder_perm (N.insert p i) (N.suc b) xs positions (pos :: placed)
+            | _ -> fatal (Anomaly "wrong number of pattern variables in tuple pattern") in
           Prepared_split
             {
               window;
@@ -3130,7 +3124,7 @@ and prepare_split : type mode dom window a b c ac.
               sfields;
               motive_dom = lazy (readback_val lctx varty);
               xs = xs.value;
-              perm = reorder_tuple_perm (Ctx.raw_length ctx) xs.value positions;
+              perm = reorder_perm N.Id (Ctx.raw_length ctx) xs.value positions [];
               field_names = in_field_order (patternvar_names xs.value);
               field_labels = in_field_order labels;
             })
