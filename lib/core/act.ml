@@ -114,6 +114,23 @@ let act_cube : type mode mu1 mu2 cod a b m n.
           actor.act (CubeOf.find xs fd) fc cell);
     }
 
+(* The same, but acting on each lazy object only when it is forced. *)
+let act_cube_lazy : type mode mu1 mu2 cod a b m n.
+    (mode, cod, a, b) actor ->
+    (n, a) CubeOf.t ->
+    (m, n) deg ->
+    (mode, mu1, mu2, cod) Modalcell.t ->
+    (m, b Lazy.t) CubeOf.t =
+ fun actor xs fa cell ->
+  CubeOf.build (dom_deg fa)
+    {
+      build =
+        (fun fb ->
+          lazy
+            (let (Op (fd, fc)) = deg_sface fa fb in
+             actor.act (CubeOf.find xs fd) fc cell));
+    }
+
 module Act = struct
   (* When acting on a cube of variables that's at least partially split up into ordinary variables, we have a problem if the degeneracy mixes up the dimensions that are ordinary with the dimensions that are cube.  We could get around this by storing an 'insertion' rather than a D.plus in a 'variables', but we wouldn't be able to *use* that usefully anywhere, since there's no way to create a partially-cube variable in syntax.  So instead, if the dimensions get mixed up we just give up the split and make it fully-cube using only the previous top variable.  *)
   let act_variables : type m n. n variables -> (m, n) deg -> m variables =

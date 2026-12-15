@@ -32,6 +32,14 @@ let of_list_map f ys =
     | y :: ys -> go (Snoc (xs, f y)) ys in
   go Emp ys
 
+let of_list_map2 f ys zs =
+  let rec go xs ys zs =
+    match (ys, zs) with
+    | [], [] -> xs
+    | y :: ys, z :: zs -> go (Snoc (xs, f y z)) ys zs
+    | _ -> raise (Invalid_argument "Bwd_extra.of_list_map2") in
+  go Emp ys zs
+
 (* Convert to a list while mapping at the same time *)
 let rec prepend_map f xs ys =
   match xs with
