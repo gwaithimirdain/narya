@@ -1716,6 +1716,31 @@ Splitting a face of a cube variable rebinds the faces of its boundary that aren'
      ----------------------------------------------------------------------
      Br P (Gel A B R) {x′.0} {x′.1} (ungel ≔ r) (f0 x′.0) (f1 x′.1)
   
+   ￫ info[I0000]
+   ￮ constant degenerated defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?5:
+     
+     x.00 : A
+     x.01 : A
+     x.02 : Br A x.00 x.01
+     x.10 : B
+     x.11 : B
+     x.12 : Br B x.10 x.11
+     r.0 : R x.00 x.10
+     r.1 : R x.01 x.11
+     r.2 : Br R x.02 x.12 r.0 r.1
+     x.20 ≔ (ungel ≔ r.0) : Gel A B R x.00 x.10
+     x.21 ≔ (ungel ≔ r.1) : Gel A B R x.01 x.11
+     x.22 ≔ (ungel ≔ r.2)
+       : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x.02 x.12 (ungel ≔ r.0) (ungel ≔ r.1)
+     y.0 : let only ⋯ in degenerated._C
+     y.1 : let only ⋯ in degenerated._C
+     y.2 : (let⁽ᵖ⁾ only ⋯ in degenerated._C) y.0 y.1
+     ----------------------------------------------------------------------
+     Type
+  
    ￫ error[E3002]
    ￮ file cubegelcube.ny contains open holes
   

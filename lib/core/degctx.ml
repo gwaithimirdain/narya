@@ -89,7 +89,15 @@ module Ordered = struct
                   j := !j + 1;
                   let v = { tm; ty = Lazy.from_val ty } in
                   Hashtbl.add xstbl (SFace_of fab) v;
-                  Binding.make level v);
+                  (* If the face is shown by a face of an invisible cube (see Value.Binding), its degenerated version is shown by the corresponding face of the degenerated invisible cube. *)
+                  let shown_by =
+                    Option.map
+                      (fun (id, Any_sface s) ->
+                        let (Plus k_p) = D.plus (cod_sface s) in
+                        let (Plus d_q) = D.plus (dom_sface s) in
+                        (id, Any_sface (sface_plus_sface fa k_p d_q s)))
+                      b.shown_by in
+                  Binding.make ?shown_by level v);
         } in
     (* The values are lazy, so that those of missing faces are never forced. *)
     (newxs, env_entry newxs)
