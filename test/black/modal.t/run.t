@@ -606,7 +606,181 @@ Supplying a disappeared field in a tuple/comatch is an error.
    ￫ error[E1714]
    ￭ command-line exec string
    1 | def bad : Br C c c ≔ [ .fld ↦ rel (suc. zero.) ]
-     ^ field fld must be omitted at this dimension: its modality ♭ is discrete there
+     ^ field fld must be omitted or given as '.' at this dimension: its modality ♭ is discrete there
+  
+  [1]
+
+Unlabeled components of a tuple are assigned by position to disappearing fields too, so such a field must be given as a dot "." when unlabeled components follow it (but can be omitted otherwise).  Comatches and tuple patterns can also give a dot.  Unlabeled components after a disappearing field are displayed with their labels.  Dots and the comments around them are preserved by reformatting.
+
+  $ cat dotfields.ny >dotfields2.ny
+
+  $ narya dotfields2.ny -e 'about s1' -e 'about s2' -e 'about s3' -e 'about s4' -e 'about t2' -e 'about k' -e 'about l1' -e 'about l2'
+  (a2, c ≔ c2)
+    : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+  
+  (a2, c ≔ c2)
+    : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+  
+  (a2, c ≔ c2)
+    : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+  
+  (c ≔ c2, a2)
+    : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+  
+  (_ ≔ a2)
+    : T⁽ᵖ⁾ (a0, b0) (a1, b1)
+  
+  [ .t ↦ qt ]
+    : Q⁽ᵖ⁾ q0 q1
+  
+  u ↦ let (x, c ≔ z) ≔ u in z
+    : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) → Br C c0 c1
+  
+  u ↦ let (x, c ≔ z) ≔ u in z
+    : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) → Br C c0 c1
+  
+
+  $ cat dotfields2.ny
+  option parametric p (rel, Br) ≔ 2
+  and modal ≔ spatial (discrete ≔ p)
+  
+  def N : Type ≔ data [ zero. | suc. (_ : N) ]
+  
+  axiom A : Type
+  
+  axiom B : Type
+  
+  axiom C : Type
+  
+  def S : Type ≔ sig ( x .a : A, (x :♭| S) .b : B, x .c : C )
+  
+  axiom a0 : A
+  
+  axiom a1 : A
+  
+  axiom a2 : Br A a0 a1
+  
+  axiom b0 : B
+  
+  axiom b1 : B
+  
+  axiom c0 : C
+  
+  axiom c1 : C
+  
+  axiom c2 : Br C c0 c1
+  
+  ` An unlabeled component after a disappearing field must be labeled, or the disappearing field must be given as a dot.
+  def s1 : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, c ≔ c2)
+  
+  def s2 : Br S (a0, b0, c0) (a1, b1, c1) ≔ (
+    a2, {` before `}
+    . {` after `} ,
+    c2)
+  
+  def s3 : Br S (a0, b0, c0) (a1, b1, c1) ≔ (
+    a2,
+    b
+    ≔ ` line
+    .,
+    c2)
+  
+  def s4 : Br S (a0, b0, c0) (a1, b1, c1) ≔ (c ≔ c2, a2)
+  
+  ` A trailing disappearing field can be omitted.
+  def T : Type ≔ sig ( x .a : A, (x :♭| T) .b : B )
+  
+  def t1 : Br T (a0, b0) (a1, b1) ≔ (a2,)
+  
+  def t2 : Br T (a0, b0) (a1, b1) ≔ (a2, .)
+  
+  ` Comatches can also give a dot for a disappearing method.
+  def Q : Type ≔ codata [ (x :♭| _) .h : B | x .t : C ]
+  
+  axiom q0 : Q
+  
+  axiom q1 : Q
+  
+  axiom qt : Br C (q0 .t) (q1 .t)
+  
+  def k : Br Q q0 q1 ≔ [ .h ↦ {` gone `} . | .t ↦ qt ]
+  
+  ` Tuple patterns work the same way.
+  def l1 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔
+    let (x,
+         . ` dot
+         ,
+         z)
+      ≔ u in
+    z
+  
+  def l2 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔
+    let (x, b ≔ {` dot `} ., z) ≔ u in
+    z
+
+  $ cp dotfields2.ny dotfields3.ny
+
+  $ narya dotfields3.ny
+
+  $ diff dotfields2.ny dotfields3.ny
+
+An unlabeled component assigned to a disappearing field is an error.
+
+  $ narya dotfields.ny -e 'def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, c2)'
+   ￫ error[E1714]
+   ￭ command-line exec string
+   1 | def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, c2)
+     ^ unlabeled component assigned to field b, which doesn't exist at this dimension since its modality ♭ is discrete there: write '.' in its place, or label the following components
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ let (x, z) ≔ u in z'
+   ￫ error[E1714]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ let (x, z) ≔ u in z
+     ^ unlabeled component assigned to field b, which doesn't exist at this dimension since its modality ♭ is discrete there: write '.' in its place, or label the following components
+  
+  [1]
+
+So is a dot for a field that doesn't disappear, or that doesn't exist.
+
+  $ narya dotfields.ny -e 'def e : S ≔ (a0, ., c0)'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e : S ≔ (a0, ., c0)
+     ^ '.' given for field b, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, c ≔ .)'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, c ≔ .)
+     ^ '.' given for field c, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, ., c2, .)'
+   ￫ error[E0903]
+   ￭ command-line exec string
+   1 | def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, ., c2, .)
+     ^ too many un-labeled fields in tuple
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e : Br Q q0 q1 ≔ [ .h ↦ . | .t ↦ . ]'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e : Br Q q0 q1 ≔ [ .h ↦ . | .t ↦ . ]
+     ^ '.' given for field t, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : S) : C ≔ let (x, ., z) ≔ u in z'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e (u : S) : C ≔ let (x, ., z) ≔ u in z
+     ^ '.' given for field b, which is not modally filtered away at this dimension
   
   [1]
 
@@ -620,15 +794,15 @@ An ordinary (non-modal) field never disappears: it projects at any dimension.
 Degenerating a tuple, or evaluating one at a higher dimension, drops a ♭-field, since it disappears there.
 
   $ narya discretefields.ny -e "echo rel_var (zero., zero.)" -e "echo rel ((zero., zero.) : M)" -e "echo rel (rel ((zero., zero.) : M))"
-  (_ ≔ rel 0)
+  (b ≔ rel 0)
     : M⁽ᵖ⁾ (0, 0) (0, 0)
   
-  (_ ≔ rel 0)
+  (b ≔ rel 0)
     : M⁽ᵖ⁾ (0, 0) (0, 0)
   
-  (_ ≔ 0⁽ᵖᵖ⁾)
-    : M⁽ᵖᵖ⁾ {(0, 0)} {(0, 0)} (_ ≔ rel 0) {(0, 0)} {(0, 0)} (_ ≔ rel 0)
-        (_ ≔ rel 0) (_ ≔ rel 0)
+  (b ≔ 0⁽ᵖᵖ⁾)
+    : M⁽ᵖᵖ⁾ {(0, 0)} {(0, 0)} (b ≔ rel 0) {(0, 0)} {(0, 0)} (b ≔ rel 0)
+        (b ≔ rel 0) (b ≔ rel 0)
   
 
 A match inside the component of a modal field, lower or higher.

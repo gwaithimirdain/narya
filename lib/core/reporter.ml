@@ -299,7 +299,12 @@ module Code = struct
         -> t
     (* A modal field whose modality is nonparametric "disappears" at a dimension it filters nontrivially: it cannot be projected there, nor supplied in a tuple/comatch at that dimension. *)
     | Modal_field_filtered_away : string * ('dom, 'mu, 'cod) Modality.t -> t
-    | Extra_filtered_field_in_tuple : 'i Field.t * ('dom, 'mu, 'cod) Modality.t -> t
+    (* A component supplied for a field that is filtered away, either labeled with its name or unlabeled and assigned to it by position (in which case it should have been a dot "."). *)
+    | Extra_filtered_field_in_tuple :
+        [ `Labeled | `Unlabeled ] * 'i Field.t * ('dom, 'mu, 'cod) Modality.t
+        -> t
+    (* A dot "." component of a tuple, comatch, or tuple pattern assigned to a field that is not filtered away. *)
+    | Dot_for_existing_field : string -> t
     | Missing_face_of_filtered_field : string * string * ('dom, 'mu, 'cod) Modality.t -> t
     | Hole : string * printable -> t
     | No_open_holes : t
@@ -502,6 +507,7 @@ module Code = struct
     | Wrong_locking_modality _ -> Error
     | Modal_field_filtered_away _ -> Error
     | Extra_filtered_field_in_tuple _ -> Error
+    | Dot_for_existing_field _ -> Error
     | Missing_face_of_filtered_field _ -> Error
     | Hole _ -> Info
     | No_open_holes -> Info
@@ -711,6 +717,7 @@ module Code = struct
     | Wrong_locking_modality _ -> "E1712"
     | Modal_field_filtered_away _ -> "E1713"
     | Extra_filtered_field_in_tuple _ -> "E1714"
+    | Dot_for_existing_field _ -> "E1718"
     | Missing_face_of_filtered_field _ -> "E1717"
     | Invalid_mode_theory _ -> "E1710"
     | Intangible_modality _ -> "E1709"
@@ -1190,9 +1197,16 @@ module Code = struct
           textf
             "variable %s does not exist: field %s does not exist at its dimension, since its modality %s is discrete there"
             face field (Modality.to_string m)
-      | Extra_filtered_field_in_tuple (field, m) ->
-          textf "field %s must be omitted at this dimension: its modality %s is discrete there"
+      | Extra_filtered_field_in_tuple (`Labeled, field, m) ->
+          textf
+            "field %s must be omitted or given as '.' at this dimension: its modality %s is discrete there"
             (Field.to_string field) (Modality.to_string m)
+      | Extra_filtered_field_in_tuple (`Unlabeled, field, m) ->
+          textf
+            "unlabeled component assigned to field %s, which doesn't exist at this dimension since its modality %s is discrete there: write '.' in its place, or label the following components"
+            (Field.to_string field) (Modality.to_string m)
+      | Dot_for_existing_field field ->
+          textf "'.' given for field %s, which is not modally filtered away at this dimension" field
       | Anomaly str -> textf "anomaly: %s" str
       | Self_used -> text "uncaught use of self-variable in a field-variable record display"
       | No_such_level i -> textf "@[<hov 2>no level variable@ %a@ in context@]" pp_printed (print i)

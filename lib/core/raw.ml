@@ -109,7 +109,9 @@ module rec Make : functor (I : Indices) -> sig
         -> 'a check
     | Struct :
         ('s, 'et) eta
-        * ((string * string list) option, [ `Normal | `Cube ] located * 'a check located) Abwd.t
+        * ( (string * string list) option,
+            [ `Normal | `Cube ] located * 'a check option located )
+          Abwd.t
         -> 'a check
     | Constr :
         Constr.t located * ('a check located * [ `Implicit | `Explicit ] located) list
@@ -199,6 +201,9 @@ module rec Make : functor (I : Indices) -> sig
     | Tuple_component :
         string option located * ('a, 'b) let_pattern * ('b, 'c) tuple_pattern
         -> ('a, 'c) tuple_pattern
+    | Tuple_dot :
+        string option located * Asai.Range.t option * ('a, 'b) tuple_pattern
+        -> ('a, 'b) tuple_pattern
 
   val fwn_of_tel : ('a, 'b, 'c) tel -> 'b Fwn.t
   val mods_of_tel : ('a, 'b, 'c) tel -> string located list located list
@@ -324,10 +329,12 @@ functor
           body : 'a I.suc check located;
         }
           -> 'a check
-      (* A "Struct" is our current name for both tuples and comatches, which share a lot of their implementation even though they are conceptually and syntactically distinct.  Those with eta=`Eta are tuples, those with eta=`Noeta are comatches.  We index them by an option so as to include any unlabeled fields, with their relative order to the labeled ones.  The field hasn't been interned to an intrinsic dimension yet (that depends on what it checks against), so it's just a string name, plus a list of strings to indicate a pbij for higher fields.  We also store whether they were defined with a ↦ or a ⤇. *)
+      (* A "Struct" is our current name for both tuples and comatches, which share a lot of their implementation even though they are conceptually and syntactically distinct.  Those with eta=`Eta are tuples, those with eta=`Noeta are comatches.  We index them by an option so as to include any unlabeled fields, with their relative order to the labeled ones.  The field hasn't been interned to an intrinsic dimension yet (that depends on what it checks against), so it's just a string name, plus a list of strings to indicate a pbij for higher fields.  We also store whether they were defined with a ↦ or a ⤇.  A component written as a dot "." is None: it asserts that its field is modally filtered away at the dimension of the tuple or comatch, so that unlabeled components after it can be assigned to the later fields. *)
       | Struct :
           ('s, 'et) eta
-          * ((string * string list) option, [ `Normal | `Cube ] located * 'a check located) Abwd.t
+          * ( (string * string list) option,
+              [ `Normal | `Cube ] located * 'a check option located )
+            Abwd.t
           -> 'a check
       (* The arguments of a constructor application.  In the higher-dimensional case the user may optionally supply the redundant boundary arguments of each argument's cube, as implicit arguments preceding the explicit top-dimensional one; they are then checked against the boundary extracted from the type being checked against. *)
       | Constr :
@@ -440,6 +447,10 @@ functor
       | Tuple_component :
           string option located * ('a, 'b) let_pattern * ('b, 'c) tuple_pattern
           -> ('a, 'c) tuple_pattern
+      (* A dot "." component, which binds nothing, asserts that its field is modally filtered away at the dimension of the bound term, as in a tuple. *)
+      | Tuple_dot :
+          string option located * Asai.Range.t option * ('a, 'b) tuple_pattern
+          -> ('a, 'b) tuple_pattern
 
     (* The length of a telescope is a forwards nat. *)
     let rec fwn_of_tel : type a b c. (a, b, c) tel -> b Fwn.t = function
@@ -671,7 +682,14 @@ module Resolve (R : Resolver) = struct
               body = check (R.snoc ctx name.value) body;
             }
       | Struct (eta, fields) ->
-          Struct (eta, Abwd.map (fun (cube, tm) -> (cube, check ctx tm)) fields)
+          Struct
+            ( eta,
+              Abwd.map
+                (fun (cube, ({ value; loc } : _ located)) ->
+                  ( cube,
+                    locate_opt loc
+                      (Option.map (fun x -> (check ctx (locate_opt loc x)).value) value) ))
+                fields )
       | Constr (c, args) -> Constr (c, List.map (fun (tm, i) -> (check ctx tm, i)) args)
       | Numeral x -> Numeral x
       | Empty_co_match -> Empty_co_match
@@ -786,6 +804,9 @@ module Resolve (R : Resolver) = struct
         let (Resolve_let_pattern (comp2, ctx2)) = let_pattern ctx comp in
         let (Resolve_tuple (rest2, ctx3)) = tuple_pattern ctx2 rest in
         Resolve_tuple (Tuple_component (lbl, comp2, rest2), ctx3)
+    | Tuple_dot (lbl, loc, rest) ->
+        let (Resolve_tuple (rest2, ctx2)) = tuple_pattern ctx rest in
+        Resolve_tuple (Tuple_dot (lbl, loc, rest2), ctx2)
 
   and let_pattern : type a1 a2 b1.
       (a1, a2) R.scope -> (a1, b1) R.T1.let_pattern -> (a2, b1) resolve_let_pattern =

@@ -708,6 +708,21 @@ and readback_at_type : type mode a z s.
                 (pktm, ptm, pty, fun res -> Term.Act (energy, res, deg_of_perm p, (`Other, `Other)))
           in
           let m = cod_left_ins ins in
+          (* The names of the fields that come after a field that disappears at this dimension.  An unlabeled component for one of them is read back as labeled, since the display omits the disappeared field, so the component couldn't be assigned to its field by position. *)
+          let after_disappeared =
+            snd
+              (Bwd.fold_left
+                 (fun (seen, acc)
+                      (CodatafieldAbwd.Entry
+                         (type i)
+                         ((fld, Codatafield (_, Adjunction { left; _ }, _, _)) :
+                           i Field.t * (i, mode * a * D.zero * n * _) Codatafield.t)) ->
+                   let acc = if seen then Field.to_string fld :: acc else acc in
+                   let (Has_filter left_filter) = Modality.filter left m in
+                   (seen || Option.is_none (Modality.filter_is_trivial m left_filter), acc))
+                 (false, []) codata_fields) in
+          let relabel fld l =
+            if List.mem (Field.to_string fld) after_disappeared then `Labeled else l in
           let codata_fields =
             Bwd.filter
               (fun (CodatafieldAbwd.Entry
@@ -748,7 +763,7 @@ and readback_at_type : type mode a z s.
                             (tyof_field left xu tyu fld (ins_zero evaldim)) in
                         let l =
                           match sf with
-                          | Lower (_, _, l) -> l
+                          | Lower (_, _, l) -> relabel fld l
                           | _ -> `Labeled in
                         Entry (fld, Lower (adj, plus_lock, rtm, l))
                     (* Higher field *)
@@ -843,7 +858,7 @@ and readback_at_type : type mode a z s.
                               readback_eval status lctx (field left sxu fld fldins)
                                 (tyof_field left xu tyu fld fldins) in
                             Term.StructfieldAbwd.Entry
-                              (fld, Term.Structfield.Lower (adj, plus_lock, rtm, l)))
+                              (fld, Term.Structfield.Lower (adj, plus_lock, rtm, relabel fld l)))
                           codata_fields in
                       wrap (Struct { eta = Eta; dim; fields; energy })
                   (* If the term is not a struct and the record type is not transparent/translucent, we pass off to synthesizing readback. *)

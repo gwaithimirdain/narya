@@ -1383,7 +1383,7 @@ Nor does a nonparametric right adjoint of the modality of a field, although the 
      q.0 : bool
      q.1 : bool⁽ᵖ⁾ q.0
      u0 ≔ (p.0, q.0) : M
-     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     u1 ≔ (b ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
      ----------------------------------------------------------------------
      M⁽ᵖ⁾ (p.0, q.0)
    ￫ error[E3002]
@@ -1396,7 +1396,7 @@ Nor does a nonparametric right adjoint of the modality of a field, although the 
      q.0 : bool
      q.1 : bool⁽ᵖ⁾ q.0
      u0 ≔ (p.0, q.0) : M
-     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     u1 ≔ (b ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
      ----------------------------------------------------------------------
      M⁽ᵖ⁾ (p.0, q.0)
    ￫ error[E3002]
@@ -1409,7 +1409,7 @@ Nor does a nonparametric right adjoint of the modality of a field, although the 
      q.0 : bool
      q.1 : bool⁽ᵖ⁾ q.0
      u0 ≔ (p.0, q.0) : M
-     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     u1 ≔ (b ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
      ----------------------------------------------------------------------
      M⁽ᵖ⁾ (p.0, q.0)
    ￫ error[E3002]
@@ -1422,7 +1422,7 @@ Nor does a nonparametric right adjoint of the modality of a field, although the 
      q.0 : bool
      q.1 : bool⁽ᵖ⁾ q.0
      u0 ≔ (p.0, q.0) : M
-     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     u1 ≔ (b ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
      ----------------------------------------------------------------------
      M⁽ᵖ⁾ (p.0, q.0)
    ￫ error[E3002]
@@ -1483,7 +1483,7 @@ A modal field that disappears at the dimension of a split has a cube of new vari
      q.2 : bool⁽ᵖ⁾ q.0 q.1
      u0 ≔ (p.0, q.0) : M
      u1 ≔ (p.1, q.1) : M
-     u2 ≔ (_ ≔ q.2) : M⁽ᵖ⁾ (p.0, q.0) (p.1, q.1)
+     u2 ≔ (b ≔ q.2) : M⁽ᵖ⁾ (p.0, q.0) (p.1, q.1)
      ----------------------------------------------------------------------
      M⁽ᵖ⁾ (p.0, q.0) (p.1, q.1)
   
@@ -1515,7 +1515,7 @@ A modal field that disappears at the dimension of a split has a cube of new vari
   rel idM (rel w0) (rel w1) (rel w2)
     : M⁽ᵖᵖ⁾ (rel w0) (rel w1) (idM w0 w1 w2) (idM w0 w1 w2)
   
-  (_ ≔ true.)
+  (b ≔ true.)
     : M⁽ᵖ⁾ (true., true.) (true., true.)
   
 

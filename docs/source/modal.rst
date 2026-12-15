@@ -432,7 +432,7 @@ Unlike in the non-modal case, the type ``A`` cannot be omitted entirely, because
 
 Recursive let-bindings can not currently be modal.
 
-However, :ref:`Let-binding tuple patterns` can have a modality.  If in addition the record type has :ref:`modal fields<Modal records and codata>`, the variable for such a field is bound, like the corresponding component of a tuple, behind a lock by the right adjoint of the field's adjunction: its modality is that of the let-binding composed with that right adjoint, and its value is the projection of ``M`` with the left adjoint, such as ``(M :♭| _) .fld``.  Also as for a tuple, a modal field that disappears at the dimension of ``M`` must be omitted from the pattern.
+However, :ref:`Let-binding tuple patterns` can have a modality.  If in addition the record type has :ref:`modal fields<Modal records and codata>`, the variable for such a field is bound, like the corresponding component of a tuple, behind a lock by the right adjoint of the field's adjunction: its modality is that of the let-binding composed with that right adjoint, and its value is the projection of ``M`` with the left adjoint, such as ``(M :♭| _) .fld``.  Also as for a tuple, a modal field that disappears at the dimension of ``M`` must be omitted from the pattern, or given as a dot ``.`` (see :ref:`Codiscrete records and codata`).
 
 
 Modal binding notations
