@@ -5187,19 +5187,15 @@ and synth : type mode a b s.
         synth_dep_split ?synthed status ctx tm window labels xs cube body highers motive
     | ( Split { tm; window; labels; xs; cube; body; sort = (`Implicit | `Nondep) as sort; highers },
         Potential _ ) ->
-        let sort =
-          match sort with
-          | `Implicit -> Some (Code.Split_wont_refine "match in synthesizing position")
-          | `Nondep -> None in
-        let result =
-          Option.iter (emit ?loc:tm.loc) sort;
-          let (Wrap window) = get_window (Ctx.mode ctx) window in
-          let prepared = prepare_split ctx window tm labels xs cube in
-          let ctm, Not_none ety =
-            check_or_synth_split_unrefined ?synthed status ctx body prepared None in
-          (ctm, ety) in
+        (match sort with
+        | `Implicit -> emit ?loc:tm.loc (Code.Split_wont_refine "match in synthesizing position")
+        | `Nondep -> ());
+        let (Wrap window) = get_window (Ctx.mode ctx) window in
+        let prepared = prepare_split ctx window tm labels xs cube in
+        let ctm, Not_none ety =
+          check_or_synth_split_unrefined ?synthed status ctx body prepared None in
         check_highers highers;
-        result
+        (ctm, ety)
     | Letrec (vtys, vs, body), _ ->
         (* The synthesized type of the body will be the type of the let-binding, so we pass in the 'synthed' callback. *)
         let ctm, Not_none ety =
