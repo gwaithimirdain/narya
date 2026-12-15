@@ -2822,7 +2822,7 @@ and check_split_var : type mode dom window a c ac b.
   let (Ext_field_cubes { ctx = newctx; values; annotate; comp }) =
     ext_field_cubes ctx window env mn faces
       (CubeOf.mmap { map = (fun _ [ l ] -> Option.is_some l) } [ free ])
-      [] xs sfields field_names field_labels in
+      Emp xs sfields field_names field_labels in
   let newctx = Ctx.permute_raw newctx perm in
   let new_vals = Hashtbl.create 10 in
   CubeOf.miter
@@ -2879,7 +2879,7 @@ and check_or_synth_split_unrefined : type mode a ac b p.
           motive_dom = _;
         }) ty ->
   let (Ext_field_cubes { ctx = newctx; values = _; annotate; comp }) =
-    ext_field_cubes ctx window env mn faces (top_only recfaces) [] xs sfields field_names
+    ext_field_cubes ctx window env mn faces (top_only recfaces) Emp xs sfields field_names
       field_labels in
   let newctx = Ctx.permute_raw newctx perm in
   let status, split =
@@ -2978,7 +2978,7 @@ and synth_dep_split : type mode a c ac b.
   let result_ty = apply_term emotive filter (CubeOf.singleton disc.tm) in
   Option.iter (fun f -> f result_ty) synthed;
   let (Ext_field_cubes { ctx = newctx; values; annotate; comp }) =
-    ext_field_cubes ctx window env mn faces (top_only recfaces) [] xs sfields field_names
+    ext_field_cubes ctx window env mn faces (top_only recfaces) Emp xs sfields field_names
       field_labels in
   let newctx = Ctx.permute_raw newctx perm in
   let body_ty = apply_term emotive filter (CubeOf.singleton (field_tuple values (id_sface m))) in
@@ -3138,7 +3138,7 @@ and ext_field_cubes : type mode dom window a c ac e m n mn ca.
     (m, n, mn) D.plus ->
     (mn, dom normal) CubeOf.t ->
     (m, bool) CubeOf.t ->
-    (dom, m) field_cube list ->
+    (dom, m) field_cube Bwd.t ->
     (a, c, ac) Raw.Patternvars.t ->
     (dom, ca, m, n) split_field list ->
     string option list ->
@@ -3149,7 +3149,7 @@ and ext_field_cubes : type mode dom window a c ac e m n mn ca.
   match (xs, sfields, names, labels) with
   | [], [], [], [] ->
       Ext_field_cubes
-        { ctx; values = List.rev prev; annotate = Zero (Eq (Ctx.mode ctx)); comp = Zero }
+        { ctx; values = Bwd.to_list prev; annotate = Zero (Eq (Ctx.mode ctx)); comp = Zero }
   | ( Cube _ :: xs,
       Split_field { fld; adj = Adjunction { left; right; _ } as adj; fld_plus_lock; fldty; projs }
       :: sfields,
@@ -3160,7 +3160,6 @@ and ext_field_cubes : type mode dom window a c ac e m n mn ca.
       (* The window modality doesn't filter the dimension of the split, since that is the dimension of the discriminee behind the window.  Nor does the right adjoint, since the type of the field at each face is already behind the lock by it (see Tctx.SplitAnnote). *)
       let modality = Modality.comp_out window wg in
       (* The faces of the discriminee are (m+n)-dimensional, where n is the intrinsic dimension of the record type. *)
-      let prev_fwd = List.rev prev in
       let level = Ctx.level ctx in
       let j = ref 0 in
       let argtbl = Hashtbl.create 10 in
@@ -3180,7 +3179,7 @@ and ext_field_cubes : type mode dom window a c ac e m n mn ca.
                     ]
                 | Some proj ->
                     let k = dom_sface fa in
-                    let dom = field_face_type adj fld_plus_lock fldty env mn faces prev_fwd fa in
+                    let dom = field_face_type adj fld_plus_lock fldty env mn faces prev fa in
                     (* Instantiated at the lower faces of this cube. *)
                     let ty =
                       inst dom
@@ -3206,7 +3205,7 @@ and ext_field_cubes : type mode dom window a c ac e m n mn ca.
       let newctx = Ctx.cube_vis ctx modality (Some x) bindings in
       let (Ext_field_cubes { ctx; values; annotate; comp }) =
         ext_field_cubes newctx window env mn faces free
-          (Field_cube (fld, adj, lbl.value, values) :: prev)
+          (Snoc (prev, Field_cube (fld, adj, lbl.value, values)))
           xs sfields names labels in
       Ext_field_cubes
         {
@@ -3228,7 +3227,7 @@ and field_face_type : type dom f g gmode cag n m mn ca k.
     (dom, m, ca) env ->
     (m, n, mn) D.plus ->
     (mn, dom normal) CubeOf.t ->
-    (dom, m) field_cube list ->
+    (dom, m) field_cube Bwd.t ->
     (k, m) sface ->
     (gmode, kinetic) value =
  fun (Adjunction { left; unit; _ }) fld_plus_lock fldty env mn faces prev fa ->
@@ -3250,7 +3249,7 @@ and field_face_type : type dom f g gmode cag n m mn ca k.
                 let (SFace_of_plus (lq, fb, fd)) = sface_of_plus kn fc in
                 let v =
                   match is_id_sface fd with
-                  | Some Eq -> field_tuple prev (comp_sface fa fb)
+                  | Some Eq -> field_tuple (Bwd.to_list prev) (comp_sface fa fb)
                   | None -> (CubeOf.find faces (sface_plus_sface (comp_sface fa fb) mn lq fd)).tm
                 in
                 act_value v (id_deg D.zero) unit);
