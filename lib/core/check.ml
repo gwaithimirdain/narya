@@ -2768,8 +2768,12 @@ and check_split : type mode a c ac b.
     (mode, b, potential) term =
  fun status ctx tm window labels xs cube body sort highers motive ->
   let unrefined reason =
+    Option.iter (emit ?loc:tm.loc) reason;
+    let (Wrap window) = get_window (Ctx.mode ctx) window in
     let ctm, Not_some =
-      split_unrefined status ctx tm window labels xs cube body reason (Some motive) in
+      split_unrefined_prepared status ctx body
+        (prepare_split ctx window tm labels xs cube)
+        (Some motive) in
     ctm in
   let wont_refine reason = unrefined (Some (Split_wont_refine reason)) in
   let result =
@@ -2856,7 +2860,8 @@ and check_split_var : type mode dom window a c ac b.
   match Bindsome.bind_some (Modality.src window, new_vals) newctx with
   | None ->
       emit ?loc:tm.loc
-        (Split_wont_refine "a boundary face that isn't a variable depends on one that is");
+        (Split_wont_refine
+           "no context permutation: maybe a non-variable face depends on a variable face");
       let ctm, Not_some = split_unrefined_prepared status ctx body prepared (Some motive) in
       ctm
   | Bind_some { checked_perm; oldctx; newctx } ->
@@ -2868,26 +2873,6 @@ and check_split_var : type mode dom window a c ac b.
       split
         ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
           check status newctx body newty )
-
-(* A match against a tuple pattern that doesn't refine anything.  As for a match against a datatype with a discriminee that isn't a variable, the discriminee can be any term, synthesized under the window modality if one is given and otherwise the identity, and the new variables are free and unrelated to it.  Unless the match is explicitly non-dependent, we emit a hint, with the reason it doesn't refine, since the user may have expected the variables to be the fields of the discriminee, as they are in a let-binding of a tuple pattern. *)
-and split_unrefined : type mode a c ac b p.
-    ?synthed:((mode, kinetic) value -> unit) ->
-    (mode, b, potential) status ->
-    (mode, a, b) Ctx.t ->
-    a synth located ->
-    string located list located option ->
-    string option located list ->
-    (a, c, ac) Raw.Patternvars.t located ->
-    [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
-    ac check located ->
-    Reporter.Code.t option ->
-    ((mode, kinetic) value, p) Perhaps.t ->
-    (mode, b, potential) term * ((mode, kinetic) value, p) Perhaps.not =
- fun ?synthed status ctx tm window_name labels xs cube body wont_refine ty ->
-  (* As for a match against a datatype, the hint comes before the discriminee is synthesized, which may fail, e.g. for lack of a key relating its annotation to the window. *)
-  Option.iter (emit ?loc:tm.loc) wont_refine;
-  let (Wrap window) = get_window (Ctx.mode ctx) window_name in
-  split_unrefined_prepared ?synthed status ctx body (prepare_split ctx window tm labels xs cube) ty
 
 (* A split that doesn't refine anything, once its discriminee has been synthesized (see prepare_split).  Only the top faces of the new cubes of variables are free, their boundaries being let-bound to the projections of the boundary of the discriminee, as for an explicit motive (see synth_dep_split); and the body is checked in the context extended by them against the same type, or synthesizes a type that mustn't depend on them (see check_or_synth_unrefined_body). *)
 and split_unrefined_prepared : type mode a ac b p.
@@ -5224,8 +5209,12 @@ and synth : type mode a b s.
           | `Implicit -> Some (Code.Split_wont_refine "match in synthesizing position")
           | `Nondep -> None in
         let result =
+          Option.iter (emit ?loc:tm.loc) sort;
+          let (Wrap window) = get_window (Ctx.mode ctx) window in
           let ctm, Not_none ety =
-            split_unrefined ?synthed status ctx tm window labels xs cube body sort None in
+            split_unrefined_prepared ?synthed status ctx body
+              (prepare_split ctx window tm labels xs cube)
+              None in
           (ctm, ety) in
         check_highers highers;
         result

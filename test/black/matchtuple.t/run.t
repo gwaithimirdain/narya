@@ -951,7 +951,7 @@ Higher-dimensional splits
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cubeholes.ny
    31 |   ≔ match u2 [ (a, b) ⤇ ? ]
-      ^ match will not refine the goal or context (a boundary face that isn't a variable depends on one that is);
+      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
    ￫ info[I0000]
@@ -978,7 +978,7 @@ Higher-dimensional splits
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cubeholes.ny
    36 |   ≔ match u2 [ (a, b) ⤇ ? ]
-      ^ match will not refine the goal or context (a boundary face that isn't a variable depends on one that is);
+      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
    ￫ info[I0000]
@@ -1003,7 +1003,7 @@ Higher-dimensional splits
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cubeholes.ny
    43 |   ≔ match u2 [ (a, b) ⤇ ? ]
-      ^ match will not refine the goal or context (a boundary face that isn't a variable depends on one that is);
+      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
    ￫ info[I0000]
