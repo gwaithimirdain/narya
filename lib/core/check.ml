@@ -491,18 +491,6 @@ let field_tuple : type dom m k. (dom, m) field_cube list -> (k, m) sface -> (dom
       Bwd.Emp values in
   Value.Struct { fields; ins = ins_zero (dom_sface fa); energy = Kinetic; eta = Eta }
 
-(* The faces of the discriminee of a split and its boundary that belong to its record type, i.e. those in the directions of the split, with all the intrinsic directions of the record type (see prepared_split); or the faces of anything else of that shape. *)
-let record_faces : type m n mn b. (m, n, mn) D.plus -> m D.t -> (mn, b) CubeOf.t -> (m, b) CubeOf.t
-    =
- fun mn m faces ->
-  CubeOf.build m
-    {
-      build =
-        (fun fa ->
-          let (Plus kn) = D.plus (D.plus_right mn) in
-          CubeOf.find faces (sface_plus fa mn kn));
-    }
-
 (* The faces of a cube that are free in a split with an explicit motive or that doesn't refine anything: just the top one. *)
 let top_only : type m b. (m, b) CubeOf.t -> (m, bool) CubeOf.t =
  fun c -> CubeOf.mmap { map = (fun fa _ -> Option.is_some (is_id_sface fa)) } [ c ]
@@ -3075,32 +3063,34 @@ and prepare_split : type mode dom window a b c ac.
           | `Cube bs, Pos _ -> List.iter (fun b -> b.value := true) bs
           | _, Zero -> ());
           (* A modal field whose left adjoint is nonparametric disappears at the faces whose dimensions it filters, such as the top face of a higher-dimensional split, but not at others, such as the vertices.  So the pattern must include it, and at the faces where it disappears, the cube of new variables for it is missing (see Value.Binding) and the tuples of the new variables omit it. *)
-          let entries = Bwd.to_list fields in
-          (* The faces of the discriminee and its boundary, and those of them that belong to the record type. *)
+          (* The discriminee and its boundary. *)
           let faces =
             TubeOf.plus_cube tyargs
               (CubeOf.singleton { tm = eval_term (Ctx.env lctx) stm; ty = Lazy.from_val varty })
           in
-          let recfaces = record_faces mn m faces in
-          (* The terms of those faces, which are evaluated once and then projected from when the split is evaluated. *)
-          let tms =
-            CubeOf.mmap
+          (* The faces of the discriminee and its boundary that belong to its record type, i.e. those in the directions of the split, with all the intrinsic directions of the record type (see prepared_split); or the faces of anything else of that shape.  Also the terms of those faces, which are evaluated once and then projected from when the split is evaluated. *)
+          let [ recfaces; tms ] =
+            CubeOf.pbuild m
               {
-                map =
-                  (fun fa [ nf ] ->
-                    if Option.is_some (is_id_sface fa) then stm else readback_nf lctx nf);
+                build =
+                  (fun fa ->
+                    let (Plus kn) = D.plus (D.plus_right mn) in
+                    let nf = CubeOf.find faces (sface_plus fa mn kn) in
+                    [ nf; (if Option.is_some (is_id_sface fa) then stm else readback_nf lctx nf) ]);
               }
-              [ recfaces ] in
+              (Cons (Cons Nil)) in
           (* The fields, with the corresponding components of those faces (for the faces of the new cubes that are let-bound).  As for a component of a tuple, the component for a modal field lives behind a further lock by the right adjoint of its adjunction (see Norm.tuple_component). *)
-          let sfields =
-            List.map
-              (fun (entry : (_ * _ * D.zero * _ * has_eta) Term.CodatafieldAbwd.entry) ->
-                let (Entry
-                       ( fld,
-                         Codatafield
-                           (_, (Adjunction { left; unit; _ } as adj), fld_plus_lock, Lower fldty) ))
-                    =
-                  entry in
+          let entries = Bwd.to_list fields in
+          let [ sfields; names ] =
+            Mlist.pmap
+              (fun [
+                     (Entry
+                        ( fld,
+                          Codatafield
+                            (_, (Adjunction { left; unit; _ } as adj), fld_plus_lock, Lower fldty)
+                        ) :
+                       (_ * _ * D.zero * _ * has_eta) Term.CodatafieldAbwd.entry);
+                   ] ->
                 let projs =
                   CubeOf.mmap
                     {
@@ -3109,20 +3099,16 @@ and prepare_split : type mode dom window a b c ac.
                           let k = dom_sface fa in
                           let (Has_filter kfilter) = Modality.filter left k in
                           (* At a face where the field disappears, there is no projection, and the corresponding face of the cube of new variables is missing. *)
-                          match Modality.filter_is_trivial k kfilter with
-                          | None -> None
-                          | Some _ ->
-                              Some
-                                (field_term left
-                                   (act_value nf.tm (id_deg D.zero) unit)
-                                   fld (ins_zero k)));
+                          Option.map
+                            (fun _ ->
+                              field_term left
+                                (act_value nf.tm (id_deg D.zero) unit)
+                                fld (ins_zero k))
+                            (Modality.filter_is_trivial k kfilter));
                     }
                     [ recfaces ] in
-                Split_field { fld; adj; fld_plus_lock; fldty; projs })
-              entries in
-          let names =
-            List.map (fun (Term.CodatafieldAbwd.Entry (fld, _)) -> Field.to_string fld) entries
-          in
+                [ Split_field { fld; adj; fld_plus_lock; fldty; projs }; Field.to_string fld ])
+              [ entries ] (Cons (Cons Nil)) in
           let assigned =
             assign_tuple_pattern_fields entries
               (List.map (fun (lbl : string option located) -> (lbl, lbl.loc)) labels)
@@ -3139,6 +3125,7 @@ and prepare_split : type mode dom window a b c ac.
           let field_labels = in_field_order labels in
           let field_names = in_field_order (patternvar_names xs.value) in
           let motive_dom = lazy (readback_val lctx varty) in
+          let perm = reorder_tuple_perm (Ctx.raw_length ctx) xs.value positions in
           Prepared_split
             {
               window;
@@ -3152,7 +3139,7 @@ and prepare_split : type mode dom window a b c ac.
               sfields;
               motive_dom;
               xs = xs.value;
-              perm = reorder_tuple_perm (Ctx.raw_length ctx) xs.value positions;
+              perm;
               field_names;
               field_labels;
             })
