@@ -577,6 +577,11 @@ These mode theories have more than one mode, so we list the modes, as well as th
    | ``△ : Disc → DomType``,
    | ``○ : DomType → CodType``", "| ``○△□ ⇒ 1``, ``□○△ ≅ 1``
    | ``○△ ⊣ □``", "yes"
+   "``coreflector functor``", "| ``DomType``,
+   | ``CodType``", "| ``♭ : DomType → DomType``,
+   | ``♭ : CodType → CodType``,
+   | ``○ : DomType → CodType``", "| ``♭♭ ≅ ♭``, ``♭ ⇒ 1`` (at each mode),
+   | ``♭○ ≅ ○♭``", "yes"
    "``local``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``
    | ``∇ : Disc → Type``", "| ``△ ⊣ □ ⊣ ∇``,

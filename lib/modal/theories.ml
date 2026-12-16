@@ -198,6 +198,14 @@ let all : entry list =
     };
     {
       default with
+      name = [ "coreflector"; "functor" ];
+      flag = "coreflector-functor";
+      install = Coreflector_functor.install;
+      doc =
+        "The coreflector functor mode theory (a functor ○ commuting with a coreflector ♭ at each end)";
+    };
+    {
+      default with
       name = [ "guarded" ];
       flag = "guarded";
       install = Guarded.install;
