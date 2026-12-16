@@ -158,6 +158,11 @@ Omit the \"chdir\" commands that ProofGeneral sends on its own."
   (with-current-buffer proof-response-buffer
     (buffer-substring-no-properties (point-min) (point-max))))
 
+(defun narya-pg-test-goals ()
+  "Return the contents of the goals buffer."
+  (with-current-buffer proof-goals-buffer
+    (buffer-substring-no-properties (point-min) (point-max))))
+
 (defun narya-pg-test-process ()
   "Process the whole buffer and wait for it to finish."
   (setq narya-pg-test-sent nil)
@@ -659,6 +664,19 @@ whitespace before it, and in parentheses if necessary."
         (should (equal (buffer-substring-no-properties
                         (point) (progn (search-forward "\n\naxiom b") (match-beginning 0)))
                        (nth 2 case)))))))
+
+(ert-deftest narya-pg-solve-keeps-response ()
+  "The hints and goals of solving a hole aren't replaced by those of reformatting it."
+  (dolist (reformat '(nil t))
+    (ert-info ((format "reformat %s" reformat))
+      (narya-pg-test-with-buffer
+          "axiom F : Type → Type\n\ndef X : Type ≔ F ?\n\naxiom b : Type\n"
+        (let ((narya-reformat-commands reformat))
+          (narya-pg-test-process)
+          (narya-pg-test-solve "sig (fst : ?)")
+          (should (equal (mapcar #'cdr (narya-pg-test-holes)) '("¿ʔ")))
+          (should (string-match-p "H0403" (narya-pg-test-response)))
+          (should (string-match-p "hole \\?[0-9]+:" (narya-pg-test-goals))))))))
 
 (ert-deftest narya-pg-parenthesize-line-comments ()
   "Parenthesizing a term doesn't comment out the closing parenthesis."
