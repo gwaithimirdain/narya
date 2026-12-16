@@ -366,9 +366,11 @@ module F = struct
     | Struct (_, flds) ->
         fprintf ppf "Struct(";
         Mbwd.miter
-          (fun [ (f, (_, (x : a check Asai.Range.located))) ] ->
+          (fun [ (f, (_, (x : a check option Asai.Range.located))) ] ->
             let f = Option.fold ~some:(fun (f, ps) -> String.concat "." (f :: ps)) ~none:"_" f in
-            fprintf ppf "%s ≔ %a, " f check x.value)
+            match x.value with
+            | Some x -> fprintf ppf "%s ≔ %a, " f check x
+            | None -> fprintf ppf "%s ≔ ., " f)
           [ flds ];
         fprintf ppf ")"
     | Constr (c, args) ->

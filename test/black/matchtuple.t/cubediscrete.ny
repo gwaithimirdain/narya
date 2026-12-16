@@ -6,7 +6,7 @@ def bool : Type ≔ data [ true. | false. ]
 {` The ♭-modal field a disappears at positive dimensions, since ♭ is nonparametric, but not at the vertices. `}
 def M : Type ≔ sig ( (x :♭| _) .a : bool, y .b : bool )
 
-{` So, as for a tuple, a higher-dimensional split must omit it. `}
+{` So, as for a tuple, a higher-dimensional split must omit it or give it as a dot. `}
 def idM (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [
 | (b ≔ q) ↦ (b ≔ q)]
 
@@ -16,14 +16,14 @@ def idM_eta (u0 u1 : M) (u2 : Br M u0 u1)
 
 {` But the vertices, which have both fields, can be split too, and then further matches can refine. `}
 def nested (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u0, u1, u2 [
-| (_, _), (_, _), (q,) ↦ match q [
+| (_, _), (_, _), (., q) ↦ match q [
   | true. ⤇ (b ≔ true.⁽ᵖ⁾)
   | false. ⤇ (b ≔ false.⁽ᵖ⁾)]]
 
 def nested_eta (u0 u1 : M) (u2 : Br M u0 u1)
   : Br (Br M u0 u1) (nested u0 u1 u2) u2
   ≔ match u0, u1, u2 [
-| (_, _), (_, _), (q,) ↦ match q [
+| (_, _), (_, _), (b ≔ q) ↦ match q [
   | true. ⤇ rel (b ≔ true.⁽ᵖ⁾)
   | false. ⤇ rel (b ≔ false.⁽ᵖ⁾)]]
 

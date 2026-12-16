@@ -386,6 +386,17 @@ type (_, _, _, _, _) bound_tuple =
       ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) Term.tuple_pattern
       -> ('dom, 'modality, 'mode, 'c, 'b) bound_tuple
 
+(* A field of a record type, as needed while binding a tuple pattern (see bind_let_pattern). *)
+type 'e pattern_field = {
+  entry : 'e;
+  (* Whether the field is modally filtered away at the dimension of the bound term. *)
+  filtered : [ `Filtered | `Present ];
+  (* Whether the field is bound by a labeled component of the pattern. *)
+  taken : [ `Taken | `Available ];
+  (* Whether some earlier field of the record type is filtered away. *)
+  filtered_before : bool;
+}
+
 type (_, _, _, _, _) bound_component =
   | Bound_component :
       ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) Term.let_pattern
@@ -420,7 +431,7 @@ type (_, _, _, _) ext_field_vars =
     }
       -> ('mode, 'dom, 'ac, 'e) ext_field_vars
 
-(* The data for a match against a tuple pattern (a "split"), computed from its discriminee and pattern (see prepare_split).  The discriminee is synthesized in the context locked by the window modality, and belongs to a record type evaluated at dimension m, of intrinsic dimension n (nonzero for a Gel-like record type).  Only the discriminee itself is split: its boundary, in all m+n directions, behaves like a parameter of the record type, so the new variables are ordinary (0-dimensional) variables whose types are instantiated at the projections of the boundary.  We store the discriminee and its boundary, the fields of the record type that exist at dimension m (a modal field whose left adjoint filters m disappears, as for a tuple, so it must be omitted from the pattern), and the type of the discriminee, which an explicit motive is a type family over; the pattern variables, the permutation of raw indices that makes them refer, in textual order, to the new variables bound in the order of the fields, and their names and labels in the order of the fields; and the term of the discriminee as written by the user. *)
+(* The data for a match against a tuple pattern (a "split"), computed from its discriminee and pattern (see prepare_split).  The discriminee is synthesized in the context locked by the window modality, and belongs to a record type evaluated at dimension m, of intrinsic dimension n (nonzero for a Gel-like record type).  Only the discriminee itself is split: its boundary, in all m+n directions, behaves like a parameter of the record type, so the new variables are ordinary (0-dimensional) variables whose types are instantiated at the projections of the boundary.  We store the discriminee and its boundary, the fields of the record type that exist at dimension m (a modal field whose left adjoint filters m disappears, as for a tuple, so it must be omitted from the pattern or given as a dot "."), and the type of the discriminee, which an explicit motive is a type family over; the pattern variables, the permutation of raw indices that makes them refer, in textual order, to the new variables bound in the order of the fields, and their names and the labels to display them with in the order of the fields; and the term of the discriminee as written by the user. *)
 type (_, _, _, _) prepared_split =
   | Prepared_split : {
       window : ('dom, 'window, 'mode) Modality.t;
@@ -748,12 +759,17 @@ let missing_constructors : type a b. (Constr.t, a) Abwd.t -> b =
       Mbwd.miter (fun [ (c, _) ] -> mortal (Missing_constructor_in_match c)) [ constrs ];
       fatal (Fatalize "missing_constructors")
 
+(* A component of a tuple or comatch supplied by the user, while checking it: either given, as a term or a dot ".", and not yet assigned to a field, or already taken by a field. *)
+type 'a struct_component = [ `Given of 'a check option | `Taken ]
+
 (* Whether a let-bound value contains a case tree construct, so that it must be bound to a metavariable (see synth_or_check_let).  This is decided syntactically by following exactly the subterms to which checking passes on the status of the term being checked: those of constructs that can be either case trees or ordinary terms, such as the bodies of abstractions, the components of tuples, ascribed terms, and the bodies of let-bindings.  A construct that can only be a case tree, such as a match or comatch, means yes; a construct that checks its subterms as ordinary terms, such as an application or a constructor, means no for that subterm.  It should agree with the checker: if it says no, then checking the value as a kinetic term never encounters a case tree construct.  (If it did, the construct would be treated like any other case tree construct in a kinetic term, i.e. bound to a metavariable of its own with a hint (see kinetic_of_potential), which is correct but not what the user would expect for a let-bound value.) *)
 let rec check_has_case_tree : type a. a check -> bool = function
   | Synth stm -> synth_has_case_tree stm
   | Lam { body; _ } -> check_has_case_tree body.value
   | Struct (Eta, fields) ->
-      Abwd.fold (fun _ (_, tm) found -> found || check_has_case_tree tm.value) fields false
+      Abwd.fold
+        (fun _ (_, tm) found -> found || Option.fold ~none:false ~some:check_has_case_tree tm.value)
+        fields false
   | Struct (Noeta, _) | Empty_co_match | Refute _ | Data _ | Codata _ | Record _ | SelfRecord _ ->
       true
   | Realize tm -> check_has_case_tree tm
@@ -1646,26 +1662,38 @@ and bind_let_pattern : type dom modality mode a b c.
         | Canonical (_, Codata { env; fields; eta = Eta; _ }, ins, tyargs) -> (
             match is_id_ins ins with
             | Some mn ->
-                (* We mark the fields that will get modally filtered away (but don't remove them, so that we can give a useful error if the user tries to bind them), and also those that will get bound by labeled fields supplied by the user (so that they can get skipped over by unlabeled user fields). *)
+                (* We mark the fields that get modally filtered away, which can only be bound to a dot "." (but which we don't remove, so that unlabeled components are assigned to them by position, and so that we can give a useful error if the user tries to bind them), those that will get bound by labeled fields supplied by the user (so that they can get skipped over by unlabeled user fields), and those that come after a filtered field (whose unlabeled components are then displayed with their label, since the display omits the filtered field). *)
                 let rec field_in_tuple_pattern : type a c. string -> (a, c) tuple_pattern -> bool =
                  fun fld pat ->
                   match pat with
                   | Tuple_end -> false
                   | Tuple_component (label, _, rest) ->
+                      Some fld = label.value || field_in_tuple_pattern fld rest
+                  | Tuple_dot (label, _, rest) ->
                       Some fld = label.value || field_in_tuple_pattern fld rest in
-                let fields =
-                  Bwd_extra.to_list_map
-                    (fun (Term.CodatafieldAbwd.Entry
+                let dim = dim_env env in
+                let _, fields =
+                  Bwd.fold_left
+                    (fun (filtered_before, acc)
+                         (Term.CodatafieldAbwd.Entry
                             (fld, Codatafield (_, Adjunction { left; _ }, _, Lower _)) as e :
                            (_ * _ * _ * _ * has_eta) Term.CodatafieldAbwd.entry) ->
-                      let dim = dim_env env in
                       let (Has_filter filter) = Modality.filter left dim in
-                      ( e,
-                        (if Option.is_none (Modality.filter_is_trivial dim filter) then `Filtered
-                         else `Present),
-                        if field_in_tuple_pattern (Field.to_string fld) pat.value then `Taken
-                        else `Available ))
-                    fields in
+                      let filtered = Option.is_none (Modality.filter_is_trivial dim filter) in
+                      ( filtered_before || filtered,
+                        Bwd.Snoc
+                          ( acc,
+                            {
+                              entry = e;
+                              filtered = (if filtered then `Filtered else `Present);
+                              taken =
+                                (if field_in_tuple_pattern (Field.to_string fld) pat.value then
+                                   `Taken
+                                 else `Available);
+                              filtered_before;
+                            } ) ))
+                    (false, Emp) fields in
+                let fields = Bwd.to_list fields in
                 (* Then we recurse through each component pattern. *)
                 bind_let_patterns dirt modality ctx tm env fields mn tyargs pat
             | None -> nonrecord ())
@@ -1678,26 +1706,47 @@ and bind_let_patterns : type dom modality mode a b c z m n mn.
     (mode, a, b) Ctx.t ->
     (dom, kinetic) value ->
     (dom, m, z) env ->
-    ((dom * z * D.zero * n * has_eta) Term.CodatafieldAbwd.entry
-    * [ `Filtered | `Present ]
-    * [ `Taken | `Available ])
-    list ->
+    (dom * z * D.zero * n * has_eta) Term.CodatafieldAbwd.entry pattern_field list ->
     (m, n, mn) D.plus ->
     (D.zero, mn, mn, dom normal) TubeOf.t ->
     (a, c) Raw.tuple_pattern located ->
     (dom, modality, mode, c, b) bound_tuple =
  fun dirt modality ctx btm env fields mn tyargs pat ->
   let dim = dim_env env in
+  (* Extract the field to which a component is assigned: the field with its label, if it has one, and otherwise the first remaining field not claimed by any labeled component of the tuple pattern, whether or not it is filtered away. *)
+  let assigned_field (label : string option located) fields =
+    match label.value with
+    | Some name ->
+        List_extra.extract
+          (fun { entry = Term.CodatafieldAbwd.Entry (f, _); _ } -> Field.to_string f = name)
+          fields
+    | None -> List_extra.extract (fun { taken; _ } -> taken = `Available) fields in
   match pat.value with
   | Tuple_end ->
       (* The user gave no more fields.  Thus, any leftover fields in the record must be modally filtered away. *)
       List.iter
         (function
-          | Term.CodatafieldAbwd.Entry (fld, _), `Present, _ ->
+          | { entry = Term.CodatafieldAbwd.Entry (fld, _); filtered = `Present; _ } ->
               mortal ?loc:pat.loc (Missing_field_in_tuple_pattern (Field.to_string fld))
           | _ -> ())
         fields;
       Bound_tuple (ctx, Bind_end)
+  | Tuple_dot (label, loc, rest) -> (
+      let loc =
+        match label.loc with
+        | Some _ -> label.loc
+        | None -> loc in
+      let rest = locate_opt pat.loc rest in
+      (* A dot binds nothing, but must be assigned to a field that is filtered away. *)
+      match assigned_field label fields with
+      | None, fields ->
+          mortal ?loc (Extra_field_in_tuple_pattern label.value);
+          bind_let_patterns dirt modality ctx btm env fields mn tyargs rest
+      | Some { filtered = `Filtered; _ }, fields ->
+          bind_let_patterns dirt modality ctx btm env fields mn tyargs rest
+      | Some { entry = Entry (field, _); filtered = `Present; _ }, fields ->
+          mortal ?loc (Dot_for_existing_field (Field.to_string field));
+          bind_let_patterns dirt modality ctx btm env fields mn tyargs rest)
   | Tuple_component (label, comp, rest) -> (
       let loc =
         match (label.loc, comp) with
@@ -1712,34 +1761,36 @@ and bind_let_patterns : type dom modality mode a b c z m n mn.
           bind_let_patterns dirt modality ctx btm env fields mn tyargs (locate_opt pat.loc rest)
         in
         Bound_tuple (ctx, bind_failed_field label modality component rest) in
-      match
-        (* If the component is labeled, we extract the field with that name. *)
-        match label.value with
-        | Some name ->
-            List_extra.extract
-              (fun (Term.CodatafieldAbwd.Entry (f, _), _, _) -> Field.to_string f = name)
-              fields
-        (* Otherwise, we take the first remaining non-filtered field not claimed by any labeled field in the tuple pattern. *)
-        | None ->
-            List_extra.extract
-              (function
-                | _, `Present, `Available -> true
-                | _ -> false)
-              fields
-      with
+      match assigned_field label fields with
       | None, fields ->
           mortal ?loc (Extra_field_in_tuple_pattern label.value);
           failed_component fields
-      | Some (Entry (field, Codatafield (_, Adjunction { left; _ }, _, _)), `Filtered, _), fields ->
-          mortal ?loc (Extra_filtered_field_in_tuple (field, left));
-          failed_component fields
       | ( Some
-            ( Entry
-                ( field,
-                  Codatafield
-                    (_, (Adjunction { left; right; unit; _ } as adj), plus_lock, Lower fldty) ),
-              `Present,
-              _ ),
+            {
+              entry = Entry (field, Codatafield (_, Adjunction { left; _ }, _, _));
+              filtered = `Filtered;
+              _;
+            },
+          fields ) -> (
+          match label.value with
+          | Some _ ->
+              mortal ?loc (Extra_filtered_field_in_tuple (`Labeled, field, left));
+              failed_component fields
+          | None ->
+              (* An unlabeled component assigned by position to a filtered field should have been a dot.  We report that, but then assign it to the following fields, as it was probably intended for one of them. *)
+              mortal ?loc (Extra_filtered_field_in_tuple (`Unlabeled, field, left));
+              bind_let_patterns dirt modality ctx btm env fields mn tyargs pat)
+      | ( Some
+            {
+              entry =
+                Entry
+                  ( field,
+                    Codatafield
+                      (_, (Adjunction { left; right; unit; _ } as adj), plus_lock, Lower fldty) );
+              filtered = `Present;
+              filtered_before;
+              _;
+            },
           fields ) ->
           let mode = Modality.src right in
           (* The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction.  Its type is also that of the corresponding component of a tuple, as in check_field. *)
@@ -1754,10 +1805,11 @@ and bind_let_patterns : type dom modality mode a b c z m n mn.
           (* The variables are let-bound with the modality of the value composed with the right adjoint of the field's adjunction. *)
           let (Comp comp_right) = Modality.comp right in
           let cmodality = Modality.comp_out modality comp_right in
+          (* As for a tuple, an unlabeled component after a filtered field is displayed with its label, since the display omits the filtered field. *)
           let label =
             match label.value with
-            | Some _ -> `Labeled
-            | None -> `Unlabeled in
+            | None when not filtered_before -> `Unlabeled
+            | _ -> `Labeled in
           let (Bound_component (ctx, component)) =
             bind_let_pattern dirt cmodality ctx { tm; ty } comp in
           let (Bound_tuple (ctx, rest)) =
@@ -1814,6 +1866,7 @@ and bind_failed_let_patterns : type dom modality mode a b c.
       let (Bound_component (ctx, component)) = bind_failed_let_pattern modality ctx comp in
       let (Bound_tuple (ctx, rest)) = bind_failed_let_patterns modality ctx rest in
       Bound_tuple (ctx, bind_failed_field name modality component rest)
+  | Tuple_dot (_, _, rest) -> bind_failed_let_patterns modality ctx rest
 
 and synth_or_check_letrec : type mode a b c ac s p.
     ?nosynth:Code.t Asai.Diagnostic.t ->
@@ -2832,7 +2885,7 @@ and check_split : type mode a c ac b.
     (mode, a, b) Ctx.t ->
     a synth located ->
     string located list located option ->
-    string option located list ->
+    (string option located * [ `Var | `Dot ]) list ->
     (a, c, ac) Raw.Patternvars.t located ->
     [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
     ac check located ->
@@ -2886,7 +2939,7 @@ and check_split_var : type mode dom window a c ac b.
     a synth located ->
     (dom, window, mode) Modality.t ->
     level ->
-    string option located list ->
+    (string option located * [ `Var | `Dot ]) list ->
     (a, c, ac) Raw.Patternvars.t located ->
     [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
     ac check located ->
@@ -3020,7 +3073,7 @@ and synth_dep_split : type mode a c ac b.
     (mode, a, b) Ctx.t ->
     a synth located ->
     string located list located option ->
-    string option located list ->
+    (string option located * [ `Var | `Dot ]) list ->
     (a, c, ac) Raw.Patternvars.t located ->
     [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
     ac check located ->
@@ -3080,7 +3133,7 @@ and prepare_split : type mode dom window a b c ac.
     (mode, a, b) Ctx.t ->
     (dom, window, mode) Modality.t ->
     a synth located ->
-    string option located list ->
+    (string option located * [ `Var | `Dot ]) list ->
     (a, c, ac) Raw.Patternvars.t located ->
     [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
     (mode, a, ac, b) prepared_split =
@@ -3107,59 +3160,82 @@ and prepare_split : type mode dom window a b c ac.
             TubeOf.plus_cube tyargs
               (CubeOf.singleton { tm = eval_term (Ctx.env lctx) stm; ty = Lazy.from_val varty })
           in
-          (* The fields of the record type.  As for a tuple, a modal field whose left adjoint is nonparametric disappears at the dimensions that it filters, so if it disappears at the dimension m of the split, it must be omitted from the pattern. *)
-          let present, filtered =
-            List.partition_map
-              (fun (Entry
+          (* The fields of the record type.  As for a tuple, a modal field whose left adjoint is nonparametric disappears at the dimensions that it filters, so if it disappears at the dimension m of the split, it gets no variable.  But as for a tuple pattern in a let-binding (see bind_let_patterns), unlabeled components are still assigned to the fields by position including those that disappear, so a disappeared field can only be given as a dot ".".  We also record whether some earlier field disappears, since then an unlabeled component is displayed with its label (the display omits the disappeared field). *)
+          let _, rfields =
+            Bwd.fold_left
+              (fun (filtered_before, acc)
+                   (Entry
                       ( fld,
                         Codatafield (_, (Adjunction { left; _ } as adj), fld_plus_lock, Lower fldty)
                       ) :
                      (_ * _ * D.zero * _ * has_eta) Term.CodatafieldAbwd.entry) ->
                 let (Has_filter mfilter) = Modality.filter left m in
-                match Modality.filter_is_trivial m mfilter with
-                | Some _ ->
-                    Either.Left (Field.to_string fld, Split_field { fld; adj; fld_plus_lock; fldty })
-                | None ->
-                    Either.Right
-                      ( Field.to_string fld,
-                        fun loc -> fatal ?loc (Extra_filtered_field_in_tuple (fld, left)) ))
-              (Bwd.to_list fields) in
-          let sfields = List.map snd present in
-          let names = List.map fst present in
-          (* Check that all the supplied labels are fields of the record type that exist at dimension m, and make a list of all the labels supplied. *)
-          let labeled =
+                let field, filtered =
+                  match Modality.filter_is_trivial m mfilter with
+                  | Some _ -> (`Present (Split_field { fld; adj; fld_plus_lock; fldty }), false)
+                  | None ->
+                      ( `Filtered
+                          (fun lbl loc ->
+                            fatal ?loc (Extra_filtered_field_in_tuple (lbl, fld, left))),
+                        true ) in
+                ( filtered_before || filtered,
+                  Bwd.Snoc (acc, (Field.to_string fld, field, filtered_before)) ))
+              (false, Emp) fields in
+          let rfields = Bwd.to_list rfields in
+          let sfields =
             List.filter_map
-              (fun (lbl : string option located) ->
-                match lbl.value with
-                | Some fld -> (
-                    match List.assoc_opt fld filtered with
-                    | Some extra -> extra lbl.loc
-                    | None ->
-                        if not (List.mem fld names) then
-                          fatal ?loc:lbl.loc (Extra_field_in_tuple_pattern (Some fld));
-                        Some fld)
-                | None -> None)
-              labels in
-          (* The fields from the record type that weren't given as labels by the user. *)
-          let unclaimed = List.filter (fun fld -> not (List.mem fld labeled)) names in
-          (* A list of all the actual field names, in the order given by the user, with unlabeled entries filled in correctly. *)
-          let rec assign (labels : string option located list) (unclaimed : string list) :
-              string list =
-            match (labels, unclaimed) with
-            (* If there are no more fields in the pattern, any remaining fields in the record are errors. *)
-            | [], [] -> []
-            | [], fld :: _ -> fatal ?loc:xs.loc (Missing_field_in_tuple_pattern fld)
-            (* A labeled field in the pattern appears in place as itself. *)
-            | { value = Some fld; loc = _ } :: labels, _ -> fld :: assign labels unclaimed
-            (* An unlabeled field in the pattern take the first unclaimed field from the record, if any. *)
-            | { value = None; loc = _ } :: labels, fld :: unclaimed ->
-                fld :: assign labels unclaimed
-            | { value = None; loc } :: _, [] -> fatal ?loc (Extra_field_in_tuple_pattern None) in
-          let assigned = assign labels unclaimed in
-          (* This is a list, in the textual order of fields supplied by the user pattern, of the position that the fields appear in the record type.  So for instance if the record type gives (fst, snd, thd) and the user said (thd, fst, snd) this is the list (2, 0, 1). *)
+              (function
+                | _, `Present sfield, _ -> Some sfield
+                | _, `Filtered _, _ -> None)
+              rfields in
+          let names =
+            List.filter_map
+              (function
+                | name, `Present _, _ -> Some name
+                | _, `Filtered _, _ -> None)
+              rfields in
+          (* The fields claimed by labeled components, which unlabeled components skip over. *)
+          let labeled =
+            List.filter_map (fun ((lbl : string option located), _) -> lbl.value) labels in
+          (* Assign each component of the pattern to a field: a labeled one to the field with its label, and an unlabeled one to the first remaining field not claimed by a labeled component, whether or not it disappears.  We return a list, in the order given by the user, of the field names assigned to the variable components, with the labels to display them with. *)
+          let rec assign labels remaining : (string * string option located) list =
+            match labels with
+            | [] ->
+                (* If there are no more components in the pattern, any remaining fields in the record that exist at dimension m are errors. *)
+                List.iter
+                  (function
+                    | name, `Present _, _ -> fatal ?loc:xs.loc (Missing_field_in_tuple_pattern name)
+                    | _, `Filtered _, _ -> ())
+                  remaining;
+                []
+            | ((lbl : string option located), kind) :: rest -> (
+                let found, remaining' =
+                  match lbl.value with
+                  | Some name -> List_extra.extract (fun (fld, _, _) -> fld = name) remaining
+                  | None ->
+                      List_extra.extract (fun (fld, _, _) -> not (List.mem fld labeled)) remaining
+                in
+                match (found, kind) with
+                | None, _ -> fatal ?loc:lbl.loc (Extra_field_in_tuple_pattern lbl.value)
+                | Some (_, `Filtered _, _), `Dot -> assign rest remaining'
+                | Some (name, `Present _, _), `Dot ->
+                    fatal ?loc:lbl.loc (Dot_for_existing_field name)
+                | Some (_, `Filtered err, _), `Var -> (
+                    (* An unlabeled variable assigned by position to a disappeared field should have been a dot. *)
+                    match lbl.value with
+                    | Some _ -> err `Labeled lbl.loc
+                    | None -> err `Unlabeled lbl.loc)
+                | Some (name, `Present _, filtered_before), `Var ->
+                    let display =
+                      match lbl.value with
+                      | None when not filtered_before -> lbl
+                      | _ -> { lbl with value = Some name } in
+                    (name, display) :: assign rest remaining') in
+          let assigned = assign labels rfields in
+          (* This is a list, in the textual order of variables supplied by the user pattern, of the position that their fields appear among the fields of the record type that exist at dimension m.  So for instance if the record type gives (fst, snd, thd) and the user said (thd, fst, snd) this is the list (2, 0, 1). *)
           let positions =
             List.map
-              (fun fld ->
+              (fun (fld, _) ->
                 let rec pos i = function
                   | [] -> fatal (Anomaly "unassigned field in tuple pattern")
                   | f :: fs -> if f = fld then i else pos (i + 1) fs in
@@ -3196,7 +3272,7 @@ and prepare_split : type mode dom window a b c ac.
               xs = xs.value;
               perm = reorder_perm N.Id (Ctx.raw_length ctx) xs.value positions [];
               field_names = in_field_order (patternvar_names xs.value);
-              field_labels = in_field_order labels;
+              field_labels = in_field_order (List.map snd assigned);
             })
   | _ -> nonrecord ()
 
@@ -4048,7 +4124,7 @@ and check_struct : type mode a b c s m n mn et.
     (mode, m, n, c, et) codata_args ->
     (D.zero, mn, mn, mode normal) TubeOf.t ->
     (* The fields supplied by the user *)
-    ((string * string list) option, [ `Normal | `Cube ] located * a check located) Abwd.t ->
+    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t ->
     (mode, b, s) term =
  fun status eta ctx ty m mn ({ fields; _ } as codata_args) tyargs tms ->
   (* If a field fails to typecheck, it is recorded as Failed, so that we can go on to check later fields: those that depend on the failed one will then fail dependently. *)
@@ -4058,20 +4134,20 @@ and check_struct : type mode a b c s m n mn et.
       (* We convert the backwards alist of fields and types into a forwards list, for forwards recursion.  This should contain each field name only once, even for higher fields, since it comes from the codatatype where all the instances of a higher field are grouped into a pbijmap. *)
       (Bwd.to_list fields)
       tyargs
-      (Abwd.map (fun (cube, { value; loc }) -> (cube, { value = Some value; loc })) tms)
+      (Abwd.map (fun (cube, { value; loc }) -> (cube, { value = `Given value; loc })) tms)
       Emp Emp in
   (* We had to typecheck the fields in the order given in the record type, since later ones might depend on earlier ones.  But then we re-order them back to the order given in the struct, to match what the user wrote. *)
   let fields =
     Bwd.fold_left
       (fun fields -> function
         (* If the term is still there, or if there are any remaining unlabeled fields, they are extra. *)
-        | Some fldins, (_, { value = Some _; loc = tmloc }) ->
+        | Some fldins, (_, { value = `Given _; loc = tmloc }) ->
             mortal ?loc:tmloc (extra_field_in_struct eta fldins);
             fields
         | None, (_, tm) ->
             mortal ?loc:tm.loc (Extra_field_in_tuple None);
             fields
-        | Some (fld, _), (_, { value = None; loc = tmloc }) -> (
+        | Some (fld, _), (_, { value = `Taken; loc = tmloc }) -> (
             (* In the case of higher fields, the same field name will appear more than once in tms, but it will appear only once in the returned ctms; thus we take it only if it hasn't already been taken. *)
             match
               ( Term.StructfieldAbwd.find_string_opt fields fld,
@@ -4097,12 +4173,12 @@ and check_fields : type mode a b c s m n mn et.
     (mode * c * D.zero * n * et) Term.CodatafieldAbwd.entry list ->
     (D.zero, mn, mn, mode normal) TubeOf.t ->
     (* The fields supplied by the user *)
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t ->
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t ->
     (* The fields we have checked so far *)
     (mode * (m * b * s * et)) Term.StructfieldAbwd.t ->
     (* Evaluated versions of the fields we have checked so far *)
     (mode * m * s * et) Value.StructfieldAbwd.t ->
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t
     * (mode * (m * b * s * et)) Term.StructfieldAbwd.t =
  fun status eta ctx ty m mn codata_args fields tyargs tms ctms etms ->
   (* Build a temporary value-struct consisting of the so-far checked and evaluated fields.  The insertion on a struct being checked is the identity, but it stores the substitution dimension of the type being checked against.  If this is a higher-dimensional record (e.g. Gel), there could be a nontrivial right dimension being trivially inserted, but that will get added automatically by an appropriate symmetry action if it happens. *)
@@ -4139,10 +4215,10 @@ and check_field : type mode a b c s m n mn i et.
     (* The up-until-now term being checked *)
     (mode, kinetic) value ->
     (* As before, user terms, checked terms, value terms, and errors *)
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t ->
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t ->
     (mode * (m * b * s * et)) Term.StructfieldAbwd.t ->
     (mode * m * s * et) Value.StructfieldAbwd.t ->
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t
     * (mode * (m * b * s * et)) Term.StructfieldAbwd.t =
  fun status eta ctx ty m mn ({ env; _ } as codata_args) fields tyargs fld cdf prev_etm tms ctms
      etms ->
@@ -4157,18 +4233,39 @@ and check_field : type mode a b c s m n mn i et.
       | None ->
           let key = Some (Field.to_string fld, []) in
           let tms =
-            (* We remove an explicit occurrence from the user's fields, so that it isn't also reported as an extra field. *)
+            (* We remove an explicit occurrence from the user's fields, so that it isn't also reported as an extra field.  It must be a dot. *)
             match Abwd.extract key tms with
-            | tms, Some (_, { value = Some _; loc }) ->
-                mortal ?loc (Extra_filtered_field_in_tuple (fld, left));
+            | tms, Some (_, { value = `Given None; _ }) -> tms
+            | tms, Some (_, { value = `Given (Some _); loc }) ->
+                mortal ?loc (Extra_filtered_field_in_tuple (`Labeled, fld, left));
                 tms
-            | _, Some (_, { value = None; _ }) -> fatal (Anomaly "accessing same field twice")
-            | _, None -> tms in
+            | _, Some (_, { value = `Taken; _ }) -> fatal (Anomaly "accessing same field twice")
+            | _, None -> (
+                (* Otherwise, the next unlabeled component, if any, is assigned to this field by position, so it must be a dot, which we remove.  If it isn't, we report that, but leave it for the following fields, as it was probably intended for one of them. *)
+                match Abwd.extract_first None tms with
+                | rest, Some (_, { value = `Given None; _ }) -> rest
+                | _, Some (_, { value = `Given (Some _); loc }) ->
+                    mortal ?loc (Extra_filtered_field_in_tuple (`Unlabeled, fld, left));
+                    tms
+                | _, Some (_, { value = `Taken; _ }) ->
+                    fatal (Anomaly "taken unlabeled field still unlabeled")
+                | _, None -> tms) in
           check_fields status eta ctx ty m mn codata_args fields tyargs tms ctms etms
       | Some Eq -> (
           match (fldty, status, eta) with
           | Lower fldty, _, _ ->
               let ins = ins_zero m in
+              (* Whether some field before this one in the record type is modally filtered away at dimension m. *)
+              let filtered_before =
+                let rec go = function
+                  | [] -> false
+                  | Term.CodatafieldAbwd.Entry (f, Codatafield (_, Adjunction { left; _ }, _, _))
+                    :: rest ->
+                      Field.to_string f <> Field.to_string fld
+                      &&
+                      let (Has_filter filter) = Modality.filter left m in
+                      Option.is_none (Modality.filter_is_trivial m filter) || go rest in
+                go (Bwd.to_list codata_args.fields) in
               (* The component of a modal field is checked in the context locked by the right adjoint of the field's adjunction (which is trivial for ordinary fields). *)
               let (Locked
                      (type bl)
@@ -4193,29 +4290,38 @@ and check_field : type mode a b c s m n mn i et.
               let field, tms =
                 match
                   Abwd.find_opt_and_update key key
-                    (fun (cube, x) -> (cube, locate_opt x.loc None))
+                    (fun (cube, x) -> (cube, locate_opt x.loc `Taken))
                     tms
                 with
-                | Some ((cube, { value = Some tm; loc }), tms) ->
+                | Some ((cube, { value = `Given (Some tm); loc }), tms) ->
                     (match (cube.value, D.compare_zero m) with
                     | `Cube, Zero ->
                         mortal ?loc:cube.loc (Zero_dimensional_cube_abstraction "comatch")
                     | _ -> ());
                     (Some ({ value = tm; loc }, `Labeled), tms)
-                | Some ((_, { value = None; _ }), _) -> fatal (Anomaly "accessing same field twice")
+                | Some ((_, { value = `Given None; loc }), tms) ->
+                    mortal ?loc (Dot_for_existing_field (Field.to_string fld));
+                    (None, tms)
+                | Some ((_, { value = `Taken; _ }), _) ->
+                    fatal (Anomaly "accessing same field twice")
                 | None -> (
                     match
                       Abwd.find_opt_and_update None key
-                        (fun (cube, x) -> (cube, locate_opt x.loc None))
+                        (fun (cube, x) -> (cube, locate_opt x.loc `Taken))
                         tms
                     with
-                    | Some ((cube, { value = Some tm; loc }), tms) ->
+                    | Some ((cube, { value = `Given (Some tm); loc }), tms) ->
                         (match (cube.value, D.compare_zero m) with
                         | `Cube, Zero ->
                             mortal ?loc:cube.loc (Zero_dimensional_cube_abstraction "comatch")
                         | _ -> ());
-                        (Some ({ value = tm; loc }, `Unlabeled), tms)
-                    | Some ((_, { value = None; _ }), _) ->
+                        (* If an earlier field is filtered away, the display omits it, so this component couldn't be assigned to its field by position there: we record it as labeled. *)
+                        let lbl = if filtered_before then `Labeled else `Unlabeled in
+                        (Some ({ value = tm; loc }, lbl), tms)
+                    | Some ((_, { value = `Given None; loc }), tms) ->
+                        mortal ?loc (Dot_for_existing_field (Field.to_string fld));
+                        (None, tms)
+                    | Some ((_, { value = `Taken; _ }), _) ->
                         fatal (Anomaly "accessing same field twice")
                     | None ->
                         (* A missing field is recorded as Failed, like one that fails to typecheck. *)
@@ -4277,7 +4383,7 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
     (mode * c * D.zero * D.zero * no_eta) Term.CodatafieldAbwd.entry list ->
     (D.zero, m, m, mode normal) TubeOf.t ->
     (* As before, user terms, checked terms, value terms, and errors *)
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t ->
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t ->
     (mode * (m * b * potential * no_eta)) Term.StructfieldAbwd.t ->
     (mode * m * potential * no_eta) Value.StructfieldAbwd.t ->
     (* Field being checked *)
@@ -4298,7 +4404,7 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
     (gmode, d, ag) termctx ->
     (i, (ag, (f, D.zero) dim_entry) snoc, iagx, gmode) plusmap ->
     (gmode, iagx, kinetic) term ->
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t
     * (mode * (m * b * potential * no_eta)) Term.StructfieldAbwd.t =
  fun status ctx ty m intrinsic ({ env; _ } as codata_args) fields tyargs tms ctms etms fld adj
      ctx_plus_lock cvals evals pbijs prev_etm fld_plus_lock fldtermctx ic0 fldty ->
@@ -4466,14 +4572,19 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
         (evals, cvals) in
       let tm, tms =
         match
-          Abwd.find_opt_and_update key key (fun (cube, x) -> (cube, locate_opt x.loc None)) tms
+          Abwd.find_opt_and_update key key (fun (cube, x) -> (cube, locate_opt x.loc `Taken)) tms
         with
-        | Some ((cube, { value = Some tm; loc }), tms) ->
+        | Some ((cube, { value = `Given (Some tm); loc }), tms) ->
             (match (cube.value, D.compare_zero m) with
             | `Cube, Zero -> mortal ?loc:cube.loc (Zero_dimensional_cube_abstraction "comatch")
             | _ -> ());
             (Some { value = tm; loc }, tms)
-        | Some ((_, { value = None; _ }), _) -> fatal (Anomaly "accessing same method twice")
+        | Some ((_, { value = `Given None; loc }), tms) ->
+            mortal ?loc
+              (Dot_for_existing_field
+                 (Field.strings_to_string (Field.to_string fld) (strings_of_pbij pbij)));
+            (None, tms)
+        | Some ((_, { value = `Taken; _ }), _) -> fatal (Anomaly "accessing same method twice")
         (* Higher fields cannot be positional *)
         | None ->
             (* A missing method is recorded as Failed, like one that fails to typecheck. *)

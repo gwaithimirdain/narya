@@ -1474,7 +1474,7 @@ A field whose modality has a nonparametric right adjoint, which its left adjoint
   >   sed "s/MODALITY/${th#*:}/;s/THEORY/${th%:*}/" rightadjoint.in >rightadjoint.ny
   >   echo "== ${th%:*}"
   >   narya rightadjoint.ny && echo OK
-  >   narya -v rightadjoint.ny -e 'def holes (u0 : M) (u1 : Br M u0) : Br M u0 ≔ match u0 [ (p, q) ↦ match u1 [ (q1,) ↦ ? ] ]' 2>&1 | grep -v '^$' | tail -n 11
+  >   narya -v rightadjoint.ny -e 'def holes (u0 : M) (u1 : Br M u0) : Br M u0 ≔ match u0 [ (p, q) ↦ match u1 [ (., q1) ↦ ? ] ]' 2>&1 | grep -v '^$' | tail -n 11
   > done
   == ambiflector
   OK
@@ -1484,7 +1484,7 @@ A field whose modality has a nonparametric right adjoint, which its left adjoint
      q : bool
      u0 ≔ (p, q) : M
      q1 : bool⁽ᵖ⁾ q
-     u1 ≔ (_ ≔ q1) : M⁽ᵖ⁾ (p, q)
+     u1 ≔ (b ≔ q1) : M⁽ᵖ⁾ (p, q)
      ----------------------------------------------------------------------
      M⁽ᵖ⁾ (p, q)
    ￫ error[E3002]
@@ -1497,7 +1497,7 @@ A field whose modality has a nonparametric right adjoint, which its left adjoint
      q : bool
      u0 ≔ (p, q) : M
      q1 : bool⁽ᵖ⁾ q
-     u1 ≔ (_ ≔ q1) : M⁽ᵖ⁾ (p, q)
+     u1 ≔ (b ≔ q1) : M⁽ᵖ⁾ (p, q)
      ----------------------------------------------------------------------
      M⁽ᵖ⁾ (p, q)
    ￫ error[E3002]
@@ -1510,7 +1510,7 @@ A field whose modality has a nonparametric right adjoint, which its left adjoint
      q : bool
      u0 ≔ (p, q) : M
      q1 : bool⁽ᵖ⁾ q
-     u1 ≔ (_ ≔ q1) : M⁽ᵖ⁾ (p, q)
+     u1 ≔ (b ≔ q1) : M⁽ᵖ⁾ (p, q)
      ----------------------------------------------------------------------
      M⁽ᵖ⁾ (p, q)
    ￫ error[E3002]
@@ -1523,15 +1523,15 @@ A field whose modality has a nonparametric right adjoint, which its left adjoint
      q : bool
      u0 ≔ (p, q) : M
      q1 : bool⁽ᵖ⁾ q
-     u1 ≔ (_ ≔ q1) : M⁽ᵖ⁾ (p, q)
+     u1 ≔ (b ≔ q1) : M⁽ᵖ⁾ (p, q)
      ----------------------------------------------------------------------
      M⁽ᵖ⁾ (p, q)
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
 
-A modal field that disappears at the dimension of a split must be omitted from its pattern, as for a tuple
+A modal field that disappears at the dimension of a split must be omitted from its pattern or given as a dot, as for a tuple
 
-  $ narya -v cubediscrete.ny -e 'def holes (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (q,) ↦ ? ]'
+  $ narya -v cubediscrete.ny -e 'def holes (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (., q) ↦ ? ]'
    ￫ info[I0100]
    ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
   
@@ -1580,7 +1580,7 @@ A modal field that disappears at the dimension of a split must be omitted from i
      u0 : M
      u1 : M
      q : bool⁽ᵖ⁾ (u0 .b) (u1 .b)
-     u2 ≔ (_ ≔ q) : M⁽ᵖ⁾ u0 u1
+     u2 ≔ (b ≔ q) : M⁽ᵖ⁾ u0 u1
      ----------------------------------------------------------------------
      M⁽ᵖ⁾ u0 u1
   
@@ -1590,10 +1590,10 @@ A modal field that disappears at the dimension of a split must be omitted from i
   [1]
 
   $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ↦ q ]'
-   ￫ error[E0908]
+   ￫ error[E1714]
    ￭ command-line exec string
    1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ↦ q ]
-     ^ too many un-labeled fields in tuple pattern
+     ^ unlabeled component assigned to field a, which doesn't exist at this dimension since its modality ♭ is discrete there: write '.' in its place, or label the following components
   
   [1]
 
@@ -1601,7 +1601,7 @@ A modal field that disappears at the dimension of a split must be omitted from i
    ￫ error[E1714]
    ￭ command-line exec string
    1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (a ≔ p, b ≔ q) ↦ (b ≔ q) ]
-     ^ field a must be omitted at this dimension: its modality ♭ is discrete there
+     ^ field a must be omitted or given as '.' at this dimension: its modality ♭ is discrete there
   
   [1]
 
@@ -1612,7 +1612,7 @@ A modal field that disappears at the dimension of a split must be omitted from i
   rel idM (rel w0) (rel w1) (rel w2)
     : M⁽ᵖᵖ⁾ (rel w0) (rel w1) (idM w0 w1 w2) (idM w0 w1 w2)
   
-  (_ ≔ true.)
+  (b ≔ true.)
     : M⁽ᵖ⁾ (true., true.) (true., true.)
   
 

@@ -158,13 +158,21 @@ Here the ``.unsharp`` projection can be considered a modal function of type ``(_
 
 However, this is nothing but ``x ↦ rel ((x :♭| ♯ A) .unsharp)``.  In particular, it *does not contain* ``Br (♯ A)`` anywhere in its domain, and therefore it *does not induce a field* of ``Br (♯ A)``.  That is, fields annotated by discrete modalities *vanish* when passing to higher-dimensional versions of a record or codatatype.
 
+Thus, a tuple or comatch at such a higher dimension must not supply a value for a vanished field.  However, unlabeled components of a tuple are still assigned to the fields *in the order of the record type, including the vanished ones*, so that the position of a field doesn't depend on the dimension.  So if unlabeled components follow a vanished field, the vanished field must be filled with a dot ``.``, meaning "the field that would go here has vanished" (somewhat like the dot that is the body of a refuted match branch).  For instance, with
+
+.. code-block:: none
+
+   def S : Type ≔ sig ( x .a : A, (x :♭| S) .b : B, x .c : C )
+
+an element of ``Br S (a₀, b₀, c₀) (a₁, b₁, c₁)`` can be written as ``(a₂, ., c₂)`` or ``(a₂, c ≔ c₂)``, but not as ``(a₂, c₂)``.  A vanished field with no unlabeled components after it can be omitted entirely: the dot is allowed but not required, so an element of ``Br S`` could also be written ``(c ≔ c₂, a₂)`` or ``(a ≔ a₂, c ≔ c₂, .)``.  A labeled dot, as in ``(a₂, b ≔ ., c₂)``, and a dot as the body of a method in a comatch, as in ``[ .b ↦ . | … ]``, are also allowed.  A dot can only be given for a vanished field.  When displaying a tuple at such a dimension, Narya omits the vanished fields and labels any components after one of them, such as ``(a₂, c ≔ c₂)``.  The same rules apply to :ref:`Let-binding tuple patterns`, as in ``let (x, ., z) ≔ M in N``, and to :ref:`Matching against tuple patterns`, as in ``match M [ (x, ., z) ↦ N ]``.
+
 In the particular case of a negative modal operator such as ``♯`` where the *only* field is modal, this means that ``Br (♯ A) u₀ u₁`` has *zero* fields, and therefore it is equivalent to the unit type ``⊤``.  That is, ``♯ A`` is *codiscrete*, the dual of discrete: all of its bridge-types are contractible (uniquely inhabited).  Similarly, ``∇ A`` is codiscrete in the discrete ``local`` mode theory, because ``□`` is discrete (as it has a discrete target ``Disc``).
 
 There is no direct way to declare a modality to "be codiscrete": codiscreteness only arises for right adjoints of discrete sinister modalities.  But a codiscrete modality cannot commute with parametricity either, nor can it be discrete (unless the arity is 1, in which case discreteness and codiscreteness coincide).  Thus, the modalities ``♯`` in discrete ``spatial``, and ``∇`` in discrete ``local`` and ``gwpt``, are declared to be *intangible*, so that they do not admit positive modal operators or appear in modal function-types at all, as there is no consistent way to give behavior for such types.  (Note that this means in discrete ``gwpt`` it is impossible to define a modal operator ``∇◇`` directly: one can only define ``◇`` positively and ``∇`` negatively.  This is also why it has no single-mode version.)
 
 If a modality is neither tangible nor sinister, like ``♯`` and ``∇``, then it cannot appear in function-types, datatypes, or record/codatatypes.  Thus, whether or not it is discrete is undetectable to the theory.  But for consistency, we call these modalities discrete when they have a discrete mode as their source or target.
 
-:ref:`Matching against tuple patterns` behaves like a tuple in the presence of fields annotated by discrete modalities: if a discretely modal field disappears at the dimension of the discriminee, it must be omitted from the tuple pattern.  For instance, consider the following record type in the discrete ``spatial`` mode theory:
+:ref:`Matching against tuple patterns` behaves like a tuple in the presence of fields annotated by discrete modalities: if a discretely modal field disappears at the dimension of the discriminee, it gets no pattern variable, so it must be omitted from the tuple pattern or given as a dot ``.``.  For instance, consider the following record type in the discrete ``spatial`` mode theory:
 
 .. code-block:: none
 
@@ -172,7 +180,7 @@ If a modality is neither tangible nor sinister, like ``♯`` and ``∇``, then i
      (x :♭| _) .fst : Bool,
      y .snd : Bool )
 
-Then ``u : Id M u₀ u₁`` has no ``fst`` field, so matching against ``u`` must use a pattern of the form ``(q,)`` or ``(snd ≔ q)``.  This introduces a single variable ``q : Id Bool (u₀ .snd) (u₁ .snd)`` and binds ``u`` to ``(snd ≔ q)``.  Of course, ``u₀`` and ``u₁`` do have ``fst`` fields, so a match against them must include it.
+Then ``u : Id M u₀ u₁`` has no ``fst`` field, so matching against ``u`` must use a pattern of the form ``(., q)`` or ``(snd ≔ q)``.  (A pattern ``(q,)`` would assign ``q`` to the vanished field ``fst``, and is an error.)  This introduces a single variable ``q : Id Bool (u₀ .snd) (u₁ .snd)`` and binds ``u`` to ``(snd ≔ q)``.  Of course, ``u₀`` and ``u₁`` do have ``fst`` fields, so a match against them must include it.
 
 
 
