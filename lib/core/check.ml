@@ -644,9 +644,8 @@ let split_boundary_ctx : type mode dom window a b bw mn.
     let subst_val v = eval_term (Ctx.env slctx) (readback_val lctx v) in
     let ylevel = Ctx.level ctx in
     let j = ref 0 in
-    let missing = Code.Anomaly "missing face of split boundary" in
-    let results =
-      CubeOf.mmap
+    let [ bindings; tms ] =
+      CubeOf.pmap
         {
           map =
             (fun _ [ b ] ->
@@ -659,10 +658,10 @@ let split_boundary_ctx : type mode dom window a b bw mn.
                   let v = { tm = var window lvl ty; ty = Lazy.from_val ty } in
                   Binding.specify (Hashtbl.find tbl l) None v;
                   Hashtbl.add new_vals l v;
-                  (Binding.make (Some lvl) v, Some (readback_nf lctx nf))
-              | _ -> (Binding.missing missing, None));
+                  [ Binding.make (Some lvl) v; Some (readback_nf lctx nf) ]
+              | _ -> [ Binding.missing (Code.Anomaly "missing face of split boundary"); None ]);
         }
-        [ cube ] in
+        [ cube ] (Cons (Cons Nil)) in
     (* The discriminee itself is left alone; its boundary is substituted. *)
     let faces =
       CubeOf.mmap
@@ -679,8 +678,6 @@ let split_boundary_ctx : type mode dom window a b bw mn.
                   });
         }
         [ faces ] in
-    let bindings = CubeOf.mmap { map = (fun _ [ (b, _) ] -> b) } [ results ] in
-    let tms = CubeOf.mmap { map = (fun _ [ (_, t) ] -> t) } [ results ] in
     let name = Ctx.name_of_level ctx level in
     Split_boundary_ctx
       { ctx = Ctx.invis ?name ctx window bindings; boundary = Boundary { name; tms }; faces }
