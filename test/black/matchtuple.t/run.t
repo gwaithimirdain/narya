@@ -1160,6 +1160,32 @@ Higher-dimensional splits
   
   [1]
 
+A variable pattern doesn't match anything, so it can't be a cube abstraction, even if the discriminee is higher-dimensional
+
+  $ narya cube.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod A B) u0 u1 ≔ match u2 [ q ⤇ q.2 ]'
+   ￫ error[E0508]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod A B) u0 u1 ≔ match u2 [ q ⤇ q.2 ]
+     ^ cube abstraction not allowed for zero-dimensional match
+  
+  [1]
+
+But a higher-dimensional split can follow a variable pattern in a multiple match or a matching lambda
+
+  $ narya -v -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )' -e 'def e (x : bool) (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ match x, u2 [ y, (a, b) ⤇ (b.2, a.2) ]' -e 'def e2 (A B : Type) (u0 u1 : prod A B) : bool → Id (prod A B) u0 u1 → Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ [ y, (a, b) ⤇ (b.2, a.2) ]'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant e defined
+  
+   ￫ info[I0000]
+   ￮ constant e2 defined
+  
+
 As for a datatype, a higher-dimensional split of a let-bound variable doesn't refine, even if its value is a free variable; but its boundary is let-bound to projections, so this still typechecks
 
   $ narya -v -e 'def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )' -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ let v ≔ u2 in match v [ (a, b) ⤇ (b.2, a.2) ]'
