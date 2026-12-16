@@ -54,6 +54,11 @@ def deep (A B : Type) (d0 d1 : D A B) (d2 : Id (D A B) d0 d1)
   : Id B (sndD A B d0) (sndD A B d1)
   ≔ match d2 [ c. {(a0, b0)} {(a1, b1)} (a, b) ↦ b ]
 
+{` With ⤇, the constructor argument is a cube variable, and its tuple pattern splits only its top face, as a zero-dimensional split. `}
+def deep_cube (A B : Type) (d0 d1 : D A B) (d2 : Id (D A B) d0 d1)
+  : Id B (sndD A B d0) (sndD A B d1)
+  ≔ match d2 [ c. (a, b) ⤇ b ]
+
 {` In synthesizing position, a higher-dimensional split doesn't refine anything, and its type mustn't depend on its variables. `}
 def synth_cube (A B C : Type) (f : A → A → C) (u0 u1 : prod A B)
   (u2 : Id (prod A B) u0 u1)

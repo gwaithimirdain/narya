@@ -332,10 +332,10 @@ Errors
   [1]
 
   $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (a, b) ⤇ a ]'
-   ￫ error[E0909]
+   ￫ error[E0508]
    ￭ command-line exec string
    1 | def e (u : prod bool bool) : bool ≔ match u [ (a, b) ⤇ a ]
-     ^ cube abstraction not allowed for tuple pattern: its variables aren't cubes
+     ^ cube abstraction not allowed for zero-dimensional match
   
   [1]
 
@@ -644,27 +644,27 @@ Higher-dimensional record types
 
 A higher-dimensional match against a tuple pattern binds ordinary variables, so it can't use ⤇
 
-  $ narya matchtuple.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ⤇ a.2 ]'
-   ￫ error[E0909]
+  $ narya matchtuple.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ⤇ a ]'
+   ￫ error[E0508]
    ￭ command-line exec string
-   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ⤇ a.2 ]
-     ^ cube abstraction not allowed for tuple pattern: its variables aren't cubes
+   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ⤇ a ]
+     ^ cube abstraction not allowed for zero-dimensional match
   
   [1]
 
-  $ narya matchtuple.ny -e 'def e (A B : Type) : Id ((u : prod A B) → A) (u ↦ u .fst) (u ↦ u .fst) ≔ u ⤇ match u.2 [ (a, b) ⤇ a.2 ]'
-   ￫ error[E0909]
+  $ narya matchtuple.ny -e 'def e (A B : Type) : Id ((u : prod A B) → A) (u ↦ u .fst) (u ↦ u .fst) ≔ u ⤇ match u.2 [ (a, b) ⤇ a ]'
+   ￫ error[E0508]
    ￭ command-line exec string
-   1 | def e (A B : Type) : Id ((u : prod A B) → A) (u ↦ u .fst) (u ↦ u .fst) ≔ u ⤇ match u.2 [ (a, b) ⤇ a.2 ]
-     ^ cube abstraction not allowed for tuple pattern: its variables aren't cubes
+   1 | def e (A B : Type) : Id ((u : prod A B) → A) (u ↦ u .fst) (u ↦ u .fst) ≔ u ⤇ match u.2 [ (a, b) ⤇ a ]
+     ^ cube abstraction not allowed for zero-dimensional match
   
   [1]
 
-  $ narya matchtuple.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) ≔ match u2 return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a, b) ⤇ a.2 ]'
-   ￫ error[E0909]
+  $ narya matchtuple.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) ≔ match u2 return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a, b) ⤇ a ]'
+   ￫ error[E0508]
    ￭ command-line exec string
-   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) ≔ match u2 return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a, b) ⤇ a.2 ]
-     ^ cube abstraction not allowed for tuple pattern: its variables aren't cubes
+   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) ≔ match u2 return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a, b) ⤇ a ]
+     ^ cube abstraction not allowed for zero-dimensional match
   
   [1]
 
@@ -776,7 +776,7 @@ Explicit motives
 
 Higher-dimensional splits
 
-  $ narya -v cube.ny -e 'about swap' -e 'about swapcube' -e 'about second' -e 'about deep' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom v0 : prod A B' -e 'axiom v1 : prod A B' -e 'axiom v2 : Id (prod A B) v0 v1' -e 'echo refl (swap A B) (refl v0) (refl v1) (refl v2) .fst'
+  $ narya -v cube.ny -e 'about swap' -e 'about swapcube' -e 'about second' -e 'about deep' -e 'about deep_cube' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom v0 : prod A B' -e 'axiom v1 : prod A B' -e 'axiom v2 : Id (prod A B) v0 v1' -e 'echo refl (swap A B) (refl v0) (refl v1) (refl v2) .fst'
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -816,9 +816,12 @@ Higher-dimensional splits
    ￫ info[I0000]
    ￮ constant deep defined
   
+   ￫ info[I0000]
+   ￮ constant deep_cube defined
+  
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cube.ny
-   60 |   ≔ match u2 [ (a, b) ↦ refl f a a ]
+   65 |   ≔ match u2 [ (a, b) ↦ refl f a a ]
       ^ match will not refine the goal or context (match in synthesizing position);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
@@ -851,6 +854,11 @@ Higher-dimensional splits
   match d2 [
   | c. {𝑥} {𝑦} 𝑧 ↦ match 𝑥 [
     | (a0, b0) ↦ match 𝑦 [ (a1, b1) ↦ match 𝑧 [ (a, b) ↦ b ] ]]]
+    : (A : Type) (B : Type) (d0 : D A B) (d1 : D A B)
+      (d2 : D⁽ᵉ⁾ (Id A) (Id B) d0 d1)
+      → Id B (sndD A B d0) (sndD A B d1)
+  
+  A B d0 d1 d2 ↦ match d2 [ c. 𝑥 ⤇ match 𝑥.2 [ (a, b) ↦ b ] ]
     : (A : Type) (B : Type) (d0 : D A B) (d1 : D A B)
       (d2 : D⁽ᵉ⁾ (Id A) (Id B) d0 d1)
       → Id B (sndD A B d0) (sndD A B d1)
@@ -1210,20 +1218,32 @@ Higher-dimensional splits
   [1]
 
   $ narya matchtuple.ny -e 'def e (A B : Type) (u : prod A B) : A ≔ match u [ (a, b) ⤇ a ]'
-   ￫ error[E0909]
+   ￫ error[E0508]
    ￭ command-line exec string
    1 | def e (A B : Type) (u : prod A B) : A ≔ match u [ (a, b) ⤇ a ]
-     ^ cube abstraction not allowed for tuple pattern: its variables aren't cubes
+     ^ cube abstraction not allowed for zero-dimensional match
   
   [1]
 
-  $ narya cube.ny -e 'def e (A B : Type) (d0 d1 : D A B) (d2 : Id (D A B) d0 d1) : Id B (sndD A B d0) (sndD A B d1) ≔ match d2 [ c. (a, b) ⤇ b.2 ]'
-   ￫ error[E0909]
-   ￭ command-line exec string
-   1 | def e (A B : Type) (d0 d1 : D A B) (d2 : Id (D A B) d0 d1) : Id B (sndD A B d0) (sndD A B d1) ≔ match d2 [ c. (a, b) ⤇ b.2 ]
-     ^ cube abstraction not allowed for tuple pattern: its variables aren't cubes
-  
-  [1]
+  $ narya -v cube.ny -e 'def e (A B : Type) (d0 d1 : D A B) (d2 : Id (D A B) d0 d1) : Id B (sndD A B d0) (sndD A B d1) ≔ match d2 [ c. (a, b) ⤇ ? ]' 2>&1 | grep -v '^$' | tail -n 18
+   ￮ constant e defined, containing 1 hole
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A : Type
+     B : Type
+     𝑥.0 : prod A B (not in scope)
+     𝑥.1 : prod A B (not in scope)
+     a : Id A (𝑥.0 .fst) (𝑥.1 .fst)
+     b : Id B (𝑥.0 .snd) (𝑥.1 .snd)
+     𝑥.2 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) 𝑥.0 𝑥.1 (not in scope)
+     d0 ≔ c. 𝑥.0 : D A B
+     d1 ≔ c. 𝑥.1 : D A B
+     d2 ≔ c. (a, b) : D⁽ᵉ⁾ (Id A) (Id B) (c. 𝑥.0) (c. 𝑥.1)
+     ----------------------------------------------------------------------
+     Id B (𝑥.0 .snd) (𝑥.1 .snd)
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
 
 As for a datatype, a higher-dimensional split of a variable let-bound to a free variable splits that variable
 
@@ -1832,9 +1852,9 @@ Splitting a face of a cube variable rebinds the faces of its boundary in the sam
 Nor can a zero-dimensional element of a Gel-like record type be split with ⤇
 
   $ narya cubegel.ny -e 'def e (A B : Type) (R : A → B → Type) (a : A) (b : B) (g : Gel A B R a b) : R a b ≔ match g [ (r,) ⤇ r ]'
-   ￫ error[E0909]
+   ￫ error[E0508]
    ￭ command-line exec string
    1 | def e (A B : Type) (R : A → B → Type) (a : A) (b : B) (g : Gel A B R a b) : R a b ≔ match g [ (r,) ⤇ r ]
-     ^ cube abstraction not allowed for tuple pattern: its variables aren't cubes
+     ^ cube abstraction not allowed for zero-dimensional match
   
   [1]

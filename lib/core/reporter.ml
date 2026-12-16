@@ -145,7 +145,6 @@ module Code = struct
     | Duplicate_field_in_tuple : string -> t
     | Tuple_pattern_at_nonrecord : printable -> t
     | Missing_field_in_tuple_pattern : string -> t
-    | Cube_abstraction_in_tuple_match : t
     | Extra_field_in_tuple_pattern : string option -> t
     | Duplicate_method_in_codata : 'i Field.t -> t
     | Lower_and_higher_methods_in_codata : string -> t
@@ -406,7 +405,6 @@ module Code = struct
     | Duplicate_field_in_tuple _ -> Error
     | Tuple_pattern_at_nonrecord _ -> Error
     | Missing_field_in_tuple_pattern _ -> Error
-    | Cube_abstraction_in_tuple_match -> Error
     | Extra_field_in_tuple_pattern _ -> Error
     | Duplicate_method_in_codata _ -> Error
     | Lower_and_higher_methods_in_codata _ -> Error
@@ -653,7 +651,6 @@ module Code = struct
     | Tuple_pattern_at_nonrecord _ -> "E0906"
     | Missing_field_in_tuple_pattern _ -> "E0907"
     | Extra_field_in_tuple_pattern _ -> "E0908"
-    | Cube_abstraction_in_tuple_match -> "E0909"
     (* Datatype constructors *)
     | No_such_constructor _ -> "E1000"
     | Wrong_number_of_arguments_to_constructor _ -> "E1001"
@@ -921,8 +918,6 @@ module Code = struct
           textf "@[<hv 0>matching tuple pattern against non-record type@;<1 2>%a@]" pp_printed
             (print ty)
       | Missing_field_in_tuple_pattern f -> textf "record field '%s' missing in tuple pattern" f
-      | Cube_abstraction_in_tuple_match ->
-          text "cube abstraction not allowed for tuple pattern: its variables aren't cubes"
       | Extra_field_in_tuple_pattern f -> (
           match f with
           | Some f -> textf "field '%s' in tuple pattern doesn't occur in record type" f
