@@ -1481,7 +1481,7 @@ and unparse_split : type mode window dom n n2 aw annotations b nb c lt ls rt rs.
     (n, mode, window, dom, aw) plus_lock ->
     (dom, aw, kinetic) term ->
     (dom, window, aw, n, n2) split_boundary ->
-    (D.zero, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
+    (mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
     (mode, b, mode, n2, unit, nb) Tctx.bcomp ->
     (c, nb) permute ->
     (mode, c, potential) term ->

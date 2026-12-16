@@ -227,7 +227,7 @@ module rec Term : sig
         tm : ('dom, 'aw, kinetic) term;
         dim : 'n D.t;
         boundary : ('dom, 'window, 'aw, 'a, 'a2) split_boundary;
-        annotate : (D.zero, 'mode, 'annotations, 'mode, 'mode, 'b, 'mode) SplitAnnotate.fwd_t;
+        annotate : ('mode, 'annotations, 'mode, 'mode, 'b, 'mode) SplitAnnotate.fwd_t;
         comp : ('mode, 'b, 'mode, 'a2, unit, 'ab) Tctx.bcomp;
         perm : ('c, 'ab) permute;
         body : ('mode, 'c, potential) term;
@@ -611,7 +611,7 @@ end = struct
         tm : ('dom, 'aw, kinetic) term;
         dim : 'n D.t;
         boundary : ('dom, 'window, 'aw, 'a, 'a2) split_boundary;
-        annotate : (D.zero, 'mode, 'annotations, 'mode, 'mode, 'b, 'mode) SplitAnnotate.fwd_t;
+        annotate : ('mode, 'annotations, 'mode, 'mode, 'b, 'mode) SplitAnnotate.fwd_t;
         comp : ('mode, 'b, 'mode, 'a2, unit, 'ab) Tctx.bcomp;
         perm : ('c, 'ab) permute;
         body : ('mode, 'c, potential) term;

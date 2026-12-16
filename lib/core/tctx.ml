@@ -574,13 +574,12 @@ end
 module SplitAnnotations = Path.Make (SplitAnnote)
 
 module SplitAnnotator = struct
-  module Param = D
   module Dom = SplitAnnote
   module Cod = TEntry
-  module Obj = MatchAnnotator.Obj
+  module Obj = Lockmap.Obj
 
-  (* The dimension of the split is not filtered, while the resulting variables are annotated by the composite of the window with the right adjoint. *)
-  type (_, _, _, _, _, _, _) t =
+  (* The resulting variables are 0-dimensional, annotated by the composite of the window with the right adjoint. *)
+  type (_, _, _, _, _, _) t =
     | Annotate : {
         name : string;
         window : ('dom, 'window, 'mode) Modality.t;
@@ -589,34 +588,30 @@ module SplitAnnotator = struct
         label : string option;
         comp : ('gdom, 'g, 'dom, 'window, 'mode, 'wg) Modality.comp;
       }
-        -> ('n, 'mode, 'window * 'g, 'mode, 'mode, ('wg, 'n) dim_entry, 'mode) t
+        -> ('mode, 'window * 'g, 'mode, 'mode, ('wg, D.zero) dim_entry, 'mode) t
 
-  type (_, _, _, _) exists =
-    | Exists : ('param, 'a, 'm, 'b, 'x, 'n, 'y) t -> ('param, 'a, 'm, 'b) exists
+  type (_, _, _) exists = Exists : ('a, 'm, 'b, 'x, 'n, 'y) t -> ('a, 'm, 'b) exists
 
-  let dom : type param a m b x n y. (param, a, m, b, x, n, y) t -> (a, m, b) Dom.t =
+  let dom : type a m b x n y. (a, m, b, x, n, y) t -> (a, m, b) Dom.t =
    fun (Annotate { name; window; adj; field; label; comp = _ }) ->
     Annote { name; window; adj; field; label }
 
-  let cod : type param a m b x n y. param Param.t -> (param, a, m, b, x, n, y) t -> (x, n, y) Cod.t
-      =
-   fun n (Annotate { window; comp; _ }) -> Dim (n, Modality.comp_out window comp)
+  let cod : type a m b x n y. (a, m, b, x, n, y) t -> (x, n, y) Cod.t =
+   fun (Annotate { window; comp; _ }) -> Dim (D.zero, Modality.comp_out window comp)
 
-  let src : type param a m b x n y. (param, a, m, b, x, n, y) t -> (param, a, x) Obj.t =
+  let src : type a m b x n y. (a, m, b, x, n, y) t -> (a, x) Obj.t =
    fun (Annotate { window; _ }) -> Eq (Modality.tgt window)
 
-  let tgt : type param a m b x n y. (param, a, m, b, x, n, y) t -> (param, b, y) Obj.t =
+  let tgt : type a m b x n y. (a, m, b, x, n, y) t -> (b, y) Obj.t =
    fun (Annotate { window; _ }) -> Eq (Modality.tgt window)
 
-  let exists : type param a m b. param Param.t -> (a, m, b) Dom.t -> (param, a, m, b) exists =
-   fun _ (Annote { name; window; adj; field; label }) ->
+  let exists : type a m b. (a, m, b) Dom.t -> (a, m, b) exists =
+   fun (Annote { name; window; adj; field; label }) ->
     let (Comp comp) = Modality.comp (Modalcell.adj_right adj) in
     Exists (Annotate { name; window; adj; field; label; comp })
 
-  let uniq : type param a m b x1 n1 y1 x2 n2 y2.
-      (param, a, m, b, x1, n1, y1) t ->
-      (param, a, m, b, x2, n2, y2) t ->
-      (x1 * n1 * y1, x2 * n2 * y2) Eq.t =
+  let uniq : type a m b x1 n1 y1 x2 n2 y2.
+      (a, m, b, x1, n1, y1) t -> (a, m, b, x2, n2, y2) t -> (x1 * n1 * y1, x2 * n2 * y2) Eq.t =
    fun (Annotate { window = w1; adj = adj1; comp = c1; _ })
        (Annotate { window = w2; adj = adj2; comp = c2; _ }) ->
     let Eq = Modality.src_uniq w1 w2 in
@@ -625,7 +620,7 @@ module SplitAnnotator = struct
     Eq
 end
 
-module SplitAnnotate = Path.Fmap2 (SplitAnnote) (TEntry) (SplitAnnotator)
+module SplitAnnotate = Path.Fmap (SplitAnnote) (TEntry) (SplitAnnotator)
 
 (* Insertions and permutations.  We only allow inserting and permuting dimensions in between locks; this makes sense because dimensions are all endomorphisms in this free category. *)
 

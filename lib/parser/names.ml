@@ -286,9 +286,9 @@ let rec add_match_vars : type n mode annotations a b ab.
       (names, Boundary_var x :: xs)
 
 (* Extend a name-context by the pattern variables of a match against a tuple pattern (a split), using the names stored in its "annotate" witness (one per field of the record type) and the dimensions stored in its "comp" witness.  Returns the extended name-context (for the pre-permutation context of the body) together with the variables in the order of the fields, each with the label of its component in the pattern, for displaying the tuple pattern.  Mirrors Norm.bind_fields, which does the same for the value environment. *)
-let rec add_split_vars : type n mode annotations a b ab.
+let rec add_split_vars : type mode annotations a b ab.
     a t ->
-    (n, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
+    (mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
     (mode, b, mode, a, unit, ab) Tctx.bcomp ->
     ab t * (string option * string) list =
  fun names annotate comp ->

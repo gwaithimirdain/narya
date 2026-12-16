@@ -426,7 +426,7 @@ type (_, _, _, _) ext_field_vars =
   | Ext_field_vars : {
       ctx : ('mode, 'ac, 'em) Ctx.t;
       values : 'dom field_var list;
-      annotate : (D.zero, 'mode, 'annotations, 'mode, 'mode, 'k, 'mode) SplitAnnotate.fwd_t;
+      annotate : ('mode, 'annotations, 'mode, 'mode, 'k, 'mode) SplitAnnotate.fwd_t;
       comp : ('mode, 'k, 'mode, 'e, unit, 'em) Tctx.bcomp;
     }
       -> ('mode, 'dom, 'ac, 'e) ext_field_vars
@@ -3054,7 +3054,7 @@ and split_status_and_term : type mode dom window a aw a2 m annotations b ab c x 
     (dom, aw, kinetic) term ->
     m D.t ->
     (dom, window, aw, a, a2) Term.split_boundary ->
-    (D.zero, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
+    (mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
     (mode, b, mode, a2, unit, ab) Tctx.bcomp ->
     (c, ab) permute ->
     (mode, a, kinetic) term option ->

@@ -679,7 +679,7 @@ and bind_fields : type dom window mode annotations m k i a b ab.
     i D.t ->
     (dom, window, mode) Modality.t ->
     (dom, window, mode, k, m) Modality.filter_dim ->
-    (D.zero, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
+    (mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
     (mode, b, mode, a, unit, ab) Tctx.bcomp ->
     (mode, m, ab) env =
  fun env values dim window wfilter annotate comp ->
