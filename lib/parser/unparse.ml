@@ -2337,30 +2337,30 @@ let unparse : type mode n lt ls rt rs s.
     | captured -> go (Names.reserve captured vars) in
   go vars
 
-type orig = [ `Original | `Renamed ]
-
 (* Assemble the variable names of a visible context entry, which we got from the uniquified variable list, into a cube, iterating backwards so that the indices match those of the Bwv.  We ignore the variable names given in the context, but we use their cube to ensure statically that we got the right number of uniquified names. *)
 let vis_vardata : type n f.
     (N.zero, n, binder_name, f) NICubeOf.t ->
-    (string * orig, f) Bwv.t ->
-    (N.zero, n, string * orig, f) NICubeOf.t =
+    (string * [ `Original | `Renamed ], f) Bwv.t ->
+    (N.zero, n, string * [ `Original | `Renamed ], f) NICubeOf.t =
  fun cube xs ->
   let module T = struct
-    type 'n t = (string * orig, 'n) Bwv.t
+    type 'n t = (string * [ `Original | `Renamed ], 'n) Bwv.t
   end in
   let module Fold = NICubeOf.Traverse (T) in
   let do_var : type left m n.
       (m, n) sface ->
       (left, m, binder_name) NFamOf.t ->
       left N.suc T.t ->
-      left T.t * (left, m, string * orig) NFamOf.t =
+      left T.t * (left, m, string * [ `Original | `Renamed ]) NFamOf.t =
    fun _ (NFamOf _) (Snoc (xs, x)) -> (xs, NFamOf x) in
   snd (Fold.fold_map_right { foldmap = do_var } cube xs)
 
 (* The displayed name of a face of a visible cube of variables, given its names. *)
 let face_display_name : type m n mn f k.
-    (m, n, mn) D.plus -> (N.zero, n, string * orig, f) NICubeOf.t -> (k, mn) sface -> string * orig
-    =
+    (m, n, mn) D.plus ->
+    (N.zero, n, string * [ `Original | `Renamed ], f) NICubeOf.t ->
+    (k, mn) sface ->
+    string * [ `Original | `Renamed ] =
  fun plusdim vardata fab ->
   let (SFace_of_plus (_, fa, fb)) = sface_of_plus plusdim fab in
   let x, orig = NICubeOf.find vardata fb in
@@ -2373,7 +2373,7 @@ type link_target = int * any_sface
 
 type links = {
   (* For each face of a named invisible cube that a visible face is let-bound to, the displayed name of the first such visible face, and its position and face.  We take the first so that the faces of the cube variable whose faces the invisible cube replaces, which come before anything bound later, such as a let-binding "let v ≔ x.0" in the body of the split, get their own names back, while the later let-bindings are displayed as bound to them. *)
-  targets : (link_target, (string * orig) * link_target) Hashtbl.t;
+  targets : (link_target, (string * [ `Original | `Renamed ]) * link_target) Hashtbl.t;
   (* The free faces of each named invisible cube, by position. *)
   invis : (int, any_sface list) Hashtbl.t;
 }
@@ -2406,7 +2406,7 @@ let linked : links -> int -> bool =
 
 (* Scan a term context for links, returning the number of its checked entries. *)
 let rec find_links : type mode a b.
-    links -> (string * orig, a) Bwv.t -> (mode, a, b) ordered_termctx -> int =
+    links -> (string * [ `Original | `Renamed ], a) Bwv.t -> (mode, a, b) ordered_termctx -> int =
  fun links vars ctx ->
   match ctx with
   | Emp _ -> 0
