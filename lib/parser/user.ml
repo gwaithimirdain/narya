@@ -15,8 +15,8 @@ module Pattern = struct
   (* A variable position of a pattern, or "slot", is usually a single variable.  It can also be a "typed binder" "(x : A)" for a notation that binds a variable, which is a single term position in the notation, but at which the user can write either an ascribed variable "(x : A)", binding x with type A, or just a term A, binding an anonymous variable with type A, as in a pi-type.  A typed binder can also be modal, "(x :μ| A)", in which case an ascribed variable at that position must have the same modality.  Every slot stores the whitespace following it: for a plain variable along with its name, and for a typed binder (a [none Parameter.t]) along with that after the left parenthesis, the variable, the colon, each name in the modality, the bar (if the modality is nonempty), and the type. *)
   type slot =
     | Plain of string * Whitespace.t list
-    (* A typed binder also stores the generators of its modality, by index (see Modality.gen_slots_of_names), since it can be used in sources that give them different names from the one that declared it. *)
-    | Typed of none Parameter.t * int list
+    (* A typed binder also stores the generators of its modality, by index (see Modality.gen_slots_of_names), since it can be used in sources that give them different names from the one that declared it.  Since several generators can have the same name, and the notation doesn't know at what mode it will be used, it stores all the modalities that the name could denote (at least one). *)
+    | Typed of none Parameter.t * int list list
 
   (* The variable names introduced by a slot. *)
   let slot_names : slot -> string list = function
@@ -31,6 +31,14 @@ module Pattern = struct
     | Var_nil : (Token.t * space * Whitespace.t list) * slot -> (closed, 's opn) t
     | Op : (Token.t * space * Whitespace.t list) * ('left, 'right) t -> (closed, 'right) t
     | Var : (slot * space) * (closed, 'right) t -> ('s opn, 'right) t
+
+  (* Modify the slots of a pattern. *)
+  let rec map_slots : type left right. (slot -> slot) -> (left, right) t -> (left, right) t =
+   fun f -> function
+    | Op_nil _ as pat -> pat
+    | Var_nil (x, s) -> Var_nil (x, f s)
+    | Op (x, pat) -> Op (x, map_slots f pat)
+    | Var ((s, sp), pat) -> Var ((f s, sp), map_slots f pat)
 
   (* List the slots of a pattern. *)
   let rec slots : type left right. (left, right) t -> slot list = function
@@ -200,9 +208,9 @@ let get_binder (slot : Pattern.slot) (Wrap x : wrapped_parse) :
   match (slot, !global_processor.binder x) with
   | Plain _, (name, dom) -> ({ value = name; loc = x.loc }, dom)
   | Typed (_, slots), (name, Some (m, ty)) ->
-      (* The modality written must name the same generators as the binder's, by the names in force where it is written. *)
+      (* The modality written must be able to name the same generators as the binder's, by the names in force where it is written.  Which of them it actually names, if there are several, depends on the mode, which is checked when the notation is typechecked. *)
       (match Modality.gen_slots_of_names m.value with
-      | Ok slots' when slots' = slots -> ()
+      | Ok slots' when List.exists (fun s -> List.mem s slots) slots' -> ()
       | _ ->
           let mname = function
             | [] -> "identity modality"
@@ -211,7 +219,7 @@ let get_binder (slot : Pattern.slot) (Wrap x : wrapped_parse) :
             (Parse_error
                (mname (List.map (fun (x : _ located) -> x.value) m.value)
                ^ " doesn't match binding notation's "
-               ^ mname (Modality.names_of_gen_slots slots))));
+               ^ mname (Modality.names_of_gen_slots (List.hd slots)))));
       ({ value = name; loc = x.loc }, Some (m, ty))
   | Typed _, (_, None) ->
       ({ value = None; loc = x.loc }, Some (Asai.Range.locate_opt None [], Wrap x))

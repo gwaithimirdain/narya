@@ -93,7 +93,8 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
       List.find_map
         (function
           | User.Pattern.Typed ({ names = Else (y, _); _ }, slots) when y = x ->
-              Some (Modality.names_of_gen_slots slots)
+              (* If the head is a constant, which it must be for us to eta-expand, the modality of a typed binder was determined from its type when the notation was declared, even if its name could denote several modalities.  Otherwise there can be several, but then we only use this hint for an actual abstraction, which displays its own modality instead. *)
+              Some (Modality.names_of_gen_slots (List.hd slots))
           | _ -> None)
         pat_slots in
     { hint = x; hint_modality = Option.value hint_modality ~default:[] } in

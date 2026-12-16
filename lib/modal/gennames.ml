@@ -27,10 +27,11 @@ type t = {
   modes : string array;
   modalities : string array;
   cells : string array;
-  (* The index of the generator with each name.  If two generators have the same name (which [Rename.check_names] forbids for user-supplied names), the later one wins. *)
+  (* The index of the generator with each name.  If two modes or cells have the same name (which [Rename.check_names] forbids for user-supplied names), the later one wins. *)
   mode_index : int StringMap.t;
-  modality_index : int StringMap.t;
   cell_index : int StringMap.t;
+  (* The indices of the generating modalities with each name, in order of generation.  Several modalities can share a name, as long as no two of them share a source or a target (see [Rename.check_names]), since a modality name is always resolved knowing either its source or its target. *)
+  modality_index : int list StringMap.t;
   (* Whether all generating modality names are single characters, so that composites can be written with their generators run together.  This is so for the default names of all the mode theories; for renamed ones it is so if all the new names are. *)
   one_char : bool;
 }
@@ -39,6 +40,13 @@ let index_of names =
   let map = ref StringMap.empty in
   Array.iteri (fun i n -> map := StringMap.add n i !map) names;
   !map
+
+let indices_of names =
+  let map = ref StringMap.empty in
+  Array.iteri
+    (fun i n -> map := StringMap.update n (fun is -> Some (i :: Option.value is ~default:[])) !map)
+    names;
+  StringMap.map List.rev !map
 
 let is_exactly_one_utf8_char s =
   let len = String.length s in
@@ -63,7 +71,7 @@ let build modes modalities cells one_char =
     modalities;
     cells;
     mode_index = index_of modes;
-    modality_index = index_of modalities;
+    modality_index = indices_of modalities;
     cell_index = index_of cells;
     one_char;
   }

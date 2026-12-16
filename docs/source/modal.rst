@@ -59,6 +59,8 @@ Each generating modality has a name, which must be a valid identifier but belong
 
    option modal ≔ adjunction (modes ≔ Set Space, modalities ≔ disc pts)
 
+Two generating modalities can have the same name, as long as they have different sources *and* different targets.  For instance, in the ``coreflector functor`` mode theory there are two modes, each of which has a coreflector named ``♭``.  This works because a modality name is always resolved knowing either its source or its target (for instance, in ``(x :♭| A)`` its target is the mode of the surrounding term, while its source is the mode of ``A``), and so a name can always be resolved one generator at a time.  Modes, and modal cells, must still have distinct names.
+
 Renaming modes, modalities, and cells only changes how they are written, so it is local to a file or interactive session.  In particular, one file can import another as long as both use the same mode theory with the same transparency overrides (see :ref:`Windowed matches`), even if they give different names to its modes, modalities, and cells.
 
 Composite modalities are named by a space-separated sequence of generators, in "applicative order": if ``μ`` is a modality from mode ``p`` to mode ``q``, and ``ν`` is a modality from mode ``q`` to mode ``r``, then ``ν μ`` is the composite modality from mode ``p`` to mode ``r``.  In addition, if *all* the modalities in a mode theory have single-unicode-character names (as is the case for the default names of most mode theories), then they can be written without spaces in between, for instance ``△□`` in the coreflection theory.
@@ -302,7 +304,7 @@ makes the modality ``○`` in the ``functor`` mode theory preserve non-recursive
 
    option modal ≔ adjunction (transparent △ ≔ any, transparent □ ≔ nonrecursive)
 
-If you also rename the modalities, the ``transparent`` clauses must use the new names.  It is up to you to ensure that the transparencies you choose are justified by the semantics you have in mind.
+If you also rename the modalities, the ``transparent`` clauses must use the new names.  If several generating modalities have the same name, a ``transparent`` clause for that name applies to all of them; to give them different transparencies, rename them to have different names.  It is up to you to ensure that the transparencies you choose are justified by the semantics you have in mind.
 
 The transparency of a composite modality is the smallest transparency of its factors, after first simplifying it according to the isomorphisms in the mode theory.  For instance, in ``spatial`` we have ``♭♯ ≅ ♭``, so ``♭♯`` has the same transparency as ``♭``.  The identity modality can always be a window for any match.
 

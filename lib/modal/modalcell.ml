@@ -335,8 +335,8 @@ let rec of_name : type mode.
     mode Mode.t ->
     string list located ->
     ( mode cod2_wrapped,
-      [ `Not_found of string located | `Wrong_src of Mode.wrapped * string located * Mode.wrapped ]
-    )
+      [ `Not_found of string located
+      | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
     Result.t =
  fun mode names ->
   match names.value with
@@ -346,7 +346,7 @@ let rec of_name : type mode.
           (a, m, n, b) t ->
           ( mode cod2_wrapped,
             [ `Not_found of string located
-            | `Wrong_src of Mode.wrapped * string located * Mode.wrapped ] )
+            | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
           Result.t =
        fun cell ->
         match of_name mode (locate_opt names.loc rest) with
@@ -356,7 +356,8 @@ let rec of_name : type mode.
                 let (Wrap output) = hcomp_wrapped cell rest in
                 Ok (Wrap output)
             | Neq ->
-                Error (`Wrong_src (Wrap (hsrc cell), locate_opt names.loc name, Wrap (htgt rest))))
+                Error
+                  (`Wrong_src ([ Wrap (hsrc cell) ], locate_opt names.loc name, Wrap (htgt rest))))
         | Error e -> Error e in
       match Gen.of_name name with
       | Some (Wrap cell) -> go_on (of_gen cell)
