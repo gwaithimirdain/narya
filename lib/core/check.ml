@@ -2961,7 +2961,7 @@ and check_split_var : type mode dom window a c ac b.
            perm;
            field_names;
            field_labels;
-         } as prepared) =
+         }) =
     prepare_split ctx window tm labels xs cube in
   let seen = Hashtbl.create 10 in
   Hashtbl.add seen level ();
@@ -2975,10 +2975,7 @@ and check_split_var : type mode dom window a c ac b.
   let newctx = Ctx.permute_raw newctx perm in
   Hashtbl.add new_vals level { tm = field_tuple m values; ty = (CubeOf.find_top faces).ty };
   match Bindsome.bind_some (Modality.src window, new_vals) newctx with
-  | None ->
-      emit ?loc:tm.loc (Split_wont_refine "no context permutation");
-      let ctm, Not_some = check_or_synth_split_unrefined status ctx body prepared (Some motive) in
-      ctm
+  | None -> fatal ?loc:tm.loc (Anomaly "no consistent permutation of context")
   | Bind_some { checked_perm; oldctx; newctx } ->
       let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
       let status, split =
