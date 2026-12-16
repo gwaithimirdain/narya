@@ -2372,7 +2372,7 @@ let face_display_name : type m n mn f k.
 type link_target = int * any_sface
 
 type links = {
-  (* For each face of a named invisible cube that a visible face is let-bound to, the displayed name of the latest such visible face, and its position and face. *)
+  (* For each face of a named invisible cube that a visible face is let-bound to, the displayed name of the first such visible face, and its position and face.  We take the first so that the faces of the cube variable whose faces the invisible cube replaces, which come before anything bound later, such as a let-binding "let v ≔ x.0" in the body of the split, get their own names back, while the later let-bindings are displayed as bound to them. *)
   targets : (link_target, (string * orig) * link_target) Hashtbl.t;
   (* The free faces of each named invisible cube, by position. *)
   invis : (int, any_sface list) Hashtbl.t;
@@ -2387,12 +2387,14 @@ let rec insert_depth : type a x n b. (a, x, n, b) insert -> int = function
   | Now -> 0
   | Later i -> insert_depth i + 1
 
-(* The face of a checked entry that a let-bound term is exactly, if it is a variable, given the position of the last entry of the context of that term. *)
-let var_target : type mode b. int -> (mode, b, kinetic) term -> link_target option =
+(* The face of a checked entry that a let-bound term is exactly, if it is a variable, given the position of the last entry of the context of that term.  A variable behind a lock, such as a modal one, is read back as a weakening, i.e. a key whose cell is the identity: this strips off the entries and locks of its plus_tgt and replaces them by the locks of its plus_src, which contain no entries. *)
+let rec var_target : type mode b. int -> (mode, b, kinetic) term -> link_target option =
  fun top tm ->
   match tm with
   | Var (Index (ins, fa, _, Plus_with_locks (comp, _))) ->
       Some (top - comp_dims comp - insert_depth ins, Any_sface fa)
+  | Key { tm; cell; plus_tgt = Plus_with_locks (comp, _); _ } when Modalcell.is_id cell ->
+      var_target (top - comp_dims comp) tm
   | _ -> None
 
 (* Whether a named invisible cube is displayed under the names of the visible faces bound to it: all of its free faces must have such names. *)
@@ -2448,8 +2450,9 @@ let rec find_links : type mode a b.
                   match b with
                   | Known { tm = Some tm; _ } -> (
                       match var_target (count - 1) tm with
-                      | Some t when Hashtbl.mem links.invis (fst t) ->
-                          Hashtbl.replace links.targets t
+                      | Some t
+                        when Hashtbl.mem links.invis (fst t) && not (Hashtbl.mem links.targets t) ->
+                          Hashtbl.add links.targets t
                             (face_display_name plusdim vardata fab, (count - 1, Any_sface fab))
                       | _ -> ())
                   | Known { tm = None; _ } | Missing _ -> ());

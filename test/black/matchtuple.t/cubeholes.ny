@@ -85,3 +85,8 @@ def faces′ (A B : Type) : Id ((u : prod A B) → prod A B) (u ↦ u) (u ↦ u)
 {` With an explicit motive, nothing is refined. `}
 def motive (A B : Type) (u0 u1 : prod A B) (g : bool → Id (prod A B) u0 u1)
   ≔ match g true. return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a, b) ↦ ? ]
+
+{` A later let-binding of a rebound face is displayed as bound to it. `}
+def alias (A B : Type)
+  : Id (prod A B → prod B A) (u ↦ (u .snd, u .fst)) (u ↦ (u .snd, u .fst))
+  ≔ u ⤇ match u.2 [ (a, b) ↦ let v ≔ u.0 in ? ]

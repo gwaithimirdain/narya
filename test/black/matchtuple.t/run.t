@@ -1187,6 +1187,23 @@ Higher-dimensional splits
      ----------------------------------------------------------------------
      Id A (u0 .fst) (u1 .fst)
   
+   ￫ info[I0000]
+   ￮ constant alias defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?16:
+     
+     A : Type
+     B : Type
+     u.0 : prod A B
+     u.1 : prod A B
+     a : Id A (u.0 .fst) (u.1 .fst)
+     b : Id B (u.0 .snd) (u.1 .snd)
+     u.2 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) u.0 u.1
+     v ≔ u.0 : prod A B
+     ----------------------------------------------------------------------
+     prod⁽ᵉ⁾ (Id B) (Id A) (u.0 .snd, u.0 .fst) (u.1 .snd, u.1 .fst)
+  
    ￫ error[E3002]
    ￮ file cubeholes.ny contains open holes
   
@@ -1324,6 +1341,60 @@ Higher-dimensional splits with window modalities and modal fields
      u2 ≔ (p, q) : M⁽ᵉ⁾ u0 u1
      ----------------------------------------------------------------------
      M⁽ᵉ⁾ u0 u1
+  
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+  
+  [1]
+  $ narya -v cubemodal.ny -e 'def sw (A B :♭| Type) : (u :♭| prod A B) → prod B A ≔ u ↦ (u .snd, u .fst)' -e 'def flat (A B :♭| Type) : Id ((u :♭| prod A B) → prod B A) (sw A B) (sw A B) ≔ u ⤇ match u.2 [ (a, b) ↦ ? ]'
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ spatial
+  
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant swap defined
+  
+   ￫ info[I0000]
+   ￮ constant swap' defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant M defined
+  
+   ￫ info[I0000]
+   ￮ constant idM defined
+  
+   ￫ info[I0000]
+   ￮ constant idM_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant second defined
+  
+   ￫ info[I0000]
+   ￮ constant sw defined
+  
+   ￫ info[I0000]
+   ￮ constant flat defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A :♭| Type
+     B :♭| Type
+     u.0 :♭| prod A B
+     u.1 :♭| prod A B
+     a :♭| Id A (u.0 .fst) (u.1 .fst)
+     b :♭| Id B (u.0 .snd) (u.1 .snd)
+     u.2 ≔ (a, b) :♭| prod⁽ᵉ⁾ (Id A) (Id B) u.0 u.1
+     ----------------------------------------------------------------------
+     prod⁽ᵉ⁾ (Id B) (Id A) (sw A B u.0) (sw A B u.1)
   
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
