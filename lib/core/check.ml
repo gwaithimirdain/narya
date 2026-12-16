@@ -540,7 +540,7 @@ type (_, _, _, _, _) match_motive =
 let get_window mode = function
   | Some w -> (
       match Modality.of_name_tgt mode w.value with
-      | Error e -> modality_fatal "checking let-in" (e :> modality_error)
+      | Error e -> modality_fatal "checking match" (e :> modality_error)
       | Ok w -> w)
   | None -> Wrap (Modality.id mode)
 
