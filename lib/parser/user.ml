@@ -7,19 +7,21 @@ open Reporter
 open Notation
 open PPrint
 open Print
-open Modalities
 module StringMap = Map.Make (String)
 
 (* A user notation pattern is a nonempty sequence of operator symbols and variable names.  There must be at least one operator symbol, and any two variable names must be separated by at least one symbol.  It is left-closed if the first element is an operator symbol and left-open if the first element is a variable, and similarly for right-open and -closed and the last element.  The two opennesses in turn determine whether it is infix, prefix, postfix, or outfix, but not its associativity or tightness.  *)
 
 module Pattern = struct
   (* A variable position of a pattern, or "slot", is usually a single variable.  It can also be a "typed binder" "(x : A)" for a notation that binds a variable, which is a single term position in the notation, but at which the user can write either an ascribed variable "(x : A)", binding x with type A, or just a term A, binding an anonymous variable with type A, as in a pi-type.  A typed binder can also be modal, "(x :μ| A)", in which case an ascribed variable at that position must have the same modality.  Every slot stores the whitespace following it: for a plain variable along with its name, and for a typed binder (a [none Parameter.t]) along with that after the left parenthesis, the variable, the colon, each name in the modality, the bar (if the modality is nonempty), and the type. *)
-  type slot = Plain of string * Whitespace.t list | Typed of none Parameter.t
+  type slot =
+    | Plain of string * Whitespace.t list
+    (* A typed binder also stores the generators of its modality, by index (see Modality.gen_slots_of_names), since it can be used in sources that give them different names from the one that declared it. *)
+    | Typed of none Parameter.t * int list
 
   (* The variable names introduced by a slot. *)
   let slot_names : slot -> string list = function
     | Plain (x, _) -> [ x ]
-    | Typed { names = Else (var, _); ty = Else (ty, _); _ } -> [ var; ty ]
+    | Typed ({ names = Else (var, _); ty = Else (ty, _); _ }, _) -> [ var; ty ]
 
   (* This type ensures statically that all the invariants mentioned above must hold, and is parametrized by the left- and right-openness.
      Each symbol or slot is stored along with the type of space following it, except for those that occur last. *)
@@ -79,7 +81,7 @@ end
 let pp_slot : Whitespace.t list option -> Pattern.slot -> document * Whitespace.t list =
  fun prews -> function
   | Plain (x, ws) -> (optional (pp_ws `Break) prews ^^ utf8string x, ws)
-  | Typed p -> Parameter.pp prews p
+  | Typed (p, _) -> Parameter.pp prews p
 
 (* Print a *pattern* the way the user would enter it in a "notation" command, with quotes around the operator symbols. *)
 let pp_pattern : type left right. (left, right) Pattern.t -> document * Whitespace.t list =
@@ -197,15 +199,19 @@ let get_binder (slot : Pattern.slot) (Wrap x : wrapped_parse) :
     string option located * (string located list located * wrapped_parse) option =
   match (slot, !global_processor.binder x) with
   | Plain _, (name, dom) -> ({ value = name; loc = x.loc }, dom)
-  | Typed { modality; _ }, (name, Some (m, ty)) ->
-      let modality = process_modality modality in
-      (if not (Modality.equal_names m.value modality.value) then
-         let mname (m : _ located) =
-           if List.is_empty m.value then "identity modality"
-           else "modality " ^ String.concat " " (List.map (fun (x : _ located) -> x.value) m.value)
-         in
-         fatal ?loc:x.loc
-           (Parse_error (mname m ^ " doesn't match binding notation's " ^ mname modality)));
+  | Typed (_, slots), (name, Some (m, ty)) ->
+      (* The modality written must name the same generators as the binder's, by the names in force where it is written. *)
+      (match Modality.gen_slots_of_names m.value with
+      | Ok slots' when slots' = slots -> ()
+      | _ ->
+          let mname = function
+            | [] -> "identity modality"
+            | names -> "modality " ^ String.concat " " names in
+          fatal ?loc:x.loc
+            (Parse_error
+               (mname (List.map (fun (x : _ located) -> x.value) m.value)
+               ^ " doesn't match binding notation's "
+               ^ mname (Modality.names_of_gen_slots slots))));
       ({ value = name; loc = x.loc }, Some (m, ty))
   | Typed _, (_, None) ->
       ({ value = None; loc = x.loc }, Some (Asai.Range.locate_opt None [], Wrap x))
@@ -261,7 +267,7 @@ let make_user : prenotation -> notation =
                 | Pattern.Plain (k, _) when List.mem k binders ->
                     (terms, binder_args |> StringMap.add k (get_binder slot x))
                 | Plain (k, _) -> (terms |> StringMap.add k x, binder_args)
-                | Typed { names = Else (var, _); ty = Else (ty, _); _ } -> (
+                | Typed ({ names = Else (var, _); ty = Else (ty, _); _ }, _) -> (
                     match get_binder slot x with
                     | name, Some (_, ty') ->
                         ( terms |> StringMap.add ty ty',

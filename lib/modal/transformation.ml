@@ -3,7 +3,7 @@
 open Dim
 
 module DomGen = struct
-  let name = Util.Rollback.ref "DomMode"
+  let name = "DomMode"
 
   type nonparametric = D.zero
 
@@ -11,7 +11,7 @@ module DomGen = struct
 end
 
 module CodGen = struct
-  let name = Util.Rollback.ref "CodMode"
+  let name = "CodMode"
 
   type nonparametric = D.zero
 
@@ -27,7 +27,7 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = Util.Rollback.ref "○"
+  let name = "○"
 
   (* ○ is not a left adjoint. *)
   let transparency = `Singleton
@@ -46,7 +46,7 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = Util.Rollback.ref "▱"
+  let name = "▱"
 
   (* ▱ is not a left adjoint. *)
   let transparency = `Singleton
@@ -94,28 +94,18 @@ module Transformationcell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for transformation mode theory");
-  (match modes with
-  | [ dom; cod ] ->
-      DomGen.name := dom;
-      CodGen.name := cod
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for transformation mode theory");
+let install () =
   let module DomMode = Mode.Generate (DomGen) in
   let module CodMode = Mode.Generate (CodGen) in
   let module Circ = CircGen (DomMode) (CodMode) in
   let module Box = BoxGen (DomMode) (CodMode) in
-  (match modalities with
-  | [ circ; box ] ->
-      Circ.name := circ;
-      Box.name := box
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for transformation mode theory");
-  Modality.set_one_char true modalities;
   let module Circle = Modality.Generate (Circ) in
   let module Box' = Modality.Generate (Box) in
   Modalcell.choose_theory
-    (module Transformationcell (DomMode) (CodMode) (Circle) (Box') : Modalcell.Theory)
+    (module Transformationcell (DomMode) (CodMode) (Circle) (Box') : Modalcell.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot DomMode.mode; Mode.slot CodMode.mode ];
+      modality_slots = [ Modality.gen_slot Circle.modality; Modality.gen_slot Box'.modality ];
+      cell_slots = [];
+    }

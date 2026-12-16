@@ -529,8 +529,13 @@ module Parse = struct
   (* A typed binder "(x : A)" or "(x :μ| A)" in a pattern. *)
   let pattern_typed =
     let* b = parameter (Else "typed binder") in
+    (* We record which generators its modality is composed of, under the names in force here. *)
+    let slots =
+      match Modality.gen_slots_of_names (process_modality b.modality).value with
+      | Ok slots -> slots
+      | Error m -> fatal ?loc:m.loc (Unknown_modality m.value) in
     (* As for an ordinary variable, we hard code a `Break space after a typed binder. *)
-    return (`Var (User.Pattern.Typed b, `Break))
+    return (`Var (User.Pattern.Typed (b, slots), `Break))
 
   let pattern_ellipsis =
     let* ws = token Ellipsis in
@@ -1501,7 +1506,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       List.iter
         (function
           | User.Pattern.Plain _ -> ()
-          | Typed { names = Else (var, _); ty = Else (ty, _); _ } ->
+          | Typed ({ names = Else (var, _); ty = Else (ty, _); _ }, _) ->
               if List.assoc var uses <> `Binder then
                 fatal (Invalid_notation_binder (`Typed_var_not_bound var));
               if List.assoc ty uses <> `Arg then
@@ -1525,7 +1530,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
           let typed_modalities =
             List.filter_map
               (function
-                | User.Pattern.Typed { names = Else (var, _); modality; _ } ->
+                | User.Pattern.Typed ({ names = Else (var, _); modality; _ }, _) ->
                     Some (var, modality_strings modality.value)
                 | Plain _ -> None)
               (User.Pattern.slots pattern) in

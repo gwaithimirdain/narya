@@ -144,7 +144,7 @@ module Code = struct
     | Invalid_field_in_tuple : t
     | Duplicate_field_in_tuple : string -> t
     | Tuple_pattern_at_nonrecord : printable -> t
-    | Missing_field_in_tuple_pattern : 'i Field.t -> t
+    | Missing_field_in_tuple_pattern : string * string list -> t
     | Extra_field_in_tuple_pattern : string option -> t
     | Duplicate_method_in_codata : 'i Field.t -> t
     | Lower_and_higher_methods_in_codata : string -> t
@@ -913,8 +913,14 @@ module Code = struct
       | Tuple_pattern_at_nonrecord ty ->
           textf "@[<hv 0>matching tuple pattern against non-record type@;<1 2>%a@]" pp_printed
             (print ty)
-      | Missing_field_in_tuple_pattern f ->
-          textf "record field '%s' missing in tuple pattern" (Field.to_string f)
+      | Missing_field_in_tuple_pattern (f, []) ->
+          textf "record field '%s' missing in tuple pattern" f
+      | Missing_field_in_tuple_pattern (f, filtered) ->
+          (* The record type has modally filtered fields, which disappear at the top face of a higher-dimensional tuple match but must still be included in its pattern. *)
+          textf
+            "@[<hv 0>record field '%s' missing in tuple pattern;@ a higher-dimensional tuple match must include all fields, even modally filtered ones (here %s)@]"
+            f
+            (String.concat ", " (List.map (fun g -> "'" ^ g ^ "'") filtered))
       | Extra_field_in_tuple_pattern f -> (
           match f with
           | Some f -> textf "field '%s' in tuple pattern doesn't occur in record type" f

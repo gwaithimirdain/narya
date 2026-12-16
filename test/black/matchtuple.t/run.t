@@ -966,7 +966,7 @@ Higher-dimensional splits
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cubeholes.ny
    31 |   ≔ match u2 [ (a, b) ⤇ ? ]
-      ^ match will not refine the goal or context (a boundary face that isn't a variable depends on one that is);
+      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
    ￫ info[I0000]
@@ -993,7 +993,7 @@ Higher-dimensional splits
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cubeholes.ny
    36 |   ≔ match u2 [ (a, b) ⤇ ? ]
-      ^ match will not refine the goal or context (a boundary face that isn't a variable depends on one that is);
+      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
    ￫ info[I0000]
@@ -1018,7 +1018,7 @@ Higher-dimensional splits
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cubeholes.ny
    43 |   ≔ match u2 [ (a, b) ⤇ ? ]
-      ^ match will not refine the goal or context (a boundary face that isn't a variable depends on one that is);
+      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
    ￫ info[I0000]
@@ -1513,7 +1513,17 @@ A modal field that disappears at the dimension of a split has a cube of new vari
    ￫ error[E0907]
    ￭ command-line exec string
    1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]
-     ^ record field 'a' missing in tuple pattern
+     ^ record field 'a' missing in tuple pattern;
+       a higher-dimensional tuple match must include all fields, even modally filtered ones (here 'a')
+  
+  [1]
+
+  $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (q,) ⤇ (b ≔ q.2) ]'
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (q,) ⤇ (b ≔ q.2) ]
+     ^ record field 'b' missing in tuple pattern;
+       a higher-dimensional tuple match must include all fields, even modally filtered ones (here 'a')
   
   [1]
 
