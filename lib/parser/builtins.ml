@@ -383,7 +383,7 @@ let split_let_nodim (obs : observation list) : observation list option =
   | Some (_, Some _, _) -> fatal (Parse_error "only a let-only can have a dimension")
   | None -> None
 
-(* A tuple pattern, such as "(x, y)" or "(fst ≔ x, snd ≔ (y, _))", can be let-bound.  Like a tuple, it can have labeled and unlabeled components, and like a tuple it is distinguished from ordinary parentheses by containing a comma or a labeled component.  Each component is a variable, a blank "_" that binds nothing, or a nested tuple pattern, possibly in (redundant) ordinary parentheses.  We process it along with the scope extended by its variables. *)
+(* A tuple pattern, such as "(x, y)" or "(fst ≔ x, snd ≔ (y, _))", can be let-bound.  Like a tuple, it can have labeled and unlabeled components, and like a tuple it is distinguished from ordinary parentheses by containing a comma or a labeled component.  Each component is a variable, a blank "_" that binds nothing, a dot "." for a modally filtered field, or a nested tuple pattern, possibly in (redundant) ordinary parentheses.  We process it along with the scope extended by its variables. *)
 type _ processed_tuple_pattern =
   | Processed_tuple_pattern :
       ('n, 'c) Raw.tuple_pattern * (string option, 'c) Bwv.t
@@ -409,14 +409,21 @@ let tuple_components : type lt ls rt rs. (lt, ls, rt, rs) parse located -> obser
 let rec process_tuple_pattern : type n.
     (string option, n) Bwv.t -> StringSet.t -> observation list -> n processed_tuple_pattern =
  fun ctx found obs ->
-  let component lbl pat obs =
-    let (Processed_let_pattern (comp, ctx)) = process_let_pattern ctx pat in
+  let component : type lt ls rt rs.
+      string option located -> (lt, ls, rt, rs) parse located -> observation list -> _ =
+   fun lbl pat obs ->
     let found =
-      match (lbl : string option located).value with
+      match lbl.value with
       | Some fld -> StringSet.add fld found
       | None -> found in
-    let (Processed_tuple_pattern (rest, ctx)) = process_tuple_pattern ctx found obs in
-    Processed_tuple_pattern (Tuple_component (lbl, comp, rest), ctx) in
+    match pat.value with
+    | Notn ((Dot, _), _) ->
+        let (Processed_tuple_pattern (rest, ctx)) = process_tuple_pattern ctx found obs in
+        Processed_tuple_pattern (Tuple_dot (lbl, pat.loc, rest), ctx)
+    | _ ->
+        let (Processed_let_pattern (comp, ctx)) = process_let_pattern ctx pat in
+        let (Processed_tuple_pattern (rest, ctx)) = process_tuple_pattern ctx found obs in
+        Processed_tuple_pattern (Tuple_component (lbl, comp, rest), ctx) in
   match obs with
   | [ Token (RParen, _) ] -> Processed_tuple_pattern (Tuple_end, ctx)
   | Token (Op ",", _) :: obs -> process_tuple_pattern ctx found obs
@@ -1540,8 +1547,16 @@ let parens_case :
   | Token (LParen, (wslparen, _)) :: obs -> `Tuple (wslparen, obs)
   | _ -> invalid "tuple (parens)"
 
+(* Process a component of a tuple or comatch, which may be a dot "." asserting that its field is modally filtered away. *)
+let process_component : type n lt ls rt rs.
+    (string option, n) Bwv.t -> (lt, ls, rt, rs) parse located -> n check option located =
+ fun ctx tm ->
+  match tm.value with
+  | Notn ((Dot, _), _) -> locate_opt tm.loc None
+  | _ -> locate_map Option.some (process ctx tm)
+
 let rec process_tuple : type n.
-    ((string * string list) option, [ `Normal | `Cube ] located * n check located) Abwd.t ->
+    ((string * string list) option, [ `Normal | `Cube ] located * n check option located) Abwd.t ->
     StringSet.t ->
     (string option, n) Bwv.t ->
     observation list ->
@@ -1558,7 +1573,7 @@ let rec process_tuple : type n.
       match args n with
       | [ Term { value = Ident ([ fld ], _); loc = xloc }; Token (Coloneq, _); Term tm ]
         when Lexer.valid_field fld ->
-          let tm = process ctx tm in
+          let tm = process_component ctx tm in
           if StringSet.mem fld found then fatal ?loc:xloc (Duplicate_field_in_tuple fld)
           else
             process_tuple
@@ -1566,13 +1581,13 @@ let rec process_tuple : type n.
               (Abwd.add (Some (fld, [])) (locate_opt None `Normal, tm) flds)
               (StringSet.add fld found) ctx obs loc
       | [ Term { value = Placeholder _; _ }; Token (Coloneq, _); Term tm ] ->
-          let tm = process ctx tm in
+          let tm = process_component ctx tm in
           process_tuple (Abwd.add None (locate_opt None `Normal, tm) flds) found ctx obs loc
       | [ Term x; Token (Coloneq, _); _ ] -> fatal ?loc:x.loc Invalid_field_in_tuple
       | _ -> invalid "tuple (process labeled)")
   (* Unlabeled field *)
   | Term tm :: obs ->
-      let tm = process ctx tm in
+      let tm = process_component ctx tm in
       process_tuple (Abwd.add None (locate_opt None `Normal, tm) flds) found ctx obs loc
   | _ -> invalid "tuple (process)"
 
@@ -2783,7 +2798,7 @@ let rec comatch_fields () =
   field (ops [ (Mapsto, rest); (DblMapsto, rest) ])
 
 let rec process_comatch : type n.
-    ((string * string list) option, [ `Normal | `Cube ] located * n check located) Abwd.t
+    ((string * string list) option, [ `Normal | `Cube ] located * n check option located) Abwd.t
     * StringsSet.t ->
     (string option, n) Bwv.t ->
     observation list ->
@@ -2797,7 +2812,7 @@ let rec process_comatch : type n.
     :: Token (mapsto, (_, mloc))
     :: Term tm
     :: obs ->
-      let tm = process ctx tm in
+      let tm = process_component ctx tm in
       if StringsSet.mem (fld, pbij) found then
         (* Comatches can't have unlabeled fields *)
         fatal ?loc:fldloc (Duplicate_method_in_comatch (fld, pbij))
