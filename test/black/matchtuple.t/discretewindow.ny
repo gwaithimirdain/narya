@@ -7,7 +7,7 @@ def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]
 
 def f (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1)
   : Br A (u0 .fst) (u1 .fst)
-  ≔ match u2 [ (a, b) ⤇ a.2 ]
+  ≔ match u2 [ (a, b) ↦ a ]
 
 about f
 
@@ -21,11 +21,11 @@ def rel_f (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1)
       (rel f A B u0 u1 u2) (rel (u2 .fst))
   ≔ rfl.
 
-{` The same for an explicit motive, where the boundary is let-bound `}
+{` The same for an explicit motive `}
 def motive (A B C :♭| Type) (g :♭| C → prod A B)
   (Q : (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) → Type)
   (q : (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) → Q u0 u1 u2)
   (c0 c1 :♭| C) (c2 :♭| Br C c0 c1)
   : Q (g c0) (g c1) (rel g c2)
   ≔ match (rel g c2 :♭| _) return u2 ↦ Q (g c0) (g c1) u2 [
-| (a, b) ⤇ q (a.0, b.0) (a.1, b.1) (a.2, b.2)]
+| (a, b) ↦ q (g c0) (g c1) (a, b)]

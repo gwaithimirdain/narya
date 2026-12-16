@@ -164,7 +164,7 @@ There is no direct way to declare a modality to "be codiscrete": codiscreteness 
 
 If a modality is neither tangible nor sinister, like ``♯`` and ``∇``, then it cannot appear in function-types, datatypes, or record/codatatypes.  Thus, whether or not it is discrete is undetectable to the theory.  But for consistency, we call these modalities discrete when they have a discrete mode as their source or target.
 
-:ref:`Matching against tuple patterns` also acquires an extra subtlety in the presence of fields annotated by discrete modalities.  If a discretely modal field disappears at the dimension of the discriminee, it still exists at the vertices of the discriminee.  So the tuple pattern must *include* it; but the cube of new variables for it is missing its faces where the field disappears.  For instance, consider the following record type in the discrete ``spatial`` mode theory:
+:ref:`Matching against tuple patterns` behaves like a tuple in the presence of fields annotated by discrete modalities: if a discretely modal field disappears at the dimension of the discriminee, it must be omitted from the tuple pattern.  For instance, consider the following record type in the discrete ``spatial`` mode theory:
 
 .. code-block:: none
 
@@ -172,7 +172,7 @@ If a modality is neither tangible nor sinister, like ``♯`` and ``∇``, then i
      (x :♭| _) .fst : Bool,
      y .snd : Bool )
 
-Then ``u : Id M u₀ u₁`` has no ``fst`` field,  but matching against ``u`` must still use a pattern of the form ``(p, q)``.  It then introduces a "partial cube" of variables with ``p.0`` and ``p.1`` but no ``p.2`` (plus a full cube of variables ``q.0``, ``q.1``, and ``q.2``), and binds ``u₀`` to ``(p.0, q.0)`` and ``u`` to ``(snd ≔ q.2)``.
+Then ``u : Id M u₀ u₁`` has no ``fst`` field, so matching against ``u`` must use a pattern of the form ``(q,)`` or ``(snd ≔ q)``.  This introduces a single variable ``q : Id Bool (u₀ .snd) (u₁ .snd)`` and binds ``u`` to ``(snd ≔ q)``.  Of course, ``u₀`` and ``u₁`` do have ``fst`` fields, so a match against them must include it.
 
 
 

@@ -77,7 +77,7 @@ let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, 
       Split
         {
           s with
-          tms = CubeOf.mmap { map = (fun _ [ x ] -> term f x) } [ s.tms ];
+          tm = term f s.tm;
           boundary = split_boundary f s.boundary;
           body = term f s.body;
           motive = Option.map (term f) s.motive;

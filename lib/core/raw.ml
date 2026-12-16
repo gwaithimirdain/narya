@@ -283,7 +283,7 @@ functor
           highers : bool ref located list;
         }
           -> 'a synth
-      (* A match against a tuple pattern, "match tm [ (x, y) ↦ body ]", which splits an element of a record type into its fields.  Since it has only one branch, we store the data of that branch directly (see branch): its pattern variables, one for each component of the tuple, which carries the label of that component if any, the cube flag, and the body.  (Deeper patterns in the components are compiled by the parser into further matches against those variables.) *)
+      (* A match against a tuple pattern, "match tm [ (x, y) ↦ body ]", which splits an element of a record type into its fields.  Since it has only one branch, we store the data of that branch directly (see branch): its pattern variables, one for each component of the tuple, which carries the label of that component if any, the cube flag (which is an error, since the pattern variables are never cubes, but is recorded to report it), and the body.  (Deeper patterns in the components are compiled by the parser into further matches against those variables.) *)
       | Split : {
           tm : 'a synth located;
           window : string located list located option;

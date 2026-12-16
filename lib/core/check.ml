@@ -391,48 +391,46 @@ type (_, _, _, _, _) bound_component =
       ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) Term.let_pattern
       -> ('dom, 'modality, 'mode, 'c, 'b) bound_component
 
-(* A field of a record type, as needed for a split (see prepare_split): its name, the adjunction of its modality (trivial for an ordinary field), its type, which lives in the record's context locked by the right adjoint and extended by the self variable annotated by the left adjoint, and the projections of the faces of the discriminee for that field, which live behind the lock by the right adjoint like the components of a tuple. *)
-type (_, _, _, _) split_field =
+(* A field of a record type, as needed for a split (see prepare_split): its name, the adjunction of its modality (trivial for an ordinary field), and its type, which lives in the record's context locked by the right adjoint and extended by the self variable annotated by the left adjoint. *)
+type (_, _, _) split_field =
   | Split_field : {
       fld : D.zero Field.t;
       adj : ('dom, 'f, 'g, 'gmode) Modalcell.adjunction;
       fld_plus_lock : ('ca, 'dom, 'g, 'gmode, 'cag) plus_lock;
       fldty : ('gmode, ('cag, ('f, 'n) dim_entry) snoc, kinetic) term;
-      projs : ('m, ('gmode, kinetic) value option) CubeOf.t;
     }
-      -> ('dom, 'ca, 'm, 'n) split_field
+      -> ('dom, 'ca, 'n) split_field
 
-(* The cube of new variables for a field of a record type in a split, with the adjunction of its modality and its label. *)
-type (_, _) field_cube =
-  | Field_cube :
+(* The new variable for a field of a record type in a split, with the adjunction of its modality and its label. *)
+type _ field_var =
+  | Field_var :
       D.zero Field.t
       * ('dom, 'f, 'g, 'gmode) Modalcell.adjunction
       * string option
-      * ('m, ('gmode, kinetic) value option) CubeOf.t
-      -> ('dom, 'm) field_cube
+      * ('gmode, kinetic) value
+      -> 'dom field_var
 
-(* The context extended by cubes of new variables for the fields of a record type in a split (see ext_field_cubes): the extended context, the cubes of new variables for the fields, and the SplitAnnotate/bcomp data relating the extended raw context to the body. *)
-type (_, _, _, _, _) ext_field_cubes =
-  | Ext_field_cubes : {
+(* The context extended by new variables for the fields of a record type in a split (see ext_field_vars): the extended context, the new variables for the fields, and the SplitAnnotate/bcomp data relating the extended raw context to the body. *)
+type (_, _, _, _) ext_field_vars =
+  | Ext_field_vars : {
       ctx : ('mode, 'ac, 'em) Ctx.t;
-      values : ('dom, 'm) field_cube list;
-      annotate : ('m, 'mode, 'annotations, 'mode, 'mode, 'k, 'mode) SplitAnnotate.fwd_t;
+      values : 'dom field_var list;
+      annotate : (D.zero, 'mode, 'annotations, 'mode, 'mode, 'k, 'mode) SplitAnnotate.fwd_t;
       comp : ('mode, 'k, 'mode, 'e, unit, 'em) Tctx.bcomp;
     }
-      -> ('mode, 'dom, 'm, 'ac, 'e) ext_field_cubes
+      -> ('mode, 'dom, 'ac, 'e) ext_field_vars
 
-(* The data for a match against a tuple pattern (a "split"), computed from its discriminee and pattern (see prepare_split).  The discriminee is synthesized in the context locked by the window modality, and belongs to a record type evaluated at dimension m, the dimension of the split (zero unless it uses ⤇), of intrinsic dimension n (nonzero for a Gel-like record type).  Its faces in the m directions, which also belong to the record type, are split; whereas its faces in the n directions belong to other types and are left alone, since they behave like parameters of the record type.  We also store the uninstantiated record type and its own type, which an explicit motive is a type family over (see motive_of_family); the pattern variables, the permutation of raw indices that makes them refer, in textual order, to the new variables bound in the order of the fields, and their names and labels in the order of the fields; and the terms of the faces that are split, the top one being the discriminee as written by the user. *)
+(* The data for a match against a tuple pattern (a "split"), computed from its discriminee and pattern (see prepare_split).  The discriminee is synthesized in the context locked by the window modality, and belongs to a record type evaluated at dimension m, of intrinsic dimension n (nonzero for a Gel-like record type).  Only the discriminee itself is split: its boundary, in all m+n directions, behaves like a parameter of the record type, so the new variables are ordinary (0-dimensional) variables whose types are instantiated at the projections of the boundary.  We store the discriminee and its boundary, the fields of the record type that exist at dimension m (a modal field whose left adjoint filters m disappears, as for a tuple, so it must be omitted from the pattern), and the type of the discriminee, which an explicit motive is a type family over; the pattern variables, the permutation of raw indices that makes them refer, in textual order, to the new variables bound in the order of the fields, and their names and labels in the order of the fields; and the term of the discriminee as written by the user. *)
 type (_, _, _, _) prepared_split =
   | Prepared_split : {
       window : ('dom, 'window, 'mode) Modality.t;
       plus_lock : ('b, 'mode, 'window, 'dom, 'bw) plus_lock;
-      tms : ('m, ('dom, 'bw, kinetic) term) CubeOf.t;
+      tm : ('dom, 'bw, kinetic) term;
       m : 'm D.t;
       mn : ('m, 'n, 'mn) D.plus;
       faces : ('mn, 'dom normal) CubeOf.t;
-      recfaces : ('m, 'dom normal) CubeOf.t;
       env : ('dom, 'm, 'ca) env;
-      sfields : ('dom, 'ca, 'm, 'n) split_field list;
+      sfields : ('dom, 'ca, 'n) split_field list;
       motive_dom : ('dom, 'bw, kinetic) term Lazy.t;
       xs : ('a, 'c, 'ac) Raw.Patternvars.t;
       perm : ('ac, 'ac) N.permute;
@@ -441,27 +439,18 @@ type (_, _, _, _) prepared_split =
     }
       -> ('mode, 'a, 'ac, 'b) prepared_split
 
-(* The tuple of the faces at fa of the cubes of new variables for some fields, given in field order, omitting the fields that disappear at that face. *)
-let field_tuple : type dom m k. (dom, m) field_cube list -> (k, m) sface -> (dom, kinetic) value =
- fun values fa ->
+(* The m-dimensional tuple of the new variables for some fields, given in field order. *)
+let field_tuple : type dom m. m D.t -> dom field_var list -> (dom, kinetic) value =
+ fun m values ->
   let fields =
-    List.fold_left
-      (fun acc (Field_cube (fld, adj, lbl, cube)) ->
-        match CubeOf.find cube fa with
-        | None -> acc
-        | Some v ->
-            Bwd.Snoc
-              ( acc,
-                Value.StructfieldAbwd.Entry
-                  ( fld,
-                    Value.Structfield.Lower
-                      (adj, ready (Val v), if Option.is_some lbl then `Labeled else `Unlabeled) ) ))
-      Bwd.Emp values in
-  Value.Struct { fields; ins = ins_zero (dom_sface fa); energy = Kinetic; eta = Eta }
-
-(* The faces of a cube that are free in a split with an explicit motive or that doesn't refine anything: just the top one. *)
-let top_only : type m b. (m, b) CubeOf.t -> (m, bool) CubeOf.t =
- fun c -> CubeOf.mmap { map = (fun fa _ -> Option.is_some (is_id_sface fa)) } [ c ]
+    Bwd_extra.of_list_map
+      (fun (Field_var (fld, adj, lbl, v)) ->
+        Value.StructfieldAbwd.Entry
+          ( fld,
+            Value.Structfield.Lower
+              (adj, ready (Val v), if Option.is_some lbl then `Labeled else `Unlabeled) ))
+      values in
+  Value.Struct { fields; ins = ins_zero m; energy = Kinetic; eta = Eta }
 
 (* The names of the (cube) variables in a list of pattern variables. *)
 let rec patternvar_names : type a c ac. (a, c, ac) Raw.Patternvars.t -> string option list =
@@ -603,7 +592,7 @@ let free_variable_lookup : type mode a b dom field.
       | _ -> None)
   | _ -> None
 
-(* The context in which to bind the new variables of a split, extended by a cube of new variables for the boundary of its discriminee if necessary (see Term.split_boundary), and the faces of the discriminee and its boundary with those variables substituted.  The faces of the boundary in the intrinsic directions of a Gel-like record type aren't split, since they behave like parameters.  So when they are separate variables, they stay where they are in the context, and the new variables for the fields, whose types mention them, can be inserted after them.  But a cube of variables is a single context entry, so when some of them are faces of the same cube as a face of the discriminee that is rebound, the new variables for the fields can't be inserted between them, and rebinding would fail.  So we also rebind the ones that are free variables (see fresh_variable) to the faces of a new cube of variables, which comes before the new variables for the fields; its other faces are missing.  Since the cube being split then moves after the new variables, the types of all the new variables, and the faces of the boundary that the types of the fields mention, must not mention its faces, so we substitute the new variables for them by readback and evaluation.  The new cube is invisible, being bound by nothing that the user wrote, but it is named after the cube it replaces faces of, for display. *)
+(* The context in which to bind the new variables of a split, extended by a cube of new variables for the boundary of its discriminee if necessary (see Term.split_boundary), and the faces of the discriminee and its boundary with those variables substituted.  The faces of the boundary aren't split, since they behave like parameters.  So when they are separate variables, they stay where they are in the context, and the new variables for the fields, whose types mention them, can be inserted after them.  But a cube of variables is a single context entry, so when some of them are faces of the same cube as the discriminee, the new variables for the fields can't be inserted between them and the discriminee, and rebinding would fail.  So we also rebind the ones that are free variables (see fresh_variable) to the faces of a new cube of variables, which comes before the new variables for the fields; its other faces are missing.  Since the cube being split then moves after the new variables, the types of all the new variables, and the faces of the boundary that the types of the fields mention, must not mention its faces, so we substitute the new variables for them by readback and evaluation.  The new cube is invisible, being bound by nothing that the user wrote, but it is named after the cube it replaces faces of, for display. *)
 type (_, _, _, _, _, _, _) split_boundary_ctx =
   | Split_boundary_ctx : {
       ctx : ('mode, 'a, 'b2) Ctx.t;
@@ -612,37 +601,26 @@ type (_, _, _, _, _, _, _) split_boundary_ctx =
     }
       -> ('mode, 'dom, 'window, 'bw, 'a, 'b, 'mn) split_boundary_ctx
 
-let split_boundary_ctx : type mode dom window a b bw m n mn.
+let split_boundary_ctx : type mode dom window a b bw mn.
     (mode, a, b) Ctx.t ->
     (dom, window, mode) Modality.t ->
     (b, mode, window, dom, bw) plus_lock ->
     level ->
-    (m, n, mn) D.plus ->
     (mn, dom normal) CubeOf.t ->
-    (m, level option) CubeOf.t ->
     (level, unit) Hashtbl.t ->
     (level, dom normal) Hashtbl.t ->
     (mode, dom, window, bw, a, b, mn) split_boundary_ctx =
- fun ctx window plus_lock level mn faces free seen new_vals ->
-  (* The cubes of variables containing faces of the discriminee that are rebound. *)
-  let entries = ref [] in
-  CubeOf.miter
-    { it = (fun _ [ l ] -> Option.iter (fun (i, _) -> entries := i :: !entries) l) }
-    [ free ];
-  (* The faces of the discriminee and its boundary that belong to the record type are handled by the split itself. *)
-  let is_record_face : type k. (k, mn) sface -> bool =
-   fun fab ->
-    let (SFace_of_plus (_, _, fb)) = sface_of_plus mn fab in
-    Option.is_some (is_id_sface fb) in
+ fun ctx window plus_lock level faces seen new_vals ->
+  let is_top : type k. (k, mn) sface -> bool = fun fa -> Option.is_some (is_id_sface fa) in
   let bfree =
     CubeOf.mmap
       {
         map =
-          (fun fab [ nf ] ->
-            if is_record_face fab then None
+          (fun fa [ nf ] ->
+            if is_top fa then None
             else
               match fresh_variable window seen nf with
-              | Ok l when List.mem (fst l) !entries -> Some l
+              | Ok l when fst l = fst level -> Some l
               | Ok _ | Error _ -> None);
       }
       [ faces ] in
@@ -665,8 +643,8 @@ let split_boundary_ctx : type mode dom window a b bw m n mn.
       CubeOf.mmap
         {
           map =
-            (fun fab [ nf; l ] ->
-              if is_record_face fab then (nf, Binding.missing missing, None)
+            (fun fa [ nf; l ] ->
+              if is_top fa then (nf, Binding.missing missing, None)
               else
                 let ty = subst_val (Lazy.force nf.ty) in
                 match l with
@@ -1716,7 +1694,7 @@ and bind_let_patterns : type dom modality mode a b c z m n mn.
       List.iter
         (function
           | Term.CodatafieldAbwd.Entry (fld, _), `Present, _ ->
-              mortal ?loc:pat.loc (Missing_field_in_tuple_pattern (Field.to_string fld, []))
+              mortal ?loc:pat.loc (Missing_field_in_tuple_pattern (Field.to_string fld))
           | _ -> ())
         fields;
       Bound_tuple (ctx, Bind_end)
@@ -2848,7 +2826,7 @@ and check_var_match : type dom modality mode a b bm.
       let (Locked (_, lctx)) = Ctx.lock ctx window in
       fatal ?loc (Matching_on_nondatatype (PVal (lctx, varty)))
 
-(* Check a match against a tuple pattern, "match x [ (a, b) ↦ body ]", or against a higher-dimensional record type, "match x [ (a, b) ⤇ body ]".  Like a match against a datatype with one constructor whose arguments are the fields, it binds a new free variable for each field, or for a discriminee of dimension m, a new m-cube of variables.  It refines under the same conditions as a match against a datatype (see check_implicit_match): if the discriminee x is an unlocked free variable, not let-bound or a record field, with the window modality (if given) being its annotation, we split it into its fields (see check_split_var).  Otherwise, nothing is refined: the body is checked against the same goal, with the new variables unrelated to the discriminee, as for a match against a datatype with a discriminee that isn't a variable.  In this case we emit a hint (unless the match was explicitly non-dependent), since the user may have expected the variables to be the fields of the discriminee, as they are in a let-binding of a tuple pattern. *)
+(* Check a match against a tuple pattern, "match x [ (a, b) ↦ body ]".  Like a match against a datatype with one constructor whose arguments are the fields, it binds a new free variable for each field.  But unlike a match against a higher-dimensional datatype, a split of a higher-dimensional discriminee doesn't split its boundary, which behaves like a parameter of the record type rather than an index: the new variables are still ordinary variables, whose types are instantiated at the projections of the boundary, and a tuple pattern can't use ⤇.  It refines under the same conditions as a match against a datatype (see check_implicit_match): if the discriminee x is an unlocked free variable, not let-bound or a record field, with the window modality (if given) being its annotation, we split it into its fields (see check_split_var).  Otherwise, nothing is refined: the body is checked against the same goal, with the new variables unrelated to the discriminee, as for a match against a datatype with a discriminee that isn't a variable.  In this case we emit a hint (unless the match was explicitly non-dependent), since the user may have expected the variables to be the fields of the discriminee, as they are in a let-binding of a tuple pattern. *)
 and check_split : type mode a c ac b.
     (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
@@ -2901,7 +2879,7 @@ and check_split : type mode a c ac b.
   check_highers highers;
   result
 
-(* Split a free variable belonging to a record type, which has passed the conditions in check_split.  Like a match against a datatype, this splits the discriminee together with its boundary: each face of the discriminee and its boundary is rebound to the tuple of the corresponding faces of the cubes of new variables, replacing it everywhere, so that further matches against those variables can refine the context and the goal.  But unlike the boundary of a datatype, which behaves like its indices, the boundary of a record type behaves like its parameters: it only determines the types of the fields.  So a face of the boundary that can't be rebound, because it isn't a variable that the boundary of a datatype match could rebind (see fresh_variable), needn't prevent the others from being rebound: the corresponding faces of the new cubes are instead let-bound to its projections.  Faces of the boundary that don't belong to the record type aren't split, but if they are faces of the same cube variable as the discriminee they may have to be rebound to new variables too (see split_boundary_ctx).  The fields can be arbitrary. *)
+(* Split a free variable belonging to a record type, which has passed the conditions in check_split, rebinding it to the tuple of the new variables, which replaces it everywhere, so that further matches against those variables can refine the context and the goal.  The faces of its boundary aren't split, but if they are faces of the same cube variable as the discriminee they may have to be rebound to new variables (see split_boundary_ctx).  The fields can be arbitrary. *)
 and check_split_var : type mode dom window a c ac b.
     (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
@@ -2919,11 +2897,10 @@ and check_split_var : type mode dom window a c ac b.
          {
            window;
            plus_lock;
-           tms;
-           m = _;
+           tm = ctm;
+           m;
            mn;
            faces;
-           recfaces;
            env;
            sfields;
            motive_dom = _;
@@ -2933,56 +2910,33 @@ and check_split_var : type mode dom window a c ac b.
            field_labels;
          } as prepared) =
     prepare_split ctx window tm labels xs cube in
-  (* The top face is the discriminee, which we have already looked up. *)
   let seen = Hashtbl.create 10 in
   Hashtbl.add seen level ();
-  let free =
-    CubeOf.mmap
-      {
-        map =
-          (fun fa [ nf ] ->
-            match is_id_sface fa with
-            | Some _ -> Some level
-            | None -> Result.to_option (fresh_variable window seen nf));
-      }
-      [ recfaces ] in
   let new_vals = Hashtbl.create 10 in
-  (* If necessary, we first bind new variables for faces of the boundary that aren't split. *)
+  (* If necessary, we first bind new variables for faces of the boundary in the same cube as the discriminee. *)
   let (Split_boundary_ctx { ctx = bctx; boundary; faces }) =
-    split_boundary_ctx ctx window plus_lock level mn faces free seen new_vals in
-  (* We build the new cubes of variables, with the given faces free, and rebind the free faces to the tuples of the corresponding faces of the new cubes. *)
-  let (Ext_field_cubes { ctx = newctx; values; annotate; comp }) =
-    ext_field_cubes bctx window env mn faces
-      (CubeOf.mmap { map = (fun _ [ l ] -> Option.is_some l) } [ free ])
-      Emp xs sfields field_names field_labels in
+    split_boundary_ctx ctx window plus_lock level faces seen new_vals in
+  (* We bind the new variables, and rebind the discriminee to their tuple. *)
+  let (Ext_field_vars { ctx = newctx; values; annotate; comp }) =
+    ext_field_vars bctx window env m mn faces Emp xs sfields field_names field_labels in
   let newctx = Ctx.permute_raw newctx perm in
-  CubeOf.miter
-    {
-      it =
-        (fun fa [ lvl; nf ] ->
-          match lvl with
-          | None -> ()
-          | Some level -> Hashtbl.add new_vals level { tm = field_tuple values fa; ty = nf.ty });
-    }
-    [ free; recfaces ];
+  Hashtbl.add new_vals level { tm = field_tuple m values; ty = (CubeOf.find_top faces).ty };
   match Bindsome.bind_some (Modality.src window, new_vals) newctx with
   | None ->
-      emit ?loc:tm.loc
-        (Split_wont_refine
-           "no context permutation: maybe a non-variable face depends on a variable face");
+      emit ?loc:tm.loc (Split_wont_refine "no context permutation");
       let ctm, Not_some = check_or_synth_split_unrefined status ctx body prepared (Some motive) in
       ctm
   | Bind_some { checked_perm; oldctx; newctx } ->
       let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
       let status, split =
-        split_status_and_term window plus_lock tms boundary annotate comp checked_perm None status
+        split_status_and_term window plus_lock ctm m boundary annotate comp checked_perm None status
           (Some (oldctx, newctx)) in
       (* If the body fails, its error is reported as mortal and the body becomes a failed term, so that the caller's check_highers still runs. *)
       split
         ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
           check status newctx body newty )
 
-(* A split that doesn't refine anything, once its discriminee has been synthesized (see prepare_split).  Only the top faces of the new cubes of variables are free, their boundaries being let-bound to the projections of the boundary of the discriminee, as for an explicit motive (see synth_dep_split); and the body is checked in the context extended by them against the same type, or synthesizes a type that mustn't depend on them. *)
+(* A split that doesn't refine anything, once its discriminee has been synthesized (see prepare_split).  The new variables are free, as always, and the body is checked in the context extended by them against the same type, or synthesizes a type that mustn't depend on them. *)
 and check_or_synth_split_unrefined : type mode a ac b p.
     ?synthed:((mode, kinetic) value -> unit) ->
     (mode, b, potential) status ->
@@ -2996,11 +2950,10 @@ and check_or_synth_split_unrefined : type mode a ac b p.
         {
           window;
           plus_lock;
-          tms;
-          m = _;
+          tm;
+          m;
           mn;
           faces;
-          recfaces;
           env;
           sfields;
           xs;
@@ -3009,12 +2962,11 @@ and check_or_synth_split_unrefined : type mode a ac b p.
           field_labels;
           motive_dom = _;
         }) ty ->
-  let (Ext_field_cubes { ctx = newctx; values = _; annotate; comp }) =
-    ext_field_cubes ctx window env mn faces (top_only recfaces) Emp xs sfields field_names
-      field_labels in
+  let (Ext_field_vars { ctx = newctx; values = _; annotate; comp }) =
+    ext_field_vars ctx window env m mn faces Emp xs sfields field_names field_labels in
   let newctx = Ctx.permute_raw newctx perm in
   let status, split =
-    split_status_and_term window plus_lock tms No_boundary annotate comp id_perm None status None
+    split_status_and_term window plus_lock tm m No_boundary annotate comp id_perm None status None
   in
   (* Now we check or synthesize the body in the context extended by its new variables. *)
   let tm, (ty : ((mode, kinetic) value, p) Perhaps.not) =
@@ -3046,21 +2998,22 @@ and check_or_synth_split_unrefined : type mode a ac b p.
 and split_status_and_term : type mode dom window a aw a2 m annotations b ab c x y z.
     (dom, window, mode) Modality.t ->
     (a, mode, window, dom, aw) plus_lock ->
-    (m, (dom, aw, kinetic) term) CubeOf.t ->
+    (dom, aw, kinetic) term ->
+    m D.t ->
     (dom, window, aw, a, a2) Term.split_boundary ->
-    (m, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
+    (D.zero, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
     (mode, b, mode, a2, unit, ab) Tctx.bcomp ->
     (c, ab) permute ->
     (mode, a, kinetic) term option ->
     (mode, a, potential) status ->
     ((mode, x, z) Ctx.t * (mode, y, z) Ctx.t) option ->
     (mode, c, potential) status * ((mode, c, potential) term -> (mode, a, potential) term) =
- fun window plus_lock tms boundary annotate comp perm motive status eval_readback ->
+ fun window plus_lock tm dim boundary annotate comp perm motive status eval_readback ->
   let split body =
-    Term.Split { window; plus_lock; tms; boundary; annotate; comp; perm; body; motive } in
+    Term.Split { window; plus_lock; tm; dim; boundary; annotate; comp; perm; body; motive } in
   (rebase_status status eval_readback split, split)
 
-(* Synthesize a match against a tuple pattern with an explicit motive, "match x return y ↦ P [ (a, b) ↦ body ]" (or "⤇" for a higher-dimensional record type).  As for a match against a datatype with an explicit motive, the discriminee can be any term, synthesized under the window modality if one is given and otherwise the identity, and nothing in the context is refined.  The motive is a type family over the type of the discriminee: since the boundary of a record type behaves like a parameter rather than an index, the motive doesn't abstract over it, even if the discriminee is higher-dimensional.  So only the top faces of the new cubes of variables are free, their boundaries being let-bound to the projections of the boundary of the discriminee; the body is checked against the motive applied to the tuple of the top faces, and the match synthesizes the motive applied to the discriminee. *)
+(* Synthesize a match against a tuple pattern with an explicit motive, "match x return y ↦ P [ (a, b) ↦ body ]".  As for a match against a datatype with an explicit motive, the discriminee can be any term, synthesized under the window modality if one is given and otherwise the identity, and nothing in the context is refined.  The motive is a type family over the type of the discriminee: since the boundary of a record type behaves like a parameter rather than an index, the motive doesn't abstract over it, even if the discriminee is higher-dimensional.  The body is checked against the motive applied to the tuple of the new variables, and the match synthesizes the motive applied to the discriminee. *)
 and synth_dep_split : type mode a c ac b.
     ?synthed:((mode, kinetic) value -> unit) ->
     (mode, b, potential) status ->
@@ -3080,11 +3033,10 @@ and synth_dep_split : type mode a c ac b.
          {
            window;
            plus_lock;
-           tms;
+           tm = ctm;
            m;
            mn;
            faces;
-           recfaces;
            env;
            sfields;
            motive_dom;
@@ -3109,13 +3061,12 @@ and synth_dep_split : type mode a c ac b.
   let emotive = eval_term (Ctx.env ctx) cmotive in
   let result_ty = apply_term emotive filter (CubeOf.singleton disc.tm) in
   Option.iter (fun f -> f result_ty) synthed;
-  let (Ext_field_cubes { ctx = newctx; values; annotate; comp }) =
-    ext_field_cubes ctx window env mn faces (top_only recfaces) Emp xs sfields field_names
-      field_labels in
+  let (Ext_field_vars { ctx = newctx; values; annotate; comp }) =
+    ext_field_vars ctx window env m mn faces Emp xs sfields field_names field_labels in
   let newctx = Ctx.permute_raw newctx perm in
-  let body_ty = apply_term emotive filter (CubeOf.singleton (field_tuple values (id_sface m))) in
+  let body_ty = apply_term emotive filter (CubeOf.singleton (field_tuple m values)) in
   let status, split =
-    split_status_and_term window plus_lock tms No_boundary annotate comp id_perm (Some cmotive)
+    split_status_and_term window plus_lock ctm m No_boundary annotate comp id_perm (Some cmotive)
       status None in
   (* The type of the match comes from the motive, not the body, so if the body fails we can report its error as mortal and still synthesize, letting the enclosing term go on being checked. *)
   let body =
@@ -3124,7 +3075,7 @@ and synth_dep_split : type mode a c ac b.
   check_highers highers;
   (split body, result_ty)
 
-(* Compute the data for a split (see prepared_split), synthesizing its discriminee in the context locked by the given window modality, and failing if it doesn't belong to a record type.  As for a match against a datatype, a higher-dimensional split must use ⤇, since a tuple has no place for boundary variables; whereas a ⤇ in a zero-dimensional split is left unmarked for check_highers to complain about. *)
+(* Compute the data for a split (see prepared_split), synthesizing its discriminee in the context locked by the given window modality, and failing if it doesn't belong to a record type.  Its pattern variables are ordinary variables even if it is higher-dimensional, so it can't use ⤇. *)
 and prepare_split : type mode dom window a b c ac.
     (mode, a, b) Ctx.t ->
     (dom, window, mode) Modality.t ->
@@ -3134,6 +3085,14 @@ and prepare_split : type mode dom window a b c ac.
     [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] ->
     (mode, a, ac, b) prepared_split =
  fun ctx window tm labels xs cube ->
+  (match cube with
+  | `Normal _ -> ()
+  | `Cube bs ->
+      let loc =
+        match bs with
+        | b :: _ -> b.loc
+        | [] -> tm.loc in
+      fatal ?loc Cube_abstraction_in_tuple_match);
   let (Locked (plus_lock, lctx)) = Ctx.lock ctx window in
   let stm, varty = synth Kinetic lctx tm in
   let nonrecord () = fatal ?loc:tm.loc (Tuple_pattern_at_nonrecord (PVal (lctx, varty))) in
@@ -3143,68 +3102,42 @@ and prepare_split : type mode dom window a b c ac.
       | None -> nonrecord ()
       | Some mn ->
           let m = cod_left_ins ins in
-          (match (cube, D.compare_zero m) with
-          | `Normal loc, Pos _ -> mortal ?loc (Noncube_abstraction_in_higher_dimensional_match m)
-          | `Cube bs, Pos _ -> List.iter (fun b -> b.value := true) bs
-          | _, Zero -> ());
-          (* A modal field whose left adjoint is nonparametric disappears at the faces whose dimensions it filters, such as the top face of a higher-dimensional split, but not at others, such as the vertices.  So the pattern must include it, and at the faces where it disappears, the cube of new variables for it is missing (see Value.Binding) and the tuples of the new variables omit it. *)
           (* The discriminee and its boundary. *)
           let faces =
             TubeOf.plus_cube tyargs
               (CubeOf.singleton { tm = eval_term (Ctx.env lctx) stm; ty = Lazy.from_val varty })
           in
-          (* The faces of the discriminee and its boundary that belong to its record type, i.e. those in the directions of the split, with all the intrinsic directions of the record type (see prepared_split); or the faces of anything else of that shape.  Also the terms of those faces, which are evaluated once and then projected from when the split is evaluated. *)
-          let [ recfaces; tms ] =
-            CubeOf.pbuild m
-              {
-                build =
-                  (fun fa ->
-                    let (Plus kn) = D.plus (D.plus_right mn) in
-                    let nf = CubeOf.find faces (sface_plus fa mn kn) in
-                    [ nf; (if Option.is_some (is_id_sface fa) then stm else readback_nf lctx nf) ]);
-              }
-              (Cons (Cons Nil)) in
-          (* The fields of the record type, with the corresponding components of those faces (for the faces of the new cubes that are let-bound).  As for a component of a tuple, the component for a modal field lives behind a further lock by the right adjoint of its adjunction (see Norm.tuple_component). *)
-          let filtered = ref Bwd.Emp in
-          let sfields, names =
-            Bwd_extra.to_list_map_1_2
+          (* The fields of the record type.  As for a tuple, a modal field whose left adjoint is nonparametric disappears at the dimensions that it filters, so if it disappears at the dimension m of the split, it must be omitted from the pattern. *)
+          let present, filtered =
+            List.partition_map
               (fun (Entry
                       ( fld,
-                        Codatafield
-                          (_, (Adjunction { left; unit; _ } as adj), fld_plus_lock, Lower fldty) ) :
+                        Codatafield (_, (Adjunction { left; _ } as adj), fld_plus_lock, Lower fldty)
+                      ) :
                      (_ * _ * D.zero * _ * has_eta) Term.CodatafieldAbwd.entry) ->
-                let field_name = Field.to_string fld in
-                (* Whether the field disappears at the top face, for the hint in case the user leaves it out. *)
                 let (Has_filter mfilter) = Modality.filter left m in
-                if Option.is_none (Modality.filter_is_trivial m mfilter) then
-                  filtered := Snoc (!filtered, field_name);
-                let projs =
-                  CubeOf.mmap
-                    {
-                      map =
-                        (fun fa [ nf ] ->
-                          let k = dom_sface fa in
-                          let (Has_filter kfilter) = Modality.filter left k in
-                          (* At a face where the field disappears, there is no projection, and the corresponding face of the cube of new variables is missing. *)
-                          Option.map
-                            (fun _ ->
-                              field_term left
-                                (act_value nf.tm (id_deg D.zero) unit)
-                                fld (ins_zero k))
-                            (Modality.filter_is_trivial k kfilter));
-                    }
-                    [ recfaces ] in
-                (Split_field { fld; adj; fld_plus_lock; fldty; projs }, field_name))
-              fields in
-          (* Check that all the supplied labels appear in the record type, and make a list of all the labels supplied. *)
+                match Modality.filter_is_trivial m mfilter with
+                | Some _ ->
+                    Either.Left (Field.to_string fld, Split_field { fld; adj; fld_plus_lock; fldty })
+                | None ->
+                    Either.Right
+                      ( Field.to_string fld,
+                        fun loc -> fatal ?loc (Extra_filtered_field_in_tuple (fld, left)) ))
+              (Bwd.to_list fields) in
+          let sfields = List.map snd present in
+          let names = List.map fst present in
+          (* Check that all the supplied labels are fields of the record type that exist at dimension m, and make a list of all the labels supplied. *)
           let labeled =
             List.filter_map
               (fun (lbl : string option located) ->
                 match lbl.value with
-                | Some fld ->
-                    if not (List.mem fld names) then
-                      mortal ?loc:lbl.loc (Extra_field_in_tuple_pattern (Some fld));
-                    Some fld
+                | Some fld -> (
+                    match List.assoc_opt fld filtered with
+                    | Some extra -> extra lbl.loc
+                    | None ->
+                        if not (List.mem fld names) then
+                          fatal ?loc:lbl.loc (Extra_field_in_tuple_pattern (Some fld));
+                        Some fld)
                 | None -> None)
               labels in
           (* The fields from the record type that weren't given as labels by the user. *)
@@ -3215,8 +3148,7 @@ and prepare_split : type mode dom window a b c ac.
             match (labels, unclaimed) with
             (* If there are no more fields in the pattern, any remaining fields in the record are errors. *)
             | [], [] -> []
-            | [], fld :: _ ->
-                fatal ?loc:xs.loc (Missing_field_in_tuple_pattern (fld, Bwd.to_list !filtered))
+            | [], fld :: _ -> fatal ?loc:xs.loc (Missing_field_in_tuple_pattern fld)
             (* A labeled field in the pattern appears in place as itself. *)
             | { value = Some fld; loc = _ } :: labels, _ -> fld :: assign labels unclaimed
             (* An unlabeled field in the pattern take the first unclaimed field from the record, if any. *)
@@ -3254,11 +3186,10 @@ and prepare_split : type mode dom window a b c ac.
             {
               window;
               plus_lock;
-              tms;
+              tm = stm;
               m;
               mn;
               faces;
-              recfaces;
               env;
               sfields;
               motive_dom = lazy (readback_val lctx varty);
@@ -3269,84 +3200,46 @@ and prepare_split : type mode dom window a b c ac.
             })
   | _ -> nonrecord ()
 
-(* Extend a context by an m-cube of new variables for each field of a record type, in order, with the given names, in a split (see check_split_var).  The faces of the cube for a field are free where the corresponding faces of the discriminee and its boundary are, and otherwise let-bound to their projections.  As for a cube variable of a higher-dimensional function type, the type of each face is the field type evaluated at that face, with the faces of the tuples of the previous fields as the self, instantiated at the lower faces of the same cube.  As for the components of a tuple, the variables for a modal field live behind a lock by the right adjoint of the field's adjunction, so they are annotated by the window modality composed with that right adjoint; and the self, which is annotated by the left adjoint there, is transported along the unit of the adjunction (see self_values).  For a Gel-like record type of intrinsic dimension n, the self at each face is an (k+n)-cube, whose faces in the n directions are the corresponding faces of the discriminee, which aren't split. *)
-and ext_field_cubes : type mode dom window a c ac e m n mn ca.
+(* Extend a context by a new variable for each field of a record type, in order, with the given names, in a split.  As for a component of a tuple, the type of each variable is the type of the field with the tuple of the previous variables as the self, instantiated at the projections of the boundary of the discriminee (whose faces are the faces of the self in the directions of the record type).  The variables for a modal field live behind a lock by the right adjoint of the field's adjunction, so they are annotated by the window modality composed with that right adjoint; and the self, which is annotated by the left adjoint there, is transported along the unit of the adjunction (see Norm.self_values). *)
+and ext_field_vars : type mode dom window a c ac e m n mn ca.
     (mode, a, e) Ctx.t ->
     (dom, window, mode) Modality.t ->
     (dom, m, ca) env ->
+    m D.t ->
     (m, n, mn) D.plus ->
     (mn, dom normal) CubeOf.t ->
-    (m, bool) CubeOf.t ->
-    (dom, m) field_cube Bwd.t ->
+    dom field_var Bwd.t ->
     (a, c, ac) Raw.Patternvars.t ->
-    (dom, ca, m, n) split_field list ->
+    (dom, ca, n) split_field list ->
     string option list ->
     string option located list ->
-    (mode, dom, m, ac, e) ext_field_cubes =
- fun ctx window env mn faces free prev xs sfields names labels ->
-  let m = dim_env env in
+    (mode, dom, ac, e) ext_field_vars =
+ fun ctx window env m mn faces prev xs sfields names labels ->
   match (xs, sfields, names, labels) with
   | [], [], [], [] ->
-      Ext_field_cubes
+      Ext_field_vars
         { ctx; values = Bwd.to_list prev; annotate = Zero (Eq (Ctx.mode ctx)); comp = Zero }
   | ( Cube _ :: xs,
-      Split_field { fld; adj = Adjunction { left; right; _ } as adj; fld_plus_lock; fldty; projs }
-      :: sfields,
+      Split_field { fld; adj = Adjunction { right; _ } as adj; fld_plus_lock; fldty } :: sfields,
       x :: names,
       lbl :: labels ) ->
       let x = Option.value x ~default:(Field.to_string fld) in
       let (Comp wg) = Modality.comp right in
-      (* The window modality doesn't filter the dimension of the split, since that is the dimension of the discriminee behind the window.  Nor does the right adjoint, since the type of the field at each face is already behind the lock by it (see Tctx.SplitAnnote). *)
       let modality = Modality.comp_out window wg in
-      (* The faces of the discriminee are (m+n)-dimensional, where n is the intrinsic dimension of the record type. *)
-      let level = Ctx.level ctx in
-      let j = ref 0 in
-      let argtbl = Hashtbl.create 10 in
-      let [ values; bindings ] =
-        CubeOf.pmap
-          {
-            map =
-              (fun fa [ proj ] ->
-                match proj with
-                (* A face where the field disappears is missing. *)
-                | None ->
-                    [
-                      None;
-                      Ctx.Binding.missing
-                        (Missing_face_of_filtered_field
-                           (x ^ "." ^ string_of_sface fa, Field.to_string fld, left));
-                    ]
-                | Some proj ->
-                    let k = dom_sface fa in
-                    let dom = field_face_type adj fld_plus_lock fldty env mn faces prev fa in
-                    (* Instantiated at the lower faces of this cube. *)
-                    let ty =
-                      inst dom
-                        (TubeOf.build D.zero (D.zero_plus k)
-                           {
-                             build =
-                               (fun fc ->
-                                 Hashtbl.find argtbl (SFace_of (comp_sface fa (sface_of_tface fc))));
-                           }) in
-                    let v, b =
-                      if CubeOf.find free fa then (
-                        let lvl = (level, !j) in
-                        j := !j + 1;
-                        let v = { tm = var modality lvl ty; ty = Lazy.from_val ty } in
-                        (v, Ctx.Binding.make (Some lvl) v))
-                      else
-                        let v = { tm = proj; ty = Lazy.from_val ty } in
-                        (v, Ctx.Binding.make None v) in
-                    Hashtbl.add argtbl (SFace_of fa) v;
-                    [ Some v.tm; b ]);
-          }
-          [ projs ] (Cons (Cons Nil)) in
-      let newctx = Ctx.cube_vis ctx modality (Some x) bindings in
-      let (Ext_field_cubes { ctx; values; annotate; comp }) =
-        ext_field_cubes newctx window env mn faces free
-          (Snoc (prev, Field_cube (fld, adj, lbl.value, values)))
+      let tyargs = TubeOf.boundary faces in
+      let self = field_tuple m (Bwd.to_list prev) in
+      let ty =
+        tyof_lower_codatafield (self_values adj self tyargs) (self_tyargs adj tyargs) fld adj
+          fld_plus_lock fldty env m mn ~key:`Nokey in
+      let lvl = (Ctx.level ctx, 0) in
+      let v = { tm = var modality lvl ty; ty = Lazy.from_val ty } in
+      let newctx =
+        Ctx.cube_vis ctx modality (Some x) (CubeOf.singleton (Ctx.Binding.make (Some lvl) v)) in
+      let (Ext_field_vars { ctx; values; annotate; comp }) =
+        ext_field_vars newctx window env m mn faces
+          (Snoc (prev, Field_var (fld, adj, lbl.value, v.tm)))
           xs sfields names labels in
-      Ext_field_cubes
+      Ext_field_vars
         {
           ctx;
           values;
@@ -3354,46 +3247,9 @@ and ext_field_cubes : type mode dom window a c ac e m n mn ca.
             Suc
               ( Annotate { name = x; window; adj; field = fld; label = lbl.value; comp = wg },
                 annotate );
-          comp = Suc (Dim (m, modality), comp);
+          comp = Suc (Dim (D.zero, modality), comp);
         }
   | _ -> fatal (Anomaly "wrong number of pattern variables in tuple pattern")
-
-(* The type of the face fa of the cube of new variables for a field in a split, before instantiation (see ext_field_cubes): the field type evaluated at that face, with the faces of the tuples of the previous fields as the self, transported along the unit of the field's adjunction. *)
-and field_face_type : type dom f g gmode cag n m mn ca k.
-    (dom, f, g, gmode) Modalcell.adjunction ->
-    (ca, dom, g, gmode, cag) plus_lock ->
-    (gmode, (cag, (f, n) dim_entry) snoc, kinetic) term ->
-    (dom, m, ca) env ->
-    (m, n, mn) D.plus ->
-    (mn, dom normal) CubeOf.t ->
-    (dom, m) field_cube Bwd.t ->
-    (k, m) sface ->
-    (gmode, kinetic) value =
- fun (Adjunction { left; unit; _ }) fld_plus_lock fldty env mn faces prev fa ->
-  let k = dom_sface fa in
-  let n = D.plus_right mn in
-  let (Plus kn) = D.plus n in
-  let fenv = lock_env (act_env env (opt_op_of_sface fa)) fld_plus_lock in
-  let (Has_filter kfilter) = Modality.filter left k in
-  let (Has_filter nfilter) = Modality.filter left n in
-  match (Modality.filter_is_trivial k kfilter, Modality.filter_is_trivial n nfilter) with
-  | None, _ | _, None -> fatal (Anomaly "filtered self variable in field_face_type")
-  | Some Eq, Some Eq ->
-      let kfilter : (dom, f, gmode, k, k) Modality.filter_dim = kfilter in
-      let self =
-        CubeOf.build (D.plus_out k kn)
-          {
-            build =
-              (fun fc ->
-                let (SFace_of_plus (lq, fb, fd)) = sface_of_plus kn fc in
-                let v =
-                  match is_id_sface fd with
-                  | Some Eq -> field_tuple (Bwd.to_list prev) (comp_sface fa fb)
-                  | None -> (CubeOf.find faces (sface_plus_sface (comp_sface fa fb) mn lq fd)).tm
-                in
-                act_value v (id_deg D.zero) unit);
-          } in
-      eval_term (Value.Ext { env = fenv; plus = kn; filter = kfilter; values = `Ok self }) fldty
 
 (* Check the toggles of the ⤇ matches in a family generated by a deep match, of which this is the master. *)
 and check_highers : bool ref located list -> unit =

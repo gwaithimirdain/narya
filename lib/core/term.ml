@@ -224,9 +224,10 @@ module rec Term : sig
     | Split : {
         window : ('dom, 'window, 'mode) Modality.t;
         plus_lock : ('a, 'mode, 'window, 'dom, 'aw) plus_lock;
-        tms : ('n, ('dom, 'aw, kinetic) term) CubeOf.t;
+        tm : ('dom, 'aw, kinetic) term;
+        dim : 'n D.t;
         boundary : ('dom, 'window, 'aw, 'a, 'a2) split_boundary;
-        annotate : ('n, 'mode, 'annotations, 'mode, 'mode, 'b, 'mode) SplitAnnotate.fwd_t;
+        annotate : (D.zero, 'mode, 'annotations, 'mode, 'mode, 'b, 'mode) SplitAnnotate.fwd_t;
         comp : ('mode, 'b, 'mode, 'a2, unit, 'ab) Tctx.bcomp;
         perm : ('c, 'ab) permute;
         body : ('mode, 'c, potential) term;
@@ -603,13 +604,14 @@ end = struct
         display : (('mode, 'c, 'a) termctx * ('mode, 'a, kinetic) term) option;
       }
         -> ('mode, 'a, potential) term
-    (* A match of a variable belonging to a record type against a tuple pattern, "match x [ (a, b) ↦ body ]", which splits it into its fields.  Its single branch is like that of a match against a datatype with one constructor whose arguments are the fields, binding a new variable for each field, whose type is that of the corresponding component of a tuple, and permuting the context so that x can be replaced by the tuple of those variables.  But instead of reading the values of those variables off a constructor, evaluation projects the fields out of the discriminee, exactly as for a let-binding of a tuple pattern.  Thus a split never gets stuck.  A split of a higher-dimensional discriminee, written with ⤇, splits the discriminee together with its boundary into cubes of variables, like a match against a higher-dimensional datatype.  So we store a cube of terms, whose top is the discriminee as written by the user, while the others (if any) are the faces of its boundary that belong to the record type.  Like a match, it can have a window modality, which annotates the discriminee and the new variables, and in whose lock the discriminee lives; since a record type has η-conversion, any modality can be a window.  Since there is only one branch, we store its data directly: the annotations of the new variables, which record for each of them the field that it is bound to, with the adjunction of its modality (see Tctx.SplitAnnote), and the name of the variable and the label of the component of the pattern for display; the cube of new variables for faces of the boundary of the discriminee that aren't split but must be rebound, if any (see split_boundary); the extension of the context by those variables, and the permutation of the extended context; and the body.  If the body failed to typecheck, it is a Failed term.  An explicit motive, if any, is stored only for display. *)
+    (* A match of a variable belonging to a record type against a tuple pattern, "match x [ (a, b) ↦ body ]", which splits it into its fields.  Its single branch is like that of a match against a datatype with one constructor whose arguments are the fields, binding a new variable for each field, whose type is that of the corresponding component of a tuple, and permuting the context so that x can be replaced by the tuple of those variables.  But instead of reading the values of those variables off a constructor, evaluation projects the fields out of the discriminee, exactly as for a let-binding of a tuple pattern.  Thus a split never gets stuck.  Unlike a match against a higher-dimensional datatype, a split of a higher-dimensional discriminee doesn't split its boundary, which behaves like a parameter of the record type rather than an index: the new variables are ordinary variables, whose types are those of the projections of the discriminee, instantiated at the projections of its boundary.  So we store only the discriminee, and its dimension, at which evaluation projects from it.  Like a match, it can have a window modality, which annotates the discriminee and the new variables, and in whose lock the discriminee lives; since a record type has η-conversion, any modality can be a window.  Since there is only one branch, we store its data directly: the annotations of the new variables, which record for each of them the field that it is bound to, with the adjunction of its modality (see Tctx.SplitAnnote), and the name of the variable and the label of the component of the pattern for display; the cube of new variables for faces of the boundary of the discriminee that aren't split but must be rebound, if any (see split_boundary); the extension of the context by those variables, and the permutation of the extended context; and the body.  If the body failed to typecheck, it is a Failed term.  An explicit motive, if any, is stored only for display. *)
     | Split : {
         window : ('dom, 'window, 'mode) Modality.t;
         plus_lock : ('a, 'mode, 'window, 'dom, 'aw) plus_lock;
-        tms : ('n, ('dom, 'aw, kinetic) term) CubeOf.t;
+        tm : ('dom, 'aw, kinetic) term;
+        dim : 'n D.t;
         boundary : ('dom, 'window, 'aw, 'a, 'a2) split_boundary;
-        annotate : ('n, 'mode, 'annotations, 'mode, 'mode, 'b, 'mode) SplitAnnotate.fwd_t;
+        annotate : (D.zero, 'mode, 'annotations, 'mode, 'mode, 'b, 'mode) SplitAnnotate.fwd_t;
         comp : ('mode, 'b, 'mode, 'a2, unit, 'ab) Tctx.bcomp;
         perm : ('c, 'ab) permute;
         body : ('mode, 'c, potential) term;
@@ -648,7 +650,7 @@ end = struct
   (* The pattern-variable display names are carried inside the "annotate" witness (one per variable, in MatchAnnote/MatchAnnotator), so unparse.ml can recover them when displaying a match branch ("about pred"). *)
   and ('mode, 'a) match_motive = [ `Explicit of ('mode, 'a, kinetic) term | `Implicit | `Nondep ]
 
-  (* The boundary of the discriminee of a split that the split rebinds, beyond the faces that belong to its record type: the faces in the intrinsic directions of a Gel-like record type that are free variables in the same cube as the discriminee (see Check.check_split_var).  These are rebound to the faces of an invisible cube of new variables, which extends the context before the cubes of variables for the fields, and whose values on evaluation are those of the given terms of those faces, the others being missing.  Its name, that of the cube variable whose faces it replaces, is for display. *)
+  (* The boundary of the discriminee of a split that the split rebinds, though it doesn't split it: the faces of the boundary that are free variables in the same cube as the discriminee (see Check.split_boundary_ctx).  These are rebound to the faces of an invisible cube of new variables, which extends the context before the variables for the fields, and whose values on evaluation are those of the given terms of those faces, the others being missing.  Its name, that of the cube variable whose faces it replaces, is for display. *)
   and (_, _, _, _, _) split_boundary =
     | No_boundary : ('dom, 'window, 'aw, 'a, 'a) split_boundary
     | Boundary : {

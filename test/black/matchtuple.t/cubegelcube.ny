@@ -3,7 +3,7 @@ option parametric p (rel, Br) ≔ 2
 def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig (
   a .ungel : R a.0 a.1 )
 
-{` When the faces of the boundary of the discriminee that aren't split are faces of the same cube variable, the new variables for the fields can't be inserted between them in the context.  So they are rebound to the faces of a new cube of variables, named after the cube variable, which comes before the new variables for the fields. `}
+{` When the faces of the boundary of the discriminee are faces of the same cube variable, the new variables for the fields can't be inserted between them and the discriminee in the context.  So they are rebound to the faces of a new cube of variables, named after the cube variable, which comes before the new variables for the fields. `}
 axiom P : (X : Type) → X → Type
 
 def T (X : Type) : Type ≔ (x : X) → P X x
@@ -34,9 +34,9 @@ axiom r : R a b
 
 echo cube {a} {b} (ungel ≔ r)
 
-{` In a higher-dimensional split, the faces of the new cube can depend on each other. `}
+{` The faces of the new cube can depend on each other. `}
 def square (g : rel T (Gel A B R) f0 f1) : Br (rel T (Gel A B R) f0 f1) g g
-  ≔ x ⤇ match x.22 [ (r,) ⤇ ? ]
+  ≔ x ⤇ match x.22 [ (r,) ↦ ? ]
 
 {` After such a split, a face of the cube variable that was rebound is let-bound to a face of the new cube, but a match against it still refines. `}
 def bool : Type ≔ data [ true. | false. ]

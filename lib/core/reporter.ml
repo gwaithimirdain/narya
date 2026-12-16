@@ -144,7 +144,8 @@ module Code = struct
     | Invalid_field_in_tuple : t
     | Duplicate_field_in_tuple : string -> t
     | Tuple_pattern_at_nonrecord : printable -> t
-    | Missing_field_in_tuple_pattern : string * string list -> t
+    | Missing_field_in_tuple_pattern : string -> t
+    | Cube_abstraction_in_tuple_match : t
     | Extra_field_in_tuple_pattern : string option -> t
     | Duplicate_method_in_codata : 'i Field.t -> t
     | Lower_and_higher_methods_in_codata : string -> t
@@ -300,7 +301,6 @@ module Code = struct
     (* A modal field whose modality is nonparametric "disappears" at a dimension it filters nontrivially: it cannot be projected there, nor supplied in a tuple/comatch at that dimension. *)
     | Modal_field_filtered_away : string * ('dom, 'mu, 'cod) Modality.t -> t
     | Extra_filtered_field_in_tuple : 'i Field.t * ('dom, 'mu, 'cod) Modality.t -> t
-    | Missing_face_of_filtered_field : string * string * ('dom, 'mu, 'cod) Modality.t -> t
     | Hole : string * printable -> t
     | No_open_holes : t
     | Open_holes : int -> t
@@ -401,6 +401,7 @@ module Code = struct
     | Duplicate_field_in_tuple _ -> Error
     | Tuple_pattern_at_nonrecord _ -> Error
     | Missing_field_in_tuple_pattern _ -> Error
+    | Cube_abstraction_in_tuple_match -> Error
     | Extra_field_in_tuple_pattern _ -> Error
     | Duplicate_method_in_codata _ -> Error
     | Lower_and_higher_methods_in_codata _ -> Error
@@ -502,7 +503,6 @@ module Code = struct
     | Wrong_locking_modality _ -> Error
     | Modal_field_filtered_away _ -> Error
     | Extra_filtered_field_in_tuple _ -> Error
-    | Missing_face_of_filtered_field _ -> Error
     | Hole _ -> Info
     | No_open_holes -> Info
     | Open_holes _ -> Warning
@@ -647,6 +647,7 @@ module Code = struct
     | Tuple_pattern_at_nonrecord _ -> "E0906"
     | Missing_field_in_tuple_pattern _ -> "E0907"
     | Extra_field_in_tuple_pattern _ -> "E0908"
+    | Cube_abstraction_in_tuple_match -> "E0909"
     (* Datatype constructors *)
     | No_such_constructor _ -> "E1000"
     | Wrong_number_of_arguments_to_constructor _ -> "E1001"
@@ -711,7 +712,6 @@ module Code = struct
     | Wrong_locking_modality _ -> "E1712"
     | Modal_field_filtered_away _ -> "E1713"
     | Extra_filtered_field_in_tuple _ -> "E1714"
-    | Missing_face_of_filtered_field _ -> "E1717"
     | Invalid_mode_theory _ -> "E1710"
     | Intangible_modality _ -> "E1709"
     | Nontransparent_window_modality _ -> "E1715"
@@ -913,14 +913,9 @@ module Code = struct
       | Tuple_pattern_at_nonrecord ty ->
           textf "@[<hv 0>matching tuple pattern against non-record type@;<1 2>%a@]" pp_printed
             (print ty)
-      | Missing_field_in_tuple_pattern (f, []) ->
-          textf "record field '%s' missing in tuple pattern" f
-      | Missing_field_in_tuple_pattern (f, filtered) ->
-          (* The record type has modally filtered fields, which disappear at the top face of a higher-dimensional tuple match but must still be included in its pattern. *)
-          textf
-            "@[<hv 0>record field '%s' missing in tuple pattern;@ a higher-dimensional tuple match must include all fields, even modally filtered ones (here %s)@]"
-            f
-            (String.concat ", " (List.map (fun g -> "'" ^ g ^ "'") filtered))
+      | Missing_field_in_tuple_pattern f -> textf "record field '%s' missing in tuple pattern" f
+      | Cube_abstraction_in_tuple_match ->
+          text "cube abstraction not allowed for tuple pattern: its variables aren't cubes"
       | Extra_field_in_tuple_pattern f -> (
           match f with
           | Some f -> textf "field '%s' in tuple pattern doesn't occur in record type" f
@@ -1193,10 +1188,6 @@ module Code = struct
       | Modal_field_filtered_away (field, m) ->
           textf "field %s does not exist at this dimension: its modality %s is discrete there" field
             (Modality.to_string m)
-      | Missing_face_of_filtered_field (face, field, m) ->
-          textf
-            "variable %s does not exist: field %s does not exist at its dimension, since its modality %s is discrete there"
-            face field (Modality.to_string m)
       | Extra_filtered_field_in_tuple (field, m) ->
           textf "field %s must be omitted at this dimension: its modality %s is discrete there"
             (Field.to_string field) (Modality.to_string m)
