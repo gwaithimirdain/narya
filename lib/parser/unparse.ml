@@ -2368,13 +2368,13 @@ let face_display_name : type m n mn f k.
   | Eq -> (x, orig)
   | Neq -> (x ^ "." ^ string_of_sface fa, orig)
 
-(* When displaying a term context, a named invisible cube of variables, such as the one that a split binds for faces of the boundary of its discriminee that belong to the same cube variable (see Check.split_boundary_ctx), may have each of its free faces be exactly the value of a let-bound face of a visible cube of variables, or of a visible alias.  Then we display the invisible cube under the names of those faces, and don't display those let-bindings, so that the context reads as if the visible variables had been ordinary variables all along.  A let-bound face of the invisible cube, such as one that a later match has refined, is never mentioned by name in a displayed term, since its value is read back instead; if no visible face is bound to it, we don't display it at all, since the visible faces that were bound to it are now let-bound to its value instead.  We find these links by scanning the context first, since an invisible cube is displayed before the faces bound to it.  We identify the entries of the checked context by their positions, counted from the left. *)
+(* When displaying a term context, an invisible cube of variables, such as the one that a split binds for faces of the boundary of its discriminee that belong to the same cube variable (see Check.split_boundary_ctx), which is named after that cube variable if it has a name, may have each of its free faces be exactly the value of a let-bound face of a visible cube of variables, or of a visible alias.  Then we display the invisible cube under the names of those faces, and don't display those let-bindings, so that the context reads as if the visible variables had been ordinary variables all along.  A let-bound face of the invisible cube, such as one that a later match has refined, is never mentioned by name in a displayed term, since its value is read back instead; if no visible face is bound to it, we don't display it at all, since the visible faces that were bound to it are now let-bound to its value instead.  We find these links by scanning the context first, since an invisible cube is displayed before the faces bound to it.  We identify the entries of the checked context by their positions, counted from the left. *)
 type link_target = int * any_sface
 
 type links = {
-  (* For each face of a named invisible cube that a visible face is let-bound to, the displayed name of the first such visible face, and its position and face.  We take the first so that the faces of the cube variable whose faces the invisible cube replaces, which come before anything bound later, such as a let-binding "let v ≔ x.0" in the body of the split, get their own names back, while the later let-bindings are displayed as bound to them. *)
+  (* For each face of an invisible cube that a visible face is let-bound to, the displayed name of the first such visible face, and its position and face.  We take the first so that the faces of the cube variable whose faces the invisible cube replaces, which come before anything bound later, such as a let-binding "let v ≔ x.0" in the body of the split, get their own names back, while the later let-bindings are displayed as bound to them. *)
   targets : (link_target, (string * orig) * link_target) Hashtbl.t;
-  (* The free faces of each named invisible cube, by position. *)
+  (* The free faces of each invisible cube, by position. *)
   invis : (int, any_sface list) Hashtbl.t;
 }
 
@@ -2397,7 +2397,7 @@ let rec var_target : type mode b. int -> (mode, b, kinetic) term -> link_target 
       var_target (top - comp_dims comp) tm
   | _ -> None
 
-(* Whether a named invisible cube is displayed under the names of the visible faces bound to it: all of its free faces must have such names. *)
+(* Whether an invisible cube is displayed under the names of the visible faces bound to it: all of its free faces must have such names. *)
 let linked : links -> int -> bool =
  fun links k ->
   match Hashtbl.find_opt links.invis k with
@@ -2427,7 +2427,7 @@ let rec find_links : type mode a b.
         | Vars -> pos + 1
         | Alias -> pos in
       (match vis with
-      | Invis { name = Some _; _ } ->
+      | Invis { name; _ } -> (
           let faces = ref [] in
           CubeOf.miter
             {
@@ -2438,8 +2438,10 @@ let rec find_links : type mode a b.
                   | Known { tm = Some _; _ } | Missing _ -> ());
             }
             [ bindings ];
-          Hashtbl.replace links.invis pos !faces
-      | Invis { name = None; _ } -> ()
+          (* An unnamed invisible cube with no free faces, such as an internal device whose variables are all let-bound, has nothing to link. *)
+          match (name, !faces) with
+          | None, [] -> ()
+          | _ -> Hashtbl.replace links.invis pos !faces)
       | Vis { plusdim; names = cube; fplus; _ } ->
           let xs, _ = Bwv.unappend fplus xs in
           let vardata = vis_vardata cube xs in
@@ -2539,8 +2541,8 @@ and unparse_ctx_linked : type dom modality mode a b.
       match (evars, vis) with
       (* An invisible alias has neither raw nor checked variables, so there is nothing to display or name. *)
       | Alias, Invis _ -> (names, result, pos)
-      | Vars, Invis { name = Some _; _ } when linked links pos ->
-          (* A named invisible cube whose free faces are all let-bound to by visible faces is displayed under their names (see find_links), as a cube of zero-dimensional variables whose names include their faces.  Its other faces are missing, or let-bound and not displayed, so their names are never used. *)
+      | Vars, Invis _ when linked links pos ->
+          (* An invisible cube whose free faces are all let-bound to by visible faces is displayed under their names (see find_links), as a cube of zero-dimensional variables whose names include their faces.  Its other faces are missing, or let-bound and not displayed, so their names are never used. *)
           let n = CubeOf.dim bindings in
           let face_name s = Hashtbl.find_opt links.targets (pos, Any_sface s) in
           let (Wrap (xs, _)) =

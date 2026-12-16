@@ -2317,10 +2317,6 @@ let rec process_branches : type a n.
           (fun (bodyctx, tpats, pats, cube, body) ->
             (fst (Matchscope.exts ab bodyctx), Vec.append bn tpats pats, cube, body))
           brs in
-      let cube =
-        match brs with
-        | (_, _, _, cube, _) :: _ -> cube
-        | [] -> fatal (Anomaly "empty list of branches for tuple pattern") in
       let rest, highers =
         Reporter.try_with ~fatal:(fun d ->
             match d.message with
@@ -2342,7 +2338,6 @@ let rec process_branches : type a n.
                   window;
                   labels;
                   xs = locate_opt tloc xs_names;
-                  cube;
                   body = rest;
                   sort;
                   highers = [];
