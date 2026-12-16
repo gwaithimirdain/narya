@@ -167,5 +167,6 @@ val of_name :
     | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
   Result.t
 
+val conflicting_names : Gennames.t -> string list
 val to_string : ('a, 'm, 'n, 'b) t -> string
 val name : ('a, 'm, 'n, 'b) t -> string list list

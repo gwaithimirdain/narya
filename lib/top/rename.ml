@@ -64,9 +64,10 @@ let check_names (names : Modal.Gennames.t) modes modalities modalcells transpare
   List.iter
     (fun n -> err "modalities named '%s' share a source or target" n)
     (Modal.Modality.conflicting_names names);
-  (* 3. No two modal cells may share a name. *)
-  if modalcells <> [] then
-    List.iter (fun n -> err "duplicate modal cell name '%s'" n) (duplicates eff_cells);
+  (* 3. Similarly, no two modal cells with the same name may share a horizontal source, since a key is resolved knowing its horizontal source.  This is also checked for the default names. *)
+  List.iter
+    (fun n -> err "modal cells named '%s' share a horizontal source" n)
+    (Modal.Modalcell.conflicting_names names);
   (* 4. No modal cell may share a name with a modality, since the two are mixed in the parsing and printing of keys. *)
   if modalities <> [] || modalcells <> [] then
     List.iter
@@ -90,7 +91,7 @@ let check_names (names : Modal.Gennames.t) modes modalities modalcells transpare
     transparencies;
   Bwd.to_list !errors
 
-(* Make the assignment of names to the generators of the installed mode theory that results from the user's renamings of its modes, modalities, and modal cells (each empty if that kind was not renamed), checking them for sanity, and that the given transparencies are for modalities that exist under those names.  The effective names of each kind (user-supplied ones plus any left at their defaults) are only known once the mode theory has been generated, so this must be called *after* installing it; but it doesn't change the installed theory.  Because renaming is all-or-nothing per kind, checks that could be triggered by a theory's default names are mostly only run for the kinds the user actually renamed; but default modality names can overload, so we check that they do so legally. *)
+(* Make the assignment of names to the generators of the installed mode theory that results from the user's renamings of its modes, modalities, and modal cells (each empty if that kind was not renamed), checking them for sanity, and that the given transparencies are for modalities that exist under those names.  The effective names of each kind (user-supplied ones plus any left at their defaults) are only known once the mode theory has been generated, so this must be called *after* installing it; but it doesn't change the installed theory.  Because renaming is all-or-nothing per kind, checks that could be triggered by a theory's default names are mostly only run for the kinds the user actually renamed; but default modality and cell names can overload, so we check that they do so legally. *)
 let make_names (theory : Modal.Theories.name) modes modalities modalcells transparencies :
     (Modal.Gennames.t, string list) Result.t =
   match Modal.Gennames.make ~modes ~modalities ~cells:modalcells with

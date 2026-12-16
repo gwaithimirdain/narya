@@ -27,11 +27,11 @@ type t = {
   modes : string array;
   modalities : string array;
   cells : string array;
-  (* The index of the generator with each name.  If two modes or cells have the same name (which [Rename.check_names] forbids for user-supplied names), the later one wins. *)
+  (* The index of the mode with each name.  If two modes have the same name (which [Rename.check_names] forbids for user-supplied names), the later one wins. *)
   mode_index : int StringMap.t;
-  cell_index : int StringMap.t;
-  (* The indices of the generating modalities with each name, in order of generation.  Several modalities can share a name, as long as no two of them share a source or a target (see [Rename.check_names]), since a modality name is always resolved knowing either its source or its target. *)
+  (* The indices of the generating modalities and modal cells with each name, in order of generation.  Several modalities can share a name, as long as no two of them share a source or a target (see [Rename.check_names]), since a modality name is always resolved knowing either its source or its target.  Similarly, several modal cells can share a name as long as no two of them share a horizontal source, since a key is resolved knowing its horizontal source. *)
   modality_index : int list StringMap.t;
+  cell_index : int list StringMap.t;
   (* Whether all generating modality names are single characters, so that composites can be written with their generators run together.  This is so for the default names of all the mode theories; for renamed ones it is so if all the new names are. *)
   one_char : bool;
 }
@@ -65,6 +65,16 @@ let rename_kind kind defaults slots renamings =
       List.iter2 (fun i name -> names.(i) <- name) slots renamings;
       Ok names
 
+(* The names, among the keys of an index of generators of some kind, that it gives to two generators that couldn't be told apart when resolving a name.  A name is resolved knowing some of the modes at the boundary of the generator, such as its source or its target; each of [modes] gives one of these, as the index of that mode, for a generator by index.  Two generators with the same name conflict if any of these are the same for both. *)
+let conflicting (index : int list StringMap.t) (modes : (int -> int) list) : string list =
+  let has_duplicates xs = List.compare_lengths (List.sort_uniq Int.compare xs) xs <> 0 in
+  List.rev
+    (StringMap.fold
+       (fun name is acc ->
+         if List.exists (fun mode -> has_duplicates (List.map mode is)) modes then name :: acc
+         else acc)
+       index [])
+
 let build modes modalities cells one_char =
   {
     modes;
@@ -72,7 +82,7 @@ let build modes modalities cells one_char =
     cells;
     mode_index = index_of modes;
     modality_index = indices_of modalities;
-    cell_index = index_of cells;
+    cell_index = indices_of cells;
     one_char;
   }
 

@@ -78,6 +78,54 @@ There is no cell ○ ⇒ ○♭, nor ○ ⇒ ♭○.
   
   [1]
 
+The counits and comultiplications at the two modes also share their names, ε and Δ, and are resolved in keys by the mode.  A key can whisker by modalities, each of which is resolved at the mode where the components to its right end.
+
+  $ narya -v keys.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ coreflector functor
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant ♭○ defined
+  
+   ￫ info[I0000]
+   ￮ constant ♭D defined
+  
+   ￫ info[I0000]
+   ￮ constant ♭C defined
+  
+   ￫ info[I0000]
+   ￮ constant kD defined
+  
+   ￫ info[I0000]
+   ￮ constant kC defined
+  
+   ￫ info[I0000]
+   ￮ constant dD defined
+  
+   ￫ info[I0000]
+   ￮ constant k1 defined
+  
+   ￫ info[I0000]
+   ￮ constant k2 defined
+  
+
+  $ narya -show-unique-keys keys.ny -e "echo kD" -e "echo kC" -e "echo dD" -e "echo k2"
+  kD
+    : (A :♭♭| DomType) (x :♭♭| A) → ♭D (A #ε.♭)
+  
+  kC
+    : (A :♭♭| CodType) (x :♭♭| A) → ♭C (A #ε.♭)
+  
+  dD
+    : (A :♭| DomType) (x :♭| A) → ♭D (♭D (A #Δ))
+  
+  k2
+    : (A :♭○♭| DomType) (x :♭○♭| A) → ♭○ (A #α.♭ #ε.♭ #α⁻¹)
+  
+
 Modalities can share a name if they have different sources and different targets, whether they are named by default or by the user.
 
   $ narya -e "option modal ≔ coreflector functor (modalities ≔ ♭ ♭ ♭)"

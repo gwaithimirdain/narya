@@ -16,9 +16,10 @@ module Gen = struct
   let name : type a m n b. (a, m, n, b) t -> string =
    fun (PK (_, i, _)) -> (Gennames.current ()).cells.(i)
 
-  (* The generator with a given name, among the names in force. *)
-  let of_name (name : string) : all_wrapped option =
-    Option.map (Dynarray.get all) (StringMap.find_opt name (Gennames.current ()).cell_index)
+  (* The generators with a given name, among the names in force, in order of generation.  There may be several, but no two of them share a horizontal source. *)
+  let of_name (name : string) : all_wrapped list =
+    List.map (Dynarray.get all)
+      (Option.value ~default:[] (StringMap.find_opt name (Gennames.current ()).cell_index))
 
   let compare : type dom1 mu1 nu1 cod1 dom2 mu2 nu2 cod2.
       (dom1, mu1, nu1, cod1) t ->
@@ -330,7 +331,9 @@ let parametric_locker m =
     | Ok l -> l
     | Error str -> failwith ("mode theory " ^ str ^ " doesn't support external parametricity")
 
-(* Unfortunately, it's not easy for the parser/lexer to store the locations of the individual pieces, so we give them all the location of the entire key. *)
+(* The name of a key is a horizontal composite of generating cells and modalities, in applicative order, which we resolve starting from its horizontal source [mode]: each component must start where the ones to its right end.  This picks out at most one of the generating cells with a given name, and resolves a modality name knowing its source.
+
+   Unfortunately, it's not easy for the parser/lexer to store the locations of the individual pieces, so we give them all the location of the entire key. *)
 let rec of_name : type mode.
     mode Mode.t ->
     string list located ->
@@ -342,29 +345,44 @@ let rec of_name : type mode.
   match names.value with
   | [] -> Ok (Wrap (id2 mode))
   | name :: rest -> (
-      let go_on : type a m n b.
-          (a, m, n, b) t ->
-          ( mode cod2_wrapped,
-            [ `Not_found of string located
-            | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
-          Result.t =
-       fun cell ->
-        match of_name mode (locate_opt names.loc rest) with
-        | Ok (Wrap rest) -> (
-            match Mode.compare (hsrc cell) (htgt rest) with
-            | Eq ->
-                let (Wrap output) = hcomp_wrapped cell rest in
-                Ok (Wrap output)
-            | Neq ->
-                Error
-                  (`Wrong_src ([ Wrap (hsrc cell) ], locate_opt names.loc name, Wrap (htgt rest))))
-        | Error e -> Error e in
-      match Gen.of_name name with
-      | Some (Wrap cell) -> go_on (of_gen cell)
-      | None -> (
-          match Modality.of_name_src [ locate_opt names.loc name ] mode with
-          | Ok (Wrap m) -> go_on (id m)
-          | Error e -> Error e))
+      match of_name mode (locate_opt names.loc rest) with
+      | Error e -> Error e
+      | Ok (Wrap rest) -> (
+          let lname = locate_opt names.loc name in
+          let rec find : Gen.all_wrapped list -> mode cod2_wrapped option = function
+            | [] -> None
+            | Wrap g :: gs -> (
+                let cell = of_gen g in
+                match Mode.compare (hsrc cell) (htgt rest) with
+                | Eq ->
+                    let (Wrap output) = hcomp_wrapped cell rest in
+                    Some (Wrap output)
+                | Neq -> find gs) in
+          match Gen.of_name name with
+          | [] -> (
+              match Modality.of_name_src [ lname ] (htgt rest) with
+              | Ok (Wrap m) ->
+                  let (Wrap output) = hcomp_wrapped (id m) rest in
+                  Ok (Wrap output)
+              | Error e -> Error e)
+          | gs -> (
+              match find gs with
+              | Some cell -> Ok cell
+              | None ->
+                  Error
+                    (`Wrong_src
+                       ( List.map (fun (Gen.Wrap g) -> Mode.Wrap (hsrc (of_gen g))) gs,
+                         lname,
+                         Mode.Wrap (htgt rest) )))))
+
+(* The names that some names give to two generating cells sharing a horizontal source.  Since keys are resolved knowing their horizontal source, only that has to differ. *)
+let conflicting_names (names : Gennames.t) : string list =
+  Gennames.conflicting names.cell_index
+    [
+      (fun i ->
+        let (Gen.Wrap g) = Dynarray.get Gen.all i in
+        Mode.slot (hsrc (of_gen g)));
+    ]
 
 let to_string : type a m n b. (a, m, n, b) t -> string =
  fun m ->

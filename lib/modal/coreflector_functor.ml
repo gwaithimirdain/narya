@@ -4,7 +4,7 @@ open Dim
 
      ♭ : DomType → DomType     ♭ : CodType → CodType     ○ : DomType → CodType
 
-   with ○♭ ≅ ♭○ (both : DomType → CodType), compatibly with the counits.  The two coreflectors have the same default name, so this theory exercises the overloading of generator names, which are resolved by their source or target mode.  The theory is locally posetal.
+   with ○♭ ≅ ♭○ (both : DomType → CodType), compatibly with the counits.  The two coreflectors have the same default name, as do their counits and comultiplications, so this theory exercises the overloading of generator names, which are resolved by their source or target mode.  The theory is locally posetal.
 
    The reductions are ♭♭ ≅ ♭ (at either mode) and ♭○ ≅ ○♭, which moves a ♭ through ○ towards the source.  So the normal forms are 1 and ♭ at each mode, and ○ and ○♭ from DomType to CodType.  Prepending a generator (on the source side) to a normal form fires at most one reduction and leaves a normal form, so normalization proceeds one generator at a time with no cascading.
 
@@ -92,11 +92,11 @@ struct
   let circflat = Modality.Path (Suc (Suc (Zero, Circle.modality), FlatD.modality), cod)
   let flatcirc = Modality.Path (Suc (Suc (Zero, FlatC.modality), Circle.modality), cod)
 
-  (* The generating 2-cells (source ⇒ target): the counit and comultiplication of each coreflector, and the isomorphism ♭○ ≅ ○♭ with an explicit inverse generator.  Since the theory is posetal, any parallel cells act identically, so it does not matter that these are freely generated rather than satisfying the comonad laws and being literally inverse.  The cells have different names at the two modes, since only modalities can (as yet) be overloaded. *)
-  let counitd = Modalcell.of_gen (Modalcell.generate "εᴰ" flatd (Modality.id dom))
-  let comultd = Modalcell.of_gen (Modalcell.generate "Δᴰ" flatd flatflatd)
-  let counitc = Modalcell.of_gen (Modalcell.generate "εᶜ" flatc (Modality.id cod))
-  let comultc = Modalcell.of_gen (Modalcell.generate "Δᶜ" flatc flatflatc)
+  (* The generating 2-cells (source ⇒ target): the counit and comultiplication of each coreflector, and the isomorphism ♭○ ≅ ○♭ with an explicit inverse generator.  Since the theory is posetal, any parallel cells act identically, so it does not matter that these are freely generated rather than satisfying the comonad laws and being literally inverse.  Like the coreflectors, their counits and comultiplications have the same names at the two modes. *)
+  let counitd = Modalcell.of_gen (Modalcell.generate "ε" flatd (Modality.id dom))
+  let comultd = Modalcell.of_gen (Modalcell.generate "Δ" flatd flatflatd)
+  let counitc = Modalcell.of_gen (Modalcell.generate "ε" flatc (Modality.id cod))
+  let comultc = Modalcell.of_gen (Modalcell.generate "Δ" flatc flatflatc)
   let swap = Modalcell.of_gen (Modalcell.generate "α" flatcirc circflat)
   let swap_inv = Modalcell.of_gen (Modalcell.generate "α⁻¹" circflat flatcirc)
 

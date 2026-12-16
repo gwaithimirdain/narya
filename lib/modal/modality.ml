@@ -317,19 +317,16 @@ let gen_indices (names : Gennames.t) (name : string) : int list =
 
 (* The names that some names give to two generating modalities sharing a source or a target, which couldn't then be told apart when resolving a modality name, which is done knowing either its source or its target (see [of_name_tgt] and [of_name_src]). *)
 let conflicting_names (names : Gennames.t) : string list =
-  let has_duplicates xs = List.compare_lengths (List.sort_uniq Int.compare xs) xs <> 0 in
-  StringMap.fold
-    (fun name is acc ->
-      let modes =
-        List.map
-          (fun i ->
-            let (Gen.Wrap (PK (a, _, b))) = Dynarray.get Gen.all i in
-            (Mode.slot a, Mode.slot b))
-          is in
-      if has_duplicates (List.map fst modes) || has_duplicates (List.map snd modes) then name :: acc
-      else acc)
-    names.modality_index []
-  |> List.rev
+  let gen i = Dynarray.get Gen.all i in
+  Gennames.conflicting names.modality_index
+    [
+      (fun i ->
+        let (Gen.Wrap g) = gen i in
+        Mode.slot (Gen.src g));
+      (fun i ->
+        let (Gen.Wrap g) = gen i in
+        Mode.slot (Gen.tgt g));
+    ]
 
 (* The name of a generating modality, by index, among some names, qualified by its source and target modes if those names give the same name to another generating modality. *)
 let qualified_gen_name (names : Gennames.t) (i : int) : string =
