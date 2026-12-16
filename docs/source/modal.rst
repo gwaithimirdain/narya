@@ -571,6 +571,12 @@ These mode theories have more than one mode, so we list the modes, as well as th
    "``coreflection``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``", "| ``△□ ⇒ 1``, ``□△ ≅ 1``
    | ``△ ⊣ □``", "yes"
+   "``left factored coreflection``", "| ``DomType``,
+   | ``CodType``,
+   | ``Disc``", "| ``□ : CodType → Disc``,
+   | ``△ : Disc → DomType``,
+   | ``○ : DomType → CodType``", "| ``○△□ ⇒ 1``, ``□○△ ≅ 1``
+   | ``○△ ⊣ □``", "yes"
    "``local``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``
    | ``∇ : Disc → Type``", "| ``△ ⊣ □ ⊣ ∇``,

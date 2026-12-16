@@ -15,6 +15,7 @@ let install = function
   | "reflector" -> Reflector.install ()
   | "coreflector" -> Coreflector.install (module Coreflector.Ordinary : Coreflector.Variant) ()
   | "coreflection" -> Coreflection.install (module Coreflection.Ordinary : Coreflection.Variant) ()
+  | "left-factored-coreflection" -> Left_factored_coreflection.install ()
   | "guarded" -> Guarded.install ()
   | "local" -> Local.install (module Local.Ordinary : Local.Variant) ()
   | "tconn" -> Tconn.install (module Tconn.Ordinary : Tconn.Variant) ()

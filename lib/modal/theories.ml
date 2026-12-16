@@ -191,6 +191,13 @@ let all : entry list =
     };
     {
       default with
+      name = [ "left"; "factored"; "coreflection" ];
+      flag = "left-factored-coreflection";
+      install = Left_factored_coreflection.install;
+      doc = "The left factored coreflection mode theory (a coreflection ○△ ⊣ □ with ○△ factored)";
+    };
+    {
+      default with
       name = [ "guarded" ];
       flag = "guarded";
       install = Guarded.install;

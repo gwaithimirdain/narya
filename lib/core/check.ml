@@ -1646,7 +1646,7 @@ and bind_let_patterns : type dom modality mode a b c z m n mn.
       List.iter
         (function
           | { entry = Term.CodatafieldAbwd.Entry (fld, _); filtered = `Present; _ } ->
-              mortal ?loc:pat.loc (Missing_field_in_tuple_pattern (Field.to_string fld))
+              mortal ?loc:pat.loc (Missing_field_in_tuple_pattern (Field.to_string fld, []))
           | _ -> ())
         fields;
       Bound_tuple (ctx, Bind_end)
@@ -3086,6 +3086,7 @@ and prepare_split : type mode dom window a b c ac.
               }
               (Cons (Cons Nil)) in
           (* The fields of the record type, with the corresponding components of those faces (for the faces of the new cubes that are let-bound).  As for a component of a tuple, the component for a modal field lives behind a further lock by the right adjoint of its adjunction (see Norm.tuple_component). *)
+          let filtered = ref Bwd.Emp in
           let sfields, names =
             Bwd_extra.to_list_map_1_2
               (fun (Entry
@@ -3093,6 +3094,11 @@ and prepare_split : type mode dom window a b c ac.
                         Codatafield
                           (_, (Adjunction { left; unit; _ } as adj), fld_plus_lock, Lower fldty) ) :
                      (_ * _ * D.zero * _ * has_eta) Term.CodatafieldAbwd.entry) ->
+                let field_name = Field.to_string fld in
+                (* Whether the field disappears at the top face, for the hint in case the user leaves it out. *)
+                let (Has_filter mfilter) = Modality.filter left m in
+                if Option.is_none (Modality.filter_is_trivial m mfilter) then
+                  filtered := Snoc (!filtered, field_name);
                 let projs =
                   CubeOf.mmap
                     {
@@ -3109,7 +3115,7 @@ and prepare_split : type mode dom window a b c ac.
                             (Modality.filter_is_trivial k kfilter));
                     }
                     [ recfaces ] in
-                (Split_field { fld; adj; fld_plus_lock; fldty; projs }, Field.to_string fld))
+                (Split_field { fld; adj; fld_plus_lock; fldty; projs }, field_name))
               fields in
           (* Check that all the supplied labels appear in the record type, and make a list of all the labels supplied. *)
           let labeled =
@@ -3130,7 +3136,8 @@ and prepare_split : type mode dom window a b c ac.
             match (labels, unclaimed) with
             (* If there are no more fields in the pattern, any remaining fields in the record are errors. *)
             | [], [] -> []
-            | [], fld :: _ -> fatal ?loc:xs.loc (Missing_field_in_tuple_pattern fld)
+            | [], fld :: _ ->
+                fatal ?loc:xs.loc (Missing_field_in_tuple_pattern (fld, Bwd.to_list !filtered))
             (* A labeled field in the pattern appears in place as itself. *)
             | { value = Some fld; loc = _ } :: labels, _ -> fld :: assign labels unclaimed
             (* An unlabeled field in the pattern take the first unclaimed field from the record, if any. *)
