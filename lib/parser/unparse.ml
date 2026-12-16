@@ -2337,6 +2337,138 @@ let unparse : type mode n lt ls rt rs s.
     | captured -> go (Names.reserve captured vars) in
   go vars
 
+type orig = [ `Original | `Renamed ]
+
+(* Assemble the variable names of a visible context entry, which we got from the uniquified variable list, into a cube, iterating backwards so that the indices match those of the Bwv.  We ignore the variable names given in the context, but we use their cube to ensure statically that we got the right number of uniquified names. *)
+let vis_vardata : type n f.
+    (N.zero, n, binder_name, f) NICubeOf.t ->
+    (string * orig, f) Bwv.t ->
+    (N.zero, n, string * orig, f) NICubeOf.t =
+ fun cube xs ->
+  let module T = struct
+    type 'n t = (string * orig, 'n) Bwv.t
+  end in
+  let module Fold = NICubeOf.Traverse (T) in
+  let do_var : type left m n.
+      (m, n) sface ->
+      (left, m, binder_name) NFamOf.t ->
+      left N.suc T.t ->
+      left T.t * (left, m, string * orig) NFamOf.t =
+   fun _ (NFamOf _) (Snoc (xs, x)) -> (xs, NFamOf x) in
+  snd (Fold.fold_map_right { foldmap = do_var } cube xs)
+
+(* The displayed name of a face of a visible cube of variables, given its names. *)
+let face_display_name : type m n mn f k.
+    (m, n, mn) D.plus -> (N.zero, n, string * orig, f) NICubeOf.t -> (k, mn) sface -> string * orig
+    =
+ fun plusdim vardata fab ->
+  let (SFace_of_plus (_, fa, fb)) = sface_of_plus plusdim fab in
+  let x, orig = NICubeOf.find vardata fb in
+  match D.compare (cod_sface fa) D.zero with
+  | Eq -> (x, orig)
+  | Neq -> (x ^ "." ^ string_of_sface fa, orig)
+
+(* When displaying a term context, a named invisible cube of variables, such as the one that a split binds for faces of the boundary of its discriminee that belong to the same cube variable (see Check.split_boundary_ctx), may have each of its free faces let-bound exactly to by a face of a visible cube of variables, or a visible alias.  Then we display the invisible cube under the names of those faces, and don't display those let-bindings, so that the context reads as if the visible variables had been ordinary variables all along.  A let-bound face of the invisible cube, such as one that a later match has refined, is never mentioned by name in a displayed term, since its value is read back instead; if no visible face is bound to it, we don't display it at all, since the visible faces that it was bound to are now let-bound to its value.  We find these links by scanning the context first, since an invisible cube is displayed before the faces bound to it.  We identify the entries of the checked context by their positions, counted from the left. *)
+type link_target = int * any_sface
+
+type links = {
+  (* For each face of a named invisible cube that a visible face is let-bound to, the displayed name of the latest such visible face, and its position and face. *)
+  targets : (link_target, (string * orig) * link_target) Hashtbl.t;
+  (* The free faces of each named invisible cube, by position. *)
+  invis : (int, any_sface list) Hashtbl.t;
+}
+
+let rec comp_dims : type a b c d e f. (a, b, c, d, e, f) Tctx.comp -> int = function
+  | Zero -> 0
+  | Suc (c, Dim _) -> comp_dims c + 1
+  | Suc (c, (Lock _ | Proj _)) -> comp_dims c
+
+let rec insert_depth : type a x n b. (a, x, n, b) insert -> int = function
+  | Now -> 0
+  | Later i -> insert_depth i + 1
+
+(* The face of a checked entry that a let-bound term is exactly, if it is a variable, given the position of the last entry of the context of that term. *)
+let var_target : type mode b. int -> (mode, b, kinetic) term -> link_target option =
+ fun top tm ->
+  match tm with
+  | Var (Index (ins, fa, _, Plus_with_locks (comp, _))) ->
+      Some (top - comp_dims comp - insert_depth ins, Any_sface fa)
+  | _ -> None
+
+(* Whether a named invisible cube is displayed under the names of the visible faces bound to it: all of its free faces must have such names. *)
+let linked : links -> int -> bool =
+ fun links k ->
+  match Hashtbl.find_opt links.invis k with
+  | None -> false
+  | Some faces -> List.for_all (fun fa -> Hashtbl.mem links.targets (k, fa)) faces
+
+(* Scan a term context for links, returning the number of its checked entries. *)
+let rec find_links : type mode a b.
+    links -> (string * orig, a) Bwv.t -> (mode, a, b) ordered_termctx -> int =
+ fun links vars ctx ->
+  match ctx with
+  | Emp _ -> 0
+  | Lock (ctx, _) -> find_links links vars ctx
+  | Weaken (ctx, _) ->
+      let (Snoc (vars, _)) = vars in
+      find_links links vars ctx
+  | Ext
+      (type edom emod a' x b' bm n)
+      ((ctx, { bindings; vis; vars = evars; _ }, af) :
+        (mode, a', b') ordered_termctx
+        * (edom, emod, mode, x, n, b', b, bm) Term.entry
+        * (a', x, a) N.plus) ->
+      let vars, xs = Bwv.unappend af vars in
+      let pos = find_links links vars ctx in
+      let count =
+        match evars with
+        | Vars -> pos + 1
+        | Alias -> pos in
+      (match vis with
+      | Invis { name = Some _; _ } ->
+          let faces = ref [] in
+          CubeOf.miter
+            {
+              it =
+                (fun fa [ (b : (edom, bm) binding) ] ->
+                  match b with
+                  | Known { tm = None; _ } -> faces := Any_sface fa :: !faces
+                  | Known { tm = Some _; _ } | Missing _ -> ());
+            }
+            [ bindings ];
+          Hashtbl.replace links.invis pos !faces
+      | Invis { name = None; _ } -> ()
+      | Vis { plusdim; names = cube; fplus; _ } ->
+          let xs, _ = Bwv.unappend fplus xs in
+          let vardata = vis_vardata cube xs in
+          CubeOf.miter
+            {
+              it =
+                (fun fab [ (b : (edom, bm) binding) ] ->
+                  match b with
+                  | Known { tm = Some tm; _ } -> (
+                      match var_target (count - 1) tm with
+                      | Some t when Hashtbl.mem links.invis (fst t) ->
+                          Hashtbl.replace links.targets t
+                            (face_display_name plusdim vardata fab, (count - 1, Any_sface fab))
+                      | _ -> ())
+                  | Known { tm = None; _ } | Missing _ -> ());
+            }
+            [ bindings ]);
+      count
+
+(* Whether a let-binding of a face of a visible entry isn't displayed, since the face of an invisible cube that it is bound to is displayed under its name instead. *)
+let is_linked : type mode b. links -> int -> any_sface -> (mode, b, kinetic) term option -> bool =
+ fun links top fab tm ->
+  match Option.bind tm (var_target top) with
+  | Some t -> (
+      linked links (fst t)
+      &&
+      match Hashtbl.find_opt links.targets t with
+      | Some (_, src) -> src = (top, fab)
+      | None -> false)
+  | None -> false
+
 (* Unparse a term context, given a vector of variable names obtained by pre-uniquifying a variable list, and a list of names for the empty context that nevertheless remembers the variables in that vector, as produced by Names.uniquify_vars.  Yields not only the list of unparsed terms/types, but a corresponding list of names that can be used to unparse further objects in that context. *)
 let rec unparse_ctx : type dom modality mode a b.
     Names.uniquified_vars ->
@@ -2345,19 +2477,37 @@ let rec unparse_ctx : type dom modality mode a b.
     (mode, a, b) ordered_termctx ->
     b Names.t * Print.printed_entry Bwd.t =
  fun names lock vars ctx ->
+  let links = { targets = Hashtbl.create 10; invis = Hashtbl.create 10 } in
+  let _ = find_links links vars ctx in
+  let names, result, _ = unparse_ctx_linked links names lock vars ctx in
+  (names, result)
+
+(* The same, given the links found by find_links, and also returning the number of checked entries. *)
+and unparse_ctx_linked : type dom modality mode a b.
+    links ->
+    Names.uniquified_vars ->
+    (dom, modality, mode) Modality.t ->
+    (string * [ `Original | `Renamed ], a) Bwv.t ->
+    (mode, a, b) ordered_termctx ->
+    b Names.t * Print.printed_entry Bwd.t * int =
+ fun links names lock vars ctx ->
   let module S = struct
     type t = Print.printed_entry Bwd.t
   end in
   match ctx with
-  | Emp _ -> (Names.of_uniquified_vars names, Emp)
+  | Emp _ -> (Names.of_uniquified_vars names, Emp, 0)
   | Lock (ctx, newlock) ->
       let (Comp ll) = Modality.comp lock in
-      let names, out = unparse_ctx names (Modality.comp_out (Modality.of_gen newlock) ll) vars ctx in
-      (Names.add_lock names (plus_lock_suc (plus_no_lock (Modality.Gen.tgt newlock)) newlock), out)
+      let names, out, pos =
+        unparse_ctx_linked links names (Modality.comp_out (Modality.of_gen newlock) ll) vars ctx
+      in
+      ( Names.add_lock names (plus_lock_suc (plus_no_lock (Modality.Gen.tgt newlock)) newlock),
+        out,
+        pos )
   | Weaken (ctx, _) ->
       (* A weakening entry is a variable hidden by a lock or key: it is still in textual scope, so that its name shadows a constant or an earlier variable, but it can't be used and its type isn't available.  So we display it with a placeholder type and a marker. *)
       let (Snoc (vars, (x, orig))) = vars in
-      let names, result = unparse_ctx names lock vars ctx in
+      let names, result, pos = unparse_ctx_linked links names lock vars ctx in
       let renamed =
         match orig with
         | `Renamed -> true
@@ -2373,7 +2523,8 @@ let rec unparse_ctx : type dom modality mode a b.
               lock = [];
               tm = None;
               ty = Wrap (unlocated (Placeholder []));
-            } ) )
+            } ),
+        pos )
   | Ext
       (type edom emod a' x b' bm n)
       ((ctx, { plus_lock; bindings; vis; vars = evars }, af) :
@@ -2381,10 +2532,49 @@ let rec unparse_ctx : type dom modality mode a b.
         * (edom, emod, mode, x, n, b', b, bm) Term.entry
         * (a', x, a) N.plus) -> (
       let vars, xs = Bwv.unappend af vars in
-      let names, result = unparse_ctx names lock vars ctx in
+      let names, result, pos = unparse_ctx_linked links names lock vars ctx in
       match (evars, vis) with
       (* An invisible alias has neither raw nor checked variables, so there is nothing to display or name. *)
-      | Alias, Invis _ -> (names, result)
+      | Alias, Invis _ -> (names, result, pos)
+      | Vars, Invis { name = Some _; _ } when linked links pos ->
+          (* A named invisible cube whose free faces are all let-bound to by visible faces is displayed under their names (see find_links), as a cube of zero-dimensional variables whose names include their faces.  Its other faces are missing, or let-bound and not displayed, so their names are never used. *)
+          let n = CubeOf.dim bindings in
+          let face_name s = Hashtbl.find_opt links.targets (pos, Any_sface s) in
+          let (Wrap (xs, _)) =
+            NICubeOf.NFold.build_left n
+              {
+                build =
+                  (fun s i ->
+                    let x = Option.fold ~none:"_" ~some:(fun ((x, _), _) -> x) (face_name s) in
+                    Fwrap (NFamOf x, N.suc i));
+              }
+              N.zero in
+          let names = Names.unsafe_add names (Variables (D.zero, D.zero_plus n, xs)) Emp in
+          let xnames = Names.add_lock names plus_lock in
+          let modality = Modality.name (plus_lock_modality plus_lock) in
+          let lock = Modality.name lock in
+          let result = ref result in
+          CubeOf.miter
+            {
+              it =
+                (fun fab [ b ] ->
+                  match (b, face_name fab) with
+                  | Missing _, _ | Known _, None -> ()
+                  | Known b, Some ((x, orig), _) ->
+                      let ty = Wrap (unparse xnames b.ty No.Interval.entire No.Interval.entire) in
+                      let tm =
+                        Option.map
+                          (fun t -> Wrap (unparse xnames t No.Interval.entire No.Interval.entire))
+                          b.tm in
+                      let renamed =
+                        match orig with
+                        | `Renamed -> true
+                        | `Original -> false in
+                      result :=
+                        Snoc (!result, { var = x; modality; renamed; hidden = false; lock; tm; ty }));
+            }
+            [ bindings ];
+          (names, !result, pos + 1)
       | Vars, Invis { hints; name = Some _ } ->
           (* A named invisible entry, such as the cube of new variables that a split binds for the boundary of its discriminee, takes no raw variable, but we display its faces that aren't missing, under its name made unique, like those of a visible cube of variables. *)
           let Variables (_, plusdim, xs), names =
@@ -2417,27 +2607,20 @@ let rec unparse_ctx : type dom modality mode a b.
                             { var = x; modality; renamed = true; hidden = false; lock; tm; ty } ));
             }
             [ bindings ];
-          (names, !result)
+          (names, !result, pos + 1)
       | Vars, Invis { hints; name = None } ->
           (* An invisible entry takes no raw variable, so it is not anything the user wrote but an internal device: the self-variable of a datatype's constructors, or a variable of one of the scratch contexts that readback, evaluation of a term context, and bind_some build.  So we display nothing for it.  But it must still take its place in the name context, since the variable indices of everything after it count it, and if a displayed term ever did mention such a variable, that is where its name would come from.  As elsewhere, we treat it as consisting of all nameless variables, using any display hints recorded from their types at readback time. *)
           let _, names = Names.add names (singleton_variables (CubeOf.dim bindings) (`Anon hints)) in
-          (names, result)
+          (names, result, pos + 1)
       | _, Vis { dim; plusdim; names = cube; hasfields; fields; fplus } ->
+          let count =
+            match evars with
+            | Vars -> pos + 1
+            | Alias -> pos in
           let modality = Modality.name (plus_lock_modality plus_lock) in
           (* First we split off the field variables, if any. *)
           let xs, fs = Bwv.unappend fplus xs in
-          (* Now we assemble the variable names we got from the uniquified variable list into a cube, iterating backwards so that the indices match those of the Bwv.  We ignore the variable names given in the context, but we use their cube to ensure statically that we got the right number of uniquified names.  *)
-          let module T = struct
-            type 'n t = (string * [ `Original | `Renamed ], 'n) Bwv.t
-          end in
-          let module Fold = NICubeOf.Traverse (T) in
-          let do_var : type left m n.
-              (m, n) sface ->
-              (left, m, binder_name) NFamOf.t ->
-              left N.suc T.t ->
-              left T.t * (left, m, string * [ `Original | `Renamed ]) NFamOf.t =
-           fun _ (NFamOf _) (Snoc (xs, x)) -> (xs, NFamOf x) in
-          let _, vardata = Fold.fold_map_right { foldmap = do_var } cube xs in
+          let vardata = vis_vardata cube xs in
           (* Then we project out the variable names alone.  TODO: Can we do this as part of the same iteration?  It would require a two-output version of the traversal.  *)
           let projector : type left m n.
               (m, n) sface ->
@@ -2458,22 +2641,16 @@ let rec unparse_ctx : type dom modality mode a b.
           let do_binding fab (b : (edom, bm) binding) (res : S.t) : unit * S.t =
             match (hasfields, is_id_sface fab, b) with
             | Has_fields, Some _, _ -> ((), res)
-            (* A missing face of a cube of variables isn't displayed (see Value.Binding). *)
+            (* A missing face of a cube of variables isn't displayed (see Value.Binding), nor is one let-bound to a face of an invisible cube that is displayed under its name (see find_links). *)
             | _, _, Missing _ -> ((), res)
+            | _, _, Known { tm; _ } when is_linked links (count - 1) (Any_sface fab) tm -> ((), res)
             | _, _, Known b ->
                 let ty = Wrap (unparse xnames b.ty No.Interval.entire No.Interval.entire) in
                 let tm =
                   Option.map
                     (fun t -> Wrap (unparse xnames t No.Interval.entire No.Interval.entire))
                     b.tm in
-                let (SFace_of_plus (_, fa, fb)) = sface_of_plus plusdim fab in
-                let fastr = "." ^ string_of_sface fa in
-                let add_fa =
-                  match D.compare (cod_sface fa) D.zero with
-                  | Eq -> fun y -> y
-                  | Neq -> fun y -> y ^ fastr in
-                let x, orig = NICubeOf.find vardata fb in
-                let x = add_fa x in
+                let x, orig = face_display_name plusdim vardata fab in
                 let renamed =
                   match orig with
                   | `Renamed -> true
@@ -2501,7 +2678,7 @@ let rec unparse_ctx : type dom modality mode a b.
             | Alias, Zero, Known { tm = Some tm; _ } ->
                 Names.add_alias names (fst (NICubeOf.find_top vardata)) tm
             | _ -> names in
-          (names, !result))
+          (names, !result, count))
 
 (* See the explanation of this function in Core.Reporter. *)
 let () =

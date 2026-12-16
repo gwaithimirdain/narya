@@ -46,3 +46,12 @@ def U (X : Type) : Type ≔ X → X
 def later (R : bool → bool → Type)
   : rel U (Gel bool bool R) (u ↦ u) (v ↦ v)
   ≔ x ⤇ match x.2 [ (ungel ≔ s) ↦ match x.0 [ true. ↦ ? | false. ↦ ? ] ]
+
+{` If the cube variable is shadowed, so is the new cube. `}
+def shadowed : rel T (Gel A B R) f0 f1
+  ≔ x ⤇ match x.2 [ (ungel ≔ r) ↦ let x : Type ≔ A in ? ]
+
+{` A degenerated context, such as that of the type of a higher field, displays the degenerated new cube in the same way. `}
+def degenerated : rel T (Gel A B R) f0 f1
+  ≔ x ⤇ match x.2 [
+  | (ungel ≔ r) ↦ let C : Type ≔ codata [ y .root.p : ? ] in h x.0 x.1 r ]

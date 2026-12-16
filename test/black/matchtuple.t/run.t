@@ -909,15 +909,13 @@ Higher-dimensional splits
      
      A : Type
      B : A → Type
-     u′.0 : Σ A B (not in scope)
-     u′.1 : Σ A B (not in scope)
-     a : Id A (u′.0 .fst) (u′.1 .fst)
-     b : Id B a (u′.0 .snd) (u′.1 .snd)
-     u.0 ≔ u′.0 : Σ A B
-     u.1 ≔ u′.1 : Σ A B
-     u.2 ≔ (a, b) : Σ⁽ᵉ⁾ (Id A) (Id B) u′.0 u′.1
+     u.0 : Σ A B
+     u.1 : Σ A B
+     a : Id A (u.0 .fst) (u.1 .fst)
+     b : Id B a (u.0 .snd) (u.1 .snd)
+     u.2 ≔ (a, b) : Σ⁽ᵉ⁾ (Id A) (Id B) u.0 u.1
      ----------------------------------------------------------------------
-     Σ⁽ᵉ⁾ (Id A) (Id B) u′.0 u′.1
+     Σ⁽ᵉ⁾ (Id A) (Id B) u.0 u.1
   
    ￫ hint[E1101]
    ￭ $TESTCASE_ROOT/cubeholes.ny
@@ -1097,21 +1095,19 @@ Higher-dimensional splits
      
      A : Type
      B : Type
-     u′.0 : prod A B (not in scope)
-     u′.1 : prod A B (not in scope)
-     a : Id A (u′.0 .fst) (u′.1 .fst)
-     b : Id B (u′.0 .snd) (u′.1 .snd)
-     u.00 ≔ u′.0 : prod A B
-     u.01 ≔ u′.1 : prod A B
-     u.02 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) u′.0 u′.1
+     u.00 : prod A B
+     u.01 : prod A B
+     a : Id A (u.00 .fst) (u.01 .fst)
+     b : Id B (u.00 .snd) (u.01 .snd)
+     u.02 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) u.00 u.01
      u.10 : prod A B
      u.11 : prod A B
      u.12 : prod⁽ᵉ⁾ (Id A) (Id B) u.10 u.11
-     u.20 : prod⁽ᵉ⁾ (Id A) (Id B) u′.0 u.10
-     u.21 : prod⁽ᵉ⁾ (Id A) (Id B) u′.1 u.11
-     u.22 : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {u′.0} {u′.1} (a, b) u.12 u.20 u.21
+     u.20 : prod⁽ᵉ⁾ (Id A) (Id B) u.00 u.10
+     u.21 : prod⁽ᵉ⁾ (Id A) (Id B) u.01 u.11
+     u.22 : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {u.00} {u.01} (a, b) u.12 u.20 u.21
      ----------------------------------------------------------------------
-     prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {u′.0} {u′.1} (a, b) u.12 u.20 u.21
+     prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {u.00} {u.01} (a, b) u.12 u.20 u.21
   
    ￫ info[I0000]
    ￮ constant square defined, containing 1 hole
@@ -1121,27 +1117,19 @@ Higher-dimensional splits
      
      A : Type
      B : Type
-     u′.00 : prod A B (not in scope)
-     u′.01 : prod A B (not in scope)
-     u′.02 : prod⁽ᵉ⁾ (Id A) (Id B) u′.00 u′.01 (not in scope)
-     u′.10 : prod A B (not in scope)
-     u′.11 : prod A B (not in scope)
-     u′.12 : prod⁽ᵉ⁾ (Id A) (Id B) u′.10 u′.11 (not in scope)
-     u′.20 : prod⁽ᵉ⁾ (Id A) (Id B) u′.00 u′.10 (not in scope)
-     u′.21 : prod⁽ᵉ⁾ (Id A) (Id B) u′.01 u′.11 (not in scope)
-     a : A⁽ᵉᵉ⁾ (u′.02 .fst) (u′.12 .fst) (u′.20 .fst) (u′.21 .fst)
-     b : B⁽ᵉᵉ⁾ (u′.02 .snd) (u′.12 .snd) (u′.20 .snd) (u′.21 .snd)
-     u.00 ≔ u′.00 : prod A B
-     u.01 ≔ u′.01 : prod A B
-     u.02 ≔ u′.02 : prod⁽ᵉ⁾ (Id A) (Id B) u′.00 u′.01
-     u.10 ≔ u′.10 : prod A B
-     u.11 ≔ u′.11 : prod A B
-     u.12 ≔ u′.12 : prod⁽ᵉ⁾ (Id A) (Id B) u′.10 u′.11
-     u.20 ≔ u′.20 : prod⁽ᵉ⁾ (Id A) (Id B) u′.00 u′.10
-     u.21 ≔ u′.21 : prod⁽ᵉ⁾ (Id A) (Id B) u′.01 u′.11
-     u.22 ≔ (a, b) : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ u′.02 u′.12 u′.20 u′.21
+     u.00 : prod A B
+     u.01 : prod A B
+     u.02 : prod⁽ᵉ⁾ (Id A) (Id B) u.00 u.01
+     u.10 : prod A B
+     u.11 : prod A B
+     u.12 : prod⁽ᵉ⁾ (Id A) (Id B) u.10 u.11
+     u.20 : prod⁽ᵉ⁾ (Id A) (Id B) u.00 u.10
+     u.21 : prod⁽ᵉ⁾ (Id A) (Id B) u.01 u.11
+     a : A⁽ᵉᵉ⁾ (u.02 .fst) (u.12 .fst) (u.20 .fst) (u.21 .fst)
+     b : B⁽ᵉᵉ⁾ (u.02 .snd) (u.12 .snd) (u.20 .snd) (u.21 .snd)
+     u.22 ≔ (a, b) : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ u.02 u.12 u.20 u.21
      ----------------------------------------------------------------------
-     prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ u′.02 u′.12 u′.20 u′.21
+     prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ u.02 u.12 u.20 u.21
   
    ￫ info[I0000]
    ￮ constant faces defined, containing 1 hole
@@ -1155,8 +1143,6 @@ Higher-dimensional splits
      b0 : B
      a1 : A
      b1 : B
-     u′.0 ≔ (a0, b0) : prod A B (not in scope)
-     u′.1 ≔ (a1, b1) : prod A B (not in scope)
      a2 : Id A a0 a1
      b2 : Id B b0 b1
      u.0 ≔ (a0, b0) : prod A B
@@ -1650,14 +1636,12 @@ Splitting a face of a cube variable rebinds the faces of its boundary in the sam
    ￫ info[I3003]
    ￮ hole ?0:
      
-     x′.0 : A (not in scope)
-     x′.1 : B (not in scope)
-     r : R x′.0 x′.1
-     x.0 ≔ x′.0 : A
-     x.1 ≔ x′.1 : B
-     x.2 ≔ (ungel ≔ r) : Gel A B R x′.0 x′.1
+     x.0 : A
+     x.1 : B
+     r : R x.0 x.1
+     x.2 ≔ (ungel ≔ r) : Gel A B R x.0 x.1
      ----------------------------------------------------------------------
-     Br P (Gel A B R) {x′.0} {x′.1} (ungel ≔ r) (f0 x′.0) (f1 x′.1)
+     Br P (Gel A B R) {x.0} {x.1} (ungel ≔ r) (f0 x.0) (f1 x.1)
   
    ￫ info[I0001]
    ￮ axiom h assumed
@@ -1685,28 +1669,19 @@ Splitting a face of a cube variable rebinds the faces of its boundary in the sam
      
      g : {x₀ : A} {x₁ : B} (x₂ : Gel A B R x₀ x₁)
          →⁽ᵖ⁾ Br P (Gel A B R) x₂ (f0 x₀) (f1 x₁)
-     x′.00 : A (not in scope)
-     x′.01 : A (not in scope)
-     x′.02 : Br A x′.00 x′.01 (not in scope)
-     x′.10 : B (not in scope)
-     x′.11 : B (not in scope)
-     x′.12 : Br B x′.10 x′.11 (not in scope)
-     x′.20 : Gel A B R x′.00 x′.10 (not in scope)
-     x′.21 : Gel A B R x′.01 x′.11 (not in scope)
-     r : Br R x′.02 x′.12 (x′.20 .ungel) (x′.21 .ungel)
-     x.00 ≔ x′.00 : A
-     x.01 ≔ x′.01 : A
-     x.02 ≔ x′.02 : Br A x′.00 x′.01
-     x.10 ≔ x′.10 : B
-     x.11 ≔ x′.11 : B
-     x.12 ≔ x′.12 : Br B x′.10 x′.11
-     x.20 ≔ x′.20 : Gel A B R x′.00 x′.10
-     x.21 ≔ x′.21 : Gel A B R x′.01 x′.11
-     x.22 ≔ (_ ≔ r) : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x′.02 x′.12 x′.20 x′.21
+     x.00 : A
+     x.01 : A
+     x.02 : Br A x.00 x.01
+     x.10 : B
+     x.11 : B
+     x.12 : Br B x.10 x.11
+     x.20 : Gel A B R x.00 x.10
+     x.21 : Gel A B R x.01 x.11
+     r : Br R x.02 x.12 (x.20 .ungel) (x.21 .ungel)
+     x.22 ≔ (_ ≔ r) : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x.02 x.12 x.20 x.21
      ----------------------------------------------------------------------
-     P⁽ᵖᵖ⁾ (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) {x′.00} {x′.01} {x′.02} {x′.10} {x′.11}
-       {x′.12} {x′.20} {x′.21} (_ ≔ r) (rel f0 x′.02) (rel f1 x′.12) (g x′.20)
-       (g x′.21)
+     P⁽ᵖᵖ⁾ (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) {x.00} {x.01} {x.02} {x.10} {x.11} {x.12}
+       {x.20} {x.21} (_ ≔ r) (rel f0 x.02) (rel f1 x.12) (g x.20) (g x.21)
   
    ￫ info[I0000]
    ￮ constant bool defined
@@ -1721,27 +1696,62 @@ Splitting a face of a cube variable rebinds the faces of its boundary in the sam
    ￮ hole ?2:
      
      R : bool → bool → Type
-     x′.0 ≔ true. : bool (not in scope)
-     x′.1 : bool (not in scope)
-     s : R true. x′.1
+     x.1 : bool
+     s : R true. x.1
      x.0 ≔ true. : bool
-     x.1 ≔ x′.1 : bool
-     x.2 ≔ (ungel ≔ s) : Gel bool bool R true. x′.1
+     x.2 ≔ (ungel ≔ s) : Gel bool bool R true. x.1
      ----------------------------------------------------------------------
-     Gel bool bool R true. x′.1
+     Gel bool bool R true. x.1
   
    ￫ info[I3003]
    ￮ hole ?3:
      
      R : bool → bool → Type
-     x′.0 ≔ false. : bool (not in scope)
-     x′.1 : bool (not in scope)
-     s : R false. x′.1
+     x.1 : bool
+     s : R false. x.1
      x.0 ≔ false. : bool
-     x.1 ≔ x′.1 : bool
-     x.2 ≔ (ungel ≔ s) : Gel bool bool R false. x′.1
+     x.2 ≔ (ungel ≔ s) : Gel bool bool R false. x.1
      ----------------------------------------------------------------------
-     Gel bool bool R false. x′.1
+     Gel bool bool R false. x.1
+  
+   ￫ info[I0000]
+   ￮ constant shadowed defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?4:
+     
+     x′.0 : A (not in scope)
+     x′.1 : B (not in scope)
+     r : R x′.0 x′.1
+     x′.2 ≔ (ungel ≔ r) : Gel A B R x′.0 x′.1 (not in scope)
+     x ≔ A : Type
+     ----------------------------------------------------------------------
+     Br P (Gel A B R) {x′.0} {x′.1} (ungel ≔ r) (f0 x′.0) (f1 x′.1)
+  
+   ￫ info[I0000]
+   ￮ constant degenerated defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?5:
+     
+     x.00 : A
+     x.01 : A
+     x.02 : Br A x.00 x.01
+     x.10 : B
+     x.11 : B
+     x.12 : Br B x.10 x.11
+     r.0 : R x.00 x.10
+     r.1 : R x.01 x.11
+     r.2 : Br R x.02 x.12 r.0 r.1
+     x.20 ≔ (ungel ≔ r.0) : Gel A B R x.00 x.10
+     x.21 ≔ (ungel ≔ r.1) : Gel A B R x.01 x.11
+     x.22 ≔ (ungel ≔ r.2)
+       : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x.02 x.12 (ungel ≔ r.0) (ungel ≔ r.1)
+     y.0 : let only ⋯ in degenerated._C
+     y.1 : let only ⋯ in degenerated._C
+     y.2 : (let⁽ᵖ⁾ only ⋯ in degenerated._C) y.0 y.1
+     ----------------------------------------------------------------------
+     Type
   
    ￫ error[E3002]
    ￮ file cubegelcube.ny contains open holes
