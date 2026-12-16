@@ -1775,6 +1775,53 @@ Splitting a face of a cube variable rebinds the faces of its boundary in the sam
        {x.20} {x.21} (_ ≔ r) (rel f0 x.02) (rel f1 x.12) (g x.20) (g x.21)
   
    ￫ info[I0000]
+   ￮ constant edge defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?2:
+     
+     g : {x₀ : A} {x₁ : B} (x₂ : Gel A B R x₀ x₁)
+         →⁽ᵖ⁾ Br P (Gel A B R) x₂ (f0 x₀) (f1 x₁)
+     x.00 : A
+     x.10 : B
+     r : R x.00 x.10
+     x.01 : A
+     x.02 : Br A x.00 x.01
+     x.11 : B
+     x.12 : Br B x.10 x.11
+     x.20 ≔ (_ ≔ r) : Gel A B R x.00 x.10
+     x.21 : Gel A B R x.01 x.11
+     x.22 : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x.02 x.12 (_ ≔ r) x.21
+     ----------------------------------------------------------------------
+     P⁽ᵖᵖ⁾ (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) x.22 (rel f0 x.02) (rel f1 x.12)
+       (g {x.00} {x.10} (_ ≔ r)) (g x.21)
+  
+   ￫ info[I0000]
+   ￮ constant edges defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?3:
+     
+     g : {x₀ : A} {x₁ : B} (x₂ : Gel A B R x₀ x₁)
+         →⁽ᵖ⁾ Br P (Gel A B R) x₂ (f0 x₀) (f1 x₁)
+     x.00 : A
+     x.10 : B
+     r0 : R x.00 x.10
+     x.01 : A
+     x.11 : B
+     r1 : R x.01 x.11
+     x.02 : Br A x.00 x.01
+     x.12 : Br B x.10 x.11
+     r2 : Br R x.02 x.12 r0 r1
+     x.20 ≔ (_ ≔ r0) : Gel A B R x.00 x.10
+     x.21 ≔ (_ ≔ r1) : Gel A B R x.01 x.11
+     x.22 ≔ (_ ≔ r2) : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x.02 x.12 (_ ≔ r0) (_ ≔ r1)
+     ----------------------------------------------------------------------
+     P⁽ᵖᵖ⁾ (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) {x.00} {x.01} {x.02} {x.10} {x.11} {x.12}
+       {(_ ≔ r0)} {(_ ≔ r1)} (_ ≔ r2) (rel f0 x.02) (rel f1 x.12)
+       (g {x.00} {x.10} (_ ≔ r0)) (g {x.01} {x.11} (_ ≔ r1))
+  
+   ￫ info[I0000]
    ￮ constant bool defined
   
    ￫ info[I0000]
@@ -1784,7 +1831,7 @@ Splitting a face of a cube variable rebinds the faces of its boundary in the sam
    ￮ constant later defined, containing 2 holes
   
    ￫ info[I3003]
-   ￮ hole ?2:
+   ￮ hole ?4:
      
      R : bool → bool → Type
      x.1 : bool
@@ -1795,7 +1842,7 @@ Splitting a face of a cube variable rebinds the faces of its boundary in the sam
      Gel bool bool R true. x.1
   
    ￫ info[I3003]
-   ￮ hole ?3:
+   ￮ hole ?5:
      
      R : bool → bool → Type
      x.1 : bool
@@ -1809,7 +1856,7 @@ Splitting a face of a cube variable rebinds the faces of its boundary in the sam
    ￮ constant shadowed defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?4:
+   ￮ hole ?6:
      
      x′.0 : A (not in scope)
      x′.1 : B (not in scope)
@@ -1823,7 +1870,7 @@ Splitting a face of a cube variable rebinds the faces of its boundary in the sam
    ￮ constant degenerated defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?5:
+   ￮ hole ?7:
      
      x.00 : A
      x.01 : A

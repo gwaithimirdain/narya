@@ -546,6 +546,30 @@ module Ordered = struct
     | Lock (ctx, _) -> name_of_level ctx i
     | Weaken (ctx, _) -> name_of_level ctx i
 
+  (* The bindings of the cube of variables containing a free variable with a given level, together with the face of that cube that it is, if the cube's variables live at a given mode. *)
+  type _ cube_of_level =
+    | Cube_of_level : ('n, 'dmode Binding.t) CubeOf.t * ('k, 'n) sface -> 'dmode cube_of_level
+
+  let rec cube_of_level : type mode dmode a b.
+      (mode, a, b) t -> dmode Mode.t -> level -> dmode cube_of_level option =
+   fun ctx dmode i ->
+    match ctx with
+    | Emp _ -> None
+    | Snoc (ctx, { bindings; modality; vars = Vars; _ }, _) -> (
+        let here = ref None in
+        CubeOf.miter
+          { it = (fun fa [ x ] -> if Binding.level x = Some i then here := Some (SFace_of fa)) }
+          [ bindings ];
+        match !here with
+        | Some (SFace_of fa) -> (
+            match Mode.compare (Modality.src modality) dmode with
+            | Eq -> Some (Cube_of_level (bindings, fa))
+            | Neq -> None)
+        | None -> cube_of_level ctx dmode i)
+    | Snoc (ctx, { vars = Alias; _ }, _) -> cube_of_level ctx dmode i
+    | Lock (ctx, _) -> cube_of_level ctx dmode i
+    | Weaken (ctx, _) -> cube_of_level ctx dmode i
+
   (* Replace the bindings of some free variables, at a given mode, by given ones, keeping everything else.  The result is not a well-formed context in general, since the new bindings needn't be the variables they replace: it is only for evaluating terms in, to substitute values for those variables. *)
   let rec replace_bindings : type mode dmode a b.
       (mode, a, b) t -> dmode Mode.t -> (level, dmode Binding.t) Hashtbl.t -> (mode, a, b) t =
@@ -888,6 +912,11 @@ let lookup (Permute { perm; ctx; _ }) i = Ordered.lookup ctx (N.perm_apply perm 
 let find_level (Permute { ctx; _ }) x = Ordered.find_level ctx x
 let level_has_fields (Permute { ctx; _ }) x = Ordered.level_has_fields ctx x
 let name_of_level (Permute { ctx; _ }) x = Ordered.name_of_level ctx x
+
+type 'dmode cube_of_level = 'dmode Ordered.cube_of_level =
+  | Cube_of_level : ('n, 'dmode Binding.t) CubeOf.t * ('k, 'n) sface -> 'dmode cube_of_level
+
+let cube_of_level (Permute { ctx; _ }) dmode x = Ordered.cube_of_level ctx dmode x
 
 let replace_bindings (Permute { perm; level; ctx }) dmode tbl =
   Permute { perm; level; ctx = Ordered.replace_bindings ctx dmode tbl }

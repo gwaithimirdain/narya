@@ -38,6 +38,15 @@ echo cube {a} {b} (ungel ≔ r)
 def square (g : rel T (Gel A B R) f0 f1) : Br (rel T (Gel A B R) f0 f1) g g
   ≔ x ⤇ match x.22 [ (r,) ↦ ? ]
 
+{` Only the faces of the cube below the discriminee are rebound; the others stay where they are. `}
+def edge (g : rel T (Gel A B R) f0 f1) : Br (rel T (Gel A B R) f0 f1) g g
+  ≔ x ⤇ match x.20 [ (r,) ↦ ? ]
+
+{` A later split's boundary can contain the tuple that an earlier split rebound a face to. `}
+def edges (g : rel T (Gel A B R) f0 f1) : Br (rel T (Gel A B R) f0 f1) g g
+  ≔ x ⤇ match x.20 [
+  | (r0,) ↦ match x.21 [ (r1,) ↦ match x.22 [ (r2,) ↦ ? ] ]]
+
 {` After such a split, a face of the cube variable that was rebound is let-bound to a face of the new cube, but a match against it still refines. `}
 def bool : Type ≔ data [ true. | false. ]
 

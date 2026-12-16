@@ -650,7 +650,7 @@ end = struct
   (* The pattern-variable display names are carried inside the "annotate" witness (one per variable, in MatchAnnote/MatchAnnotator), so unparse.ml can recover them when displaying a match branch ("about pred"). *)
   and ('mode, 'a) match_motive = [ `Explicit of ('mode, 'a, kinetic) term | `Implicit | `Nondep ]
 
-  (* The boundary of the discriminee of a split that the split rebinds, though it doesn't split it: the faces of the boundary that are free variables in the same cube as the discriminee (see Check.split_boundary_ctx).  These are rebound to the faces of an invisible cube of new variables, which extends the context before the variables for the fields, and whose values on evaluation are those of the given terms of those faces, the others being missing.  Its name, that of the cube variable whose faces it replaces, is for display. *)
+  (* The boundary of the discriminee of a split that the split rebinds, though it doesn't split it: the free faces of the cube variable containing the discriminee that lie strictly below it (see Check.split_boundary_ctx).  These are rebound to the corresponding faces of an invisible cube of new variables, of the same dimension as that cube variable, which extends the context before the variables for the fields, and whose values on evaluation are those of the given terms of those faces, the others being missing.  Its name, that of the cube variable whose faces it replaces, is for display. *)
   and (_, _, _, _, _) split_boundary =
     | No_boundary : ('dom, 'window, 'aw, 'a, 'a) split_boundary
     | Boundary : {

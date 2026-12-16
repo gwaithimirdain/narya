@@ -603,7 +603,7 @@ let free_variable_lookup : type mode a b dom field.
       | _ -> None)
   | _ -> None
 
-(* The context in which to bind the new variables of a split, extended by a cube of new variables for the boundary of its discriminee if necessary (see Term.split_boundary), and the faces of the discriminee and its boundary with those variables substituted.  The faces of the boundary aren't split, since they behave like parameters.  So when they are separate variables, they stay where they are in the context, and the new variables for the fields, whose types mention them, can be inserted after them.  But a cube of variables is a single context entry, so when some of them are faces of the same cube as the discriminee, the new variables for the fields can't be inserted between them and the discriminee, and rebinding would fail.  So we rebind the faces of the boundary that are free variables (see fresh_variable) in the same cube as the discriminee, whether or not they belong to the record type, to the faces of a new cube of variables, which comes before the new variables for the fields; its other faces, including its top face, are missing.  Since the cube being split then moves after the new variables, the types of all the new variables, and the faces of the boundary that the types of the fields mention, must not mention its faces, so we substitute the new variables for them by readback and evaluation.  The new cube is invisible, being bound by nothing that the user wrote, but it is named after the cube it replaces faces of, for display; when the faces it replaces are let-bound to its free faces, it is displayed under their names instead (see Unparse.find_links). *)
+(* The context in which to bind the new variables of a split, extended by a cube of new variables for the boundary of its discriminee if necessary (see Term.split_boundary), and the faces of the discriminee and its boundary with those variables substituted.  The faces of the boundary aren't split, since they behave like parameters.  So when they are separate variables, they stay where they are in the context, and the new variables for the fields, whose types mention them, can be inserted after them.  But a cube of variables is a single context entry, so when the discriminee is a face of a cube variable that isn't a vertex, the new variables for the fields can't be inserted between the discriminee and the faces of its boundary in that cube, and rebinding would fail.  So we rebind the free faces of that cube that lie strictly below the discriminee to the corresponding faces of a new cube of variables, of the same dimension, which comes before the new variables for the fields; its other faces, including its top face, are missing.  (It is an invariant of cube variables that the type of each face depends only on the faces below it in the cube, even through let-bindings of those faces, so no other face of the cube can appear in the type of the discriminee.)  Since the cube being split then moves after the new variables, the types of all the new variables, and the faces of the boundary that the types of the fields mention, must not mention its faces, so we substitute the new variables for them by readback and evaluation.  The new cube is invisible, being bound by nothing that the user wrote, but it is named after the cube it replaces faces of, for display; when the faces it replaces are let-bound to its free faces, it is displayed under their names instead (see Unparse.find_links). *)
 type (_, _, _, _, _, _, _) split_boundary_ctx =
   | Split_boundary_ctx : {
       ctx : ('mode, 'a, 'b2) Ctx.t;
@@ -618,34 +618,27 @@ let split_boundary_ctx : type mode dom window a b bw mn.
     (b, mode, window, dom, bw) plus_lock ->
     level ->
     (mn, dom normal) CubeOf.t ->
-    (level, unit) Hashtbl.t ->
     (level, dom normal) Hashtbl.t ->
     (mode, dom, window, bw, a, b, mn) split_boundary_ctx =
- fun ctx window plus_lock level faces seen new_vals ->
-  (* Cube of only those boundaries that are free variables belonging to the same context cube as the discriminee. *)
-  let any = ref false in
-  let bfree =
-    CubeOf.mmap
-      {
-        map =
-          (fun fa [ nf ] ->
-            match is_id_sface fa with
-            | Some _ -> None
-            | None -> (
-                match fresh_variable window seen nf with
-                | Ok l when fst l = fst level ->
-                    any := true;
-                    Some l
-                | Ok _ | Error _ -> None));
-      }
-      [ faces ] in
-  if not !any then Split_boundary_ctx { ctx; boundary = No_boundary; faces }
+ fun ctx window plus_lock level faces new_vals ->
+  let (Cube_of_level (cube, fa)) =
+    match Ctx.cube_of_level ctx (Modality.src window) level with
+    | Some c -> c
+    | None -> fatal (Anomaly "split discriminee not found in context") in
+  (* The levels of the free faces of the cube strictly below the discriminee, with the bindings to replace them by when substituting. *)
+  let tbl = Hashtbl.create 10 in
+  CubeOf.miter
+    {
+      it =
+        (fun fb [ b ] ->
+          match (is_id_sface fb, Binding.level b) with
+          | None, Some l -> Hashtbl.add tbl l (Binding.unknown ())
+          | _ -> ());
+    }
+    [ CubeOf.subcube fa cube ];
+  if Hashtbl.length tbl = 0 then Split_boundary_ctx { ctx; boundary = No_boundary; faces }
   else
     (* We substitute by evaluating in a copy of the context in which the variables being rebound are let-bound to the new ones, which we specify as we create them, lower faces first. *)
-    let tbl = Hashtbl.create 10 in
-    CubeOf.miter
-      { it = (fun _ [ l ] -> Option.iter (fun l -> Hashtbl.add tbl l (Binding.unknown ())) l) }
-      [ bfree ];
     let lctx = Ctx.lock_to ctx window plus_lock in
     let slctx = Ctx.lock_to (Ctx.replace_bindings ctx (Modality.src window) tbl) window plus_lock in
     let subst_val v = eval_term (Ctx.env slctx) (readback_val lctx v) in
@@ -656,28 +649,38 @@ let split_boundary_ctx : type mode dom window a b bw mn.
       CubeOf.mmap
         {
           map =
-            (fun fa [ nf; l ] ->
-              match is_id_sface fa with
-              | Some _ -> (nf, Binding.missing missing, None)
-              | None -> (
+            (fun _ [ b ] ->
+              match Binding.level b with
+              | Some l when Hashtbl.mem tbl l ->
+                  let nf = Binding.value b in
                   let ty = subst_val (Lazy.force nf.ty) in
-                  match l with
-                  | Some l ->
-                      let lvl = (ylevel, !j) in
-                      j := !j + 1;
-                      let v = { tm = var window lvl ty; ty = Lazy.from_val ty } in
-                      Binding.specify (Hashtbl.find tbl l) None v;
-                      Hashtbl.add new_vals l v;
-                      (v, Binding.make (Some lvl) v, Some (readback_nf lctx nf))
-                  | None ->
-                      ( { tm = subst_val nf.tm; ty = Lazy.from_val ty },
-                        Binding.missing missing,
-                        None )));
+                  let lvl = (ylevel, !j) in
+                  j := !j + 1;
+                  let v = { tm = var window lvl ty; ty = Lazy.from_val ty } in
+                  Binding.specify (Hashtbl.find tbl l) None v;
+                  Hashtbl.add new_vals l v;
+                  (Binding.make (Some lvl) v, Some (readback_nf lctx nf))
+              | _ -> (Binding.missing missing, None));
         }
-        [ faces; bfree ] in
-    let faces = CubeOf.mmap { map = (fun _ [ (nf, _, _) ] -> nf) } [ results ] in
-    let bindings = CubeOf.mmap { map = (fun _ [ (_, b, _) ] -> b) } [ results ] in
-    let tms = CubeOf.mmap { map = (fun _ [ (_, _, t) ] -> t) } [ results ] in
+        [ cube ] in
+    (* The discriminee itself is left alone; its boundary is substituted. *)
+    let faces =
+      CubeOf.mmap
+        {
+          map =
+            (fun fb [ nf ] ->
+              match is_id_sface fb with
+              | Some _ -> nf
+              (* A face of the boundary needn't be neutral, e.g. if an earlier split rebound it to a tuple, so we read it back at its type. *)
+              | None ->
+                  {
+                    tm = eval_term (Ctx.env slctx) (readback_nf lctx nf);
+                    ty = Lazy.from_val (subst_val (Lazy.force nf.ty));
+                  });
+        }
+        [ faces ] in
+    let bindings = CubeOf.mmap { map = (fun _ [ (b, _) ] -> b) } [ results ] in
+    let tms = CubeOf.mmap { map = (fun _ [ (_, t) ] -> t) } [ results ] in
     let name = Ctx.name_of_level ctx level in
     Split_boundary_ctx
       { ctx = Ctx.invis ?name ctx window bindings; boundary = Boundary { name; tms }; faces }
@@ -2966,12 +2969,10 @@ and check_split_var : type mode dom window a c ac b.
            field_labels;
          }) =
     prepare_split ctx window tm labels xs in
-  let seen = Hashtbl.create 10 in
-  Hashtbl.add seen level ();
   let new_vals = Hashtbl.create 10 in
   (* If necessary, we first bind new variables for faces of the boundary in the same cube as the discriminee. *)
   let (Split_boundary_ctx { ctx = bctx; boundary; faces }) =
-    split_boundary_ctx ctx window plus_lock level faces seen new_vals in
+    split_boundary_ctx ctx window plus_lock level faces new_vals in
   (* We bind the new variables, and rebind the discriminee to their tuple. *)
   let (Ext_field_vars { ctx = newctx; values; annotate; comp }) =
     ext_field_vars bctx window env m mn faces Emp xs sfields field_names field_labels in
