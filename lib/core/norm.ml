@@ -722,7 +722,7 @@ and bind_boundary : type mode dom window k m a aw a2.
                 let (SFace_of_plus (_, fa, fb)) = sface_of_plus k_mn fab in
                 match CubeOf.find tms fb with
                 | Some tm -> lazy_eval (act_env akenv (opt_op_of_sface fa)) tm
-                (* The faces that belong to the record type, or that aren't rebound, are missing, so nothing refers to them. *)
+                (* The top face, which is the discriminee itself, and the faces of the boundary that aren't rebound are missing, so nothing refers to them. *)
                 | None -> defer (fun () -> fatal (Anomaly "missing face of split boundary")));
           } in
       Ext { env; plus = k_mn; filter = fw; values = `Lazy values }
