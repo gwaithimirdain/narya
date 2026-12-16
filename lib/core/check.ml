@@ -622,21 +622,23 @@ let split_boundary_ctx : type mode dom window a b bw mn.
     (level, dom normal) Hashtbl.t ->
     (mode, dom, window, bw, a, b, mn) split_boundary_ctx =
  fun ctx window plus_lock level faces seen new_vals ->
-  let is_top : type k. (k, mn) sface -> bool = fun fa -> Option.is_some (is_id_sface fa) in
+  (* Cube of only those boundaries that are free variables belonging to the same context cube as the discriminee. *)
+  let any = ref false in
   let bfree =
     CubeOf.mmap
       {
         map =
           (fun fa [ nf ] ->
-            if is_top fa then None
-            else
-              match fresh_variable window seen nf with
-              | Ok l when fst l = fst level -> Some l
-              | Ok _ | Error _ -> None);
+            match is_id_sface fa with
+            | Some _ -> None
+            | None -> (
+                match fresh_variable window seen nf with
+                | Ok l when fst l = fst level ->
+                    any := true;
+                    Some l
+                | Ok _ | Error _ -> None));
       }
       [ faces ] in
-  let any = ref false in
-  CubeOf.miter { it = (fun _ [ l ] -> if Option.is_some l then any := true) } [ bfree ];
   if not !any then Split_boundary_ctx { ctx; boundary = No_boundary; faces }
   else
     (* We substitute by evaluating in a copy of the context in which the variables being rebound are let-bound to the new ones, which we specify as we create them, lower faces first. *)
@@ -655,19 +657,22 @@ let split_boundary_ctx : type mode dom window a b bw mn.
         {
           map =
             (fun fa [ nf; l ] ->
-              if is_top fa then (nf, Binding.missing missing, None)
-              else
-                let ty = subst_val (Lazy.force nf.ty) in
-                match l with
-                | Some l ->
-                    let lvl = (ylevel, !j) in
-                    j := !j + 1;
-                    let v = { tm = var window lvl ty; ty = Lazy.from_val ty } in
-                    Binding.specify (Hashtbl.find tbl l) None v;
-                    Hashtbl.add new_vals l v;
-                    (v, Binding.make (Some lvl) v, Some (readback_nf lctx nf))
-                | None ->
-                    ({ tm = subst_val nf.tm; ty = Lazy.from_val ty }, Binding.missing missing, None));
+              match is_id_sface fa with
+              | Some _ -> (nf, Binding.missing missing, None)
+              | None -> (
+                  let ty = subst_val (Lazy.force nf.ty) in
+                  match l with
+                  | Some l ->
+                      let lvl = (ylevel, !j) in
+                      j := !j + 1;
+                      let v = { tm = var window lvl ty; ty = Lazy.from_val ty } in
+                      Binding.specify (Hashtbl.find tbl l) None v;
+                      Hashtbl.add new_vals l v;
+                      (v, Binding.make (Some lvl) v, Some (readback_nf lctx nf))
+                  | None ->
+                      ( { tm = subst_val nf.tm; ty = Lazy.from_val ty },
+                        Binding.missing missing,
+                        None )));
         }
         [ faces; bfree ] in
     let faces = CubeOf.mmap { map = (fun _ [ (nf, _, _) ] -> nf) } [ results ] in
