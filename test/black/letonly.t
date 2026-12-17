@@ -198,7 +198,7 @@ Bound variables can be modal.
 
   $ narya -v modal.ny -e 'synth let only B :♭| Type ≔ Type in B'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflector
+   ￮ options set: modal ≔ coreflector
   
    ￫ info[I0000]
    ￮ constant f defined
@@ -434,7 +434,7 @@ Higher variables and substitutions can be modal.
 
   $ narya -v hmodal.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflector
+   ￮ options set: modal ≔ coreflector
   
    ￫ info[I0000]
    ￮ constant f1 defined
@@ -454,7 +454,7 @@ If the modality is discrete, the bound terms it annotates are not raised by the 
 
   $ narya -v hdiscrete.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant f3 defined
@@ -481,7 +481,7 @@ However, a discrete modality doesn't remove the dimension of the type itself.
 
   $ narya -v hdiscrete2.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant eq defined
@@ -521,7 +521,7 @@ In arity zero, a cube variable has no boundary.
 
   $ narya -v arity0.ny -e 'synth let only x : Br A ≔ a2 in x' -e 'synth let⁽ᵖ⁾ only B : Type ≔ Br A and y : B ≔ a2 in y' -e 'def h : Br A . ≔ let only x : Br A ≔ a2 in (? : Br A .)'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (Br) ≔ 0, modal ≔ trivial
+   ￮ options set: parametric p (Br) ≔ 0, modal ≔ trivial
   
    ￫ info[I0001]
    ￮ axiom A assumed
@@ -561,7 +561,7 @@ A let-only can contain lock and key clauses, separated from the other clauses by
 
   $ narya -v locks.ny -e 'synth ((A x ↦ ♭. (let only B :♭| Type ≔ A and lock ♭ and y : B ≔ x in y)) : (A :♭| Type) (x :♭| A) → ♭ A)' -e 'synth ((A ↦ ♭. (z ↦ let only B :♭| Type ≔ A and lock ♭ and y : B ≔ z in y)) : (A :♭| Type) → ♭ (A → A))'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflector
+   ￮ options set: modal ≔ coreflector
   
    ￫ info[I0000]
    ￮ constant ♭ defined
@@ -610,7 +610,7 @@ The variables in the body context are behind its locks.
 
   $ narya -v locks.ny -e 'def h3 (A :♭| Type) (x :♭| A) : ♭ A ≔ ♭. (let only B :♭| Type ≔ A and lock ♭ and y : B ≔ x in (? : B))'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflector
+   ￮ options set: modal ≔ coreflector
   
    ￫ info[I0000]
    ￮ constant ♭ defined
@@ -658,7 +658,7 @@ In the context of a hole, the variables hidden by a lock (or by a key, including
 
   $ narya -v hidden.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflector
+   ￮ options set: modal ≔ coreflector
   
    ￫ info[I0000]
    ￮ constant ♭ defined
@@ -830,7 +830,7 @@ A composite lock can strip locks with variables between and after them.
 
   $ narya -v comonad.ny -e 'def f : (A :♭♭| Type) → ♭ (Type → ♭ (Type → Type)) ≔ A ↦ ♭. (y ↦ ♭. (z ↦ let only B :♭♭| Type ≔ A and lock ♭♭ in B))' -e 'echo (A :♭♭| Type) ↦ (f A : ♭ (Type → ♭ (Type → Type)))' -e 'synth ((A ↦ ♭. (y ↦ ♭. (z ↦ let only B :♭♭| Type ≔ A and lock ♭♭ in B))) : (A :♭♭| Type) → ♭ (Type → ♭ (Type → Type)))' -e 'def g (A :♭♭| Type) : ♭ (Type → ♭ (Type → Type)) ≔ ♭. (y ↦ ♭. (z ↦ let only B :♭♭| Type ≔ (? : Type) and lock ♭♭ in B))'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ comonad
+   ￮ options set: modal ≔ comonad
   
    ￫ info[I0000]
    ￮ constant ♭ defined

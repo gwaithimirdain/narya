@@ -1,6 +1,6 @@
   $ narya -v inconsistency.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ inconsistent local
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ inconsistent local
   
    ￫ info[I0000]
    ￮ constant ∇ defined
@@ -90,7 +90,7 @@ theory, we check the same development under it by deriving a copy that declares 
 
   $ narya -v discrete.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ local (discrete ≔ p)
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ local (discrete ≔ p)
   
    ￫ error[E1709]
    ￮ modality ∇ is not tangible

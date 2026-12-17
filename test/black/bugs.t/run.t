@@ -609,7 +609,7 @@ This bug was in highlighting the whole degeneracy term rather than just its argu
 
   $ narya -v glued-match.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0000]
    ￮ constant eq defined
@@ -706,7 +706,7 @@ compute a type whose boundary was permuted twice.
 
   $ narya -v permuted_field.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0000]
    ￮ constant connectable defined

@@ -82,7 +82,7 @@
 
   $ narya -v multi.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0000]
    ￮ constant bool defined

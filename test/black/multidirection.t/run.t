@@ -3,7 +3,7 @@ Higher observational type theory, with three added directions of parametricity o
 
   $ narya -v mixed.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric c (cr) ≔ 0, parametric d (dr) ≔ 1, parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: parametric c (cr) ≔ 0, parametric d (dr) ≔ 1, parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0001]
    ￮ axiom A assumed

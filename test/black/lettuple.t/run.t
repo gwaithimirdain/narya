@@ -117,7 +117,7 @@ Modal let-binding of tuple patterns
 
   $ narya -v modal.ny -e 'about swap'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -131,7 +131,7 @@ Modal let-binding of tuple patterns
 
   $ narya -v modalholes.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -303,7 +303,7 @@ Modal fields
 
   $ narya -v modalfields.ny -e 'about first' -e 'about join'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -341,7 +341,7 @@ Modal fields
 
   $ narya -v modalfieldholes.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined

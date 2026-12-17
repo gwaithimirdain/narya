@@ -1,6 +1,6 @@
   $ narya -v interchange.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ interchange
+   ￮ options set: modal ≔ interchange
   
    ￫ info[I0000]
    ￮ constant ▹ defined

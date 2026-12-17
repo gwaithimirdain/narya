@@ -393,7 +393,7 @@ Several directions can be added, in any order.
 
   $ narya -v -e 'option parametric p (rel, Br) ≔ 2 and parametric d ≔ 1 and parametric c ≔ 0 axiom A : Type echo Br A echo A⁽ᵈ⁾ echo A⁽ᶜ⁾ echo Id A'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric c ≔ 0, parametric d ≔ 1, parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: parametric c ≔ 0, parametric d ≔ 1, parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0001]
    ￮ axiom A assumed
@@ -413,7 +413,7 @@ Several directions can be added, in any order.
 
   $ narya -v -e 'option parametric d ≔ 1 and parametric p (rel, Br) ≔ 2 and modal ≔ tconn (discrete ≔ d) axiom A : Type echo Br A echo A⁽ᵈ⁾'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric d ≔ 1, parametric p (rel, Br) ≔ 2, modal ≔ tconn (discrete ≔ d)
+   ￮ options set: parametric d ≔ 1, parametric p (rel, Br) ≔ 2, modal ≔ tconn (discrete ≔ d)
   
    ￫ info[I0001]
    ￮ axiom A assumed
@@ -609,7 +609,7 @@ commands.  These don't depend on the type theory, so the options can come after 
   $ printf '%s\n\f\n' 'chdir "."' 'display implicits ≔ off' 'show holes' 'option parametric p (rel, Br) ≔ 2' 'axiom A : Type' 'echo Br A' | narya -proofgeneral | pgfilter | grep -v -e directory -e TESTCASE -e '^  */'
    ￮ display set implicits to off
    ￮ no open holes
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
    ￮ axiom A assumed
   Br A
     : Type⁽ᵖ⁾ A A
@@ -617,9 +617,9 @@ commands.  These don't depend on the type theory, so the options can come after 
 Files imported interactively use the same type theory.
 
   $ printf '%s\n\f\n' 'option parametric p (rel, Br) ≔ 2' 'import "param"' 'echo Br A' | narya -source-only -proofgeneral | pgfilter
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
    ￮ loading file: $TESTCASE_ROOT/param.ny
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
    ￮ axiom A assumed
   Br A
     : Type⁽ᵖ⁾ A A
@@ -631,7 +631,7 @@ In ProofGeneral, the "option" command fixes the type theory at once.  It can't b
 only way to change the type theory is to restart Narya.
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2 and modal ≔ spatial' 'axiom A : Type' 'echo A⁽ᵖ⁾' 'undo 2' | narya -proofgeneral | pgfilter
-   ￮ options set: higher observational type theory, parametric p ≔ 2, modal ≔ spatial
+   ￮ options set: parametric p ≔ 2, modal ≔ spatial
    ￮ axiom A assumed
   A⁽ᵖ⁾
     : Type⁽ᵖ⁾ A A
@@ -640,7 +640,7 @@ only way to change the type theory is to restart Narya.
 So there can't be another "option" command...
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2' 'option modal ≔ spatial' | narya -proofgeneral | pgfilter
-   ￮ options set: higher observational type theory, parametric p ≔ 2, modal ≔ trivial
+   ￮ options set: parametric p ≔ 2, modal ≔ trivial
    1 | option modal ≔ spatial
      ^ 'option' must precede any other command and be unique
   0 6
@@ -660,7 +660,7 @@ with the type theory they fixed, and then there still can't be another one.
   $ printf '%s\n\f\n' 'axiom A : Type' 'undo 1' 'option modal ≔ trivial' 'option modal ≔ trivial' 'axiom A : Type' | narya -proofgeneral | pgfilter
    ￮ axiom A assumed
    ￮ 1 command undone
-   ￮ options set: higher observational type theory, modal ≔ trivial
+   ￮ options set: modal ≔ trivial
    1 | option modal ≔ trivial
      ^ 'option' must precede any other command and be unique
   0 6
@@ -701,7 +701,7 @@ so after one that succeeded the "option" command may still be misplaced.
   A
     : Type
    ￮ 1 command undone
-   ￮ options set: higher observational type theory, modal ≔ trivial
+   ￮ options set: modal ≔ trivial
 
 If it fails, it has no effect, and can be corrected.
 
@@ -710,7 +710,7 @@ If it fails, it has no effect, and can be corrected.
      ^ invalid type theory options:
        external parametricity requires a compatible mode theory, not trivial
   0 6
-   ￮ options set: higher observational type theory, parametric p ≔ 2, modal ≔ trivial
+   ￮ options set: parametric p ≔ 2, modal ≔ trivial
    ￮ axiom A assumed
   A⁽ᵖ⁾
     : Type⁽ᵖ⁾ A A
@@ -720,7 +720,7 @@ If it fails, it has no effect, and can be corrected.
      ^ first clause
      ^ 'option' clause conflict
   52 69
-   ￮ options set: higher observational type theory, parametric d ≔ 2, modal ≔ trivial
+   ￮ options set: parametric d ≔ 2, modal ≔ trivial
    ￮ axiom A assumed
   A⁽ᵈ⁾
     : Type⁽ᵈ⁾ A A
@@ -733,7 +733,7 @@ transparency for a modality the theory doesn't have, or the wrong number of name
      ^ invalid type theory options:
        no generating modality named 'zzz', so it has no transparency
   0 6
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
    ￮ axiom A assumed
 
   $ printf '%s\n\f\n' 'option modal ≔ spatial (modalities ≔ a)' 'option modal ≔ spatial' 'axiom A : Type' | narya -proofgeneral | pgfilter
@@ -741,7 +741,7 @@ transparency for a modality the theory doesn't have, or the wrong number of name
      ^ invalid type theory options:
        wrong number of modality names for spatial mode theory (need 2)
   0 6
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
    ￮ axiom A assumed
 
 A renaming in a failed command doesn't affect the default names.
@@ -751,7 +751,7 @@ A renaming in a failed command doesn't affect the default names.
      ^ invalid type theory options:
        wrong number of modality names for spatial mode theory (need 2)
   0 6
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
    ￮ axiom A assumed
   A
     : Type

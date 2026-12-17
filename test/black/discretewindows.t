@@ -13,7 +13,7 @@ A discrete (nonparametric) modality can be the window of a higher-dimensional ma
 
   $ narya -v prelude.ny -e 'about bfst'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -35,7 +35,7 @@ A discrete (nonparametric) modality can be the window of a higher-dimensional ma
 
   $ narya -v prelude.ny -e 'def hole (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : Br A (fst A B u0) (fst A B u1) ≔ match u2 [ pair. a b ⤇ ? ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -205,7 +205,7 @@ A window that is also pellucid allows recursion.
 
   $ narya -v recursive.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 1, modal ≔ tconn (discrete ≔ p)
+   ￮ options set: parametric p (rel, Br) ≔ 1, modal ≔ tconn (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant List defined
@@ -236,7 +236,7 @@ In arity zero, there are no boundaries.
 
   $ narya -v nullary.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 0, modal ≔ spatial (discrete ≔ p)
+   ￮ options set: parametric p (rel, Br) ≔ 0, modal ≔ spatial (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant prod defined

@@ -814,16 +814,15 @@ module Code = struct
 
   let debug_printing = true
 
-  (* Describe a complete set of type theory options in the syntax of an "option" command, except that higher observational type theory, which is always present, is named explicitly.  The mode theory is always shown, even when it's the default trivial one. *)
+  (* Describe a complete set of type theory options in the syntax of an "option" command.  The mode theory is always shown, even when it's the default trivial one. *)
   let show_options (opts : Options.t) =
     let paren_list xs = if xs = [] then "" else " (" ^ String.concat ", " xs ^ ")" in
     let parametric =
-      String.concat ""
-        (List.map
-           (fun (d : Options.direction) ->
-             Printf.sprintf ", parametric %c%s ≔ %d%s" d.letter (paren_list d.names) d.arity
-               (if d.internal then "" else " (external)"))
-           opts.directions) in
+      List.map
+        (fun (d : Options.direction) ->
+          Printf.sprintf "parametric %c%s ≔ %d%s" d.letter (paren_list d.names) d.arity
+            (if d.internal then "" else " (external)"))
+        opts.directions in
     (* A discrete variant of a mode theory is selected by a "discrete" clause on its base theory. *)
     let letters cs = String.concat " " (List.map (String.make 1) cs) in
     let theory, discrete =
@@ -839,8 +838,9 @@ module Code = struct
       @ List.map
           (fun (m, t) -> Printf.sprintf "transparent %s ≔ %s" m (Modality.string_of_transparency t))
           opts.transparencies in
-    Printf.sprintf "higher observational type theory%s, modal ≔ %s%s" parametric
-      (Theories.to_string theory) (paren_list clauses)
+    String.concat ", "
+      (parametric
+      @ [ Printf.sprintf "modal ≔ %s%s" (Theories.to_string theory) (paren_list clauses) ])
 
   let rec default_text (err : t) : text =
     (* We notice printing errors that occur while formatting this message, and later report them as part of the message. *)

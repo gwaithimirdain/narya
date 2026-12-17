@@ -1,6 +1,6 @@
   $ narya -v box.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflector
+   ￮ options set: modal ≔ coreflector
   
    ￫ info[I0000]
    ￮ constant f defined
@@ -47,7 +47,7 @@
 
   $ narya -v functor.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ functor
+   ￮ options set: modal ≔ functor
   
    ￫ info[I0000]
    ￮ constant ○ defined
@@ -90,7 +90,7 @@
 
   $ narya -v reflector.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ reflector
+   ￮ options set: modal ≔ reflector
   
    ￫ info[I0000]
    ￮ constant ♯ defined
@@ -130,7 +130,7 @@ Unlike the coreflector, the reflector has no counit, so a ♯-locked variable ca
 
   $ narya -v spatial.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant f defined
@@ -214,7 +214,7 @@ counit of ♭, so the match falls back to a non-dependent one.
 
   $ narya -v -e 'option modal ≔ spatial def N : Type ≔ data [ zero. | suc. (_ : N) ]' -e 'def Vec (A : Type) : N → Type ≔ data [ nil. : Vec A zero. | cons. : (n : N) → A → Vec A n → Vec A (suc. n) ]' -e 'def len (n :♭| N) (v : Vec N n) : N ≔ match v [ nil. ↦ zero. | cons. k x w ↦ suc. k ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -260,7 +260,7 @@ But a ♯-annotated variable cannot be matched against, so it cannot refute a br
 
   $ narya -v -e 'option modal ≔ spatial def N : Type ≔ data [ zero. | suc. (_ : N) ]' -e 'def Empty : Type ≔ data [ ]' -e 'def D : Type ≔ data [ c0. | c1. (_ :♯| Empty) ]' -e 'def g (x : D) : N ≔ match x [ c0. ↦ zero. ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -289,7 +289,7 @@ the corresponding locks.
 
   $ narya -v modalfields.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -410,7 +410,7 @@ adjoint.
 
   $ narya -v -e "option modal ≔ spatial def C3 (A :♯| Type) : Type ≔ codata [ (x :♭| _) .fld : ? ]"
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant C3 defined, containing 1 hole
@@ -503,7 +503,7 @@ disappears at dimensions it filters (the reflexivity/parametric direction).
 
   $ narya -v discretefields.ny -e 'echo a2'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -900,7 +900,7 @@ A match inside the component of a modal field, lower or higher.
 
   $ narya -v fieldmatch.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflection
+   ￮ options set: modal ≔ coreflection
   
    ￫ info[I0000]
    ￮ constant W defined
@@ -939,7 +939,7 @@ A match inside the component of a modal field, lower or higher.
 
   $ narya -v higherfieldmatch.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant W defined
@@ -1012,7 +1012,7 @@ adjunction counit.
 
   $ narya -v higherfields.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0001]
    ￮ axiom A assumed
@@ -1145,7 +1145,7 @@ then extended by the self variable, annotated by the left adjoint.
 
   $ narya -v -e "option modal ≔ spatial def √♭ (B :♯| Type) : Type ≔ codata [ (x :♭| _) .root.e : ? ]"
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant √♭ defined, containing 1 hole

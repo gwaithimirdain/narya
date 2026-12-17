@@ -1,6 +1,6 @@
   $ narya -v ambiflection.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ ambiflection
+   ￮ options set: modal ≔ ambiflection
   
    ￫ info[I0000]
    ￮ constant □△ defined
@@ -145,7 +145,7 @@ Under arity 1, using a △□-locked argument filters out the parametric dimensi
 
   $ narya -v discrete_ambiflection.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 1, modal ≔ ambiflection (discrete ≔ p)
+   ￮ options set: parametric p (rel, Br) ≔ 1, modal ≔ ambiflection (discrete ≔ p)
   
    ￫ info[I0001]
    ￮ axiom X assumed

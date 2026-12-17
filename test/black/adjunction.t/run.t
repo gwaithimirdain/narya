@@ -1,6 +1,6 @@
   $ narya -v adjunction.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ adjunction
+   ￮ options set: modal ≔ adjunction
   
    ￫ info[I0000]
    ￮ constant counit defined
@@ -149,7 +149,7 @@ Different keys are different.
 
   $ narya -v discrete_adjunction.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2 (external), modal ≔ adjunction (discrete ≔ p)
+   ￮ options set: parametric p (rel, Br) ≔ 2 (external), modal ≔ adjunction (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant △ defined
