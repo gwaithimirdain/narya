@@ -2470,13 +2470,48 @@ and unparse_ctx_linking : type dom modality mode a b.
           ( (N.zero, n, string * [ `Original | `Renamed ], f) NICubeOf.t,
             (string * [ `Original | `Renamed ], f) Bwv.t )
           Either.t ->
+          (* Whether to display an invisible entry under its own name, which it must have. *)
+          bool ->
           b Names.t * Print.printed_entry Bwd.t * LinkSet.t =
-       fun { plus_lock; vis; bindings; vars = evars } linkable linking varnames ->
+       fun { plus_lock; vis; bindings; vars = evars } linkable linking varnames show ->
         (* First we recurse, unparsing the rest of the context. *)
         let names, result, linked = unparse_ctx_linking names lock vars linkable plen ctx in
         match (evars, vis) with
         (* An invisible alias has neither raw nor checked variables, so there is nothing to display or name. *)
         | Alias, Invis _ -> (names, result, linked)
+        | Vars, Invis { hints; name = Some _ } when show ->
+            (* A named invisible cube that isn't linked (see below) is displayed under its own name made unique, like a visible cube of variables, except that its faces that are missing aren't displayed.  Since the user didn't write its name, it is not in scope. *)
+            let Variables (_, plusdim, xs), names =
+              Names.add names (singleton_variables (CubeOf.dim bindings) (`Anon hints)) in
+            let xnames = Names.add_lock names plus_lock in
+            let modality = Modality.name (plus_lock_modality plus_lock) in
+            let lock = Modality.name lock in
+            let result = ref result in
+            CubeOf.miter
+              {
+                it =
+                  (fun fab [ b ] ->
+                    match b with
+                    | Missing _ -> ()
+                    | Known b ->
+                        let ty = Wrap (unparse xnames b.ty No.Interval.entire No.Interval.entire) in
+                        let tm =
+                          Option.map
+                            (fun t -> Wrap (unparse xnames t No.Interval.entire No.Interval.entire))
+                            b.tm in
+                        let (SFace_of_plus (_, fa, fb)) = sface_of_plus plusdim fab in
+                        let x = NICubeOf.find xs fb in
+                        let x =
+                          match D.compare (cod_sface fa) D.zero with
+                          | Eq -> x
+                          | Neq -> x ^ "." ^ string_of_sface fa in
+                        result :=
+                          Snoc
+                            ( !result,
+                              { var = x; modality; renamed = true; hidden = false; lock; tm; ty } ));
+              }
+              [ bindings ];
+            (names, !result, linked)
         | Vars, Invis { hints; _ } ->
             (* An invisible entry takes no raw variable, so it is not anything the user wrote but an internal device: the self-variable of a datatype's constructors, or a variable of one of the scratch contexts that readback, evaluation of a term context, and bind_some build.  So we display nothing for it.  But it must still take its place in the name context, since the variable indices of everything after it count it, and if a displayed term ever did mention such a variable, that is where its name would come from.  As elsewhere, we treat it as consisting of all nameless variables, using any display hints recorded from their types at readback time. *)
             let _, names =
@@ -2587,10 +2622,11 @@ and unparse_ctx_linking : type dom modality mode a b.
                     | _ -> None);
               }
               [ bindings ] in
-          unparse_entry entry !linkable (Some linking) (Right xs)
-      | Vars, Invis _ ->
-          (* For an invisible variable cube, named or not, we check whether any of its variables, keyed by current De Bruijn level and face, match those that we've noticed so far as linkable.  If so, we collect the saved names of those variables to show these invisible variables with.  (An unnamed one arises from splitting an anonymous cube variable, such as one bound by a constructor pattern "c. (a, b) ⤇".) *)
+          unparse_entry entry !linkable (Some linking) (Right xs) false
+      | Vars, Invis { name; _ } ->
+          (* For an invisible variable cube, named or not, we check whether any of its variables, keyed by current De Bruijn level and face, match those that we've noticed so far as linkable.  If so, we collect the saved names of those variables to show these invisible variables with.  (An unnamed one arises from splitting an anonymous cube variable, such as one bound by a constructor pattern "c. (a, b) ⤇".)  A let-bound face, such as one that a later match has refined, is never mentioned by name in a displayed term, since its value is read back instead, so it needn't be linked: if it isn't, it isn't displayed, since the visible faces that were bound to it are now let-bound to its value instead.  But a free face must be linked, or else displayed under its own name, since the types and values of later variables may mention it. *)
           let newlinked = ref LinkSet.empty in
+          let unlinked_free = ref false in
           let lgth = plen in
           let [ newbindings; varnames ] =
             CubeOf.pmap
@@ -2602,11 +2638,15 @@ and unparse_ctx_linking : type dom modality mode a b.
                     | Some x ->
                         newlinked := LinkSet.add key !newlinked;
                         [ b; x ]
-                    | None -> [ Missing (Anomaly "vanished variable"); ("_ANOMALY", `Renamed) ]);
+                    | None ->
+                        (match b with
+                        | Known { tm = None; _ } -> unlinked_free := true
+                        | Known { tm = Some _; _ } | Missing _ -> ());
+                        [ Missing (Anomaly "vanished variable"); ("_ANOMALY", `Renamed) ]);
               }
               [ bindings ] (Cons (Cons Nil)) in
-          (* If we found any such variables, then we transform from invisible to visible, using their names. *)
-          if not (LinkSet.is_empty !newlinked) then
+          (* If we found any such variables, and every free face is among them, then we transform from invisible to visible, using their names. *)
+          if (not !unlinked_free) && not (LinkSet.is_empty !newlinked) then
             let n = CubeOf.dim bindings in
             let (Wrap (varnames, f)) =
               NICubeOf.NFold.build_left n
@@ -2627,10 +2667,12 @@ and unparse_ctx_linking : type dom modality mode a b.
             let names, result, linked =
               unparse_entry
                 { entry with vis = newvis; bindings = newbindings }
-                linkable None (Left varnames) in
+                linkable None (Left varnames) false in
             (names, result, LinkSet.union !newlinked linked)
-          else (* Otherwise, we stay invisible. *) unparse_entry entry linkable None (Right xs)
-      | _ -> unparse_entry entry linkable None (Right xs))
+          else
+            (* Otherwise, if it has a free face that isn't linked and a name, we display it under its own name; and if not, we stay invisible.  In the first case, the visible faces that are bound to its faces display their values, since we don't record them as linked. *)
+            unparse_entry entry linkable None (Right xs) (!unlinked_free && Option.is_some name)
+      | _ -> unparse_entry entry linkable None (Right xs) false)
 
 (* See the explanation of this function in Core.Reporter. *)
 let () =
