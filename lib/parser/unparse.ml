@@ -2392,20 +2392,8 @@ let rec var_target : type mode b. int -> (mode, b, kinetic) term -> Link.t optio
       var_target (top - comp_dims comp) tm
   | _ -> None
 
-(* Unparse a term context, given a vector of variable names obtained by pre-uniquifying a variable list, and a list of names for the empty context that nevertheless remembers the variables in that vector, as produced by Names.uniquify_vars.  Yields not only the list of unparsed terms/types, but a corresponding list of names that can be used to unparse further objects in that context. *)
-let rec unparse_ctx : type dom modality mode a b.
-    Names.uniquified_vars ->
-    (dom, modality, mode) Modality.t ->
-    (string * [ `Original | `Renamed ], a) Bwv.t ->
-    (mode, a, b) ordered_termctx ->
-    b Names.t * Print.printed_entry Bwd.t =
- fun names lock vars ctx ->
-  let names, result, _ =
-    unparse_ctx_linking names lock vars LinkMap.empty (Termctx.ordered_length ctx) ctx in
-  (names, result)
-
-(* The same, given the linkable variables found to the right of this context (see below) and the number of checked entries in this context, which we use to compute the levels of its entries.  Also returns the keys of the linkable variables that were linked to invisible cubes in this context, and haven't yet been hidden. *)
-and unparse_ctx_linking : type dom modality mode a b.
+(* Unparse a term context, given a vector of variable names obtained by pre-uniquifying a variable list, and a list of names for the empty context that nevertheless remembers the variables in that vector, as produced by Names.uniquify_vars.  Also threads through the linkable variables found to the right of this context (see below) and the number of checked entries in this context, which we use to compute the levels of its entries.  Yields not only the list of unparsed terms/types, but a corresponding list of names that can be used to unparse further objects in that context, and the keys of the linkable variables that were linked to invisible cubes in this context and haven't yet been hidden. *)
+and unparse_ctx : type dom modality mode a b.
     Names.uniquified_vars ->
     (dom, modality, mode) Modality.t ->
     (string * [ `Original | `Renamed ], a) Bwv.t ->
@@ -2419,16 +2407,15 @@ and unparse_ctx_linking : type dom modality mode a b.
   | Lock (ctx, newlock) ->
       let (Comp ll) = Modality.comp lock in
       let names, out, linked =
-        unparse_ctx_linking names
-          (Modality.comp_out (Modality.of_gen newlock) ll)
-          vars linkable len ctx in
+        unparse_ctx names (Modality.comp_out (Modality.of_gen newlock) ll) vars linkable len ctx
+      in
       ( Names.add_lock names (plus_lock_suc (plus_no_lock (Modality.Gen.tgt newlock)) newlock),
         out,
         linked )
   | Weaken (ctx, _) ->
       (* A weakening entry is a variable hidden by a lock or key: it is still in textual scope, so that its name shadows a constant or an earlier variable, but it can't be used and its type isn't available.  So we display it with a placeholder type and a marker. *)
       let (Snoc (vars, (x, orig))) = vars in
-      let names, result, linked = unparse_ctx_linking names lock vars linkable len ctx in
+      let names, result, linked = unparse_ctx names lock vars linkable len ctx in
       let renamed =
         match orig with
         | `Renamed -> true
@@ -2475,7 +2462,7 @@ and unparse_ctx_linking : type dom modality mode a b.
           b Names.t * Print.printed_entry Bwd.t * LinkSet.t =
        fun { plus_lock; vis; bindings; vars = evars } linkable linking varnames show ->
         (* First we recurse, unparsing the rest of the context. *)
-        let names, result, linked = unparse_ctx_linking names lock vars linkable plen ctx in
+        let names, result, linked = unparse_ctx names lock vars linkable plen ctx in
         match (evars, vis) with
         (* An invisible alias has neither raw nor checked variables, so there is nothing to display or name. *)
         | Alias, Invis _ -> (names, result, linked)
@@ -2735,7 +2722,9 @@ let () =
           run @@ fun () ->
           let vars, names = Names.uniquify_vars (hole_vars termctx vars) in
           let mode = Termctx.ordered_mode ctx in
-          let names, ctx = unparse_ctx names (Modality.id mode) (Bwv.permute vars p) ctx in
+          let names, ctx, _ =
+            unparse_ctx names (Modality.id mode) (Bwv.permute vars p) LinkMap.empty
+              (Termctx.ordered_length ctx) ctx in
           let ty = unparse names ty No.Interval.entire No.Interval.entire in
           pp_hole ctx (Wrap ty) mode
       | PModality m -> utf8string (Modality.to_string m)
