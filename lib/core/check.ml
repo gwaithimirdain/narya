@@ -808,6 +808,52 @@ and synth_has_case_tree : type a. a synth -> bool = function
   | ImplicitSApp _
   | Calc _ -> false
 
+(* The locking modality of a field projection without a locking annotation, if its head is a variable or a constant (possibly with a key).  In general we can't know the adjunction of the field until the head synthesizes, and we can't synthesize the head until we know the modality to lock its context by.  But the type of a variable is stored in the context whatever locks lie to its right (they only determine whether, and with what key, it can be used there), and the type of a constant is closed, so we can look up the field in that type without synthesizing anything, and use the left adjoint of its adjunction as if the user had written it.  This is only a guess: synthesizing the head behind that lock, and projecting the field, check everything as usual (a key can change the parameters of the type, but not which record type it is).  So whenever anything goes wrong we return None, and the identity modality is used, which produces the same errors as without this inference. *)
+let rec infer_field_lock : type mode a b.
+    (mode, a, b) Ctx.t ->
+    a synth ->
+    [ `Name of string * int list | `Int of int ] ->
+    mode Modality.src_wrapped option =
+ fun ctx tm fld ->
+  let rec of_ty : type dom. (dom, kinetic) value -> mode Modality.src_wrapped option =
+   fun ty ->
+    match view_term ty with
+    | Neu { head = Failed _; _ } -> None
+    | Neu { value; _ } -> (
+        match force_eval value with
+        | Val (Canonical { canonical = Codata { fields; _ }; _ }) -> (
+            let entry =
+              match fld with
+              | `Name (name, _) -> CodatafieldAbwd.find_string_opt fields name
+              | `Int k -> List.nth_opt (Bwd.to_list fields) k in
+            match entry with
+            | Some (Entry (_, Codatafield (_, adj, _, _))) -> (
+                let left = Modalcell.adj_left adj in
+                match Modal.Mode.compare (Modality.tgt left) (Ctx.mode ctx) with
+                | Eq -> Some (Wrap left)
+                | Neq -> None)
+            | None -> None)
+        | Realize ty -> of_ty ty
+        | _ -> None)
+    | _ -> None in
+  Reporter.discard_errors ~fallback:(fun () -> None) @@ fun () ->
+  match tm with
+  | Var i -> (
+      match Ctx.lookup ctx i with
+      | Found (Lookup { result = `Var _; value; _ }) -> of_ty (Lazy.force value.ty)
+      | Found (Lookup { result = `Field (_, field); value; modality; _ }) ->
+          (* An illusory field-access variable has the type of a (nonmodal) field of its self variable, as in synth. *)
+          of_ty
+            (tyof_field
+               (Modality.id (Modality.src modality))
+               value.tm (Lazy.force value.ty) field (ins_zero D.zero))
+      | Aliased { value; _ } -> of_ty (Lazy.force value.ty))
+  | Const name ->
+      let (Definition { mode; ty; _ }) = Global.find_const name in
+      of_ty (eval_term (Emp (mode, D.zero)) ty)
+  | Key (tm, _) -> infer_field_lock ctx tm.value fld
+  | _ -> None
+
 (* Whether a term that is syntactically synthesizing has all the synthesizing subterms that it needs in order to actually synthesize.  This is used to decide up front, without backtracking, whether to synthesize a term or check it.  It's only syntactic, so a term may of course still fail to synthesize for other reasons, such as a failure in typechecking one of its subterms. *)
 let rec synth_has_synth : type a. a synth -> bool = function
   | Var _ | Const _ | UU _ | Pi _ | InstHigherPi _ | Asc _ | Fail _ -> true
@@ -4747,7 +4793,11 @@ and synth : type mode a b s.
           let WithIns (fld, ins), newty = tyof_field_withname fm lctx etm sty fld in
           (realize status (Field (Kinetic, Modal (fm, plus_lock, stm), fld, ins)), newty) in
         match lock with
-        | None -> synth_field (Modality.id (Ctx.mode ctx))
+        | None -> (
+            (* If the head is a variable or a constant, we can infer the locking modality from its type. *)
+            match infer_field_lock ctx tm.value fld with
+            | Some (Wrap fm) -> synth_field fm
+            | None -> synth_field (Modality.id (Ctx.mode ctx)))
         | Some lockname -> (
             match Modality.of_name_tgt (Ctx.mode ctx) lockname.value with
             | Error e -> modality_fatal "field projection locking annotation" (e :> modality_error)

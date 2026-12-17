@@ -384,13 +384,90 @@ A stuck modal projection prints with its locking annotation.
     : N
   
 
-Projecting a modal field with no annotation is an error.
+When the term being projected is a variable or a constant (possibly keyed), the
+locking annotation can be omitted: it is inferred from the field in its type,
+and then used as if it had been written.
 
-  $ narya modalfields.ny -e "def bad : N ≔ c .fld"
+  $ narya modalfields.ny -e "def p2 : N ≔ c .fld" -e "def p2_test : Id N p2 (suc. zero.) ≔ refl (suc. zero.)" -e "def proj2 (z :♭| C) : N ≔ z .fld" -e "def proj2_test : Id N (proj2 c) (suc. zero.) ≔ refl (suc. zero.)" -e "def pos (z :♭| C) : N ≔ z .0" -e "def let_proj (z :♭| C) : N ≔ let w :♭| C ≔ z in w .fld" -e "def M_tuple2 (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ (a ≔ u2 .a, b ≔ u2 .b)" -e "def C3_comatch2 (u0 u1 : C3) (u2 : Id C3 u0 u1) : Id C3 u0 u1 ≔ [ .a ↦ u2 .a | .b ↦ u2 .b ]" -e "def cube : Id ((z :♭| C) → N) (z ↦ z .fld) (z ↦ z .fld) ≔ z ⤇ z.2 .fld" -e "def cube_face : Id ((z :♭| C) → N) (z ↦ z .fld) (z ↦ z .fld) ≔ z ⤇ let w : Id N (z.0 .fld) (z.1 .fld) ≔ z.2 .fld in w" -e "echo proj2" -e "echo (z ↦ z .fld) : (z :♭| C) → N"
+  proj2
+    : (z :♭| C) → N
+  
+  z ↦ (z :♭| _) .fld
+    : (z :♭| C) → N
+  
+
+A variable that needs a unique key behind the inferred lock gets it as usual.
+
+  $ narya modalfields.ny -e "def ♯_mult2 (A :♯| Type) (x : ♯ (♯ A)) : ♯ A ≔ (♯ ≔ (x .♯ :♭| _) .♯)" -e "echo ♯_mult2"
+  ♯_mult2
+    : (A :♯| Type) (x : ♯ (♯ A)) → ♯ A
+  
+
+But the inferred lock still has to be justified by a key: projecting a modal
+field from a variable that can't be used behind its left adjoint is an error,
+the same one as with an explicit annotation.
+
+  $ narya modalfields.ny -e "def bad (z : C) : N ≔ z .fld"
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def bad (z : C) : N ≔ z .fld
+     ^ use of id variable behind ♭ lock requires a key
+  
+  [1]
+
+  $ narya modalfields.ny -e "def S : Type ≔ sig (a : C, b : Id N (a .fld) (a .fld))"
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def S : Type ≔ sig (a : C, b : Id N (a .fld) (a .fld))
+     ^ use of id variable behind ♭ lock requires a key
+  
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def S : Type ≔ sig (a : C, b : Id N (a .fld) (a .fld))
+     ^ use of id variable behind ♭ lock requires a key
+  
+  [1]
+
+  $ narya modalfields.ny -e "def ♯_counit (A :♯| Type) (x :♭| ♯ A) : A ≔ x .♯"
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def ♯_counit (A :♯| Type) (x :♭| ♯ A) : A ≔ x .♯
+     ^ use of ♯ variable behind ♭♯ lock requires a key
+  
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def ♯_counit (A :♯| Type) (x :♭| ♯ A) : A ≔ x .♯
+     ^ use of ♯ variable behind id lock requires a key
+  
+  [1]
+
+If the type of the variable has no such field, the projection is checked with
+the identity modality, giving the same errors as before.
+
+  $ narya modalfields.ny -e "def bad (n :♭| N) : N ≔ n .fld"
+   ￫ error[E0800]
+   ￭ command-line exec string
+   1 | def bad (n :♭| N) : N ≔ n .fld
+     ^ term n has no field named fld
+  
+  [1]
+
+  $ narya modalfields.ny -e "def bad (z :♭| D) : N ≔ z .fld"
+   ￫ error[E0800]
+   ￭ command-line exec string
+   1 | def bad (z :♭| D) : N ≔ z .fld
+     ^ codata type D has no field named fld
+  
+  [1]
+
+The annotation can't be inferred when the term being projected is anything
+other than a variable or constant, such as another projection.
+
+  $ narya modalfields.ny -e "def ♯_mult3 (A :♯| Type) (x : ♯ (♯ A)) : ♯ A ≔ (♯ ≔ (x .♯) .♯)"
    ￫ error[E1712]
    ￭ command-line exec string
-   1 | def bad : N ≔ c .fld
-     ^ field fld is modal with left adjoint ♭, so projecting it requires a locking annotation such as (_ : ♭ | _) .fld
+   1 | def ♯_mult3 (A :♯| Type) (x : ♯ (♯ A)) : ♯ A ≔ (♯ ≔ (x .♯) .♯)
+     ^ field ♯ is modal with left adjoint ♭, so projecting it from a term other than a variable or constant requires a locking annotation such as (_ : ♭ | _) .♯
   
   [1]
 
@@ -1167,7 +1244,8 @@ then extended by the self variable, annotated by the left adjoint.
   
   [1]
 
-Projecting a modal higher field without the locking annotation is an error.
+The locking annotation of a modal higher field can also be omitted when
+projecting from a variable or constant.
 
   $ narya higherfields.ny -e "echo s2 .root.1"
   (s2 :♭| _) .root
@@ -1185,12 +1263,9 @@ Projecting a modal higher field without the locking annotation is an error.
   a
     : A
   
-   ￫ error[E1712]
-   ￭ command-line exec string
-   1 | echo s2 .root.1
-     ^ field root is modal with left adjoint ♭, so projecting it requires a locking annotation such as (_ : ♭ | _) .root
+  (s2 :♭| _) .root
+    : A
   
-  [1]
 
 "about" on a modal *higher* codatatype displays the field's declaration
 instance ".root.e" with its locking annotation, as for a lower field, and a

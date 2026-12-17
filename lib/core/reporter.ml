@@ -1181,7 +1181,7 @@ module Code = struct
                 field (Modality.to_string expected) (Modality.to_string got)
           | Some expected, None ->
               textf
-                "field %s is modal with left adjoint %s, so projecting it requires a locking annotation such as (_ : %s | _) .%s"
+                "field %s is modal with left adjoint %s, so projecting it from a term other than a variable or constant requires a locking annotation such as (_ : %s | _) .%s"
                 field (Modality.to_string expected) (Modality.to_string expected) field
           | None, Some got ->
               textf "field %s is not modal, but was projected with locking modality %s" field
