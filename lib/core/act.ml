@@ -114,6 +114,23 @@ let act_cube : type mode mu1 mu2 cod a b m n.
           actor.act (CubeOf.find xs fd) fc cell);
     }
 
+(* The same, but acting on each lazy object only when it is forced. *)
+let act_cube_lazy : type mode mu1 mu2 cod a b m n.
+    (mode, cod, a, b) actor ->
+    (n, a) CubeOf.t ->
+    (m, n) deg ->
+    (mode, mu1, mu2, cod) Modalcell.t ->
+    (m, b Lazy.t) CubeOf.t =
+ fun actor xs fa cell ->
+  CubeOf.build (dom_deg fa)
+    {
+      build =
+        (fun fb ->
+          lazy
+            (let (Op (fd, fc)) = deg_sface fa fb in
+             actor.act (CubeOf.find xs fd) fc cell));
+    }
+
 module Act = struct
   (* When acting on a cube of variables that's at least partially split up into ordinary variables, we have a problem if the degeneracy mixes up the dimensions that are ordinary with the dimensions that are cube.  We could get around this by storing an 'insertion' rather than a D.plus in a 'variables', but we wouldn't be able to *use* that usefully anywhere, since there's no way to create a partially-cube variable in syntax.  So instead, if the dimensions get mixed up we just give up the split and make it fully-cube using only the previous top variable.  *)
   let act_variables : type m n. n variables -> (m, n) deg -> m variables =
@@ -474,10 +491,10 @@ module Act = struct
         (* Now we act on the rest of the spine in the ordinary way.  The cell for the head is the one returned by act_apps, which has been prewhiskered by the left adjoints of any modal field projections in the spine. *)
         let Any_deg fa, Wrap hcell, new_base_args = act_apps base_args fa cell in
         let head = act_head head fa hcell in
-        (* And put back on the instantiation, if it's nontrivial.  (It should always be nontrivial unless 's' was the identity degeneracy of D.zero, which should be prevented by short-circuiting.) *)
+        (* And put back on the instantiation, if it's nontrivial.  It can be trivial only if 's' is the identity degeneracy of D.zero, but the cell may still be nontrivial, in which case the base arguments have been acted on by it. *)
         let (Any args) =
           match D.compare_zero (TubeOf.inst new_inst_args) with
-          | Zero -> Any base_args
+          | Zero -> Any new_base_args
           | Pos k -> Any (Snoc (new_base_args, Inst (k, new_inst_args))) in
         (* Since we've normalized the type already, its 'value' can't be a 'Realize'; it must be a Val Canonical or an Unrealized.  In the Canonical case, we act on its instantiation arguments (which should really be the same arguments) in the same way.  We defer this computation, since it forces the type's stored value and rebuilds its instantiation tube, and the acted type's value is frequently never inspected; any dimension errors were already reported by the eager action on the outer instantiation arguments above, which are the same arguments. *)
         let value =
@@ -754,6 +771,7 @@ let gact_ty ?err tm ty s c = short_circuit s c ty (Act.gact_ty ?err tm ty)
 let act_ty ?err tm ty s c = short_circuit s c ty (Act.act_ty ?err tm ty)
 let act_evaluation ev s c = short_circuit s c ev (Act.act_evaluation ev)
 let act_lazy_eval v s c = short_circuit s c v (Act.act_lazy_eval v)
+let act_apps = Act.act_apps
 
 let act_value_cube : type mode mu1 mu2 cod a s m n.
     (a -> (mode, s) value) ->

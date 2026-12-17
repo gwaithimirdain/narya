@@ -1,3 +1,4 @@
+open Bwd
 open Core
 open Origin
 open Parser
@@ -16,15 +17,15 @@ let ranges (content : string) : string list =
     match cmd with
     | Eof ->
         assert (loc = None);
-        List.rev acc
+        Bwd.to_list acc
     | Bof _ ->
         let p, src = Command.Parse.restart_parse p src in
-        go p src (("Bof:" ^ slice loc) :: acc)
+        go p src (Snoc (acc, "Bof:" ^ slice loc))
     | _ ->
         let p, src = Command.Parse.restart_parse p src in
-        go p src (slice loc :: acc) in
+        go p src (Snoc (acc, slice loc)) in
   let p, src = Command.Parse.start_parse (`String { title = None; content } : Asai.Range.source) in
-  go p src []
+  go p src Emp
 
 let () =
   Parser.Lexer.Specials.run @@ fun () ->

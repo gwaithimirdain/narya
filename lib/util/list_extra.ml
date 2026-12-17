@@ -6,6 +6,11 @@ let rec last = function
   | [ x ] -> x
   | _ :: xs -> last xs
 
+let rec last_opt = function
+  | [] -> None
+  | [ x ] -> Some x
+  | _ :: xs -> last_opt xs
+
 (* Split off the last element of a list, if it is nonempty. *)
 let rec split_last = function
   | [] -> None
@@ -24,3 +29,14 @@ let rec insert : type a. int -> a -> a list -> a list =
     match xs with
     | [] -> raise (Invalid_argument "List_extra.insert")
     | y :: xs -> y :: insert (i - 1) x xs
+
+(* Find and remove an element satisfying a predicate. *)
+let rec extract : type a. (a -> bool) -> a list -> a option * a list =
+ fun f -> function
+  | [] -> (None, [])
+  | x :: xs as xxs -> (
+      if f x then (Some x, xs)
+      else
+        match extract f xs with
+        | None, _ -> (None, xxs)
+        | Some y, ys -> (Some y, x :: ys))

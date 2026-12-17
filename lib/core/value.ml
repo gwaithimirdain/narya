@@ -70,6 +70,9 @@ module rec Value : sig
     val specify : 'mode t -> level option -> 'mode Value.normal -> unit
     val delay : 'mode t -> 'mode t
     val force : 'mode t -> unit
+    val missing : Reporter.Code.t -> 'mode t
+    val is_missing : 'mode t -> bool
+    val missing_code : 'mode t -> Reporter.Code.t option
   end
 
   module Ctx_entry : sig
@@ -84,7 +87,7 @@ module rec Value : sig
       | Vis :
           ('dom, 'modality, 'mode, 'b, 'bm, 'm, 'n, 'mn, 'f1, 'f2, 'f, 'fldty) vis_data
           -> ('dom, 'modality, 'mode, 'f, 'mn) visibility
-      | Invis : ('dom, 'modality, 'mode, N.zero, 'n) visibility
+      | Invis : { name : string option } -> ('dom, 'modality, 'mode, N.zero, 'n) visibility
   end
 
   module Ordered_ctx : sig
@@ -338,10 +341,12 @@ end = struct
 
      A binding also carries a mutable "dirt" recording the occurrences in its value of entities being defined (see Recursion).  This applies only to let-bound variables, whose values were typechecked, and to the free variables in the body of a let-only, which inherit the dirt of their bound terms; other free variables are always clean.  It is mutable, separately from the state reference, so that a let-only can set it after creating the bindings.  (Note that bind_some's "specify" installs computed values without computing their dirt; free pattern variables are clean in practice, but this could be revisited along with strict positivity.) *)
   module Binding = struct
+    (* A binding is usually known, either free (with a level) or let-bound (without one).  It can also be temporarily unknown or delayed (see Bindsome and Readback.readback_entry).  Finally, it can be missing: a face of a cube of variables that doesn't exist, such as a face of the invisible cube of new variables that a split binds for the boundary of its discriminee (see Check.split_boundary_ctx) that has nothing to rebind.  A missing binding is neither free nor let-bound: it has no level, value, or dependencies, and accessing its value reports the given error. *)
     type 'mode state =
       | Known of level option * 'mode Value.normal
       | Unknown
       | Delayed of level option * 'mode Value.normal
+      | Missing of Reporter.Code.t
 
     type 'mode t = { state : 'mode state ref; mutable dirt : Recursion.dirt }
 
@@ -350,32 +355,45 @@ end = struct
     let level b =
       match !(b.state) with
       | Known (i, _) -> i
-      | Unknown | Delayed _ -> None
+      | Unknown | Delayed _ | Missing _ -> None
 
     let value b =
       match !(b.state) with
       | Known (_, x) -> x
       | Unknown | Delayed _ -> fatal (Anomaly "Undetermined context variable")
+      | Missing e -> fatal e
 
     let value_opt b =
       match !(b.state) with
       | Known (_, x) -> Some x
-      | Unknown | Delayed _ -> None
+      | Unknown | Delayed _ | Missing _ -> None
 
     let dirt b = b.dirt
     let set_dirt b d = b.dirt <- d
     let unknown () = { state = ref Unknown; dirt = Recursion.clean }
     let specify b i x = b.state := Known (i, x)
-    let delay b = { state = ref (Delayed (level b, value b)); dirt = b.dirt }
+    let missing e = { state = ref (Missing e); dirt = Recursion.clean }
+
+    let missing_code b =
+      match !(b.state) with
+      | Missing e -> Some e
+      | Known _ | Unknown | Delayed _ -> None
+
+    let is_missing b = Option.is_some (missing_code b)
+
+    let delay b =
+      match !(b.state) with
+      | Missing _ -> b
+      | Known _ | Unknown | Delayed _ -> { state = ref (Delayed (level b, value b)); dirt = b.dirt }
 
     let force b =
       match !(b.state) with
-      | Known _ | Unknown -> ()
+      | Known _ | Unknown | Missing _ -> ()
       | Delayed (i, x) -> b.state := Known (i, x)
   end
 
   module Ctx_entry = struct
-    (* A context is a list of "entries".  An (f,n) entry contains f raw variables and an n-dimensional cube of checked variables.  It has two independent aspects.  Its "vars" says how it extends the checked context from 'b to 'bb: either by one cube of variables, or not at all for an alias.  An alias is a cube of let-bound values whose names refer directly to those values, so that a context containing aliases is a substitution from the checked context to the raw one that is not just a weakening.  And its "vis" says whether it is visible to the raw world, with a cube of names (and possibly fields), or invisible.  We allow the "field type" of a visible entry to be anything, so it could be either the terms if they are present, or trivial if not. *)
+    (* A context is a list of "entries".  An (f,n) entry contains f raw variables and an n-dimensional cube of checked variables.  It has two independent aspects.  Its "vars" says how it extends the checked context from 'b to 'bb: either by one cube of variables, or not at all for an alias.  An alias is a cube of let-bound values whose names refer directly to those values, so that a context containing aliases is a substitution from the checked context to the raw one that is not just a weakening.  And its "vis" says whether it is visible to the raw world, with a cube of names (and possibly fields), or invisible.  An invisible entry is usually anonymous, but it can have a name for display, such as the cube of new variables that a split binds for the boundary of its discriminee (see Check.split_boundary_ctx), which is named after the cube variable whose faces they replace.  We allow the "field type" of a visible entry to be anything, so it could be either the terms if they are present, or trivial if not. *)
     type ('dom, 'modality, 'mode, 'f, 'mn, 'b, 'bb) entry = {
       modality : ('dom, 'modality, 'mode) Modality.t;
       bindings : ('mn, 'dom Binding.t) CubeOf.t;
@@ -387,7 +405,7 @@ end = struct
       | Vis :
           ('dom, 'modality, 'mode, 'b, 'bm, 'm, 'n, 'mn, 'f1, 'f2, 'f, 'fldty) vis_data
           -> ('dom, 'modality, 'mode, 'f, 'mn) visibility
-      | Invis : ('dom, 'modality, 'mode, N.zero, 'n) visibility
+      | Invis : { name : string option } -> ('dom, 'modality, 'mode, N.zero, 'n) visibility
   end
 
   (* An ordered context: a context without a permutation of its raw indices.  See Ctx for more explanation.  We define this in a submodule so that it can be included later in Ctx.Ordered. *)
@@ -1040,6 +1058,9 @@ let failed_type : type mode. mode Mode.t -> (mode, kinetic) value =
 (* A failed term whose type is unknown, such as the value of a Failed term. *)
 let failed_untyped : type mode. mode Mode.t -> (mode, kinetic) value =
  fun mode -> failed mode (lazy (failed_type mode))
+
+let failed_normal : type mode. mode Mode.t -> mode normal =
+ fun mode -> { tm = failed_untyped mode; ty = Lazy.from_val (failed_type mode) }
 
 type ('hmode, 'mode) any_apps =
   | Any : ('hmode, 'mode, 'any, live, kinetic) apps -> ('hmode, 'mode) any_apps

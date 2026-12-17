@@ -4,7 +4,13 @@ open Modal
 open Perhaps
 open Tbwd
 open Reporter
+
+(* Allow things in Term to be referred to both qualified and unqualified *)
+module Outer_term = Term
 open Term
+module Term = Outer_term
+
+(* *)
 open Value
 open Env
 open Domvars
@@ -205,6 +211,22 @@ let run_with_definition : type mode a c.
   | Constant (c, mode, _) -> Global.with_definition c mode (`Defined tm) f
   | Meta (m, _) -> Global.with_meta_definition m tm f
 
+(* Entering the component of a modal field moves the status from a context b to its lock by the right adjoint g of the field's adjunction, where the spine inside the new modal field projection lives behind a further lock by the left adjoint f.  So the head and spine so far, which live in b, have to be transported to b locked by gf, along the substitution associated to the adjunction unit 1 ⇒ gf.  (For an ordinary field the unit is an identity and this is a no-op.) *)
+let key_potential : type hm a mode any f g gmode.
+    (mode, f, g, gmode) Modalcell.adjunction ->
+    (hm, a) potential_head ->
+    (hm, mode, any, live, kinetic) apps ->
+    (hm, a) potential_head * (hm, mode, any, live, kinetic) apps =
+ fun (Adjunction { unit; _ }) head args ->
+  if Modalcell.is_id unit then (head, args)
+  else
+    let _, Wrap hcell, args = Act.act_apps args (id_deg D.zero) unit in
+    let head : (hm, a) potential_head =
+      match head with
+      | Constant _ -> head
+      | Meta (meta, env) -> Meta (meta, prekey_env env hcell) in
+    (head, args)
+
 (* A "checkable branch" stores all the information about a branch in a match, both that coming from what the user wrote in the match and what is stored as properties of the datatype.  The constructor's argument types and output are stored together as its function-type "ty" (as in a Value.dataconstr); the argument variables are introduced, and the type indices of this branch read off, by ext_pi at typechecking time.  *)
 type (_, _, _) checkable_branch =
   | Checkable_branch : {
@@ -358,6 +380,96 @@ type (_, _, _, _) letrec_body_ctx =
       ('mode, 'ac, 'bc) Ctx.t * (('mode, 'bc, 's) term -> ('mode, 'b, 's) term)
       -> ('mode, 'ac, 'b, 's) letrec_body_ctx
 
+(* The result of binding the variables of (part of) a tuple pattern in a let-binding (see synth_or_check_let): the context extended by those variables, and the checked version of the pattern. *)
+type (_, _, _, _, _) bound_tuple =
+  | Bound_tuple :
+      ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) Term.tuple_pattern
+      -> ('dom, 'modality, 'mode, 'c, 'b) bound_tuple
+
+(* A field of a record type, as needed while binding a tuple pattern (see bind_let_pattern). *)
+type 'e pattern_field = {
+  entry : 'e;
+  (* Whether the field is modally filtered away at the dimension of the bound term. *)
+  filtered : [ `Filtered | `Present ];
+  (* Whether the field is bound by a labeled component of the pattern. *)
+  taken : [ `Taken | `Available ];
+  (* Whether some earlier field of the record type is filtered away. *)
+  filtered_before : bool;
+}
+
+type (_, _, _, _, _) bound_component =
+  | Bound_component :
+      ('mode, 'c, 'bc) Ctx.t * ('dom, 'modality, 'mode, 'b, 'bc) Term.let_pattern
+      -> ('dom, 'modality, 'mode, 'c, 'b) bound_component
+
+(* A field of a record type, as needed for a split (see prepare_split): its name, the adjunction of its modality (trivial for an ordinary field), and its type, which lives in the record's context locked by the right adjoint and extended by the self variable annotated by the left adjoint. *)
+type (_, _, _) split_field =
+  | Split_field : {
+      fld : D.zero Field.t;
+      adj : ('dom, 'f, 'g, 'gmode) Modalcell.adjunction;
+      fld_plus_lock : ('ca, 'dom, 'g, 'gmode, 'cag) plus_lock;
+      fldty : ('gmode, ('cag, ('f, 'n) dim_entry) snoc, kinetic) term;
+    }
+      -> ('dom, 'ca, 'n) split_field
+
+(* The new variable for a field of a record type in a split, with the adjunction of its modality and its label. *)
+type _ field_var =
+  | Field_var :
+      D.zero Field.t
+      * ('dom, 'f, 'g, 'gmode) Modalcell.adjunction
+      * string option
+      * ('gmode, kinetic) value
+      -> 'dom field_var
+
+(* The context extended by new variables for the fields of a record type in a split (see ext_field_vars): the extended context, the new variables for the fields, and the SplitAnnotate/bcomp data relating the extended raw context to the body. *)
+type (_, _, _, _) ext_field_vars =
+  | Ext_field_vars : {
+      ctx : ('mode, 'ac, 'em) Ctx.t;
+      values : 'dom field_var list;
+      annotate : ('mode, 'annotations, 'mode, 'mode, 'k, 'mode) SplitAnnotate.fwd_t;
+      comp : ('mode, 'k, 'mode, 'e, unit, 'em) Tctx.bcomp;
+    }
+      -> ('mode, 'dom, 'ac, 'e) ext_field_vars
+
+(* The data for a match against a tuple pattern (a "split"), computed from its discriminee and pattern (see prepare_split).  The discriminee is synthesized in the context locked by the window modality, and belongs to a record type evaluated at dimension m, of intrinsic dimension n (nonzero for a Gel-like record type).  Only the discriminee itself is split: its boundary, in all m+n directions, behaves like a parameter of the record type, so the new variables are ordinary (0-dimensional) variables whose types are instantiated at the projections of the boundary.  We store the discriminee and its boundary, the fields of the record type that exist at dimension m (a modal field whose left adjoint filters m disappears, as for a tuple, so it must be omitted from the pattern or given as a dot "."), and the type of the discriminee, which an explicit motive is a type family over; the pattern variables, the permutation of raw indices that makes them refer, in textual order, to the new variables bound in the order of the fields, and their names and the labels to display them with in the order of the fields; and the term of the discriminee as written by the user. *)
+type (_, _, _, _) prepared_split =
+  | Prepared_split : {
+      window : ('dom, 'window, 'mode) Modality.t;
+      plus_lock : ('b, 'mode, 'window, 'dom, 'bw) plus_lock;
+      tm : ('dom, 'bw, kinetic) term;
+      m : 'm D.t;
+      mn : ('m, 'n, 'mn) D.plus;
+      faces : ('mn, 'dom normal) CubeOf.t;
+      env : ('dom, 'm, 'ca) env;
+      sfields : ('dom, 'ca, 'n) split_field list;
+      motive_dom : ('dom, 'bw, kinetic) term Lazy.t;
+      xs : ('a, 'c, 'ac) Raw.Patternvars.t;
+      perm : ('ac, 'ac) N.permute;
+      field_names : string option list;
+      field_labels : string option located list;
+    }
+      -> ('mode, 'a, 'ac, 'b) prepared_split
+
+(* The m-dimensional tuple of the new variables for some fields, given in field order. *)
+let field_tuple : type dom m. m D.t -> dom field_var list -> (dom, kinetic) value =
+ fun m values ->
+  let fields =
+    Bwd_extra.of_list_map
+      (fun (Field_var (fld, adj, lbl, v)) ->
+        Value.StructfieldAbwd.Entry
+          ( fld,
+            Value.Structfield.Lower
+              (adj, ready (Val v), if Option.is_some lbl then `Labeled else `Unlabeled) ))
+      values in
+  Value.Struct { fields; ins = ins_zero m; energy = Kinetic; eta = Eta }
+
+(* The names of the (cube) variables in a list of pattern variables. *)
+let rec patternvar_names : type a c ac. (a, c, ac) Raw.Patternvars.t -> string option list =
+  function
+  | [] -> []
+  | Cube x :: xs -> x :: patternvar_names xs
+  | Boundary _ :: _ -> fatal (Anomaly "boundary variable in tuple pattern")
+
 (* In HOTT mode, the user isn't allowed to define gel-types, so we bail out at typechecking time if we detect one.  But in parametricity mode, and when bootstrapping the definition of glue, we set this flag to true. *)
 let gel_ok = ref false
 
@@ -428,7 +540,7 @@ type (_, _, _, _, _) match_motive =
 let get_window mode = function
   | Some w -> (
       match Modality.of_name_tgt mode w.value with
-      | Error e -> modality_fatal "checking let-in" (e :> modality_error)
+      | Error e -> modality_fatal "checking match" (e :> modality_error)
       | Ok w -> w)
   | None -> Wrap (Modality.id mode)
 
@@ -448,6 +560,144 @@ let refutation_window : type mode a b.
           | _ -> get_window (Ctx.mode ctx) None)
       | Aliased _ -> get_window (Ctx.mode ctx) None)
   | _ -> get_window (Ctx.mode ctx) window_name
+
+(* Whether a value, at the domain mode of the window modality of a match, is a free variable that the match can rebind, as an index or a boundary face of a discriminee: a free variable with no degeneracy, whose use is unkeyed, that isn't already in a table of the variables seen in the same match.  If so, we add it to the table and return its level; otherwise we return the reason it isn't.  Rebinding a variable rebinds what its *unkeyed* uses evaluate to, so a variable whose use is keyed cannot be rebound: the value we would bind is available only at the window's modality, not at the variable's own annotation.  Unkeyed means an identity 2-cell on the variable's own annotation, which here is the window. *)
+let fresh_variable : type dom window mode.
+    (dom, window, mode) Modality.t ->
+    (level, unit) Hashtbl.t ->
+    dom normal ->
+    (level, string) Result.t =
+ fun window seen x ->
+  (* With glued evaluation, a value can be a glued neutral whose stored value unfolds to a free variable, e.g. a transport along a variable that has been refined to reflexivity.  Such a value can be rebound just as well as a bare variable, so we look through the unfolding. *)
+  match view_term x.tm with
+  | Neu { head = Live (Var { level; deg; key }); args = Emp; value; ty = _ } -> (
+      match force_eval value with
+      | Unrealized _ -> (
+          if Option.is_none (is_id_deg deg) then Error "index variable has degeneracy"
+          else
+            match Modalcell.compare key (Modalcell.id window) with
+            | Neq -> Error "index variable is keyed"
+            | Eq ->
+                if Hashtbl.mem seen level then Error "duplicate variable in indices"
+                else (
+                  Hashtbl.add seen level ();
+                  Ok level))
+      | _ -> fatal (Anomaly "local variable bound to a potential term"))
+  | _ -> Error "index is not a free variable"
+
+(* If a value is a free variable of a context, with no degeneracy and whose use is unkeyed, look it up there.  A match or split whose discriminee is a variable let-bound to such a value, such as a face of a cube variable that an earlier split has rebound to a face of a new cube (see split_boundary_ctx), refines that variable instead, just as it would if the let-bound variable were the free one.  Since values are evaluated, this looks through any chain of let-bindings; and as for fresh_variable, it looks through the unfolding of a glued neutral. *)
+let free_variable_lookup : type mode a b dom field.
+    (mode, a, b) Ctx.t -> dom normal -> (mode, b, field) Ctx.Ordered.lookup option =
+ fun ctx x ->
+  match view_term x.tm with
+  | Neu { head = Live (Var { level; deg; key }); args = Emp; value; ty = _ } -> (
+      match (force_eval value, is_id_deg deg) with
+      | Unrealized _, Some _ -> (
+          match Ctx.find_level ctx level with
+          | Some (Lookup { result; value; dirt; insert; modality; plus }) -> (
+              match (Modalcell.compare key (Modalcell.id modality), result) with
+              | Eq, `Var v -> Some (Lookup { result = `Var v; value; dirt; insert; modality; plus })
+              | Eq, `Field _ -> .
+              | Neq, _ -> None)
+          | None -> None)
+      | _ -> None)
+  | _ -> None
+
+(* The context in which to bind the new variables of a split, extended by a cube of new variables for the boundary of its discriminee if necessary (see Term.split_boundary), and the faces of the discriminee and its boundary with those variables substituted.  The faces of the boundary aren't split, since they behave like parameters.  So when they are separate variables, they stay where they are in the context, and the new variables for the fields, whose types mention them, can be inserted after them.  But a cube of variables is a single context entry, so when the discriminee is a face of a cube variable that isn't a vertex, the new variables for the fields can't be inserted between the discriminee and the faces of its boundary in that cube, and rebinding would fail.  So we rebind the free faces of that cube that lie strictly below the discriminee to the corresponding faces of a new cube of variables, of the same dimension, which comes before the new variables for the fields; its other faces, including its top face, are missing.  (It is an invariant of cube variables that the type of each face depends only on the faces below it in the cube, even through let-bindings of those faces, so no other face of the cube can appear in the type of the discriminee.)  Since the cube being split then moves after the new variables, the types of all the new variables, and the faces of the boundary that the types of the fields mention, must not mention its faces, so we substitute the new variables for them by readback and evaluation.  The new cube is invisible, being bound by nothing that the user wrote, but it is named after the cube it replaces faces of, for display; when the faces it replaces are let-bound to its free faces, it is displayed under their names instead (see Unparse.find_links). *)
+type (_, _, _, _, _, _, _) split_boundary_ctx =
+  | Split_boundary_ctx : {
+      ctx : ('mode, 'a, 'b2) Ctx.t;
+      boundary : ('dom, 'window, 'bw, 'b, 'b2) Term.split_boundary;
+      faces : ('mn, 'dom normal) CubeOf.t;
+    }
+      -> ('mode, 'dom, 'window, 'bw, 'a, 'b, 'mn) split_boundary_ctx
+
+let split_boundary_ctx : type mode dom window a b bw mn.
+    (mode, a, b) Ctx.t ->
+    (dom, window, mode) Modality.t ->
+    (b, mode, window, dom, bw) plus_lock ->
+    level ->
+    (mn, dom normal) CubeOf.t ->
+    (level, dom normal) Hashtbl.t ->
+    (mode, dom, window, bw, a, b, mn) split_boundary_ctx =
+ fun ctx window plus_lock level faces new_vals ->
+  let (Cube_of_level (cube, fa)) =
+    match Ctx.cube_of_level ctx (Modality.src window) level with
+    | Some c -> c
+    | None -> fatal (Anomaly "split discriminee not found in context") in
+  (* The levels of the free faces of the cube strictly below the discriminee, with the bindings to replace them by when substituting. *)
+  let tbl = Hashtbl.create 10 in
+  CubeOf.miter
+    {
+      it =
+        (fun fb [ b ] ->
+          match (is_id_sface fb, Binding.level b) with
+          | None, Some l -> Hashtbl.add tbl l (Binding.unknown ())
+          | _ -> ());
+    }
+    [ CubeOf.subcube fa cube ];
+  if Hashtbl.length tbl = 0 then Split_boundary_ctx { ctx; boundary = No_boundary; faces }
+  else
+    (* We substitute by evaluating in a copy of the context in which the variables being rebound are let-bound to the new ones, which we specify as we create them, lower faces first. *)
+    let lctx = Ctx.lock_to ctx window plus_lock in
+    let slctx = Ctx.lock_to (Ctx.replace_bindings ctx (Modality.src window) tbl) window plus_lock in
+    let subst_val v = eval_term (Ctx.env slctx) (readback_val lctx v) in
+    let ylevel = Ctx.level ctx in
+    let j = ref 0 in
+    let [ bindings; tms ] =
+      CubeOf.pmap
+        {
+          map =
+            (fun _ [ b ] ->
+              match Binding.level b with
+              | Some l when Hashtbl.mem tbl l ->
+                  let nf = Binding.value b in
+                  let ty = subst_val (Lazy.force nf.ty) in
+                  let lvl = (ylevel, !j) in
+                  j := !j + 1;
+                  let v = { tm = var window lvl ty; ty = Lazy.from_val ty } in
+                  Binding.specify (Hashtbl.find tbl l) None v;
+                  Hashtbl.add new_vals l v;
+                  [ Binding.make (Some lvl) v; Some (readback_nf lctx nf) ]
+              | _ -> [ Binding.missing (Code.Anomaly "missing face of split boundary"); None ]);
+        }
+        [ cube ] (Cons (Cons Nil)) in
+    (* The discriminee itself is left alone; its boundary is substituted. *)
+    let faces =
+      CubeOf.mmap
+        {
+          map =
+            (fun fb [ nf ] ->
+              match is_id_sface fb with
+              | Some _ -> nf
+              (* A face of the boundary needn't be neutral, e.g. if an earlier split rebound it to a tuple, so we read it back at its type. *)
+              | None ->
+                  {
+                    tm = eval_term (Ctx.env slctx) (readback_nf lctx nf);
+                    ty = Lazy.from_val (subst_val (Lazy.force nf.ty));
+                  });
+        }
+        [ faces ] in
+    let name = Ctx.name_of_level ctx level in
+    Split_boundary_ctx
+      { ctx = Ctx.invis ?name ctx window bindings; boundary = Boundary { name; tms }; faces }
+
+(* Whether the window modality of a match against a variable, if given, is the variable's modal annotation, as it must be for the match to refine.  If not, the match falls back to a non-refining one, whose discriminee is synthesized in the context locked by the window, which succeeds if there is a unique key relating the annotation to the window. *)
+let window_is_annotation : type mode a b dom modality.
+    (mode, a, b) Ctx.t ->
+    string located list located option ->
+    (dom, modality, mode) Modality.t ->
+    bool =
+ fun ctx window_name modality ->
+  match window_name with
+  | None -> true
+  | Some w -> (
+      match Modality.of_name_tgt (Ctx.mode ctx) w.value with
+      | Error e -> modality_fatal "checking match" (e :> modality_error)
+      | Ok (Wrap window) -> (
+          match Modality.compare window modality with
+          | Eq -> true
+          | Neq -> false))
 
 (* Refuting a discriminee is matching against it with no branches, so the window it is refuted under must be one that a match against an empty datatype could use.  The datatype, being empty, is nonrecursive and not single-constructor, so check_window_transparency's condition comes down to this. *)
 let refuting_window : type dom window mode. (dom, window, mode) Modality.t -> bool =
@@ -590,12 +840,17 @@ let missing_constructors : type a b. (Constr.t, a) Abwd.t -> b =
       Mbwd.miter (fun [ (c, _) ] -> mortal (Missing_constructor_in_match c)) [ constrs ];
       fatal (Fatalize "missing_constructors")
 
+(* A component of a tuple or comatch supplied by the user, while checking it: either given, as a term or a dot ".", and not yet assigned to a field, or already taken by a field. *)
+type 'a struct_component = [ `Given of 'a check option | `Taken ]
+
 (* Whether a let-bound value contains a case tree construct, so that it must be bound to a metavariable (see synth_or_check_let).  This is decided syntactically by following exactly the subterms to which checking passes on the status of the term being checked: those of constructs that can be either case trees or ordinary terms, such as the bodies of abstractions, the components of tuples, ascribed terms, and the bodies of let-bindings.  A construct that can only be a case tree, such as a match or comatch, means yes; a construct that checks its subterms as ordinary terms, such as an application or a constructor, means no for that subterm.  It should agree with the checker: if it says no, then checking the value as a kinetic term never encounters a case tree construct.  (If it did, the construct would be treated like any other case tree construct in a kinetic term, i.e. bound to a metavariable of its own with a hint (see kinetic_of_potential), which is correct but not what the user would expect for a let-bound value.) *)
 let rec check_has_case_tree : type a. a check -> bool = function
   | Synth stm -> synth_has_case_tree stm
   | Lam { body; _ } -> check_has_case_tree body.value
   | Struct (Eta, fields) ->
-      Abwd.fold (fun _ (_, tm) found -> found || check_has_case_tree tm.value) fields false
+      Abwd.fold
+        (fun _ (_, tm) found -> found || Option.fold ~none:false ~some:check_has_case_tree tm.value)
+        fields false
   | Struct (Noeta, _) | Empty_co_match | Refute _ | Data _ | Codata _ | Record _ | SelfRecord _ ->
       true
   | Realize tm -> check_has_case_tree tm
@@ -605,9 +860,9 @@ let rec check_has_case_tree : type a. a check -> bool = function
   | Embed _ -> .
 
 and synth_has_case_tree : type a. a synth -> bool = function
-  | Match _ -> true
+  | Match _ | Split _ -> true
   (* The bound values of nested lets are checked separately, as their own let-bindings; only their bodies inherit the status. *)
-  | Let (_, _, _, body) -> check_has_case_tree body.value
+  | Let { body; _ } -> check_has_case_tree body.value
   | Letrec (_, _, body) -> check_has_case_tree body.value
   | Asc (tm, _) -> check_has_case_tree tm.value
   | AscLam (_, _, _, body) -> synth_has_case_tree body.value
@@ -636,7 +891,9 @@ let rec synth_has_synth : type a. a synth -> bool = function
   | HigherPi (_, _, dom, cod) -> synth_has_synth dom.value && synth_has_synth cod.value
   | AscLam (_, _, _, body) -> synth_has_synth body.value
   | App (fn, _, _) -> head_has_synth fn.value
-  | Let (_, _, v, body) -> synth_has_synth v.value && check_has_synth body.value
+  | Let { tm = v; body; _ } -> synth_has_synth v.value && check_has_synth body.value
+  | Split { sort = `Explicit _; _ } -> true
+  | Split { tm; body; _ } -> synth_has_synth tm.value && check_has_synth body.value
   | Letrec (_, _, body) -> check_has_synth body.value
   | Letonly (_, _, body) -> synth_has_synth body.value
   | Act (_, _, Some x) -> check_has_synth x.value
@@ -715,8 +972,8 @@ and check_inner : type mode a b s.
     let severity = Asai.Diagnostic.Error in
     match (tm.value, status) with
     (* A Let is a "synthesizing" term so that it *can* synthesize, but in checking position it checks instead. *)
-    | Synth (Let (x, modality, v, body)), _ ->
-        let clet, Not_some = synth_or_check_let status ctx x modality v body (Some ty) in
+    | Synth (Let { modality; tm = v; pattern = pat; body }), _ ->
+        let clet, Not_some = synth_or_check_let status ctx pat modality v body (Some ty) in
         clet
     | Synth (Letrec (vtys, vs, body)), _ ->
         let clet, Not_some = synth_or_check_letrec status ctx vtys vs body (Some ty) in
@@ -1008,6 +1265,11 @@ and check_inner : type mode a b s.
         check status ctx numeral ty
     | Synth (Match { tm; window; sort = `Implicit; branches; refutables; highers }), Potential _ ->
         check_implicit_match status ctx tm window branches refutables highers ty
+    | Synth (Split { tm; window; labels; xs; body; sort = `Implicit; highers }), Potential _ ->
+        check_split status ctx tm window labels xs body `Implicit highers ty
+    | Synth (Split { tm; window; labels; xs; body; sort = `Nondep; highers }), Potential _ ->
+        check_split status ctx tm window labels xs body `Nondep highers ty
+    (* A match against a tuple pattern with an explicit motive synthesizes, so it is caught by the catch-all for checking synthesizing terms, below. *)
     | Synth (Match { tm; window; sort = `Nondep i; branches; refutables = _; highers }), Potential _
       ->
         let (Wrap window) = get_window (Ctx.mode ctx) window in
@@ -1088,6 +1350,7 @@ and check_inner : type mode a b s.
     (* If we have a term that's not valid outside a case tree, we bind it to a global metavariable. *)
     | Struct (Noeta, _), Kinetic -> kinetic_of_potential ctx tm ty "comatch"
     | Synth (Match _), Kinetic -> kinetic_of_potential ctx tm ty "match"
+    | Synth (Split _), Kinetic -> kinetic_of_potential ctx tm ty "match"
     | Refute _, Kinetic -> kinetic_of_potential ctx tm ty "match"
     | Codata _, Kinetic -> kinetic_of_potential ctx tm ty "codata"
     | SelfRecord _, Kinetic -> kinetic_of_potential ctx tm ty "sig"
@@ -1413,38 +1676,41 @@ and kinetic_of_potential : type mode a b.
   Recursion.record (Recursion.dirt_of_summary (meta_occurrence (Ctx.env ctx) meta) recursion);
   Term.Meta (meta, Kinetic)
 
-and synth_or_check_let : type mode a b s p.
+and synth_or_check_let : type mode a b c s p.
     ?nosynth:Code.t Asai.Diagnostic.t ->
     ?synthed:((mode, kinetic) value -> unit) ->
     (mode, b, s) status ->
     (mode, a, b) Ctx.t ->
-    string option ->
+    (a, c) Raw.let_pattern located ->
     string located list located ->
     a synth located ->
-    a N.suc check located ->
+    c check located ->
     ((mode, kinetic) value, p) Perhaps.t ->
     (mode, b, s) term * ((mode, kinetic) value, p) Perhaps.not =
- fun ?nosynth ?synthed status ctx name premod v body ty ->
+ fun ?nosynth ?synthed status ctx pat premod v body ty ->
   (* A non-recursive let-binding can be modal, but the modality must be tangible. *)
   match Modality.of_name_tgt (Ctx.mode ctx) premod.value with
   | Error e -> modality_fatal "checking let-in" (e :> modality_error)
-  | Ok (Wrap (type dom modality) (modality : (dom, modality, mode) Modality.t)) -> (
+  | Ok (Wrap modality) -> (
       if not (Modality.tangible modality) then fatal (Intangible_modality modality);
-      let (Locked (plus, lctx)) = Ctx.lock ctx modality in
+      let (Locked (plus_lock, lctx)) = Ctx.lock ctx modality in
       (* The bound value is checked in an occurrence-analysis scope, and the occurrences in it are stored as the "dirt" of the new variable's binding, so that references to the variable, e.g. from datatype constructor types, can record the occurrences hiding in its value (see Recursion).  If the bound value (or its ascribed type) fails to typecheck, we record it as Failed and go on to check the body. *)
-      let checked, dirt =
+      let (tm, nf), dirt =
         Recursion.scope @@ fun () ->
-        Reporter.mortalize ~fallback:(fun () -> None) @@ fun () ->
-        Option.some
-        @@
+        (* If checking the term fails, we instead bind the variable to a failed value, so that parts of the body that need to inspect it fail silently, while the others can still be checked. *)
+        Reporter.mortalize ~fallback:(fun () -> (Term.Failed Kinetic, None)) @@ fun () ->
         (* If the bound term contains no case-tree constructs, we check it as an ordinary kinetic term. *)
         if not (synth_has_case_tree v.value) then
           let sv, svty = synth Kinetic lctx v in
           let ev = eval_at (Ctx.env lctx) sv svty in
-          (sv, { tm = ev; ty = Lazy.from_val svty })
+          (sv, Some { tm = ev; ty = Lazy.from_val svty })
         else
           (* Otherwise, we can allow the bound term to be a case tree, i.e. a potential term.  But in a checked "let" expression, the term being bound is a kinetic one, and must be so that its value can be put into the environment when the term is evaluated.  We deal with this by binding a *metavariable* to the bound term and then taking the value of that metavariable as the kinetic term to actually be bound.  *)
-          (* First we make the metavariable. *)
+          (* First we make the metavariable.  We can only give it a name if this is a direct variable let-binding, not a tuple destructuring one. *)
+          let name =
+            match pat.value with
+            | Let_var x -> x.value
+            | Let_blank _ | Let_tuple _ -> None in
           let local = Meta.local_name name in
           let meta =
             Meta.make_def `Let (Ctx.mode lctx) (Ctx.raw_length lctx) (Ctx.tctx lctx) Potential in
@@ -1486,29 +1752,260 @@ and synth_or_check_let : type mode a b s p.
             (* Glued evaluation: we delay evaluating the term until it's needed. *)
             Neu { head; args = Emp; value = lazy_eval (Ctx.env lctx) sv; ty = Lazy.from_val svty }
           in
-          (Term.Meta (meta, Kinetic), { tm; ty = Lazy.from_val svty }) in
-      (* Either way, we end up with a checked term 'v' and a normal form 'nf'.  We use the latter to extend the context.  If it failed, we instead bind the variable to a failed value, so that parts of the body that need to inspect it fail silently, while the others can still be checked. *)
-      let v, newctx =
-        match checked with
-        | Some (v, nf) -> (v, Ctx.ext_let ~dirt ctx modality name nf)
-        | None -> (Term.Failed Kinetic, Ctx.ext_failed_let ctx modality name) in
+          (Term.Meta (meta, Kinetic), Some { tm; ty = Lazy.from_val svty }) in
+      (* For a let-binding of a tuple pattern, the value M is checked exactly as for an ordinary let-binding, and the variables of the pattern are then let-bound to the corresponding projections of its value (iterated, for a nested pattern), in textual order, and the body is checked in the resulting context.  Thus M is checked and evaluated only once, while the context displays each pattern variable with its value, such as "x ≔ M .fst". *)
+      let (Bound_component (type bc) ((newctx, binder) : (mode, c, bc) Ctx.t * _)) =
+        match nf with
+        | Some nf -> bind_let_pattern dirt modality ctx nf pat.value
+        | None -> bind_failed_let_pattern modality ctx pat.value in
+      let total body = Term.Let { modality; plus_lock; tm; binder; body } in
       (* Now we update the status of the original constant being checked *)
-      let status : (mode, (b, (modality, D.zero) dim_entry) snoc, s) status =
+      let status : (mode, bc, s) status =
         match status with
-        | Potential (c, args, hyp) ->
-            Potential (c, args, fun body -> hyp (Let (name, Modal (modality, plus, v), body)))
+        | Potential (c, args, hyp) -> Potential (c, args, fun body -> hyp (total body))
         | Kinetic -> Kinetic in
       (* And synthesize or check the body in the extended context. *)
       Annotate.ctx status newctx body;
       match (ty, body) with
-      | Some ty, _ ->
-          let sbody = check status newctx body ty in
-          (Term.Let (name, Modal (modality, plus, v), sbody), Not_some)
+      | Some ty, _ -> (total (check status newctx body ty), Not_some)
       | None, { value = Synth body; loc } ->
           (* The type of the body is the type of the entire let-binding, so we pass in the ?synthed callback. *)
           let sbody, sbodyty = synth ?synthed status newctx { value = body; loc } in
-          (Term.Let (name, Modal (modality, plus, v), sbody), Not_none sbodyty)
+          (total sbody, Not_none sbodyty)
       | None, _ -> fatal_or nosynth (Nonsynthesizing "let-expression without synthesizing body"))
+
+(* Compile a raw tuple pattern into a checked one. *)
+and bind_let_pattern : type dom modality mode a b c.
+    Recursion.dirt ->
+    (dom, modality, mode) Modality.t ->
+    (mode, a, b) Ctx.t ->
+    dom normal ->
+    (a, c) Raw.let_pattern ->
+    (dom, modality, mode, c, b) bound_component =
+ fun dirt modality ctx btm pat ->
+  match pat with
+  | Let_var x ->
+      let ctx = Ctx.ext_let ~dirt ctx modality x.value btm in
+      Bound_component (ctx, Bind_var x.value)
+  | Let_blank _ -> Bound_component (ctx, Bind_blank)
+  | Let_tuple pat ->
+      let { tm; ty } = btm in
+      let ty = Lazy.force ty in
+      let nonrecord () =
+        let (Locked (_, lctx)) = Ctx.lock ctx modality in
+        mortal ?loc:pat.loc (Tuple_pattern_at_nonrecord (PVal (lctx, ty)));
+        bind_failed_let_patterns modality ctx pat.value in
+      let (Bound_tuple (ctx, binder)) =
+        (* The type of the term being bound must be a record type. *)
+        match view_type ty "bind_let_pattern" with
+        | Canonical (_, Codata { env; fields; eta = Eta; _ }, ins, tyargs) -> (
+            match is_id_ins ins with
+            | Some mn ->
+                (* We mark the fields that get modally filtered away, which can only be bound to a dot "." (but which we don't remove, so that unlabeled components are assigned to them by position, and so that we can give a useful error if the user tries to bind them), those that will get bound by labeled fields supplied by the user (so that they can get skipped over by unlabeled user fields), and those that come after a filtered field (whose unlabeled components are then displayed with their label, since the display omits the filtered field). *)
+                let rec field_in_tuple_pattern : type a c. string -> (a, c) tuple_pattern -> bool =
+                 fun fld pat ->
+                  match pat with
+                  | Tuple_end -> false
+                  | Tuple_component (label, _, rest) ->
+                      Some fld = label.value || field_in_tuple_pattern fld rest
+                  | Tuple_dot (label, _, rest) ->
+                      Some fld = label.value || field_in_tuple_pattern fld rest in
+                let dim = dim_env env in
+                let _, fields =
+                  Bwd.fold_left
+                    (fun (filtered_before, acc)
+                         (Term.CodatafieldAbwd.Entry
+                            (fld, Codatafield (_, Adjunction { left; _ }, _, Lower _)) as e :
+                           (_ * _ * _ * _ * has_eta) Term.CodatafieldAbwd.entry) ->
+                      let (Has_filter filter) = Modality.filter left dim in
+                      let filtered = Option.is_none (Modality.filter_is_trivial dim filter) in
+                      ( filtered_before || filtered,
+                        Bwd.Snoc
+                          ( acc,
+                            {
+                              entry = e;
+                              filtered = (if filtered then `Filtered else `Present);
+                              taken =
+                                (if field_in_tuple_pattern (Field.to_string fld) pat.value then
+                                   `Taken
+                                 else `Available);
+                              filtered_before;
+                            } ) ))
+                    (false, Emp) fields in
+                let fields = Bwd.to_list fields in
+                (* Then we recurse through each component pattern. *)
+                bind_let_patterns dirt modality ctx tm env fields mn tyargs pat
+            | None -> nonrecord ())
+        | _ -> nonrecord () in
+      Bound_component (ctx, Bind_tuple binder)
+
+and bind_let_patterns : type dom modality mode a b c z m n mn.
+    Recursion.dirt ->
+    (dom, modality, mode) Modality.t ->
+    (mode, a, b) Ctx.t ->
+    (dom, kinetic) value ->
+    (dom, m, z) env ->
+    (dom * z * D.zero * n * has_eta) Term.CodatafieldAbwd.entry pattern_field list ->
+    (m, n, mn) D.plus ->
+    (D.zero, mn, mn, dom normal) TubeOf.t ->
+    (a, c) Raw.tuple_pattern located ->
+    (dom, modality, mode, c, b) bound_tuple =
+ fun dirt modality ctx btm env fields mn tyargs pat ->
+  let dim = dim_env env in
+  (* Extract the field to which a component is assigned: the field with its label, if it has one, and otherwise the first remaining field not claimed by any labeled component of the tuple pattern, whether or not it is filtered away. *)
+  let assigned_field (label : string option located) fields =
+    match label.value with
+    | Some name ->
+        List_extra.extract
+          (fun { entry = Term.CodatafieldAbwd.Entry (f, _); _ } -> Field.to_string f = name)
+          fields
+    | None -> List_extra.extract (fun { taken; _ } -> taken = `Available) fields in
+  match pat.value with
+  | Tuple_end ->
+      (* The user gave no more fields.  Thus, any leftover fields in the record must be modally filtered away. *)
+      List.iter
+        (function
+          | { entry = Term.CodatafieldAbwd.Entry (fld, _); filtered = `Present; _ } ->
+              mortal ?loc:pat.loc (Missing_field_in_tuple_pattern (Field.to_string fld))
+          | _ -> ())
+        fields;
+      Bound_tuple (ctx, Bind_end)
+  | Tuple_dot (label, loc, rest) -> (
+      let loc =
+        match label.loc with
+        | Some _ -> label.loc
+        | None -> loc in
+      let rest = locate_opt pat.loc rest in
+      (* A dot binds nothing, but must be assigned to a field that is filtered away. *)
+      match assigned_field label fields with
+      | None, fields ->
+          mortal ?loc (Extra_field_in_tuple_pattern label.value);
+          bind_let_patterns dirt modality ctx btm env fields mn tyargs rest
+      | Some { filtered = `Filtered; _ }, fields ->
+          bind_let_patterns dirt modality ctx btm env fields mn tyargs rest
+      | Some { entry = Entry (field, _); filtered = `Present; _ }, fields ->
+          mortal ?loc (Dot_for_existing_field (Field.to_string field));
+          bind_let_patterns dirt modality ctx btm env fields mn tyargs rest)
+  | Tuple_component (label, comp, rest) -> (
+      let loc =
+        match (label.loc, comp) with
+        | Some _, _ -> label.loc
+        | None, Let_var x -> x.loc
+        | None, Let_blank loc -> loc
+        | None, Let_tuple p -> p.loc in
+      (* If this component can't be assigned a field, we report that and bind it to a failed value, going on with the rest of the pattern and the remaining fields. *)
+      let failed_component fields =
+        let (Bound_component (ctx, component)) = bind_failed_let_pattern modality ctx comp in
+        let (Bound_tuple (ctx, rest)) =
+          bind_let_patterns dirt modality ctx btm env fields mn tyargs (locate_opt pat.loc rest)
+        in
+        Bound_tuple (ctx, bind_failed_field label modality component rest) in
+      match assigned_field label fields with
+      | None, fields ->
+          mortal ?loc (Extra_field_in_tuple_pattern label.value);
+          failed_component fields
+      | ( Some
+            {
+              entry = Entry (field, Codatafield (_, Adjunction { left; _ }, _, _));
+              filtered = `Filtered;
+              _;
+            },
+          fields ) -> (
+          match label.value with
+          | Some _ ->
+              mortal ?loc (Extra_filtered_field_in_tuple (`Labeled, field, left));
+              failed_component fields
+          | None ->
+              (* An unlabeled component assigned by position to a filtered field should have been a dot.  We report that, but then assign it to the following fields, as it was probably intended for one of them. *)
+              mortal ?loc (Extra_filtered_field_in_tuple (`Unlabeled, field, left));
+              bind_let_patterns dirt modality ctx btm env fields mn tyargs pat)
+      | ( Some
+            {
+              entry =
+                Entry
+                  ( field,
+                    Codatafield
+                      (_, (Adjunction { left; right; unit; _ } as adj), plus_lock, Lower fldty) );
+              filtered = `Present;
+              filtered_before;
+              _;
+            },
+          fields ) ->
+          let mode = Modality.src right in
+          (* The component for an ordinary field is just the projection, but for a modal field with adjunction F ⊣ G it lives behind the lock by G, and is the projection with F of the value transported along the unit of the adjunction.  Its type is also that of the corresponding component of a tuple, as in check_field. *)
+          let ty =
+            Reporter.mortalize ~fallback:(fun () -> failed_type mode) @@ fun () ->
+            tyof_lower_codatafield (self_values adj btm tyargs) (self_tyargs adj tyargs) field adj
+              plus_lock fldty env dim mn ~key:`Nokey in
+          let ty = Lazy.from_val ty in
+          let tm =
+            Reporter.mortalize ~fallback:(fun () -> failed mode ty) @@ fun () ->
+            field_term left (act_value btm (id_deg D.zero) unit) field (ins_zero dim) in
+          (* The variables are let-bound with the modality of the value composed with the right adjoint of the field's adjunction. *)
+          let (Comp comp_right) = Modality.comp right in
+          let cmodality = Modality.comp_out modality comp_right in
+          (* As for a tuple, an unlabeled component after a filtered field is displayed with its label, since the display omits the filtered field. *)
+          let label =
+            match label.value with
+            | None when not filtered_before -> `Unlabeled
+            | _ -> `Labeled in
+          let (Bound_component (ctx, component)) =
+            bind_let_pattern dirt cmodality ctx { tm; ty } comp in
+          let (Bound_tuple (ctx, rest)) =
+            bind_let_patterns dirt modality ctx btm env fields mn tyargs (locate_opt pat.loc rest)
+          in
+          Bound_tuple
+            ( ctx,
+              Bind_field
+                { label; adj; field = `Field field; dim; comp = comp_right; component; rest } ))
+
+(* In the case of a failed term, we have to extend the context by a bunch of variables with failed types, corresponding to all the variables bound in the pattern.  This requires recursing through the pattern again. *)
+and bind_failed_let_pattern : type dom modality mode a b c.
+    (dom, modality, mode) Modality.t ->
+    (mode, a, b) Ctx.t ->
+    (a, c) Raw.let_pattern ->
+    (dom, modality, mode, c, b) bound_component =
+ fun modality ctx pat ->
+  match pat with
+  | Let_var x ->
+      let ctx = Ctx.ext_failed_let ctx modality x.value in
+      Bound_component (ctx, Bind_var x.value)
+  | Let_blank _ -> Bound_component (ctx, Bind_blank)
+  | Let_tuple pat ->
+      let (Bound_tuple (ctx, binder)) = bind_failed_let_patterns modality ctx pat.value in
+      Bound_component (ctx, Bind_tuple binder)
+
+and bind_failed_field : type dom modality mode a b c.
+    string option located ->
+    (dom, modality, mode) Modality.t ->
+    (dom, modality, mode, a, b) Term.let_pattern ->
+    (dom, modality, mode, b, c) Term.tuple_pattern ->
+    (dom, modality, mode, a, c) Term.tuple_pattern =
+ fun name modality component rest ->
+  Bind_field
+    {
+      label = (if Option.is_some name.value then `Labeled else `Unlabeled);
+      adj = Modalcell.id_adjunction (Modality.src modality);
+      field = `Failed name.value;
+      dim = D.zero;
+      comp = Modality.comp_id modality;
+      component;
+      rest;
+    }
+
+and bind_failed_let_patterns : type dom modality mode a b c.
+    (dom, modality, mode) Modality.t ->
+    (mode, a, b) Ctx.t ->
+    (a, c) Raw.tuple_pattern ->
+    (dom, modality, mode, c, b) bound_tuple =
+ fun modality ctx pat ->
+  match pat with
+  | Tuple_end -> Bound_tuple (ctx, Bind_end)
+  | Tuple_component (name, comp, rest) ->
+      let (Bound_component (ctx, component)) = bind_failed_let_pattern modality ctx comp in
+      let (Bound_tuple (ctx, rest)) = bind_failed_let_patterns modality ctx rest in
+      Bound_tuple (ctx, bind_failed_field name modality component rest)
+  | Tuple_dot (_, _, rest) -> bind_failed_let_patterns modality ctx rest
 
 and synth_or_check_letrec : type mode a b c ac s p.
     ?nosynth:Code.t Asai.Diagnostic.t ->
@@ -1658,7 +2155,16 @@ and letrec_body_ctx : type mode a b c ac b' s.
       let (Letrec_body_ctx (bodyctx, wrap)) = letrec_body_ctx env newctx ac newplus metas in
       let v = weaken_gen (plus_no_lock mode) (Meta (meta, Kinetic)) plus in
       Letrec_body_ctx
-        (bodyctx, fun body -> Let (name, Modal (modality, plus_no_lock mode, v), wrap body))
+        ( bodyctx,
+          fun body ->
+            Let
+              {
+                modality;
+                plus_lock = plus_no_lock mode;
+                tm = v;
+                binder = Bind_var name;
+                body = wrap body;
+              } )
 
 (* A let-only is checked with all its parts kinetic: the bound terms, and the body, which must synthesize.  We check its clauses to get an environment of their values in the ambient context, of the dimension k given by the user, and a context of free variables for the body, which doesn't extend the ambient one.  The type of the body is then transported to the ambient context by reading it back and evaluating it, at that dimension, in that environment. *)
 and synth_letonly : type mode a b k e.
@@ -1880,31 +2386,20 @@ and check_implicit_match : type mode a b.
       let fallback reason arg =
         emit ?loc (Matching_wont_refine (reason, Some arg));
         fallback () in
-      match Ctx.lookup ctx ix with
-      (* An alias isn't a variable, so it can't be matched against. *)
-      | Aliased _ -> plain_fallback ()
-      | Found (Lookup { result; value = { tm = _; ty = varty }; dirt; modality; insert; plus }) -> (
-          (* This is a use of the variable, so we record its dirt in any active occurrence-analysis scope. *)
-          Recursion.record dirt;
-          let (Plus_with_locks (comp, locks)) = plus in
-          let lock = Locks.cod locks in
-          (* For a variable match, the variable cannot be locked. *)
-          match (comp, locks) with
-          | Suc _, Suc _ -> fallback "discriminee is locked" (PModality lock)
-          | Zero, Zero _ -> (
-              (* The modal annotation on the variable must match the window modality *if* that was given. *)
-              (match window_name with
-              | None -> ()
-              | Some w -> (
-                  match Modality.of_name_tgt (Ctx.mode ctx) w.value with
-                  | Error e -> modality_fatal "checking let-in" (e :> modality_error)
-                  | Ok (Wrap window) -> (
-                      match Modality.compare window modality with
-                      | Eq -> ()
-                      | Neq ->
-                          fatal
-                            (Modality_mismatch (`User, "checking implicit match", window, modality))
-                      )));
+      let var_match :
+          (mode, b, level * D.zero Field.t) Ctx.Ordered.lookup -> (mode, b, potential) term =
+       fun (Lookup { result; value = { tm = _; ty = varty }; dirt = _; modality; insert; plus }) ->
+        let (Plus_with_locks (comp, locks)) = plus in
+        let lock = Locks.cod locks in
+        (* For a variable match, the variable cannot be locked. *)
+        match (comp, locks) with
+        | Suc _, Suc _ -> fallback "discriminee is locked" (PModality lock)
+        | Zero, Zero _ -> (
+            if
+              (* For a variable match, the window modality, if given, must be the variable's modal annotation. *)
+              not (window_is_annotation ctx window_name modality)
+            then fallback "window modality isn't discriminee's annotation" (PModality modality)
+            else
               let (Locked (plus, lctx)) = Ctx.lock ctx modality in
               let iplus = plus_with_locks_of_plus_lock plus in
               (* For a variable match, the variable must not be let-bound to a value or be a field access variable. *)
@@ -1921,7 +2416,24 @@ and check_implicit_match : type mode a b.
                       Annotate.ty lctx (Lazy.force varty);
                       Annotate.tm lctx (Term.Var index));
                   check_var_match status ctx level index (Lazy.force varty) modality plus brs
-                    refutables highers motive loc)))
+                    refutables highers motive loc) in
+      match Ctx.lookup ctx ix with
+      (* An alias isn't a variable, so it can only be matched against if its value is one. *)
+      | Aliased { value; dirt; _ } -> (
+          Recursion.record dirt;
+          match free_variable_lookup ctx value with
+          | Some found -> var_match found
+          | None -> plain_fallback ())
+      | Found (Lookup { result; value; dirt; _ } as found) -> (
+          (* This is a use of the variable, so we record its dirt in any active occurrence-analysis scope. *)
+          Recursion.record dirt;
+          (* A variable let-bound to a free variable is matched like that variable. *)
+          match result with
+          | `Var (None, _) -> (
+              match free_variable_lookup ctx value with
+              | Some free -> var_match free
+              | None -> var_match found)
+          | `Var (Some _, _) | `Field _ -> var_match found))
   | _ -> fallback ()
 
 (* This subroutine iterates through the branches of a non-refining match, checking them all in an appropriate context against the same motive.  Since a non-dependent match might be either checking or synthesizing, the motive can be obtained in two ways, either supplied by the caller directly, or deduced from a branch whose body synthesizes.  We abstract away from this variation by having the caller of this subroutine supply a callback (of type match_motive) that computes a motive from the list of merged branches (see merge_branches).  Since in the process it might also try synthesizing one or more of the branches, it has to also return a list of errors, a list of already-typechecked branches, and the list of branches remaining to check.  Moreover, in the case of a dependent match when the *user* has specified a dependent motive, that motive has to be specialized differently in each branch; we abstract away from that by having the callback return an abstract type which another callback can specialize in each branch. *)
@@ -2018,10 +2530,7 @@ and check_match_branches : type dom window mode a b bm.
                       branches |> Constr.Map.add constr Term.Failed_branch))
           branches check_branches in
       (* Finally, we check that all the abstractions used the correct symbol ↦ or ⤇ *)
-      List.iter
-        (fun b ->
-          if not !(b.value) then mortal ?loc:b.loc (Zero_dimensional_cube_abstraction "match"))
-        highers;
+      check_highers highers;
       let display =
         match synthed_type with
         | None -> None
@@ -2288,33 +2797,11 @@ and check_var_match : type dom modality mode a b bm.
       let seen = Hashtbl.create 10 in
       let exception Wont_refine of string * printable option in
       let is_fresh (x : dom normal) =
-        (* With glued evaluation, an index can be a glued neutral whose stored value unfolds to a free variable, e.g. a transport along a variable that has been refined to reflexivity.  Such an index refines just as well as a bare variable, so we look through the unfolding. *)
-        match view_term x.tm with
-        | Neu { head = Live (Var { level; deg; key }); args = Emp; value; ty = _ } -> (
-            match force_eval value with
-            | Unrealized _ ->
-                (if Option.is_none (is_id_deg deg) then
-                   let (Locked (_, lctx)) = Ctx.lock ctx window in
-                   raise_notrace
-                     (Wont_refine ("index variable has degeneracy", Some (PNormal (lctx, x)))));
-                (* Rebinding a variable rebinds what its *unkeyed* uses evaluate to, so an index variable whose use is keyed cannot be rebound: the value we would bind is available only at the window's modality, not at the variable's own annotation.  Unkeyed means an identity 2-cell on the variable's own annotation, which for an index is the match's window. *)
-                (match Modalcell.compare key (Modalcell.id window) with
-                | Eq -> ()
-                | Neq ->
-                    let (Locked (_, lctx)) = Ctx.lock ctx window in
-                    raise_notrace
-                      (Wont_refine ("index variable is keyed", Some (PNormal (lctx, x)))));
-                (if Hashtbl.mem seen level then
-                   let (Locked (_, lctx)) = Ctx.lock ctx window in
-                   raise_notrace
-                     (Wont_refine ("duplicate variable in indices", Some (PNormal (lctx, x)))));
-                Hashtbl.add seen level ();
-                level
-            | _ -> fatal (Anomaly "local variable bound to a potential term"))
-        | _ ->
+        match fresh_variable window seen x with
+        | Ok level -> level
+        | Error msg ->
             let (Locked (_, lctx)) = Ctx.lock ctx window in
-            raise_notrace (Wont_refine ("index is not a free variable", Some (PNormal (lctx, x))))
-      in
+            raise_notrace (Wont_refine (msg, Some (PNormal (lctx, x)))) in
       match
         try
           (* Check the indices and instantiations, as descibed above. *)
@@ -2514,10 +3001,7 @@ and check_var_match : type dom modality mode a b bm.
                                       branches |> Constr.Map.add constr Term.Failed_branch))))
                   | _ -> fatal (Anomaly "created datatype is not a datatype with all its indices"))
               Constr.Map.empty user_branches in
-          List.iter
-            (fun b ->
-              if not !(b.value) then mortal ?loc:b.loc (Zero_dimensional_cube_abstraction "match"))
-            highers;
+          check_highers highers;
           (* A variable match refines the context in each branch rather than applying a motive, so there is no motive to store, but we record that it is implicitly dependent. *)
           Match
             {
@@ -2533,6 +3017,444 @@ and check_var_match : type dom modality mode a b bm.
       let (Locked (_, lctx)) = Ctx.lock ctx window in
       fatal ?loc (Matching_on_nondatatype (PVal (lctx, varty)))
 
+(* Check a match against a tuple pattern, "match x [ (a, b) ↦ body ]".  Like a match against a datatype with one constructor whose arguments are the fields, it binds a new free variable for each field.  But unlike a match against a higher-dimensional datatype, a split of a higher-dimensional discriminee doesn't split its boundary, which behaves like a parameter of the record type rather than an index: the new variables are still ordinary variables, whose types are instantiated at the projections of the boundary.  So a split is always zero-dimensional, and never makes a ⤇ valid (see check_highers).  It refines under the same conditions as a match against a datatype (see check_implicit_match): if the discriminee x is an unlocked free variable, not let-bound or a record field, with the window modality (if given) being its annotation, we split it into its fields (see check_split_var).  Otherwise, nothing is refined: the body is checked against the same goal, with the new variables unrelated to the discriminee, as for a match against a datatype with a discriminee that isn't a variable.  In this case we emit a hint (unless the match was explicitly non-dependent), since the user may have expected the variables to be the fields of the discriminee, as they are in a let-binding of a tuple pattern. *)
+and check_split : type mode a c ac b.
+    (mode, b, potential) status ->
+    (mode, a, b) Ctx.t ->
+    a synth located ->
+    string located list located option ->
+    (string option located * [ `Var | `Dot ]) list ->
+    (a, c, ac) Raw.Patternvars.t located ->
+    ac check located ->
+    [ `Implicit | `Nondep ] ->
+    bool ref located list ->
+    (mode, kinetic) value ->
+    (mode, b, potential) term =
+ fun status ctx tm window labels xs body sort highers motive ->
+  let unrefined reason =
+    Option.iter (emit ?loc:tm.loc) reason;
+    let (Wrap window) = get_window (Ctx.mode ctx) window in
+    let prepared = prepare_split ctx window tm labels xs in
+    let ctm, Not_some = check_or_synth_split_unrefined status ctx body prepared (Some motive) in
+    ctm in
+  let wont_refine reason = unrefined (Some (Split_wont_refine reason)) in
+  let result =
+    match (tm.value, sort) with
+    | _, `Nondep -> unrefined None
+    | Var ix, `Implicit -> (
+        let var_split :
+            (mode, b, level * D.zero Field.t) Ctx.Ordered.lookup -> (mode, b, potential) term =
+         fun (Lookup { result; modality; plus = Plus_with_locks (comp, locks); _ }) ->
+          match (comp, locks, result) with
+          | Suc _, Suc _, _ -> wont_refine "discriminee is locked"
+          (* The window of the split is the annotation of the variable, so the window modality, if given, must be that annotation. *)
+          | Zero, Zero _, _ when not (window_is_annotation ctx window modality) ->
+              wont_refine "window modality isn't discriminee's annotation"
+          | Zero, Zero _, `Field _ -> wont_refine "discriminee is record field"
+          | Zero, Zero _, `Var (None, _) -> wont_refine "discriminee is let-bound"
+          | Zero, Zero _, `Var (Some level, _) ->
+              check_split_var status ctx tm modality level labels xs body motive in
+        (* As for a match, a variable let-bound to a free variable is split like that variable (see free_variable_lookup). *)
+        match Ctx.lookup ctx ix with
+        | Aliased { value; _ } -> (
+            match free_variable_lookup ctx value with
+            | Some found -> var_split found
+            | None -> wont_refine "discriminee is let-bound")
+        | Found (Lookup { result = `Var (None, _); value; _ } as found) -> (
+            match free_variable_lookup ctx value with
+            | Some free -> var_split free
+            | None -> var_split found)
+        | Found found -> var_split found)
+    | _, `Implicit -> wont_refine "discriminee is not a variable" in
+  check_highers highers;
+  result
+
+(* Split a free variable belonging to a record type, which has passed the conditions in check_split, rebinding it to the tuple of the new variables, which replaces it everywhere, so that further matches against those variables can refine the context and the goal.  The faces of its boundary aren't split, but if they are faces of the same cube variable as the discriminee they may have to be rebound to new variables (see split_boundary_ctx).  The fields can be arbitrary. *)
+and check_split_var : type mode dom window a c ac b.
+    (mode, b, potential) status ->
+    (mode, a, b) Ctx.t ->
+    a synth located ->
+    (dom, window, mode) Modality.t ->
+    level ->
+    (string option located * [ `Var | `Dot ]) list ->
+    (a, c, ac) Raw.Patternvars.t located ->
+    ac check located ->
+    (mode, kinetic) value ->
+    (mode, b, potential) term =
+ fun status ctx tm window level labels xs body motive ->
+  let (Prepared_split
+         {
+           window;
+           plus_lock;
+           tm = ctm;
+           m;
+           mn;
+           faces;
+           env;
+           sfields;
+           motive_dom = _;
+           xs;
+           perm;
+           field_names;
+           field_labels;
+         }) =
+    prepare_split ctx window tm labels xs in
+  let new_vals = Hashtbl.create 10 in
+  (* If necessary, we first bind new variables for faces of the boundary in the same cube as the discriminee. *)
+  let (Split_boundary_ctx { ctx = bctx; boundary; faces }) =
+    split_boundary_ctx ctx window plus_lock level faces new_vals in
+  (* We bind the new variables, and rebind the discriminee to their tuple. *)
+  let (Ext_field_vars { ctx = newctx; values; annotate; comp }) =
+    ext_field_vars bctx window env m mn faces Emp xs sfields field_names field_labels in
+  let newctx = Ctx.permute_raw newctx perm in
+  Hashtbl.add new_vals level { tm = field_tuple m values; ty = (CubeOf.find_top faces).ty };
+  match Bindsome.bind_some (Modality.src window, new_vals) newctx with
+  | None -> fatal ?loc:tm.loc (Anomaly "no consistent permutation of context")
+  | Bind_some { checked_perm; oldctx; newctx } ->
+      let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
+      let status, split =
+        split_status_and_term window plus_lock ctm m boundary annotate comp checked_perm None status
+          (Some (oldctx, newctx)) in
+      (* If the body fails, its error is reported as mortal and the body becomes a failed term, so that the caller's check_highers still runs. *)
+      split
+        ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
+          check status newctx body newty )
+
+(* A split that doesn't refine anything, once its discriminee has been synthesized (see prepare_split).  The new variables are free, as always, and the body is checked in the context extended by them against the same type, or synthesizes a type that mustn't depend on them. *)
+and check_or_synth_split_unrefined : type mode a ac b p.
+    ?synthed:((mode, kinetic) value -> unit) ->
+    (mode, b, potential) status ->
+    (mode, a, b) Ctx.t ->
+    ac check located ->
+    (mode, a, ac, b) prepared_split ->
+    ((mode, kinetic) value, p) Perhaps.t ->
+    (mode, b, potential) term * ((mode, kinetic) value, p) Perhaps.not =
+ fun ?synthed status ctx body
+     (Prepared_split
+        {
+          window;
+          plus_lock;
+          tm;
+          m;
+          mn;
+          faces;
+          env;
+          sfields;
+          xs;
+          perm;
+          field_names;
+          field_labels;
+          motive_dom = _;
+        }) ty ->
+  let (Ext_field_vars { ctx = newctx; values = _; annotate; comp }) =
+    ext_field_vars ctx window env m mn faces Emp xs sfields field_names field_labels in
+  let newctx = Ctx.permute_raw newctx perm in
+  let status, split =
+    split_status_and_term window plus_lock tm m No_boundary annotate comp id_perm None status None
+  in
+  (* Now we check or synthesize the body in the context extended by its new variables. *)
+  let tm, (ty : ((mode, kinetic) value, p) Perhaps.not) =
+    match (ty, body) with
+    (* When checking, a failing body becomes a failed term, its error reported as mortal, so that the caller's check_highers still runs.  When synthesizing we can't do this, since the type of the match is that of the body. *)
+    | Some ty, _ ->
+        ( ( Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
+            check status newctx body ty ),
+          Not_some )
+    | None, { value = Synth sbody; loc } ->
+        (* A synthesized type is only valid for the whole match if it doesn't depend on the new variables, which we check by reading it back into the original context as soon as it is known, as for a synthesizing branch of a match against a datatype (see synth_nondep_match). *)
+        let synthed sty =
+          ( Reporter.try_with ~fatal:(fun d ->
+                match d.message with
+                | No_such_level _ ->
+                    fatal ?loc:d.explanation.loc
+                      (Invalid_synthesized_type
+                         ("synthesizing body of match against a tuple pattern", PVal (newctx, sty)))
+                | _ -> fatal_diagnostic d)
+          @@ fun () -> ignore (readback_val ctx sty) );
+          Option.iter (fun f -> f sty) synthed in
+        let sbody, sty = synth ~synthed status newctx { value = sbody; loc } in
+        (sbody, Not_none sty)
+    | None, _ -> fatal (Nonsynthesizing "match against a tuple pattern with nonsynthesizing body")
+  in
+  (split tm, ty)
+
+(* Update the status for a split, given the data of its single branch and its body, and also return a function that builds the final split after the body is checked. *)
+and split_status_and_term : type mode dom window a aw a2 m annotations b ab c x y z.
+    (dom, window, mode) Modality.t ->
+    (a, mode, window, dom, aw) plus_lock ->
+    (dom, aw, kinetic) term ->
+    m D.t ->
+    (dom, window, aw, a, a2) Term.split_boundary ->
+    (mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
+    (mode, b, mode, a2, unit, ab) Tctx.bcomp ->
+    (c, ab) permute ->
+    (mode, a, kinetic) term option ->
+    (mode, a, potential) status ->
+    ((mode, x, z) Ctx.t * (mode, y, z) Ctx.t) option ->
+    (mode, c, potential) status * ((mode, c, potential) term -> (mode, a, potential) term) =
+ fun window plus_lock tm dim boundary annotate comp perm motive status eval_readback ->
+  let split body =
+    Term.Split { window; plus_lock; tm; dim; boundary; annotate; comp; perm; body; motive } in
+  (rebase_status status eval_readback split, split)
+
+(* Synthesize a match against a tuple pattern with an explicit motive, "match x return y ↦ P [ (a, b) ↦ body ]".  As for a match against a datatype with an explicit motive, the discriminee can be any term, synthesized under the window modality if one is given and otherwise the identity, and nothing in the context is refined.  The motive is a type family over the type of the discriminee: since the boundary of a record type behaves like a parameter rather than an index, the motive doesn't abstract over it, even if the discriminee is higher-dimensional.  The body is checked against the motive applied to the tuple of the new variables, and the match synthesizes the motive applied to the discriminee. *)
+and synth_dep_split : type mode a c ac b.
+    ?synthed:((mode, kinetic) value -> unit) ->
+    (mode, b, potential) status ->
+    (mode, a, b) Ctx.t ->
+    a synth located ->
+    string located list located option ->
+    (string option located * [ `Var | `Dot ]) list ->
+    (a, c, ac) Raw.Patternvars.t located ->
+    ac check located ->
+    bool ref located list ->
+    a check located ->
+    (mode, b, potential) term * (mode, kinetic) value =
+ fun ?synthed status ctx tm window_name labels xs body highers motive ->
+  let (Wrap window) = get_window (Ctx.mode ctx) window_name in
+  let (Prepared_split
+         {
+           window;
+           plus_lock;
+           tm = ctm;
+           m;
+           mn;
+           faces;
+           env;
+           sfields;
+           motive_dom;
+           xs;
+           perm;
+           field_names;
+           field_labels;
+         }) =
+    prepare_split ctx window tm labels xs in
+  (* The motive is a type family over the (instantiated) type of the discriminee, annotated by the window. *)
+  let filter = Modality.filter_zero window in
+  let disc = CubeOf.find_top faces in
+  let motivety =
+    Term.Pi
+      {
+        x = singleton_variables D.zero (`Anon (View.hints_of_ty (Lazy.force disc.ty)));
+        filter;
+        doms = Modal (window, plus_lock, CubeOf.singleton (Lazy.force motive_dom));
+        cods = CodCube.singleton (Cod (filter, UU (Ctx.mode ctx, D.zero)));
+      } in
+  let cmotive = check Kinetic ctx motive (eval_term (Ctx.env ctx) motivety) in
+  let emotive = eval_term (Ctx.env ctx) cmotive in
+  let result_ty = apply_term emotive filter (CubeOf.singleton disc.tm) in
+  Option.iter (fun f -> f result_ty) synthed;
+  let (Ext_field_vars { ctx = newctx; values; annotate; comp }) =
+    ext_field_vars ctx window env m mn faces Emp xs sfields field_names field_labels in
+  let newctx = Ctx.permute_raw newctx perm in
+  let body_ty = apply_term emotive filter (CubeOf.singleton (field_tuple m values)) in
+  let status, split =
+    split_status_and_term window plus_lock ctm m No_boundary annotate comp id_perm (Some cmotive)
+      status None in
+  (* The type of the match comes from the motive, not the body, so if the body fails we can report its error as mortal and still synthesize, letting the enclosing term go on being checked. *)
+  let body =
+    Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
+    check status newctx body body_ty in
+  check_highers highers;
+  (split body, result_ty)
+
+(* Compute the data for a split (see prepared_split), synthesizing its discriminee in the context locked by the given window modality, and failing if it doesn't belong to a record type.  Its pattern variables are ordinary variables even if it is higher-dimensional. *)
+and prepare_split : type mode dom window a b c ac.
+    (mode, a, b) Ctx.t ->
+    (dom, window, mode) Modality.t ->
+    a synth located ->
+    (string option located * [ `Var | `Dot ]) list ->
+    (a, c, ac) Raw.Patternvars.t located ->
+    (mode, a, ac, b) prepared_split =
+ fun ctx window tm labels xs ->
+  let (Locked (plus_lock, lctx)) = Ctx.lock ctx window in
+  let stm, varty = synth Kinetic lctx tm in
+  let nonrecord () = fatal ?loc:tm.loc (Tuple_pattern_at_nonrecord (PVal (lctx, varty))) in
+  match view_type varty "prepare_split" with
+  | Canonical (_, Codata { eta = Eta; fields; env; _ }, ins, tyargs) -> (
+      match is_id_ins ins with
+      | None -> nonrecord ()
+      | Some mn ->
+          let m = cod_left_ins ins in
+          (* The discriminee and its boundary. *)
+          let faces =
+            TubeOf.plus_cube tyargs
+              (CubeOf.singleton { tm = eval_term (Ctx.env lctx) stm; ty = Lazy.from_val varty })
+          in
+          (* The fields of the record type.  As for a tuple, a modal field whose left adjoint is nonparametric disappears at the dimensions that it filters, so if it disappears at the dimension m of the split, it gets no variable.  But as for a tuple pattern in a let-binding (see bind_let_patterns), unlabeled components are still assigned to the fields by position including those that disappear, so a disappeared field can only be given as a dot ".".  We also record whether some earlier field disappears, since then an unlabeled component is displayed with its label (the display omits the disappeared field). *)
+          let _, rfields =
+            Bwd.fold_left
+              (fun (filtered_before, acc)
+                   (Entry
+                      ( fld,
+                        Codatafield (_, (Adjunction { left; _ } as adj), fld_plus_lock, Lower fldty)
+                      ) :
+                     (_ * _ * D.zero * _ * has_eta) Term.CodatafieldAbwd.entry) ->
+                let (Has_filter mfilter) = Modality.filter left m in
+                let field, filtered =
+                  match Modality.filter_is_trivial m mfilter with
+                  | Some _ -> (`Present (Split_field { fld; adj; fld_plus_lock; fldty }), false)
+                  | None ->
+                      ( `Filtered
+                          (fun lbl loc ->
+                            fatal ?loc (Extra_filtered_field_in_tuple (lbl, fld, left))),
+                        true ) in
+                ( filtered_before || filtered,
+                  Bwd.Snoc (acc, (Field.to_string fld, field, filtered_before)) ))
+              (false, Emp) fields in
+          let rfields = Bwd.to_list rfields in
+          let sfields =
+            List.filter_map
+              (function
+                | _, `Present sfield, _ -> Some sfield
+                | _, `Filtered _, _ -> None)
+              rfields in
+          let names =
+            List.filter_map
+              (function
+                | name, `Present _, _ -> Some name
+                | _, `Filtered _, _ -> None)
+              rfields in
+          (* The fields claimed by labeled components, which unlabeled components skip over. *)
+          let labeled =
+            List.filter_map (fun ((lbl : string option located), _) -> lbl.value) labels in
+          (* Assign each component of the pattern to a field: a labeled one to the field with its label, and an unlabeled one to the first remaining field not claimed by a labeled component, whether or not it disappears.  We return a list, in the order given by the user, of the field names assigned to the variable components, with the labels to display them with. *)
+          let rec assign labels remaining : (string * string option located) list =
+            match labels with
+            | [] ->
+                (* If there are no more components in the pattern, any remaining fields in the record that exist at dimension m are errors. *)
+                List.iter
+                  (function
+                    | name, `Present _, _ -> fatal ?loc:xs.loc (Missing_field_in_tuple_pattern name)
+                    | _, `Filtered _, _ -> ())
+                  remaining;
+                []
+            | ((lbl : string option located), kind) :: rest -> (
+                let found, remaining' =
+                  match lbl.value with
+                  | Some name -> List_extra.extract (fun (fld, _, _) -> fld = name) remaining
+                  | None ->
+                      List_extra.extract (fun (fld, _, _) -> not (List.mem fld labeled)) remaining
+                in
+                match (found, kind) with
+                | None, _ -> fatal ?loc:lbl.loc (Extra_field_in_tuple_pattern lbl.value)
+                | Some (_, `Filtered _, _), `Dot -> assign rest remaining'
+                | Some (name, `Present _, _), `Dot ->
+                    fatal ?loc:lbl.loc (Dot_for_existing_field name)
+                | Some (_, `Filtered err, _), `Var -> (
+                    (* An unlabeled variable assigned by position to a disappeared field should have been a dot. *)
+                    match lbl.value with
+                    | Some _ -> err `Labeled lbl.loc
+                    | None -> err `Unlabeled lbl.loc)
+                | Some (name, `Present _, filtered_before), `Var ->
+                    let display =
+                      match lbl.value with
+                      | None when not filtered_before -> lbl
+                      | _ -> { lbl with value = Some name } in
+                    (name, display) :: assign rest remaining') in
+          let assigned = assign labels rfields in
+          (* This is a list, in the textual order of variables supplied by the user pattern, of the position that their fields appear among the fields of the record type that exist at dimension m.  So for instance if the record type gives (fst, snd, thd) and the user said (thd, fst, snd) this is the list (2, 0, 1). *)
+          let positions =
+            List.map
+              (fun (fld, _) ->
+                let rec pos i = function
+                  | [] -> fatal (Anomaly "unassigned field in tuple pattern")
+                  | f :: fs -> if f = fld then i else pos (i + 1) fs in
+                pos 0 names)
+              assigned in
+          (* Using this, we sort the user-supplied labels and variables into the order from the record type, and create the corresponding permutation on the raw indices. *)
+          let in_field_order xs = List.map snd (List.sort compare (List.combine positions xs)) in
+          let rec reorder_perm : type b bc d.
+              (b, b) N.permute ->
+              b N.t ->
+              (b, d, bc) Raw.Patternvars.t ->
+              int list ->
+              int list ->
+              (bc, bc) N.permute =
+           fun p b xs positions placed ->
+            match (xs, positions) with
+            | [], [] -> p
+            | Cube _ :: xs, pos :: positions ->
+                let depth = List.length (List.filter (fun pos' -> pos' > pos) placed) in
+                let i = N.index_of_int (N.suc b) depth <|> Anomaly "reorder_tuple_perm" in
+                reorder_perm (N.insert p i) (N.suc b) xs positions (pos :: placed)
+            | _ -> fatal (Anomaly "wrong number of pattern variables in tuple pattern") in
+          Prepared_split
+            {
+              window;
+              plus_lock;
+              tm = stm;
+              m;
+              mn;
+              faces;
+              env;
+              sfields;
+              motive_dom = lazy (readback_val lctx varty);
+              xs = xs.value;
+              perm = reorder_perm N.Id (Ctx.raw_length ctx) xs.value positions [];
+              field_names = in_field_order (patternvar_names xs.value);
+              field_labels = in_field_order (List.map snd assigned);
+            })
+  | _ -> nonrecord ()
+
+(* Extend a context by a new variable for each field of a record type, in order, with the given names, in a split.  As for a component of a tuple, the type of each variable is the type of the field with the tuple of the previous variables as the self, instantiated at the projections of the boundary of the discriminee, which also serves as the boundary of the self.  The variables for a modal field live behind a lock by the right adjoint of the field's adjunction, so they are annotated by the window modality composed with that right adjoint; and the self, which is annotated by the left adjoint there, is transported along the unit of the adjunction (see Norm.self_values). *)
+and ext_field_vars : type mode dom window a c ac e m n mn ca.
+    (mode, a, e) Ctx.t ->
+    (dom, window, mode) Modality.t ->
+    (dom, m, ca) env ->
+    m D.t ->
+    (m, n, mn) D.plus ->
+    (mn, dom normal) CubeOf.t ->
+    dom field_var Bwd.t ->
+    (a, c, ac) Raw.Patternvars.t ->
+    (dom, ca, n) split_field list ->
+    string option list ->
+    string option located list ->
+    (mode, dom, ac, e) ext_field_vars =
+ fun ctx window env m mn faces prev xs sfields names labels ->
+  match (xs, sfields, names, labels) with
+  | [], [], [], [] ->
+      Ext_field_vars
+        { ctx; values = Bwd.to_list prev; annotate = Zero (Eq (Ctx.mode ctx)); comp = Zero }
+  | ( Cube _ :: xs,
+      Split_field { fld; adj = Adjunction { right; _ } as adj; fld_plus_lock; fldty } :: sfields,
+      x :: names,
+      lbl :: labels ) ->
+      let x = Option.value x ~default:(Field.to_string fld) in
+      let (Comp wg) = Modality.comp right in
+      let modality = Modality.comp_out window wg in
+      let tyargs = TubeOf.boundary faces in
+      let self = field_tuple m (Bwd.to_list prev) in
+      let ty =
+        tyof_lower_codatafield (self_values adj self tyargs) (self_tyargs adj tyargs) fld adj
+          fld_plus_lock fldty env m mn ~key:`Nokey in
+      let lvl = (Ctx.level ctx, 0) in
+      let v = { tm = var modality lvl ty; ty = Lazy.from_val ty } in
+      let newctx =
+        Ctx.cube_vis ctx modality (Some x) (CubeOf.singleton (Ctx.Binding.make (Some lvl) v)) in
+      let (Ext_field_vars { ctx; values; annotate; comp }) =
+        ext_field_vars newctx window env m mn faces
+          (Snoc (prev, Field_var (fld, adj, lbl.value, v.tm)))
+          xs sfields names labels in
+      Ext_field_vars
+        {
+          ctx;
+          values;
+          annotate =
+            Suc
+              ( Annotate { name = x; window; adj; field = fld; label = lbl.value; comp = wg },
+                annotate );
+          comp = Suc (Dim (D.zero, modality), comp);
+        }
+  | _ -> fatal (Anomaly "wrong number of pattern variables in tuple pattern")
+
+(* Check the toggles of the ⤇ matches in a family generated by a deep match, of which this is the master. *)
+and check_highers : bool ref located list -> unit =
+ fun highers ->
+  List.iter
+    (fun b -> if not !(b.value) then mortal ?loc:b.loc (Zero_dimensional_cube_abstraction "match"))
+    highers
+
 and make_match_status : type dom window mode annotations a am b ab c n x y z.
     (mode, a, potential) status ->
     (dom, window, mode) Modality.t ->
@@ -2541,13 +3463,24 @@ and make_match_status : type dom window mode annotations a am b ab c n x y z.
     n D.t ->
     (mode, a) Term.match_motive ->
     (mode, a, n) Term.branch Constr.Map.t ->
-    (n, mode, annotations, mode, mode, b, mode) VarAnnotate.fwd_t ->
+    (n, mode, annotations, mode, mode, b, mode) MatchAnnotate.fwd_t ->
     (mode, b, mode, a, unit, ab) Tctx.bcomp ->
     ((mode, x, z) Ctx.t * (mode, y, z) Ctx.t) option ->
     (c, ab) permute ->
     Constr.t ->
     (mode, c, potential) status =
  fun status window plus_lock newtm dim motive branches annotate comp eval_readback perm constr ->
+  rebase_status status eval_readback (fun tm ->
+      let branches = branches |> Constr.Map.add constr (Term.Branch { annotate; comp; perm; tm }) in
+      Term.Match { window; plus_lock; tm = newtm; dim; motive; branches; display = None })
+
+(* The status in which to check a branch of a match (or split), given the status of the whole match and a function inserting a body for the branch into the match being built.  If the branch refines the context, we transport the arguments of the current constant into the branch context by readback-eval. *)
+and rebase_status : type mode a c x y z.
+    (mode, a, potential) status ->
+    ((mode, x, z) Ctx.t * (mode, y, z) Ctx.t) option ->
+    ((mode, c, potential) term -> (mode, a, potential) term) ->
+    (mode, c, potential) status =
+ fun status eval_readback mk ->
   let (Potential
          (type hm d any)
          ((head, args, hyp) :
@@ -2607,10 +3540,7 @@ and make_match_status : type dom window mode annotations a am b ab c n x y z.
            | Snoc (_, Inst _) -> fatal (Anomaly "inst in make_match_status") in
         erapps oldctx (Ctx.env newctx) args
     | None -> (head, args) in
-  let hyp tm =
-    let branches = branches |> Constr.Map.add constr (Term.Branch { annotate; comp; perm; tm }) in
-    hyp (Term.Match { window; plus_lock; tm = newtm; dim; motive; branches; display = None }) in
-  Potential (head, apps, hyp)
+  Potential (head, apps, fun tm -> hyp (mk tm))
 
 (* Refute the first of the supplied terms whose type is an empty datatype, by matching against it with zero branches.  Here "empty" means literally declared as a datatype with no constructors: we don't perform additional matches to expose a term of empty type.  Each term carries its own optional window modality.  If none of them can be refuted, an implicit refutation reports the errors that matching against the first one with zero branches would produce. *)
 and check_refute : type mode a b.
@@ -3326,7 +4256,7 @@ and check_struct : type mode a b c s m n mn et.
     (mode, m, n, c, et) codata_args ->
     (D.zero, mn, mn, mode normal) TubeOf.t ->
     (* The fields supplied by the user *)
-    ((string * string list) option, [ `Normal | `Cube ] located * a check located) Abwd.t ->
+    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t ->
     (mode, b, s) term =
  fun status eta ctx ty m mn ({ fields; _ } as codata_args) tyargs tms ->
   (* If a field fails to typecheck, it is recorded as Failed, so that we can go on to check later fields: those that depend on the failed one will then fail dependently. *)
@@ -3336,20 +4266,20 @@ and check_struct : type mode a b c s m n mn et.
       (* We convert the backwards alist of fields and types into a forwards list, for forwards recursion.  This should contain each field name only once, even for higher fields, since it comes from the codatatype where all the instances of a higher field are grouped into a pbijmap. *)
       (Bwd.to_list fields)
       tyargs
-      (Abwd.map (fun (cube, { value; loc }) -> (cube, { value = Some value; loc })) tms)
+      (Abwd.map (fun (cube, { value; loc }) -> (cube, { value = `Given value; loc })) tms)
       Emp Emp in
   (* We had to typecheck the fields in the order given in the record type, since later ones might depend on earlier ones.  But then we re-order them back to the order given in the struct, to match what the user wrote. *)
   let fields =
     Bwd.fold_left
       (fun fields -> function
         (* If the term is still there, or if there are any remaining unlabeled fields, they are extra. *)
-        | Some fldins, (_, { value = Some _; loc = tmloc }) ->
+        | Some fldins, (_, { value = `Given _; loc = tmloc }) ->
             mortal ?loc:tmloc (extra_field_in_struct eta fldins);
             fields
         | None, (_, tm) ->
             mortal ?loc:tm.loc (Extra_field_in_tuple None);
             fields
-        | Some (fld, _), (_, { value = None; loc = tmloc }) -> (
+        | Some (fld, _), (_, { value = `Taken; loc = tmloc }) -> (
             (* In the case of higher fields, the same field name will appear more than once in tms, but it will appear only once in the returned ctms; thus we take it only if it hasn't already been taken. *)
             match
               ( Term.StructfieldAbwd.find_string_opt fields fld,
@@ -3375,12 +4305,12 @@ and check_fields : type mode a b c s m n mn et.
     (mode * c * D.zero * n * et) Term.CodatafieldAbwd.entry list ->
     (D.zero, mn, mn, mode normal) TubeOf.t ->
     (* The fields supplied by the user *)
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t ->
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t ->
     (* The fields we have checked so far *)
     (mode * (m * b * s * et)) Term.StructfieldAbwd.t ->
     (* Evaluated versions of the fields we have checked so far *)
     (mode * m * s * et) Value.StructfieldAbwd.t ->
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t
     * (mode * (m * b * s * et)) Term.StructfieldAbwd.t =
  fun status eta ctx ty m mn codata_args fields tyargs tms ctms etms ->
   (* Build a temporary value-struct consisting of the so-far checked and evaluated fields.  The insertion on a struct being checked is the identity, but it stores the substitution dimension of the type being checked against.  If this is a higher-dimensional record (e.g. Gel), there could be a nontrivial right dimension being trivially inserted, but that will get added automatically by an appropriate symmetry action if it happens. *)
@@ -3417,10 +4347,10 @@ and check_field : type mode a b c s m n mn i et.
     (* The up-until-now term being checked *)
     (mode, kinetic) value ->
     (* As before, user terms, checked terms, value terms, and errors *)
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t ->
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t ->
     (mode * (m * b * s * et)) Term.StructfieldAbwd.t ->
     (mode * m * s * et) Value.StructfieldAbwd.t ->
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t
     * (mode * (m * b * s * et)) Term.StructfieldAbwd.t =
  fun status eta ctx ty m mn ({ env; _ } as codata_args) fields tyargs fld cdf prev_etm tms ctms
      etms ->
@@ -3435,18 +4365,39 @@ and check_field : type mode a b c s m n mn i et.
       | None ->
           let key = Some (Field.to_string fld, []) in
           let tms =
-            (* We remove an explicit occurrence from the user's fields, so that it isn't also reported as an extra field. *)
+            (* We remove an explicit occurrence from the user's fields, so that it isn't also reported as an extra field.  It must be a dot. *)
             match Abwd.extract key tms with
-            | tms, Some (_, { value = Some _; loc }) ->
-                mortal ?loc (Extra_filtered_field_in_tuple (Field.to_string fld, left));
+            | tms, Some (_, { value = `Given None; _ }) -> tms
+            | tms, Some (_, { value = `Given (Some _); loc }) ->
+                mortal ?loc (Extra_filtered_field_in_tuple (`Labeled, fld, left));
                 tms
-            | _, Some (_, { value = None; _ }) -> fatal (Anomaly "accessing same field twice")
-            | _, None -> tms in
+            | _, Some (_, { value = `Taken; _ }) -> fatal (Anomaly "accessing same field twice")
+            | _, None -> (
+                (* Otherwise, the next unlabeled component, if any, is assigned to this field by position, so it must be a dot, which we remove.  If it isn't, we report that, but leave it for the following fields, as it was probably intended for one of them. *)
+                match Abwd.extract_first None tms with
+                | rest, Some (_, { value = `Given None; _ }) -> rest
+                | _, Some (_, { value = `Given (Some _); loc }) ->
+                    mortal ?loc (Extra_filtered_field_in_tuple (`Unlabeled, fld, left));
+                    tms
+                | _, Some (_, { value = `Taken; _ }) ->
+                    fatal (Anomaly "taken unlabeled field still unlabeled")
+                | _, None -> tms) in
           check_fields status eta ctx ty m mn codata_args fields tyargs tms ctms etms
       | Some Eq -> (
           match (fldty, status, eta) with
           | Lower fldty, _, _ ->
               let ins = ins_zero m in
+              (* Whether some field before this one in the record type is modally filtered away at dimension m. *)
+              let filtered_before =
+                let rec go = function
+                  | [] -> false
+                  | Term.CodatafieldAbwd.Entry (f, Codatafield (_, Adjunction { left; _ }, _, _))
+                    :: rest ->
+                      Field.to_string f <> Field.to_string fld
+                      &&
+                      let (Has_filter filter) = Modality.filter left m in
+                      Option.is_none (Modality.filter_is_trivial m filter) || go rest in
+                go (Bwd.to_list codata_args.fields) in
               (* The component of a modal field is checked in the context locked by the right adjoint of the field's adjunction (which is trivial for ordinary fields). *)
               let (Locked
                      (type bl)
@@ -3456,6 +4407,7 @@ and check_field : type mode a b c s m n mn i et.
               let mkstatus lbl : (mode, b, s) status -> (gmode, bl, s) status = function
                 | Kinetic -> Kinetic
                 | Potential (c, args, hyp) ->
+                    let c, args = key_potential adj c args in
                     let args = Snoc (args, Field (left_filter, fld, D.plus_zero m, ins)) in
                     let hyp tm =
                       let ctms =
@@ -3470,29 +4422,38 @@ and check_field : type mode a b c s m n mn i et.
               let field, tms =
                 match
                   Abwd.find_opt_and_update key key
-                    (fun (cube, x) -> (cube, locate_opt x.loc None))
+                    (fun (cube, x) -> (cube, locate_opt x.loc `Taken))
                     tms
                 with
-                | Some ((cube, { value = Some tm; loc }), tms) ->
+                | Some ((cube, { value = `Given (Some tm); loc }), tms) ->
                     (match (cube.value, D.compare_zero m) with
                     | `Cube, Zero ->
                         mortal ?loc:cube.loc (Zero_dimensional_cube_abstraction "comatch")
                     | _ -> ());
                     (Some ({ value = tm; loc }, `Labeled), tms)
-                | Some ((_, { value = None; _ }), _) -> fatal (Anomaly "accessing same field twice")
+                | Some ((_, { value = `Given None; loc }), tms) ->
+                    mortal ?loc (Dot_for_existing_field (Field.to_string fld));
+                    (None, tms)
+                | Some ((_, { value = `Taken; _ }), _) ->
+                    fatal (Anomaly "accessing same field twice")
                 | None -> (
                     match
                       Abwd.find_opt_and_update None key
-                        (fun (cube, x) -> (cube, locate_opt x.loc None))
+                        (fun (cube, x) -> (cube, locate_opt x.loc `Taken))
                         tms
                     with
-                    | Some ((cube, { value = Some tm; loc }), tms) ->
+                    | Some ((cube, { value = `Given (Some tm); loc }), tms) ->
                         (match (cube.value, D.compare_zero m) with
                         | `Cube, Zero ->
                             mortal ?loc:cube.loc (Zero_dimensional_cube_abstraction "comatch")
                         | _ -> ());
-                        (Some ({ value = tm; loc }, `Unlabeled), tms)
-                    | Some ((_, { value = None; _ }), _) ->
+                        (* If an earlier field is filtered away, the display omits it, so this component couldn't be assigned to its field by position there: we record it as labeled. *)
+                        let lbl = if filtered_before then `Labeled else `Unlabeled in
+                        (Some ({ value = tm; loc }, lbl), tms)
+                    | Some ((_, { value = `Given None; loc }), tms) ->
+                        mortal ?loc (Dot_for_existing_field (Field.to_string fld));
+                        (None, tms)
+                    | Some ((_, { value = `Taken; _ }), _) ->
                         fatal (Anomaly "accessing same field twice")
                     | None ->
                         (* A missing field is recorded as Failed, like one that fails to typecheck. *)
@@ -3554,7 +4515,7 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
     (mode * c * D.zero * D.zero * no_eta) Term.CodatafieldAbwd.entry list ->
     (D.zero, m, m, mode normal) TubeOf.t ->
     (* As before, user terms, checked terms, value terms, and errors *)
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t ->
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t ->
     (mode * (m * b * potential * no_eta)) Term.StructfieldAbwd.t ->
     (mode * m * potential * no_eta) Value.StructfieldAbwd.t ->
     (* Field being checked *)
@@ -3575,7 +4536,7 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
     (gmode, d, ag) termctx ->
     (i, (ag, (f, D.zero) dim_entry) snoc, iagx, gmode) plusmap ->
     (gmode, iagx, kinetic) term ->
-    ((string * string list) option, [ `Normal | `Cube ] located * a check option located) Abwd.t
+    ((string * string list) option, [ `Normal | `Cube ] located * a struct_component located) Abwd.t
     * (mode * (m * b * potential * no_eta)) Term.StructfieldAbwd.t =
  fun status ctx ty m intrinsic ({ env; _ } as codata_args) fields tyargs tms ctms etms fld adj
      ctx_plus_lock cvals evals pbijs prev_etm fld_plus_lock fldtermctx ic0 fldty ->
@@ -3711,6 +4672,7 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
                | Snoc (_, Inst _) ->
                    fatal (Anomaly "inst in eval-readback when checking higher field") in
             let head, args = erapps ctx degenv args in
+            let head, args = key_potential adj head args in
             let (Plus ni) = D.plus intrinsic in
             (* We add the current field projection to the args, with an insertion obtained by incorporating the remaining dimensions into the evaluation. *)
             let (Plus rm) = D.plus m in
@@ -3742,14 +4704,19 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
         (evals, cvals) in
       let tm, tms =
         match
-          Abwd.find_opt_and_update key key (fun (cube, x) -> (cube, locate_opt x.loc None)) tms
+          Abwd.find_opt_and_update key key (fun (cube, x) -> (cube, locate_opt x.loc `Taken)) tms
         with
-        | Some ((cube, { value = Some tm; loc }), tms) ->
+        | Some ((cube, { value = `Given (Some tm); loc }), tms) ->
             (match (cube.value, D.compare_zero m) with
             | `Cube, Zero -> mortal ?loc:cube.loc (Zero_dimensional_cube_abstraction "comatch")
             | _ -> ());
             (Some { value = tm; loc }, tms)
-        | Some ((_, { value = None; _ }), _) -> fatal (Anomaly "accessing same method twice")
+        | Some ((_, { value = `Given None; loc }), tms) ->
+            mortal ?loc
+              (Dot_for_existing_field
+                 (Field.strings_to_string (Field.to_string fld) (strings_of_pbij pbij)));
+            (None, tms)
+        | Some ((_, { value = `Taken; _ }), _) -> fatal (Anomaly "accessing same method twice")
         (* Higher fields cannot be positional *)
         | None ->
             (* A missing method is recorded as Failed, like one that fails to typecheck. *)
@@ -4447,11 +5414,25 @@ and synth : type mode a b s.
                    (Modal (modality, plus, cdom))
                    (readback_val newctx scod)) in
             (Lam (xs, D.zero, filter, cbody), ty))
-    | Let (x, modality, v, body), _ ->
+    | Let { modality; tm = v; pattern = pat; body }, _ ->
         (* The synthesized type of the body will be the type of the let-binding, so we pass in the 'synthed' callback. *)
         let ctm, Not_none ety =
-          synth_or_check_let ?nosynth ?synthed status ctx x modality v body None in
+          synth_or_check_let ?nosynth ?synthed status ctx pat modality v body None in
         (* The synthesized type of the body is also correct for the whole let-expression, because it was synthesized in a context where the variable is bound not just to its type but to its value, so it doesn't include any extra level variables (i.e. it can be silently "strengthened"). *)
+        (ctm, ety)
+    (* A match against a tuple pattern in synthesizing position, where there is no goal to refine, doesn't refine anything (see split_unrefined). *)
+    | Split { tm; window; labels; xs; body; sort = `Explicit motive; highers }, Potential _ ->
+        synth_dep_split ?synthed status ctx tm window labels xs body highers motive
+    | ( Split { tm; window; labels; xs; body; sort = (`Implicit | `Nondep) as sort; highers },
+        Potential _ ) ->
+        (match sort with
+        | `Implicit -> emit ?loc:tm.loc (Code.Split_wont_refine "match in synthesizing position")
+        | `Nondep -> ());
+        let (Wrap window) = get_window (Ctx.mode ctx) window in
+        let prepared = prepare_split ctx window tm labels xs in
+        let ctm, Not_none ety =
+          check_or_synth_split_unrefined ?synthed status ctx body prepared None in
+        check_highers highers;
         (ctm, ety)
     | Letrec (vtys, vs, body), _ ->
         (* The synthesized type of the body will be the type of the let-binding, so we pass in the 'synthed' callback. *)
@@ -4462,7 +5443,7 @@ and synth : type mode a b s.
     | Letonly (k, clauses, body), _ ->
         let ctm, ety = synth_letonly ctx k clauses body in
         (realize status ctm, ety)
-    | Match _, Kinetic ->
+    | (Match _ | Split _), Kinetic ->
         emit (Bare_case_tree_construct "match");
         (* A match in a kinetic synthesizing position, we can treat like a let-binding that returns the bound (metavariable) value.  Of course we can shortcut the binding by just inserting the metavariable as the result.  This code is copied and modified from synth_or_check_let.  Note that in this case there is no evident way to give the metavariable a type before defining it, which means that with_meta_definition won't be able to set it to anything; but this shouldn't be a problem since there is also no name for this metavariable and hence no way for the user to refer to it in the body, so it doesn't need to have a type or a value. *)
         let meta =
@@ -4693,18 +5674,10 @@ and synth : type mode a b s.
                                        Field.intern "trl" Hott.dim,
                                        id_ins D.zero (D.zero_plus Hott.dim) ))
                                   idm (plus_no_lock mode) xeqy ) in
+                            (* A step is checked only in the orientation it is marked with: forwards unless marked as reversed. *)
                             match dir with
-                            (* A step marked as reversed is checked only in the reversed orientation. *)
                             | `Reversed -> reversed ()
-                            | `Plain -> (
-                                match Control.capture forward with
-                                | Ok result -> result
-                                (* If that didn't work, we backtrack and try reversing the equality and checking that instead. *)
-                                | Error errs -> (
-                                    match Control.capture reversed with
-                                    | Ok result -> result
-                                    (* But if that also fails, we report only the errors from the forwards direction (unless the reversed check hit a bug, which [capture] passes through). *)
-                                    | Error _ -> Reporter.replay errs)))
+                            | `Plain -> forward ())
                         | None -> (
                             with_loc z.loc @@ fun () ->
                             match equal_at ctx ny.tm ez ty with
@@ -5362,7 +6335,7 @@ let rec synth_mode : type a. a check located -> Modal.Mode.wrapped option =
                   | Error _ -> None)
               | None -> None))
       | Synth (UU mode) -> Some (Wrap mode)
-      | Synth (Let (_, _, _, body)) -> synth_mode body
+      | Synth (Let { body; _ }) -> synth_mode body
       | Synth (Letrec (_, _, body)) -> synth_mode body
       | Synth (Letonly (_, _, body)) -> synth_mode (locate_opt body.loc (Synth body.value))
       | Synth (Act (_, _, Some ({ value = Synth _; _ } as x))) -> synth_mode x
@@ -5381,6 +6354,7 @@ let rec synth_mode : type a. a check located -> Modal.Mode.wrapped option =
               | Some mode -> Some mode
               | None -> synth_mode body)
             branches None
+      | Synth (Split { body; _ }) -> synth_mode body
       | Synth (Fail _) -> None
       | Synth (ImplicitSApp (fn, _, _)) -> synth_mode (locate_opt fn.loc (Synth fn.value))
       | Synth (SFirst (_, _)) -> None

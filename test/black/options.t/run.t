@@ -523,6 +523,58 @@ So there can't be another "option" command...
      ^ 'option' must precede any other command and be unique
   0 6
 
+But when ProofGeneral retracts a whole buffer, the commands that fixed the type theory are
+undone, so an "option" command added at the top is at the start.  It is accepted if it agrees
+with the type theory they fixed, and then there still can't be another one.
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'undo 1' 'option modal ≔ trivial' 'option modal ≔ trivial' 'axiom A : Type' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+   ￮ 1 command undone
+   ￮ options set: higher observational type theory, modal ≔ trivial
+   1 | option modal ≔ trivial
+     ^ 'option' must precede any other command and be unique
+  0 6
+   ￮ axiom A assumed
+
+If it disagrees, it can only succeed after restarting Narya, which has its own error.  The
+same goes for a command that failed.
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'undo 1' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+   ￮ 1 command undone
+   1 | option parametric p ≔ 2
+     ^ the type theory was fixed by commands that have since been undone or that failed,
+       and can only be changed by restarting Narya:
+       theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names ((none) vs. refl,Id,ap)
+  0 6
+
+  $ printf '%s\n\f\n' 'axiom A : Typo' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
+   1 | axiom A : Typo
+     ^ unbound variable: Typo
+  10 14
+   1 | option parametric p ≔ 2
+     ^ the type theory was fixed by commands that have since been undone or that failed,
+       and can only be changed by restarting Narya:
+       theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names ((none) vs. refl,Id,ap)
+  0 6
+
+Only commands that are undone count: ProofGeneral doesn't tell Narya when it retracts a query,
+so after one that succeeded the "option" command may still be misplaced.
+
+  $ printf '%s\n\f\n' 'echo Type' 'option modal ≔ trivial' | narya -proofgeneral | pgfilter
+  Type
+    : Type
+   1 | option modal ≔ trivial
+     ^ 'option' must precede any other command and be unique
+  0 6
+
+  $ printf '%s\n\f\n' 'axiom A : Type' 'echo A' 'undo 1' 'option modal ≔ trivial' | narya -proofgeneral | pgfilter
+   ￮ axiom A assumed
+  A
+    : Type
+   ￮ 1 command undone
+   ￮ options set: higher observational type theory, modal ≔ trivial
+
 If it fails, it has no effect, and can be corrected.
 
   $ printf '%s\n\f\n' 'option parametric p ≔ 2 (external)' 'option parametric p ≔ 2' 'axiom A : Type' 'echo A⁽ᵖ⁾' | narya -proofgeneral | pgfilter
@@ -559,7 +611,7 @@ transparency for a modality the theory doesn't have, or the wrong number of name
   $ printf '%s\n\f\n' 'option modal ≔ spatial (modalities ≔ a)' 'option modal ≔ spatial' 'axiom A : Type' | narya -proofgeneral | pgfilter
    1 | option modal ≔ spatial (modalities ≔ a)
      ^ invalid type theory options:
-       wrong number of modality names for spatial mode theory
+       wrong number of modality names for spatial mode theory (need 2)
   0 6
    ￮ options set: higher observational type theory, modal ≔ spatial
    ￮ axiom A assumed
@@ -569,9 +621,57 @@ A renaming in a failed command doesn't affect the default names.
   $ printf '%s\n\f\n' 'option modal ≔ spatial (modes ≔ U, modalities ≔ a)' 'option modal ≔ spatial' 'axiom A : Type' 'echo A' | narya -proofgeneral | pgfilter
    1 | option modal ≔ spatial (modes ≔ U, modalities ≔ a)
      ^ invalid type theory options:
-       wrong number of modality names for spatial mode theory
+       wrong number of modality names for spatial mode theory (need 2)
   0 6
    ￮ options set: higher observational type theory, modal ≔ spatial
    ￮ axiom A assumed
   A
     : Type
+
+The names that a source gives to the modes, modalities, and modal cells of the mode theory
+aren't part of the type theory, so sources that give them different names agree, and each
+writes and displays them with its own names, including in binding notations defined with
+other names.
+
+  $ narya renamer.ny
+  f
+    : (X :♭| Type) → Type
+  
+  (x :♭| A) ⊗ A
+    : Type
+  
+
+  $ narya renamer2.ny
+  (x :β| A) ⊗ A
+    : Type
+  
+
+A transparency is compared by the modality it belongs to, not by its name.
+
+  $ narya badtransparent.ny
+   ￫ error[E2321]
+   ￭ $TESTCASE_ROOT/renamed.ny
+   1 | option modal ≔ spatial (modes ≔ U, modalities ≔ b s, transparent b ≔ any)
+     ^ conflicting type theory options between file 'renamed.ny' and the options already in force:
+       modality transparencies (b=any vs. s=any)
+  
+  [1]
+
+A string that doesn't specify the options uses the names given by the source that
+specified them.
+
+  $ narya renamed.ny -e 'echo f'
+  f
+    : (X :b| U) → U
+  
+
+  $ narya renamer.ny -e 'echo g'
+  f
+    : (X :♭| Type) → Type
+  
+  (x :♭| A) ⊗ A
+    : Type
+  
+  g
+    : (X :♭| Type) → Type
+  

@@ -16,7 +16,7 @@
 open Dim
 
 module AGen = struct
-  let name = Util.Rollback.ref "AType"
+  let name = "AType"
 
   type nonparametric = D.zero
 
@@ -24,7 +24,7 @@ module AGen = struct
 end
 
 module BGen = struct
-  let name = Util.Rollback.ref "BType"
+  let name = "BType"
 
   type nonparametric = D.zero
 
@@ -32,7 +32,7 @@ module BGen = struct
 end
 
 module CGen = struct
-  let name = Util.Rollback.ref "CType"
+  let name = "CType"
 
   type nonparametric = D.zero
 
@@ -48,7 +48,7 @@ struct
 
   let src = AMode.mode
   let tgt = BMode.mode
-  let name = Util.Rollback.ref "▹"
+  let name = "▹"
 
   (* ▹ is not a left adjoint. *)
   let transparency = `Singleton
@@ -67,7 +67,7 @@ struct
 
   let src = AMode.mode
   let tgt = BMode.mode
-  let name = Util.Rollback.ref "◃"
+  let name = "◃"
 
   (* ◃ is not a left adjoint. *)
   let transparency = `Singleton
@@ -86,7 +86,7 @@ struct
 
   let src = BMode.mode
   let tgt = CMode.mode
-  let name = Util.Rollback.ref "▸"
+  let name = "▸"
 
   (* ▸ is not a left adjoint. *)
   let transparency = `Singleton
@@ -105,7 +105,7 @@ struct
 
   let src = BMode.mode
   let tgt = CMode.mode
-  let name = Util.Rollback.ref "◂"
+  let name = "◂"
 
   (* ◂ is not a left adjoint. *)
   let transparency = `Singleton
@@ -198,17 +198,7 @@ module InterchangeCell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for interchange mode theory");
-  (match modes with
-  | [ a; b; c ] ->
-      AGen.name := a;
-      BGen.name := b;
-      CGen.name := c
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for interchange mode theory");
+let install () =
   let module AMode = Mode.Generate (AGen) in
   let module BMode = Mode.Generate (BGen) in
   let module CMode = Mode.Generate (CGen) in
@@ -216,18 +206,21 @@ let install modes modalities modalcells =
   let module Tld = TldGen (AMode) (BMode) in
   let module Rt = RtGen (BMode) (CMode) in
   let module Lf = LfGen (BMode) (CMode) in
-  (match modalities with
-  | [ tri; tld; rt; lf ] ->
-      Tri.name := tri;
-      Tld.name := tld;
-      Rt.name := rt;
-      Lf.name := lf
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for interchange mode theory");
-  Modality.set_one_char true modalities;
   let module Tri' = Modality.Generate (Tri) in
   let module Tld' = Modality.Generate (Tld) in
   let module Rt' = Modality.Generate (Rt) in
   let module Lf' = Modality.Generate (Lf) in
   Modalcell.choose_theory
-    (module InterchangeCell (AMode) (BMode) (CMode) (Tri') (Tld') (Rt') (Lf') : Modalcell.Theory)
+    (module InterchangeCell (AMode) (BMode) (CMode) (Tri') (Tld') (Rt') (Lf') : Modalcell.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot AMode.mode; Mode.slot BMode.mode; Mode.slot CMode.mode ];
+      modality_slots =
+        [
+          Modality.gen_slot Tri'.modality;
+          Modality.gen_slot Tld'.modality;
+          Modality.gen_slot Rt'.modality;
+          Modality.gen_slot Lf'.modality;
+        ];
+      cell_slots = [];
+    }

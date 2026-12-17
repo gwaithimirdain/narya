@@ -158,6 +158,11 @@ Omit the \"chdir\" commands that ProofGeneral sends on its own."
   (with-current-buffer proof-response-buffer
     (buffer-substring-no-properties (point-min) (point-max))))
 
+(defun narya-pg-test-goals ()
+  "Return the contents of the goals buffer."
+  (with-current-buffer proof-goals-buffer
+    (buffer-substring-no-properties (point-min) (point-max))))
+
 (defun narya-pg-test-process ()
   "Process the whole buffer and wait for it to finish."
   (setq narya-pg-test-sent nil)
@@ -319,6 +324,77 @@ Then the buffer can be processed again with different options."
       (replace-match (if partial "spatial" "cospatial"))
       (narya-pg-test-process)
       (should (string-match-p "axiom a assumed" (narya-pg-test-response))))))
+
+(defun narya-pg-test-settle ()
+  "Give the timers started by Narya's output, such as a question, a chance to run."
+  (dotimes (_ 5) (accept-process-output nil 0.05)))
+
+(defconst narya-pg-test-plain-buffer "axiom A : Type\n\naxiom a : A\n"
+  "A buffer that doesn't begin with an \"option\" command.")
+
+(defconst narya-pg-test-restart-question
+  "The type theory can only be changed by restarting Narya.  Restart it? "
+  "The question asked when an \"option\" command needs Narya restarted.")
+
+(ert-deftest narya-pg-options-after-retracting-all ()
+  "An \"option\" command can be added at the top of a fully retracted buffer.
+The retracted commands fixed the default type theory, which an \"option\"
+command for it agrees with, so it is accepted without restarting Narya.
+A second \"option\" command after it isn't, and restarting wouldn't help."
+  (narya-pg-test-with-buffer narya-pg-test-plain-buffer
+    (narya-pg-test-process)
+    (narya-pg-test-retract-to nil)
+    (goto-char (point-min))
+    (insert "option modal ≔ trivial\n\n")
+    (should (equal (narya-pg-test-answering t
+                     (narya-pg-test-process)
+                     (narya-pg-test-settle))
+                   nil))
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))
+    (should (equal (narya-pg-test-answering t (narya-pg-test-retract-to nil))
+                   '("Retracting \"option\" commands requires restarting Narya.  Restart it? ")))
+    (goto-char (point-min))
+    (insert "option modal ≔ spatial\n\n")
+    (should (equal (narya-pg-test-answering t
+                     (narya-pg-test-process)
+                     (narya-pg-test-settle))
+                   nil))
+    (should (string-match-p "E2323" (narya-pg-test-response)))
+    (should (proof-shell-live-buffer))))
+
+(ert-deftest narya-pg-options-after-retracting-all-restarts ()
+  "An \"option\" command at the top of a fully retracted buffer offers a restart.
+That happens if it disagrees with the type theory fixed by the retracted
+commands.  After the restart the buffer can be processed."
+  (narya-pg-test-with-buffer narya-pg-test-plain-buffer
+    (narya-pg-test-process)
+    (narya-pg-test-retract-to nil)
+    (goto-char (point-min))
+    (insert "option parametric p ≔ 2\n\n")
+    (should (equal (narya-pg-test-answering t
+                     (narya-pg-test-process)
+                     (narya-pg-test-settle))
+                   (list narya-pg-test-restart-question)))
+    (should-not (proof-shell-live-buffer))
+    (should (proof-locked-region-empty-p))
+    (should (equal (narya-pg-test-answering t
+                     (narya-pg-test-process)
+                     (narya-pg-test-settle))
+                   nil))
+    (should (string-match-p "axiom a assumed" (narya-pg-test-response)))))
+
+(ert-deftest narya-pg-options-after-query ()
+  "An \"option\" command after a query doesn't offer to restart Narya.
+ProofGeneral doesn't tell Narya when it retracts a query, so the query may
+still precede the \"option\" command, and then restarting wouldn't help:
+the \"option\" command has to be moved."
+  (narya-pg-test-with-buffer "echo Type\n\noption parametric p ≔ 2\n\naxiom A : Type\n"
+    (should (equal (narya-pg-test-answering t
+                     (narya-pg-test-process)
+                     (narya-pg-test-settle))
+                   nil))
+    (should (string-match-p "E2323" (narya-pg-test-response)))
+    (should (proof-shell-live-buffer))))
 
 (ert-deftest narya-pg-options-before-query ()
   "A query processes the \"option\" command first, so that it fixes the type theory."
@@ -588,6 +664,19 @@ whitespace before it, and in parentheses if necessary."
         (should (equal (buffer-substring-no-properties
                         (point) (progn (search-forward "\n\naxiom b") (match-beginning 0)))
                        (nth 2 case)))))))
+
+(ert-deftest narya-pg-solve-keeps-response ()
+  "The hints and goals of solving a hole aren't replaced by those of reformatting it."
+  (dolist (reformat '(nil t))
+    (ert-info ((format "reformat %s" reformat))
+      (narya-pg-test-with-buffer
+          "axiom F : Type → Type\n\ndef X : Type ≔ F ?\n\naxiom b : Type\n"
+        (let ((narya-reformat-commands reformat))
+          (narya-pg-test-process)
+          (narya-pg-test-solve "sig (fst : ?)")
+          (should (equal (mapcar #'cdr (narya-pg-test-holes)) '("¿ʔ")))
+          (should (string-match-p "H0403" (narya-pg-test-response)))
+          (should (string-match-p "hole \\?[0-9]+:" (narya-pg-test-goals))))))))
 
 (ert-deftest narya-pg-parenthesize-line-comments ()
   "Parenthesizing a term doesn't comment out the closing parenthesis."

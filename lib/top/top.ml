@@ -63,8 +63,9 @@ let set_refls str =
 (* This exception is raised when a fatal error occurs in loading the non-interactive inputs.  The caller should catch it and perform an appropriate kind of "exit".  *)
 exception Exit
 
-(* Enter the type theory in force in the current source, at the end of its option block: add the universe notations and the names of the bootstrap to its scope.  This happens in every source, whether or not it was the one that installed the type theory. *)
-let enter_theory () =
+(* Enter the type theory in force in the current source, at the end of its option block, with the names that it gives to the generators of the mode theory: record those names, and add the universe notations (named after the modes) and the names of the bootstrap to its scope.  This happens in every source, whether or not it was the one that installed the type theory. *)
+let enter_theory names =
+  Scope.set_gennames names;
   Parser.Builtins.enter_universes ();
   Scope.include_theory_names ()
 

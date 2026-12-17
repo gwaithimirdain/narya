@@ -44,6 +44,8 @@ We may allow more flexibility in the future, but in practice the current restric
 
 In particular, note that because record-types satisfy η-conversion, ``Gel A B R a b`` is definitionally isomorphic to ``R a b``.  Thus, ``Br Type A B`` contains ``A → B → Type`` as a "retract up to definitional isomorphism".  This appears to be sufficient for all applications of internal parametricity.  (``Br Type`` does not itself satisfy any η-conversion rule.)
 
+Like any record type, higher-dimensional records admit :ref:`Let-binding tuple patterns` and :ref:`Matching against tuple patterns`.  For instance, if ``g : Gel⁽ᵉ⁾ (Id A) (Id B) (Id R) a₂ b₂ g₀ g₁``, then ``match g [ (r,) ↦ N ]`` binds ``r : Id R a₂ b₂ (g₀ .ungel) (g₁ .ungel)`` and replaces ``g`` by ``(r,)``.
+
 There is one additional subtlety involving higher-dimensional record and codata types, specifically in their degeneracies.  Since ordinary canonical types are "intrinsically" 0-dimensional, any degeneracy operations on them reduce to a "pure degeneracy" consisting entirely of ``p`` s, e.g. ``M⁽ᵖᵖ⁾⁽²¹⁾`` reduces to simply ``M⁽ᵖᵖ⁾``.  These *pure* degeneracies of canonical types are again canonical types of the same form, as discussed in :ref:`Observational higher dimensions`.
 
 However, an intrinsically higher-dimensional canonical type like ``Gel`` admits some degeneracies that permute the intrinsic dimension with some of the additional dimensions.  The simplest of these degeneracies is ``p1``.  These degeneracies of a higher-dimensional canonical type are *not* any longer canonical; but they are isomorphic to a canonical type by the action of a pure symmetry.

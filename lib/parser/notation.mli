@@ -112,7 +112,11 @@ and ('left, 'tight, 'right) notation =
   ('left, 'tight, 'right) identity * ('left, 'tight, 'right) fixity
 
 module Matchpattern : sig
-  type t = Var : string option located -> t | Constr : Constr.t located * (arg, 'n) Vec.t -> t
+  type t =
+    | Var : string option located -> t
+    | Constr : Constr.t located * (arg, 'n) Vec.t -> t
+    | Tuple : (string option located * t option) list located -> t
+
   and arg = { boundary : t list; pat : t }
 
   val explicit : t -> arg
@@ -227,7 +231,6 @@ type (_, _) notation_in_interval =
 val split_ending_whitespace :
   ('lt, 'ls, 'rt, 'rs) parse located -> ('lt, 'ls, 'rt, 'rs) parse located * Whitespace.t list
 
-(* *)
 val singleton : TokMap.key -> ('t, 's) tree -> ('t, 's) tokmap
 val oflist : (TokMap.key * ('t, 's) tree) list -> ('t, 's) tokmap
 val op : TokMap.key -> ('t, 's) tree -> ('t, 's) tree

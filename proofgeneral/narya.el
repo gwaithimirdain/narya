@@ -538,6 +538,22 @@ handling in Proof General."
                     (byte-to-position (+ cmd-start-bytes end-byte)))))))
             ;; We nil it out so that subsequent invisible commands won't see it.
             (setq narya-current-error-start nil))
+          ;; An "option" command that disagrees with a type theory fixed
+          ;; by commands that have since been retracted (or failed) can
+          ;; only succeed after restarting Narya, so we offer to do that.
+          ;; Other errors from "option" commands, such as a misplaced or
+          ;; second one, wouldn't be fixed by restarting.  We ask from a
+          ;; timer, since we are in a process filter here.
+          (when (string-match-p "error\\[E2327\\]" string)
+            (run-with-timer
+             0 nil
+             (lambda ()
+               (when (and (proof-shell-live-buffer)
+                          (not proof-shell-exit-in-progress)
+                          (y-or-n-p "The type theory can only be changed by restarting Narya.  Restart it? "))
+                 (narya-clear-error-highlights)
+                 (proof-shell-exit t)
+                 (message "Narya restarted: process the buffer again")))))
           (narya-display-response flags (substring string rstart rend)))
       ;; If no errors, proceed with normal processing.
       ;; Check for the goals marker in the output, setting positions to slice
@@ -639,7 +655,11 @@ handling in Proof General."
     ;; Optionally handle proof tree output
     (when proof-tree-external-display
       (proof-tree-handle-delayed-output proof-shell-old-proof-marker-position cmd flags span))
-    (run-hooks 'proof-shell-handle-delayed-output-hook)))
+    ;; Since we have set `proof-shell-last-output-kind', ProofGeneral
+    ;; doesn't set `proof-shell-delayed-output-flags', which the hooks
+    ;; consult, so we bind it to the flags of this command.
+    (let ((proof-shell-delayed-output-flags flags))
+      (run-hooks 'proof-shell-handle-delayed-output-hook))))
 
 (defun narya-delete-undone-holes ()
   "Delete overlays for holes that are (now) outside the processed region."
@@ -1305,9 +1325,14 @@ first hole of the command, if any."
                       (narya-insert-hole-numbers start end)
                       (buffer-substring-no-properties start end)))
                new-holes)
-          ;; Reformat the command
+          ;; Reformat the command.  We don't display its response or
+          ;; goals, which have nothing new (at most an "open holes"
+          ;; warning), so that they don't replace those of a command
+          ;; just processed, such as the hints and new goals of a
+          ;; "solve".  Errors are still displayed.
           (proof-shell-invisible-command
-           (format "fmt %d := %s" (overlay-get ovl 'instant) cmd) t)
+           (format "fmt %d := %s" (overlay-get ovl 'instant) cmd) t nil
+           'no-response-display 'no-goals-display)
           (if (eq proof-shell-last-output-kind 'error)
               (progn
                 (message "Reformatter failed!")

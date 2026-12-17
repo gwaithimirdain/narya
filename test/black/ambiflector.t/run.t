@@ -63,18 +63,18 @@
 
 The composite unit-then-counit, id ⇒ ♮ ⇒ id, is "zero", not the identity: applying counit to a
 genuinely plain value (which needs the unit inserted first) does not typecheck.
-Note the very bad error message, which will be improved when we can print keys.
+The error message shows the inserted key as a composite of the unit η and the counit ε, i.e. zero (ø).
 
   $ narya ambiflector.ny -e "def roundtrip_bad (A : Type) (x : A) : A ≔ counit A x"
    ￫ error[E0401]
    ￭ command-line exec string
    1 | def roundtrip_bad (A : Type) (x : A) : A ≔ counit A x
      ^ term synthesized type
-         A
+         A #η #ε
        but is being checked against type
          A
        unequal head terms:
-         A
+         A #η #ε
        does not equal
          A
   
@@ -87,11 +87,11 @@ We get the same error here:
    ￭ command-line exec string
    1 | option modal ≔ ambiflector def zero (A : Type) (a : A) : A ≔ a #ø
      ^ term synthesized type
-         A
+         A #ø
        but is being checked against type
          A
        unequal head terms:
-         A
+         A #ø
        does not equal
          A
   
@@ -253,3 +253,38 @@ they are displayed on the projection.
              ((refl (refl (𝑥 .x #η)) :♮| _) .fld) )
     : (x : N) → Type
   
+  $ narya -v key_type_arg.ny
+   ￫ info[I0100]
+   ￮ options set: higher observational type theory, modal ≔ ambiflector
+  
+   ￫ info[I0000]
+   ￮ constant N defined
+  
+   ￫ info[I0000]
+   ￮ constant Σ defined
+  
+   ￫ info[I0000]
+   ￮ constant t defined, containing 2 holes
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A : Type
+     x :♮| N A
+     P : N (A #η #ε) → Type
+     ----------------------------------------------------------------------
+     N A
+  
+   ￫ info[I3003]
+   ￮ hole ?1:
+     
+     A : Type
+     x :♮| N A
+     P : N (A #η #ε) → Type
+     ----------------------------------------------------------------------
+     P (_ ≔ (t A x P .fst :♮| _) .♮)
+  
+   ￫ error[E3002]
+   ￮ file key_type_arg.ny contains open holes
+  
+  [1]
