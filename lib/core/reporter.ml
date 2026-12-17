@@ -144,7 +144,7 @@ module Code = struct
     | Invalid_field_in_tuple : t
     | Duplicate_field_in_tuple : string -> t
     | Tuple_pattern_at_nonrecord : printable -> t
-    | Missing_field_in_tuple_pattern : string * string list -> t
+    | Missing_field_in_tuple_pattern : string -> t
     | Extra_field_in_tuple_pattern : string option -> t
     | Duplicate_method_in_codata : 'i Field.t -> t
     | Lower_and_higher_methods_in_codata : string -> t
@@ -305,7 +305,6 @@ module Code = struct
         -> t
     (* A dot "." component of a tuple, comatch, or tuple pattern assigned to a field that is not filtered away. *)
     | Dot_for_existing_field : string -> t
-    | Missing_face_of_filtered_field : string * string * ('dom, 'mu, 'cod) Modality.t -> t
     | Hole : string * printable -> t
     | No_open_holes : t
     | Open_holes : int -> t
@@ -508,7 +507,6 @@ module Code = struct
     | Modal_field_filtered_away _ -> Error
     | Extra_filtered_field_in_tuple _ -> Error
     | Dot_for_existing_field _ -> Error
-    | Missing_face_of_filtered_field _ -> Error
     | Hole _ -> Info
     | No_open_holes -> Info
     | Open_holes _ -> Warning
@@ -718,7 +716,6 @@ module Code = struct
     | Modal_field_filtered_away _ -> "E1713"
     | Extra_filtered_field_in_tuple _ -> "E1714"
     | Dot_for_existing_field _ -> "E1718"
-    | Missing_face_of_filtered_field _ -> "E1717"
     | Invalid_mode_theory _ -> "E1710"
     | Intangible_modality _ -> "E1709"
     | Nontransparent_window_modality _ -> "E1715"
@@ -920,14 +917,7 @@ module Code = struct
       | Tuple_pattern_at_nonrecord ty ->
           textf "@[<hv 0>matching tuple pattern against non-record type@;<1 2>%a@]" pp_printed
             (print ty)
-      | Missing_field_in_tuple_pattern (f, []) ->
-          textf "record field '%s' missing in tuple pattern" f
-      | Missing_field_in_tuple_pattern (f, filtered) ->
-          (* The record type has modally filtered fields, which disappear at the top face of a higher-dimensional tuple match but must still be included in its pattern. *)
-          textf
-            "@[<hv 0>record field '%s' missing in tuple pattern;@ a higher-dimensional tuple match must include all fields, even modally filtered ones (here %s)@]"
-            f
-            (String.concat ", " (List.map (fun g -> "'" ^ g ^ "'") filtered))
+      | Missing_field_in_tuple_pattern f -> textf "record field '%s' missing in tuple pattern" f
       | Extra_field_in_tuple_pattern f -> (
           match f with
           | Some f -> textf "field '%s' in tuple pattern doesn't occur in record type" f
@@ -1200,10 +1190,6 @@ module Code = struct
       | Modal_field_filtered_away (field, m) ->
           textf "field %s does not exist at this dimension: its modality %s is discrete there" field
             (Modality.to_string m)
-      | Missing_face_of_filtered_field (face, field, m) ->
-          textf
-            "variable %s does not exist: field %s does not exist at its dimension, since its modality %s is discrete there"
-            face field (Modality.to_string m)
       | Extra_filtered_field_in_tuple (`Labeled, field, m) ->
           textf
             "field %s must be omitted or given as '.' at this dimension: its modality %s is discrete there"

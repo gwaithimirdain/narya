@@ -87,7 +87,7 @@ module rec Value : sig
       | Vis :
           ('dom, 'modality, 'mode, 'b, 'bm, 'm, 'n, 'mn, 'f1, 'f2, 'f, 'fldty) vis_data
           -> ('dom, 'modality, 'mode, 'f, 'mn) visibility
-      | Invis : ('dom, 'modality, 'mode, N.zero, 'n) visibility
+      | Invis : { name : string option } -> ('dom, 'modality, 'mode, N.zero, 'n) visibility
   end
 
   module Ordered_ctx : sig
@@ -341,7 +341,7 @@ end = struct
 
      A binding also carries a mutable "dirt" verdict recording whether its value contains occurrences of constants currently being defined (see Positivity).  This applies only to let-bound variables, whose values were typechecked, and to the free variables in the body of a let-only, which inherit the verdicts of their bound terms; other free variables are always clean.  It is mutable, separately from the state reference, so that letrec can pre-mark its bindings as recursive while checking their bodies and update them to the real verdict afterwards.  (Note that bind_some's "specify" installs computed values without computing their dirt; free pattern variables are clean in practice, but this could be revisited along with strict positivity.) *)
   module Binding = struct
-    (* A binding is usually known, either free (with a level) or let-bound (without one).  It can also be temporarily unknown or delayed (see Bindsome and Readback.readback_entry).  Finally, it can be missing: a face of a cube of variables that doesn't exist, such as a face of the cube of new variables for a modal field in a higher-dimensional split at which the field disappears.  A missing binding is neither free nor let-bound: it has no level, value, or dependencies, and accessing its value reports the given error. *)
+    (* A binding is usually known, either free (with a level) or let-bound (without one).  It can also be temporarily unknown or delayed (see Bindsome and Readback.readback_entry).  Finally, it can be missing: a face of a cube of variables that doesn't exist, such as a face of the invisible cube of new variables that a split binds for the boundary of its discriminee (see Check.split_boundary_ctx) that has nothing to rebind.  A missing binding is neither free nor let-bound: it has no level, value, or dependencies, and accessing its value reports the given error. *)
     type 'mode state =
       | Known of level option * 'mode Value.normal
       | Unknown
@@ -393,7 +393,7 @@ end = struct
   end
 
   module Ctx_entry = struct
-    (* A context is a list of "entries".  An (f,n) entry contains f raw variables and an n-dimensional cube of checked variables.  It has two independent aspects.  Its "vars" says how it extends the checked context from 'b to 'bb: either by one cube of variables, or not at all for an alias.  An alias is a cube of let-bound values whose names refer directly to those values, so that a context containing aliases is a substitution from the checked context to the raw one that is not just a weakening.  And its "vis" says whether it is visible to the raw world, with a cube of names (and possibly fields), or invisible.  We allow the "field type" of a visible entry to be anything, so it could be either the terms if they are present, or trivial if not. *)
+    (* A context is a list of "entries".  An (f,n) entry contains f raw variables and an n-dimensional cube of checked variables.  It has two independent aspects.  Its "vars" says how it extends the checked context from 'b to 'bb: either by one cube of variables, or not at all for an alias.  An alias is a cube of let-bound values whose names refer directly to those values, so that a context containing aliases is a substitution from the checked context to the raw one that is not just a weakening.  And its "vis" says whether it is visible to the raw world, with a cube of names (and possibly fields), or invisible.  An invisible entry is usually anonymous, but it can have a name for display, such as the cube of new variables that a split binds for the boundary of its discriminee (see Check.split_boundary_ctx), which is named after the cube variable whose faces they replace.  We allow the "field type" of a visible entry to be anything, so it could be either the terms if they are present, or trivial if not. *)
     type ('dom, 'modality, 'mode, 'f, 'mn, 'b, 'bb) entry = {
       modality : ('dom, 'modality, 'mode) Modality.t;
       bindings : ('mn, 'dom Binding.t) CubeOf.t;
@@ -405,7 +405,7 @@ end = struct
       | Vis :
           ('dom, 'modality, 'mode, 'b, 'bm, 'm, 'n, 'mn, 'f1, 'f2, 'f, 'fldty) vis_data
           -> ('dom, 'modality, 'mode, 'f, 'mn) visibility
-      | Invis : ('dom, 'modality, 'mode, N.zero, 'n) visibility
+      | Invis : { name : string option } -> ('dom, 'modality, 'mode, N.zero, 'n) visibility
   end
 
   (* An ordered context: a context without a permutation of its raw indices.  See Ctx for more explanation.  We define this in a submodule so that it can be included later in Ctx.Ordered. *)

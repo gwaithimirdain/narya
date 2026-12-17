@@ -39,10 +39,22 @@ let all_free : type mode n. (n, mode Binding.t) CubeOf.t -> bool =
 
 include Value.Ctx_entry
 
+(* The display hints of an invisible entry: its name if it has one, and otherwise hints computed from the type of its top variable.  Since this only affects display, if anything goes wrong computing the type (e.g. it is a failed type) we just skip the hints (though internal errors are still reported). *)
+let invis_hints : type mode n. string option -> (n, mode Binding.t) CubeOf.t -> hints =
+ fun name bindings ->
+  match name with
+  | Some x -> { names = [ x ]; fallback = false }
+  | None -> (
+      match Binding.value_opt (CubeOf.find_top bindings) with
+      | Some top ->
+          Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
+          View.hints_of_ty (Lazy.force top.ty)
+      | None -> no_hints)
+
 let raw_entry : type dom modality mode f n b bb. (dom, modality, mode, f, n, b, bb) entry -> f N.t =
   function
   | { vis = Vis { names; fplus; _ }; _ } -> N.plus_out (NICubeOf.out N.zero names) fplus
-  | { vis = Invis; _ } -> N.zero
+  | { vis = Invis _; _ } -> N.zero
 
 let modality_entry : type dom modality mode f n b bb.
     (dom, modality, mode, f, n, b, bb) entry -> (dom, modality, mode) Modality.t = function
@@ -59,12 +71,8 @@ let bindings_entry : type dom modality mode f n b bb.
 let variables_entry : type dom modality mode f n b bb.
     (dom, modality, mode, f, n, b, bb) entry -> n variables = function
   | { vis = Vis { dim; plusdim; names; _ }; _ } -> Variables (dim, plusdim, names)
-  | { vis = Invis; bindings; _ } ->
-      (* Invisible variables are anonymous, but we can still give them display hints from their types.  Since this only affects display, if anything goes wrong computing the type (e.g. it is a failed type) we just skip the hints (though internal errors are still reported). *)
-      let hints =
-        Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
-        View.hints_of_ty (Lazy.force (Binding.value (CubeOf.find_top bindings)).ty) in
-      singleton_variables (CubeOf.dim bindings) (`Anon hints)
+  | { vis = Invis { name }; bindings; _ } ->
+      singleton_variables (CubeOf.dim bindings) (`Anon (invis_hints name bindings))
 
 (* Test whether a cube of bindings has a missing face (see Value.Binding), and so can't be abstracted over or applied to. *)
 let any_missing : type mode n. (n, mode Binding.t) CubeOf.t -> bool =
@@ -182,11 +190,13 @@ module Ordered = struct
         af )
 
   let invis : type dom modality mode a b n.
+      ?name:string ->
       (mode, a, b) t ->
       (dom, modality, mode) Modality.t ->
       (n, dom Binding.t) CubeOf.t ->
       (mode, a, (b, (modality, n) dim_entry) snoc) t =
-   fun ctx modality bindings -> Snoc (ctx, { bindings; modality; vis = Invis; vars = Vars }, Zero)
+   fun ?name ctx modality bindings ->
+    Snoc (ctx, { bindings; modality; vis = Invis { name }; vars = Vars }, Zero)
 
   let rec raw_length : type mode a b. (mode, a, b) t -> a N.t = function
     | Emp _ -> N.zero
@@ -451,7 +461,7 @@ module Ordered = struct
                         plus = plus_with_no_locks (Modality.tgt modality);
                       })))
     (* By definition, an invisible entry can't be looked up into, and doesn't increment the raw indices. *)
-    | Invis ->
+    | Invis _ ->
         let Zero = pf in
         pop_looked_up e (lookup ctx k)
 
@@ -514,6 +524,76 @@ module Ordered = struct
     | Snoc (ctx, { vars = Alias; _ }, _) -> level_has_fields ctx i
     | Lock (ctx, _) -> level_has_fields ctx i
     | Weaken (ctx, _) -> level_has_fields ctx i
+
+  (* The name of the visible cube of variables containing a given level, if any, for display. *)
+  let rec name_of_level : type mode a b. (mode, a, b) t -> level -> string option =
+   fun ctx i ->
+    match ctx with
+    | Emp _ -> None
+    | Snoc (ctx, { bindings; vis; vars = Vars; _ }, _) -> (
+        let here = ref false in
+        CubeOf.miter
+          { it = (fun _ [ x ] -> if Binding.level x = Some i then here := true) }
+          [ bindings ];
+        match (!here, vis) with
+        | true, Vis { names; _ } -> (
+            match NICubeOf.find_top names with
+            | `Named x -> Some x
+            | `Anon _ -> None)
+        | true, Invis { name } -> name
+        | false, _ -> name_of_level ctx i)
+    | Snoc (ctx, { vars = Alias; _ }, _) -> name_of_level ctx i
+    | Lock (ctx, _) -> name_of_level ctx i
+    | Weaken (ctx, _) -> name_of_level ctx i
+
+  (* The bindings of the cube of variables containing a free variable with a given level, together with the face of that cube that it is, if the cube's variables live at a given mode. *)
+  type _ cube_of_level =
+    | Cube_of_level : ('n, 'dmode Binding.t) CubeOf.t * ('k, 'n) sface -> 'dmode cube_of_level
+
+  let rec cube_of_level : type mode dmode a b.
+      (mode, a, b) t -> dmode Mode.t -> level -> dmode cube_of_level option =
+   fun ctx dmode i ->
+    match ctx with
+    | Emp _ -> None
+    | Snoc (ctx, { bindings; modality; vars = Vars; _ }, _) -> (
+        let here = ref None in
+        CubeOf.miter
+          { it = (fun fa [ x ] -> if Binding.level x = Some i then here := Some (SFace_of fa)) }
+          [ bindings ];
+        match !here with
+        | Some (SFace_of fa) -> (
+            match Mode.compare (Modality.src modality) dmode with
+            | Eq -> Some (Cube_of_level (bindings, fa))
+            | Neq -> None)
+        | None -> cube_of_level ctx dmode i)
+    | Snoc (ctx, { vars = Alias; _ }, _) -> cube_of_level ctx dmode i
+    | Lock (ctx, _) -> cube_of_level ctx dmode i
+    | Weaken (ctx, _) -> cube_of_level ctx dmode i
+
+  (* Replace the bindings of some free variables, at a given mode, by given ones, keeping everything else.  The result is not a well-formed context in general, since the new bindings needn't be the variables they replace: it is only for evaluating terms in, to substitute values for those variables. *)
+  let rec replace_bindings : type mode dmode a b.
+      (mode, a, b) t -> dmode Mode.t -> (level, dmode Binding.t) Hashtbl.t -> (mode, a, b) t =
+   fun ctx dmode tbl ->
+    match ctx with
+    | Emp _ -> ctx
+    | Snoc (rest, e, ax) -> (
+        let rest = replace_bindings rest dmode tbl in
+        match Mode.compare (Modality.src e.modality) dmode with
+        | Eq ->
+            let bindings =
+              CubeOf.mmap
+                {
+                  map =
+                    (fun _ [ b ] ->
+                      match Binding.level b with
+                      | Some i -> Option.value (Hashtbl.find_opt tbl i) ~default:b
+                      | None -> b);
+                }
+                [ e.bindings ] in
+            Snoc (rest, { e with bindings }, ax)
+        | Neq -> Snoc (rest, e, ax))
+    | Lock (rest, mu) -> Lock (replace_bindings rest dmode tbl, mu)
+    | Weaken (rest, code) -> Weaken (replace_bindings rest dmode tbl, code)
 
   (* Every context has an underlying environment that substitutes each (level) variable for itself (index).  This environment ALWAYS HAS DIMENSION ZERO, and therefore in particular the variables don't need to come with any boundaries.  It is represented by the context itself (see Value.env), so computing it takes constant time. *)
   let env : type mode a b. (mode, a, b) t -> (mode, D.zero, b) env = fun ctx -> Ctx ctx
@@ -597,11 +677,9 @@ module Ordered = struct
                D.plus_out dim plusdim,
                filter_entry "Ctx.lam" entry,
                tree ))
-    | Snoc (ctx, ({ bindings; vis = Invis; vars = Vars; _ } as entry), _) when all_free bindings ->
-        (* Invisible variables are anonymous, but we can still give them display hints from their types.  Since this only affects display, if anything goes wrong computing the type (e.g. it is a failed type) we just skip the hints (though internal errors are still reported). *)
-        let hints =
-          Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
-          View.hints_of_ty (Lazy.force (Binding.value (CubeOf.find_top bindings)).ty) in
+    | Snoc (ctx, ({ bindings; vis = Invis { name }; vars = Vars; _ } as entry), _)
+      when all_free bindings ->
+        let hints = invis_hints name bindings in
         lam ctx
           (Lam
              ( singleton_variables (CubeOf.dim bindings) (`Anon hints),
@@ -779,8 +857,8 @@ let vis_fields (Permute { perm; level; ctx }) xs vars fields fplus af =
       ctx = Ordered.vis_fields ctx xs vars fields fplus bf;
     }
 
-let invis (Permute { perm; level; ctx }) modality vars =
-  Permute { perm; level = level + 1; ctx = Ordered.invis ctx modality vars }
+let invis ?name (Permute { perm; level; ctx }) modality vars =
+  Permute { perm; level = level + 1; ctx = Ordered.invis ?name ctx modality vars }
 
 type (_, _, _, _, _) locked =
   | Locked :
@@ -833,6 +911,16 @@ let apps (Permute { ctx; _ }) = Ordered.apps ctx
 let lookup (Permute { perm; ctx; _ }) i = Ordered.lookup ctx (N.perm_apply perm (fst i), snd i)
 let find_level (Permute { ctx; _ }) x = Ordered.find_level ctx x
 let level_has_fields (Permute { ctx; _ }) x = Ordered.level_has_fields ctx x
+let name_of_level (Permute { ctx; _ }) x = Ordered.name_of_level ctx x
+
+type 'dmode cube_of_level = 'dmode Ordered.cube_of_level =
+  | Cube_of_level : ('n, 'dmode Binding.t) CubeOf.t * ('k, 'n) sface -> 'dmode cube_of_level
+
+let cube_of_level (Permute { ctx; _ }) dmode x = Ordered.cube_of_level ctx dmode x
+
+let replace_bindings (Permute { perm; level; ctx }) dmode tbl =
+  Permute { perm; level; ctx = Ordered.replace_bindings ctx dmode tbl }
+
 let env (Permute { ctx; _ }) = Ordered.env ctx
 
 let ext (Permute { perm; level; ctx }) modality xs ty =

@@ -78,9 +78,8 @@ module rec Make : functor (I : Indices) -> sig
     | Split : {
         tm : 'a synth located;
         window : string located list located option;
-        labels : string option located list;
+        labels : (string option located * [ `Var | `Dot ]) list;
         xs : ('a, 'b, 'ab) Patternvars.t located;
-        cube : [ `Normal of Asai.Range.t option | `Cube of bool ref located list ];
         body : 'ab check located;
         sort : [ `Implicit | `Nondep | `Explicit of 'a check located ];
         highers : bool ref located list;
@@ -288,13 +287,12 @@ functor
           highers : bool ref located list;
         }
           -> 'a synth
-      (* A match against a tuple pattern, "match tm [ (x, y) ↦ body ]", which splits an element of a record type into its fields.  Since it has only one branch, we store the data of that branch directly (see branch): its pattern variables, one for each component of the tuple, which carries the label of that component if any, the cube flag, and the body.  (Deeper patterns in the components are compiled by the parser into further matches against those variables.) *)
+      (* A match against a tuple pattern, "match tm [ (x, y) ↦ body ]", which splits an element of a record type into its fields.  Since it has only one branch, we store the data of that branch directly (see branch): the components of the tuple, each with its label if any, which are either variables or dots "." for modally filtered fields (as in a tuple); its pattern variables, one for each variable component; and the body.  A split is always zero-dimensional, binding ordinary variables, so unlike a branch it has no cube flag: a ⤇ in its branch is only a toggle, like that of a zero-dimensional match, which is valid only if some other match in the same family is higher-dimensional (see highers).  (Deeper patterns in the components are compiled by the parser into further matches against those variables.) *)
       | Split : {
           tm : 'a synth located;
           window : string located list located option;
-          labels : string option located list;
+          labels : (string option located * [ `Var | `Dot ]) list;
           xs : ('a, 'b, 'ab) Patternvars.t located;
-          cube : [ `Normal of Asai.Range.t option | `Cube of bool ref located list ];
           body : 'ab check located;
           (* Whether to try to split a variable discriminee, refining the context, or to bind the projections of the discriminee non-dependently (to silence hints, as for a match), or to use an explicit motive, as for a match. *)
           sort : [ `Implicit | `Nondep | `Explicit of 'a check located ];
@@ -634,7 +632,7 @@ module Resolve (R : Resolver) = struct
           let branches = Abwd.map (branch ctx) branches in
           let refutables = Option.map (refutables ctx) r in
           Match { tm; window; sort; branches; refutables; highers }
-      | Split { tm; window; labels; xs; cube; body; sort; highers } ->
+      | Split { tm; window; labels; xs; body; sort; highers } ->
           let sort =
             match sort with
             | `Explicit motive -> `Explicit (check ctx motive)
@@ -646,7 +644,6 @@ module Resolve (R : Resolver) = struct
               window;
               labels;
               xs = locate_opt xs.loc xs2;
-              cube;
               body = check ctx2 body;
               sort;
               highers;

@@ -614,7 +614,7 @@ Unlabeled components of a tuple are assigned by position to disappearing fields 
 
   $ cat dotfields.ny >dotfields2.ny
 
-  $ narya dotfields2.ny -e 'about s1' -e 'about s2' -e 'about s3' -e 'about s4' -e 'about t2' -e 'about k' -e 'about l1' -e 'about l2'
+  $ narya dotfields2.ny -e 'about s1' -e 'about s2' -e 'about s3' -e 'about s4' -e 'about t2' -e 'about k' -e 'about l1' -e 'about l2' -e 'about m1' -e 'about m2' -e 'about m3' -e 'about m5'
   (a2, c ≔ c2)
     : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
   
@@ -638,6 +638,18 @@ Unlabeled components of a tuple are assigned by position to disappearing fields 
   
   u ↦ let (x, c ≔ z) ≔ u in z
     : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) → Br C c0 c1
+  
+  u ↦ match u [ (x, c ≔ z) ↦ z ]
+    : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) → Br C c0 c1
+  
+  u ↦ match u [ (x, c ≔ z) ↦ z ]
+    : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) → Br C c0 c1
+  
+  u n ↦ match u [ (x, c ≔ z) ↦ match n [ suc. 𝑥 ↦ z | zero. ↦ z ] ]
+    : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) (n : N) → Br C c0 c1
+  
+  v ↦ match v [ (_ ≔ x) ↦ x ]
+    : (v : T⁽ᵖ⁾ (a0, b0) (a1, b1)) → Br A a0 a1
   
 
   $ cat dotfields2.ny
@@ -717,6 +729,24 @@ Unlabeled components of a tuple are assigned by position to disappearing fields 
   def l2 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔
     let (x, b ≔ {` dot `} ., z) ≔ u in
     z
+  
+  ` So do tuple patterns in matches.
+  def m1 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [
+  | (x,
+     . ` dot
+     ,
+     z) ↦
+    z]
+  
+  def m2 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [
+  | (x, b ≔ {` dot `} ., z) ↦ z]
+  
+  def m3 (u : Br S (a0, b0, c0) (a1, b1, c1)) (n : N) : Br C c0 c1
+    ≔ match u, n [ (x, ., z), zero. ↦ z | (x, ., z), suc. _ ↦ z ]
+  
+  def m4 (v : Br T (a0, b0) (a1, b1)) : Br A a0 a1 ≔ match v [ (x,) ↦ x ]
+  
+  def m5 (v : Br T (a0, b0) (a1, b1)) : Br A a0 a1 ≔ match v [ (x, .) ↦ x ]
 
   $ cp dotfields2.ny dotfields3.ny
 
@@ -783,6 +813,67 @@ So is a dot for a field that doesn't disappear, or that doesn't exist.
      ^ '.' given for field b, which is not modally filtered away at this dimension
   
   [1]
+
+The same rules apply to tuple patterns in matches.
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, z) ↦ z ]'
+   ￫ error[E1714]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, z) ↦ z ]
+     ^ unlabeled component assigned to field b, which doesn't exist at this dimension since its modality ♭ is discrete there: write '.' in its place, or label the following components
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, b ≔ y, z) ↦ z ]'
+   ￫ error[E1714]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, b ≔ y, z) ↦ z ]
+     ^ field b must be omitted or given as '.' at this dimension: its modality ♭ is discrete there
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : S) : C ≔ match u [ (x, ., z) ↦ z ]'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e (u : S) : C ≔ match u [ (x, ., z) ↦ z ]
+     ^ '.' given for field b, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, c ≔ ., .) ↦ c2 ]'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, c ≔ ., .) ↦ c2 ]
+     ^ '.' given for field c, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, ., z, .) ↦ z ]'
+   ￫ error[E0908]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, ., z, .) ↦ z ]
+     ^ too many un-labeled fields in tuple pattern
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) (n : N) : Br C c0 c1 ≔ match u, n [ (x, ., z), zero. ↦ z | (x, _, z), suc. _ ↦ z ]'
+   ￫ error[E1306]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) (n : N) : Br C c0 c1 ≔ match u, n [ (x, ., z), zero. ↦ z | (x, _, z), suc. _ ↦ z ]
+     ^ inconsistent patterns in match
+  
+  [1]
+
+  $ narya -v dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br S (a0, b0, c0) (a1, b1, c1) ≔ match u [ (x, ., z) ↦ ? ]' 2>&1 | grep -v '^$' | tail -n 9
+   ￮ hole ?0:
+     
+     x : Br A a0 a1
+     z : Br C c0 c1
+     u ≔ (x, c ≔ z) : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+     ----------------------------------------------------------------------
+     S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
 
 An ordinary (non-modal) field never disappears: it projects at any dimension.
 

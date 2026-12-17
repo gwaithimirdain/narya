@@ -164,7 +164,7 @@ Thus, a tuple or comatch at such a higher dimension must not supply a value for 
 
    def S : Type ≔ sig ( x .a : A, (x :♭| S) .b : B, x .c : C )
 
-an element of ``Br S (a₀, b₀, c₀) (a₁, b₁, c₁)`` can be written as ``(a₂, ., c₂)`` or ``(a₂, c ≔ c₂)``, but not as ``(a₂, c₂)``.  A vanished field with no unlabeled components after it can be omitted entirely: the dot is allowed but not required, so an element of ``Br S`` could also be written ``(c ≔ c₂, a₂)`` or ``(a ≔ a₂, c ≔ c₂, .)``.  A labeled dot, as in ``(a₂, b ≔ ., c₂)``, and a dot as the body of a method in a comatch, as in ``[ .b ↦ . | … ]``, are also allowed.  A dot can only be given for a vanished field.  When displaying a tuple at such a dimension, Narya omits the vanished fields and labels any components after one of them, such as ``(a₂, c ≔ c₂)``.  The same rules apply to :ref:`Let-binding tuple patterns`, as in ``let (x, ., z) ≔ M in N``.
+an element of ``Br S (a₀, b₀, c₀) (a₁, b₁, c₁)`` can be written as ``(a₂, ., c₂)`` or ``(a₂, c ≔ c₂)``, but not as ``(a₂, c₂)``.  A vanished field with no unlabeled components after it can be omitted entirely: the dot is allowed but not required, so an element of ``Br S`` could also be written ``(c ≔ c₂, a₂)`` or ``(a ≔ a₂, c ≔ c₂, .)``.  A labeled dot, as in ``(a₂, b ≔ ., c₂)``, and a dot as the body of a method in a comatch, as in ``[ .b ↦ . | … ]``, are also allowed.  A dot can only be given for a vanished field.  When displaying a tuple at such a dimension, Narya omits the vanished fields and labels any components after one of them, such as ``(a₂, c ≔ c₂)``.  The same rules apply to :ref:`Let-binding tuple patterns`, as in ``let (x, ., z) ≔ M in N``, and to :ref:`Matching against tuple patterns`, as in ``match M [ (x, ., z) ↦ N ]``.
 
 In the particular case of a negative modal operator such as ``♯`` where the *only* field is modal, this means that ``Br (♯ A) u₀ u₁`` has *zero* fields, and therefore it is equivalent to the unit type ``⊤``.  That is, ``♯ A`` is *codiscrete*, the dual of discrete: all of its bridge-types are contractible (uniquely inhabited).  Similarly, ``∇ A`` is codiscrete in the discrete ``local`` mode theory, because ``□`` is discrete (as it has a discrete target ``Disc``).
 
@@ -172,7 +172,7 @@ There is no direct way to declare a modality to "be codiscrete": codiscreteness 
 
 If a modality is neither tangible nor sinister, like ``♯`` and ``∇``, then it cannot appear in function-types, datatypes, or record/codatatypes.  Thus, whether or not it is discrete is undetectable to the theory.  But for consistency, we call these modalities discrete when they have a discrete mode as their source or target.
 
-:ref:`Matching against tuple patterns` also acquires an extra subtlety in the presence of fields annotated by discrete modalities.  If a discretely modal field disappears at the dimension of the discriminee, it still exists at the vertices of the discriminee.  So the tuple pattern must *include* it; but the cube of new variables for it is missing its faces where the field disappears.  For instance, consider the following record type in the discrete ``spatial`` mode theory:
+:ref:`Matching against tuple patterns` behaves like a tuple in the presence of fields annotated by discrete modalities: if a discretely modal field disappears at the dimension of the discriminee, it gets no pattern variable, so it must be omitted from the tuple pattern or given as a dot ``.``.  For instance, consider the following record type in the discrete ``spatial`` mode theory:
 
 .. code-block:: none
 
@@ -180,7 +180,7 @@ If a modality is neither tangible nor sinister, like ``♯`` and ``∇``, then i
      (x :♭| _) .fst : Bool,
      y .snd : Bool )
 
-Then ``u : Id M u₀ u₁`` has no ``fst`` field,  but matching against ``u`` must still use a pattern of the form ``(p, q)``.  It then introduces a "partial cube" of variables with ``p.0`` and ``p.1`` but no ``p.2`` (plus a full cube of variables ``q.0``, ``q.1``, and ``q.2``), and binds ``u₀`` to ``(p.0, q.0)`` and ``u`` to ``(snd ≔ q.2)``.
+Then ``u : Id M u₀ u₁`` has no ``fst`` field, so matching against ``u`` must use a pattern of the form ``(., q)`` or ``(snd ≔ q)``.  (A pattern ``(q,)`` would assign ``q`` to the vanished field ``fst``, and is an error.)  This introduces a single variable ``q : Id Bool (u₀ .snd) (u₁ .snd)`` and binds ``u`` to ``(snd ≔ q)``.  Of course, ``u₀`` and ``u₁`` do have ``fst`` fields, so a match against them must include it.
 
 
 

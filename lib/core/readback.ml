@@ -1360,7 +1360,7 @@ and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a
     = function
   | Emp mode -> Emp mode
   | Snoc (rest, ({ bindings; modality = _; vis; vars } as entry), af) -> (
-      (* The top binding is only needed for field variables and display hints, and might be missing (see Value.Binding). *)
+      (* The top binding is only needed for field variables, and might be missing (see Value.Binding). *)
       let top = lazy (Binding.value (CubeOf.find_top bindings)) in
       let (Readback_entry (plus_lock, lctx, bindings)) = readback_entry rest entry af in
       let rest = readback_ordered_ctx rest in
@@ -1378,12 +1378,10 @@ and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a
               fields in
           let vis = Vis { dim; plusdim; names; hasfields; fields; fplus } in
           Ext (rest, { plus_lock; bindings; vis; vars }, af)
-      | Invis ->
-          (* Invisible variables are anonymous, but we can still record display hints from their types, since after readback the types are terms and the hints can no longer be computed on demand.  Since this only affects display, if anything goes wrong computing the type we just skip the hints (though internal errors are still reported). *)
-          let hints =
-            Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
-            View.hints_of_ty (Lazy.force (Lazy.force top).ty) in
-          Ext (rest, { plus_lock; bindings; vis = Invis { hints }; vars }, af))
+      | Invis { name } ->
+          (* Invisible variables are anonymous unless named, but we can still record display hints from their types, since after readback the types are terms and the hints can no longer be computed on demand (see Ctx.invis_hints).  Their top face might be missing, as in the cube of new variables that a split binds for the boundary of its discriminee (see Check.split_boundary_ctx). *)
+          let hints = Ctx.invis_hints name entry.bindings in
+          Ext (rest, { plus_lock; bindings; vis = Invis { hints; name }; vars }, af))
   | Lock (ctx, lock) -> Lock (readback_ordered_ctx ctx, lock)
   | Weaken (ctx, code) -> Weaken (readback_ordered_ctx ctx, code)
 

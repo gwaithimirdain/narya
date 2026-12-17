@@ -285,17 +285,17 @@ let rec add_match_vars : type n mode annotations a b ab.
       let names, xs = add_match_vars names annotate comp in
       (names, Boundary_var x :: xs)
 
-(* Extend a name-context by the pattern variables of a match against a tuple pattern (a split), using the names stored in its "annotate" witness (one per field of the record type) and the dimensions stored in its "comp" witness.  Returns the extended name-context (for the pre-permutation context of the body) together with the variables in the order of the fields, each with the label of its component in the pattern, for displaying the tuple pattern.  Mirrors Norm.bind_fields, which does the same for the value environment. *)
-let rec add_split_vars : type n mode annotations a b ab.
+(* Extend a name-context by the pattern variables of a match against a tuple pattern (a split), which are ordinary 0-dimensional variables, using the names stored in its "annotate" witness (one per field of the record type).  Returns the extended name-context (for the pre-permutation context of the body) together with the variables in the order of the fields, each with the label of its component in the pattern, for displaying the tuple pattern.  Mirrors Norm.bind_fields, which does the same for the value environment. *)
+let rec add_split_vars : type mode annotations a b ab.
     a t ->
-    (n, mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
+    (mode, annotations, mode, mode, b, mode) SplitAnnotate.fwd_t ->
     (mode, b, mode, a, unit, ab) Tctx.bcomp ->
     ab t * (string option * string) list =
  fun names annotate comp ->
   match (annotate, comp) with
   | Zero _, Zero -> (names, [])
-  | Suc (Annotate { name; label; _ }, annotate), Suc (Dim (m, _), comp) ->
-      let x, names = add_cube m names (Variables.binder_name_of_option (Some name)) in
+  | Suc (Annotate { name; label; _ }, annotate), Suc (Dim _, comp) ->
+      let x, names = add_cube D.zero names (`Named name) in
       let names, xs = add_split_vars names annotate comp in
       (names, (label, x) :: xs)
 
@@ -419,14 +419,13 @@ let rec of_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> b t = func
             (Field.to_string f, x))
           (Bwv.to_bwd fields) in
       { ctx = Snoc (ctx, Variables (dim, plusdim, vars), fields); used = !used; hidden; aliases }
-  | Snoc (ctx, { bindings; vis = Invis; vars = Vars; _ }, _) ->
-      (* Invisible variables are anonymous, but we can still give them hints from their types.  Since this is only for display, if anything goes wrong computing the type (e.g. the binding is an error placeholder) we just skip the hints (though internal errors are still reported). *)
-      let hints =
-        Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
-        View.hints_of_ty (Lazy.force (Ctx.Binding.value (CubeOf.find_top bindings)).ty) in
-      snd (add_cube (CubeOf.dim bindings) (of_ordered_ctx ctx) (`Anon hints))
+  | Snoc (ctx, { bindings; vis = Invis { name }; vars = Vars; _ }, _) ->
+      (* Invisible variables are anonymous unless named, but we can still give them hints from their types. *)
+      snd
+        (add_cube (CubeOf.dim bindings) (of_ordered_ctx ctx)
+           (`Anon (Ctx.invis_hints name bindings)))
   (* An invisible alias has neither names nor checked variables. *)
-  | Snoc (ctx, { vis = Invis; vars = Alias; _ }, _) -> of_ordered_ctx ctx
+  | Snoc (ctx, { vis = Invis _; vars = Alias; _ }, _) -> of_ordered_ctx ctx
   | Lock (ctx, _) ->
       let { ctx; used; hidden; aliases } = of_ordered_ctx ctx in
       { ctx = Lock ctx; used; hidden; aliases }

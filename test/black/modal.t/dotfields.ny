@@ -41,3 +41,13 @@ def k : Br Q q0 q1 ≔ [ .h ↦ {` gone `} . | .t ↦ qt ]
 def l1 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ let (x, . ` dot
   , z) ≔ u in z
 def l2 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ let (x, b ≔ {` dot `} ., z) ≔ u in z
+
+` So do tuple patterns in matches.
+def m1 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, . ` dot
+  , z) ↦ z ]
+def m2 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, b ≔ {` dot `} ., z) ↦ z ]
+def m3 (u : Br S (a0, b0, c0) (a1, b1, c1)) (n : N) : Br C c0 c1 ≔ match u, n [
+| (x, ., z), zero. ↦ z
+| (x, ., z), suc. _ ↦ z ]
+def m4 (v : Br T (a0, b0) (a1, b1)) : Br A a0 a1 ≔ match v [ (x,) ↦ x ]
+def m5 (v : Br T (a0, b0) (a1, b1)) : Br A a0 a1 ≔ match v [ (x, .) ↦ x ]
