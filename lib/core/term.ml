@@ -1049,6 +1049,12 @@ module Termctx = struct
 
   let tctx (Permute (_, ctx)) = ordered_tctx ctx
 
+  let rec ordered_length : type mode a b. (mode, a, b) ordered_termctx -> int = function
+    | Emp _ -> 0
+    | Lock (ctx, _) -> ordered_length ctx
+    | Weaken (ctx, _) -> ordered_length ctx
+    | Ext (ctx, _, _) -> ordered_length ctx + 1
+
   let ordered_ext_let : type dom modality mode a b bm.
       (mode, a, b) ordered_termctx ->
       binder_name ->
@@ -1127,10 +1133,6 @@ module Termctx = struct
    fun (Permute (p, ctx)) ->
     let (Ordered_remove_locks (ctx, plus, _)) = ordered_remove_locks ctx in
     Remove_locks (Permute (p, ctx), plus)
-
-  (* let ext (Permute (p, ctx)) xs ty =
-       let ctx = ordered_ext_let ctx xs { ty; tm = None } in
-       Permute (Insert (p, Top), ctx) *)
 end
 
 (* Merge the binder names stored in a termctx, which carry display hints for anonymous variables, into a flat scope of raw variable names such as is stored for a hole.  Raw names that are present take precedence; absent ones pick up the hints (if any) from the corresponding termctx binder.  This is used when generating display names for the context of a hole. *)
