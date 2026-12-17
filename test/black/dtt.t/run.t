@@ -1,6 +1,6 @@
   $ narya -v sst.ny
    ￫ info[I0100]
-   ￮ options set: parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
+   ￮ options set: higher observational type theory, parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
   
    ￫ info[I0000]
    ￮ constant Gel defined
@@ -162,7 +162,7 @@
 
   $ narya -v sct.ny
    ￫ info[I0100]
-   ￮ options set: parametric p ≔ 2, modal ≔ trivial
+   ￮ options set: higher observational type theory, parametric p ≔ 2, modal ≔ trivial
   
    ￫ info[I0000]
    ￮ constant SCT defined
@@ -188,7 +188,7 @@ We check that a family of mutual definitions can apply external degeneracies to 
 
   $ narya -v -e "option dtt def X : Type ≔ Type and Y : (x : X) → X⁽ᵈ⁾ x ≔ ?"
    ￫ info[I0100]
-   ￮ options set: parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
+   ￮ options set: higher observational type theory, parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
   
    ￫ info[I0000]
    ￮ constants defined mutually, containing 1 hole:
@@ -210,7 +210,7 @@ General displayed coinductives
 
   $ narya -v dcoind.ny
    ￫ info[I0100]
-   ￮ options set: parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
+   ￮ options set: higher observational type theory, parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
   
    ￫ info[I0000]
    ￮ constant dCoind defined
@@ -218,7 +218,7 @@ General displayed coinductives
 
   $ narya -v discrete.ny
    ￫ info[I0100]
-   ￮ options set: parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
+   ￮ options set: higher observational type theory, parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
   
    ￫ info[I0000]
    ￮ constant eq defined
@@ -259,7 +259,7 @@ General displayed coinductives
 
   $ narya -v higher-display.ny
    ￫ info[I0100]
-   ￮ options set: parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
+   ￮ options set: higher observational type theory, parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
   
    ￫ info[I0000]
    ￮ constant ℕ defined

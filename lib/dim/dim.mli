@@ -993,6 +993,9 @@ module Hott : sig
 
   val dim : dim D.t
   val singleton : dim is_singleton
+
+  (* Whether a dimension contains the direction of higher observational type theory. *)
+  val occurs : 'n D.t -> bool
   val sym : (dim, dim, 'b) D.plus -> ('b, 'b) deg
 
   val faces :

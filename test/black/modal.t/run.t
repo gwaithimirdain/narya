@@ -503,7 +503,7 @@ disappears at dimensions it filters (the reflexivity/parametric direction).
 
   $ narya -v discretefields.ny -e 'echo a2'
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant N defined

@@ -1210,8 +1210,9 @@ let rec check : type mode a b s.
     | Codata (fields, hints), Potential (head, apps, _) -> (
         match view_type ~severity ty "typechecking codata" with
         | Canonical (_, UU (_mode, dim), ins, tyargs) -> (
-            match (D.compare_zero dim, Endpoints.hott (), !gel_ok) with
-            | Pos _, Some _, false ->
+            (* Higher-dimensional types in the direction of higher observational type theory must be defined with glue, since they must be fibrant.  In other directions they can be defined directly. *)
+            match (Hott.occurs dim, Endpoints.hott (), !gel_ok) with
+            | true, Some _, false ->
                 fatal (Unimplemented "general higher-dimensional types in HOTT: use glue")
             | _ ->
                 let Eq = eq_of_ins_zero ins in
@@ -1223,8 +1224,9 @@ let rec check : type mode a b s.
     | SelfRecord (fields, opacity, hints), Potential (head, apps, _) -> (
         match view_type ~severity ty "typechecking self-record" with
         | Canonical (_, UU (_mode, dim), ins, tyargs) -> (
-            match (D.compare_zero dim, Endpoints.hott (), !gel_ok) with
-            | Pos _, Some _, false ->
+            (* Higher-dimensional types in the direction of higher observational type theory must be defined with glue, since they must be fibrant.  In other directions they can be defined directly. *)
+            match (Hott.occurs dim, Endpoints.hott (), !gel_ok) with
+            | true, Some _, false ->
                 fatal (Unimplemented "general higher-dimensional types in HOTT: use glue")
             | _ -> (
                 let Eq = eq_of_ins_zero ins in
@@ -1249,8 +1251,9 @@ let rec check : type mode a b s.
     | Record (xs, fields, opacity, hints), Potential (head, apps, _) -> (
         match view_type ~severity ty "typechecking record" with
         | Canonical (_, UU (_mode, dim), ins, tyargs) -> (
-            match (D.compare_zero dim, Endpoints.hott (), !gel_ok) with
-            | Pos _, Some _, false ->
+            (* Higher-dimensional types in the direction of higher observational type theory must be defined with glue, since they must be fibrant.  In other directions they can be defined directly. *)
+            match (Hott.occurs dim, Endpoints.hott (), !gel_ok) with
+            | true, Some _, false ->
                 fatal (Unimplemented "general higher-dimensional types in HOTT: use glue")
             | _ ->
                 let Eq = eq_of_ins_zero ins in

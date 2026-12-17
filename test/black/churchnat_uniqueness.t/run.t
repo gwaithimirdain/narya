@@ -1,6 +1,6 @@
   $ narya -v churchnat_uniqueness.ny
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0000]
    ￮ constant prod defined

@@ -454,7 +454,7 @@ If the modality is discrete, the bound terms it annotates are not raised by the 
 
   $ narya -v hdiscrete.ny
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant f3 defined
@@ -481,7 +481,7 @@ However, a discrete modality doesn't remove the dimension of the type itself.
 
   $ narya -v hdiscrete2.ny
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant eq defined
@@ -521,7 +521,7 @@ In arity zero, a cube variable has no boundary.
 
   $ narya -v arity0.ny -e 'synth let only x : Br A ≔ a2 in x' -e 'synth let⁽ᵖ⁾ only B : Type ≔ Br A and y : B ≔ a2 in y' -e 'def h : Br A . ≔ let only x : Br A ≔ a2 in (? : Br A .)'
    ￫ info[I0100]
-   ￮ options set: parametric p (Br) ≔ 0, modal ≔ trivial
+   ￮ options set: higher observational type theory, parametric p (Br) ≔ 0, modal ≔ trivial
   
    ￫ info[I0001]
    ￮ axiom A assumed

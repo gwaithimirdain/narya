@@ -1467,7 +1467,7 @@ A higher-dimensional split under a nonparametric window modality
 
   $ narya -v discretewindow.ny
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -1509,7 +1509,7 @@ A higher-dimensional split under a nonparametric window modality
 
   $ narya -v discretewindow0.ny
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 0, modal ≔ spatial (discrete ≔ p)
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 0, modal ≔ spatial (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -1595,7 +1595,7 @@ A modal field that disappears at the dimension of a split must be omitted from i
 
   $ narya -v cubediscrete.ny -e 'def holes (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (., q) ↦ ? ]'
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant bool defined
@@ -1682,7 +1682,7 @@ Higher-dimensional splits of Gel-like record types
 
   $ narya -v cubegel.ny -e 'about ungel' -e 'def holes (A B : Type) (R : A → B → Type) (a0 a1 : A) (a2 : Br A a0 a1) (b0 b1 : B) (b2 : Br B b0 b1) (g0 : Gel A B R a0 b0) (g1 : Gel A B R a1 b1) (g2 : rel (Gel A B R) a2 b2 g0 g1) : rel R a2 b2 (g0 .ungel) (g1 .ungel) ≔ match g2 [ (r,) ↦ ? ]'
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0000]
    ￮ constant Gel defined
@@ -1737,7 +1737,7 @@ Splitting a face of a cube variable rebinds the faces of its boundary in the sam
 
   $ narya -v cubegelcube.ny
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
    ￫ info[I0000]
    ￮ constant Gel defined

@@ -185,19 +185,20 @@ let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
   (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings are invalid, which can only be checked once the mode theory has been generated.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
   Util.Rollback.protect @@ fun () ->
   (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
-  (let discrete =
-     match Options.Theories.find opts.theory with
-     (* The theories that require parametricity are those with modes that are nonparametric in its direction.  TODO(multidirection, Phase 5): with several directions, the discrete clause will say which of them. *)
-     | Some e -> e.requires_parametric
-     | None -> false in
-   if !Dim.Dir.bootstrapping then Dim.Dir.set ~hott:`Bootstrap []
-   else if opts.hott then Dim.Dir.set ~hott:`On []
-   else
-     Dim.Dir.set ~hott:`Off
-       [
-         ( { letter = opts.refl_char; names = opts.refl_names; internal = opts.internal; discrete },
-           opts.arity );
-       ]);
+  if !Dim.Dir.bootstrapping then Dim.Dir.set ~hott:`Bootstrap []
+  else
+    Dim.Dir.set ~hott:`On
+      (List.map
+         (fun (d : Options.direction) ->
+           ( ({
+                letter = d.letter;
+                names = d.names;
+                internal = d.internal;
+                discrete = List.mem d.letter opts.discrete;
+              }
+               : Dim.Dir.data),
+             d.arity ))
+         opts.directions);
   (match Options.Theories.find opts.theory with
   | Some e -> e.install ()
   | None ->
@@ -213,7 +214,7 @@ let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
        transparencies);
   installed_names := Some names;
   Options.set_installed opts;
-  if opts.hott then Scope.set_theory_names (install_hott ()) else Check.gel_ok := true;
+  Scope.set_theory_names (install_hott ());
   names
 
 (* The options in force, in canonical form, for recording in compiled files. *)

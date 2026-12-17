@@ -12,6 +12,14 @@ type dim = (D.zero, Dir.hott) D.suc
 let dim : dim D.t = D.singleton Dir.hott
 let singleton : dim is_singleton = One Dir.hott
 
+(* Whether a dimension contains the direction of higher observational type theory. *)
+let rec occurs : type n. n D.t -> bool = function
+  | Word Zero -> false
+  | Word (Suc (n, g)) -> (
+      match Dir.compare g Dir.hott with
+      | Eq -> true
+      | Neq -> occurs (Word n))
+
 let sym : type b. (dim, dim, b) D.plus -> (b, b) deg =
  fun (Suc (Zero, _)) -> deg_suc (deg_suc (deg_zero D.zero) Dir.hott Now) Dir.hott (Later Now)
 

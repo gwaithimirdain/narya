@@ -4,7 +4,7 @@ The nonparametric comonad mode theory currently requires -parametric.
    ￫ error[E2325]
    ￭ command-line exec string
    1 | option modal ≔ coreflector (discrete ≔ p) echo 1
-     ^ 'discrete' clause names direction p, but there is no 'parametric' setting
+     ^ 'discrete' clause names direction p, but there is no 'parametric' setting for it
   
   [1]
 
@@ -12,7 +12,7 @@ The comonad structure typechecks, and the modal type is parametrically trivial.
 
   $ narya -v discrete.ny
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant f defined
@@ -92,7 +92,7 @@ against it.
 
   $ narya -v discrete.ny -e "def rT : (A :♭| Type) →⁽ᵖ⁾ Type⁽ᵖ⁾ (♭ A) (♭ A) ≔ rel ♭"
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant f defined

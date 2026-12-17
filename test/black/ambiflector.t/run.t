@@ -103,7 +103,7 @@ The nonparametric ambiflector mode theory currently requires -parametric.
    ￫ error[E2325]
    ￭ command-line exec string
    1 | option modal ≔ ambiflector (discrete ≔ p) echo 1
-     ^ 'discrete' clause names direction p, but there is no 'parametric' setting
+     ^ 'discrete' clause names direction p, but there is no 'parametric' setting for it
   
   [1]
 
@@ -135,7 +135,7 @@ Under arity 1, using a ♮-locked argument filters out the parametric dimension,
 
   $ narya -v discrete_ambiflector.ny
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 1, modal ≔ ambiflector (discrete ≔ p)
+   ￮ options set: higher observational type theory, parametric p (rel, Br) ≔ 1, modal ≔ ambiflector (discrete ≔ p)
   
    ￫ info[I0001]
    ￮ axiom X assumed

@@ -352,7 +352,8 @@ module Code = struct
     | Option_not_at_start : t
     | Options_fixed_by_undone : string list -> t
     | Option_clause_conflict : t
-    | Discrete_direction : char * char option -> t
+    | Discrete_direction : char * [ `Hott | `Undeclared ] -> t
+    | Flags_require_parametric : string list -> t
     | No_such_hole : int -> t
     | Invalid_split : [ `Term | `Goal ] * string -> t
     | Forbidden_interactive_command : string -> t
@@ -554,6 +555,7 @@ module Code = struct
     | Options_fixed_by_undone _ -> Error
     | Option_clause_conflict -> Error
     | Discrete_direction _ -> Error
+    | Flags_require_parametric _ -> Error
     | No_such_hole _ -> Error
     | Invalid_split _ -> Error
     | Hole_solved _ -> Info
@@ -768,6 +770,7 @@ module Code = struct
     | Discrete_direction _ -> "E2325"
     | Inherited_options _ -> "E2326"
     | Options_fixed_by_undone _ -> "E2327"
+    | Flags_require_parametric _ -> "E2328"
     (* chdir *)
     | Directory_changed _ -> "I2310"
     (* echo *)
@@ -809,19 +812,21 @@ module Code = struct
 
   let debug_printing = true
 
-  (* Describe a complete set of type theory options in the syntax of an "option" command, except that higher observational type theory, which is specified by the absence of a "parametric" setting, is named explicitly.  The mode theory is always shown, even when it's the default trivial one. *)
+  (* Describe a complete set of type theory options in the syntax of an "option" command, except that higher observational type theory, which is always present, is named explicitly.  The mode theory is always shown, even when it's the default trivial one. *)
   let show_options (opts : Options.t) =
     let paren_list xs = if xs = [] then "" else " (" ^ String.concat ", " xs ^ ")" in
     let parametric =
-      if opts.hott then "higher observational type theory"
-      else
-        Printf.sprintf "parametric %c%s ≔ %d%s" opts.refl_char (paren_list opts.refl_names)
-          opts.arity
-          (if opts.internal then "" else " (external)") in
+      String.concat ""
+        (List.map
+           (fun (d : Options.direction) ->
+             Printf.sprintf ", parametric %c%s ≔ %d%s" d.letter (paren_list d.names) d.arity
+               (if d.internal then "" else " (external)"))
+           opts.directions) in
     (* A discrete variant of a mode theory is selected by a "discrete" clause on its base theory. *)
+    let letters cs = String.concat " " (List.map (String.make 1) cs) in
     let theory, discrete =
       match Option.bind (Theories.find opts.theory) (fun e -> e.discrete_of) with
-      | Some base -> (base, [ Printf.sprintf "discrete ≔ %c" opts.refl_char ])
+      | Some base -> (base, [ Printf.sprintf "discrete ≔ %s" (letters opts.discrete) ])
       | None -> (opts.theory, []) in
     let names label xs = if xs = [] then [] else [ label ^ " ≔ " ^ String.concat " " xs ] in
     let clauses =
@@ -832,7 +837,8 @@ module Code = struct
       @ List.map
           (fun (m, t) -> Printf.sprintf "transparent %s ≔ %s" m (Modality.string_of_transparency t))
           opts.transparencies in
-    Printf.sprintf "%s, modal ≔ %s%s" parametric (Theories.to_string theory) (paren_list clauses)
+    Printf.sprintf "higher observational type theory%s, modal ≔ %s%s" parametric
+      (Theories.to_string theory) (paren_list clauses)
 
   let rec default_text (err : t) : text =
     (* We notice printing errors that occur while formatting this message, and later report them as part of the message. *)
@@ -1403,11 +1409,18 @@ module Code = struct
             "the type theory was fixed by commands that have since been undone or that failed,@ and can only be changed by restarting Narya:@ %s"
             (String.concat ", " diffs)
       | Option_clause_conflict -> textf "'option' clause conflict"
-      | Discrete_direction (named, Some declared) ->
-          textf "'discrete' clause names direction %c, but the direction of parametricity is %c"
-            named declared
-      | Discrete_direction (named, None) ->
-          textf "'discrete' clause names direction %c, but there is no 'parametric' setting" named
+      | Discrete_direction (named, `Hott) ->
+          textf
+            "'discrete' clause names direction %c, which is that of higher observational type theory and can't be discrete"
+            named
+      | Discrete_direction (named, `Undeclared) ->
+          textf "'discrete' clause names direction %c, but there is no 'parametric' setting for it"
+            named
+      | Flags_require_parametric [] ->
+          text "-parametric requires -direction, to name the direction of parametricity it adds"
+      | Flags_require_parametric flags ->
+          textf "%s require%s -parametric" (String.concat ", " flags)
+            (if List.length flags = 1 then "s" else "")
       | No_such_hole i -> textf "no open hole numbered %d" i
       | Invalid_split (which, str) ->
           textf "invalid split: %s belongs to a %s"

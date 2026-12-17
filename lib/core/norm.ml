@@ -1892,7 +1892,8 @@ and inst_fibrancy_fields : type mode m n mn.
           let m_n1 = TubeOf.plus tyargs in
           let (Is_suc (n, n_1, _)) = suc_pos n in
           match D.compare (D.plus_right n_1) Hott.dim with
-          | Neq -> fatal (Dimension_mismatch ("inst_fibrancy_fields", D.plus_right n_1, Hott.dim))
+          (* TODO(multidirection): Fibrancy is only defined in the direction of higher observational type theory, so a type instantiated in any other direction has no fibrancy fields.  Eventually each direction should have its own 'id' field. *)
+          | Neq -> None
           | Eq -> (
               let (Plus m_n) = D.plus n in
               let middle, outer = TubeOf.split m_n n_1 tyargs in
