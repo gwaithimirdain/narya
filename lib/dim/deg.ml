@@ -301,15 +301,11 @@ let rec deg_of_entries : type n a. n D.t -> (spec_entry, a) Bwv.t -> int -> n de
   | Snoc _ -> (
       match Bwv.find_remove (Num i) xs with
       | None -> finished ()
-      | Some (xs, j) -> (
-          match n with
-          | Word Zero -> None
-          | Word (Suc (n_pred, _)) -> (
-              let* (Into (g, j_idx)) = D.insert_of_int n (N.int_of_index j) in
-              let* (To s) = deg_of_entries (Word n_pred) xs (i + 1) in
-              match D.compare (D.uninsert j_idx n) (dom_deg s) with
-              | Eq -> return (To (deg_suc s g j_idx))
-              | Neq -> None)))
+      | Some (xs, j) ->
+          (* The remaining entries describe the domain with that position removed, which may have its directions in a different order than the domain with its last direction removed. *)
+          let* (Into (g, j_idx)) = D.insert_of_int n (N.int_of_index j) in
+          let* (To s) = deg_of_entries (D.uninsert j_idx n) xs (i + 1) in
+          return (To (deg_suc s g j_idx)))
 
 (* The entries as a Bwv whose top is the first entry, which corresponds to the last direction of the domain. *)
 let bwv_of_spec (spec : deg_spec) : spec_entry Bwv.wrapped =

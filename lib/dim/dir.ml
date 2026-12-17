@@ -100,7 +100,7 @@ module Data = struct
   (* The user directions, indexed by their integers.  Restored if installing the type theory fails. *)
   let user : (wrapped * data) Dynarray.t = Rollback.dynarray (Dynarray.create ())
 
-  (* Whether the static direction is active, and if so whether higher observational type theory is (see [hott_mode]).  TODO(multidirection, Phase 3): the static direction will always be active. *)
+  (* Whether the static direction is active, and if so whether higher observational type theory with its fibrancy is.  In a run of Narya it is always active, with its fibrancy except while bootstrapping it; some white-box tests turn it off. *)
   let hott_mode : [ `Off | `Bootstrap | `On ] ref = Rollback.ref `Off
 end
 

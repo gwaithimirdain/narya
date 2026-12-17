@@ -23,7 +23,7 @@ let rec occurs : type n. n D.t -> bool = function
 let sym : type b. (dim, dim, b) D.plus -> (b, b) deg =
  fun (Suc (Zero, _)) -> deg_suc (deg_suc (deg_zero D.zero) Dir.hott Now) Dir.hott (Later Now)
 
-(* TODO(multidirection, Phase 3): once the static direction is always active, these will no longer need to return options. *)
+(* These return None while the fibrancy of higher observational type theory is not active, i.e. while bootstrapping it (see Endpoints.hott). *)
 let faces : unit -> ((D.zero, dim) sface * (D.zero, dim) sface * (dim, N.two) singleton_len) option
     =
  fun () ->

@@ -70,7 +70,9 @@ let pp_needed_dim got ppf = function
   | Needed_dim needed ->
       Format.fprintf ppf "%s does not factor through %s" (string_of_dim0 got)
         (string_of_dim0 needed)
-  | Needed_count n -> Format.fprintf ppf "%s has fewer than %d directions" (string_of_dim0 got) n
+  | Needed_count n ->
+      Format.fprintf ppf "%s has fewer than %d direction%s" (string_of_dim0 got) n
+        (if n = 1 then "" else "s")
 
 let record_or_codata : type s et. (s, et) eta -> string = function
   | Eta -> "record"

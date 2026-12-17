@@ -12,11 +12,11 @@ let arity : type g. g D.G.t -> g has_len = Dir.len_of
 let uniq : type g l1 l2. (g, l1) len -> (g, l2) len -> (l1, l2) Eq.t = Dir.uniq
 let len : type g l. (g, l) len -> l N.t = Dir.len_out
 
-(* TODO(multidirection, Phase 3): the static direction will always be active. *)
+(* The arity of the static direction, if higher observational type theory with its fibrancy is active, which it is except while bootstrapping it (and in some white-box tests). *)
 let hott : unit -> (Dir.hott, N.two) len option =
  fun () -> if Dir.hott_on () then Some Dir.hott_len else None
 
-(* TODO(multidirection, Phase 5): externality will be per direction. *)
+(* Whether all the directions are internal.  If not, the mode theory's parametric locker is used for degeneracies in the external ones (see Modalcell.parametric_locker), which all share it. *)
 let internal () = List.for_all (fun (Dir.Wrap d) -> Dir.internal d) (Dir.all ())
 
 (* Since 'indices' is called at every branch node of the generic cube and tube traversals, and rebuilding it is quadratic in the arity, we memoize it per direction. *)

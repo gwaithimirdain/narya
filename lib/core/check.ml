@@ -943,10 +943,10 @@ let rec check : type mode a b s.
                 | Some (Factor nk) -> (
                     let (Plus mk) = D.plus (D.plus_right nk) in
                     let fa = deg_plus fa mk nk in
-                    (* If the arity is zero, or if parametricity is external (since they we'd have to un-key the boundary somehow to get the term to degenerate), we just give up and try to synthesize. *)
-                    match (section_of_deg fa, Endpoints.internal ()) with
-                    | None, _ | Some _, false -> check_of_synth status ctx stm tm.loc ty
-                    | Some (Face (fs, fp)), true -> (
+                    (* If the arity of a degenerated direction is zero, or if one of them is external (since then we'd have to un-key the boundary somehow to get the term to degenerate), we just give up and try to synthesize. *)
+                    match (section_of_deg fa, locking fa) with
+                    | None, _ | Some _, true -> check_of_synth status ctx stm tm.loc ty
+                    | Some (Face (fs, fp)), false -> (
                         match pface_of_sface fs with
                         | `Id _ ->
                             fatal
