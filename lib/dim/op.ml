@@ -9,7 +9,7 @@ open Sface
 
 (* A generalized operator allows generalized strict faces. *)
 
-module GOp (E : Fam) = struct
+module GOp (E : Fam2) = struct
   module F = GSFace (E)
 
   type (_, _) op = Op : ('n, 'k) F.sface * ('m, 'n) deg -> ('m, 'k) op

@@ -58,7 +58,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "coreflector" ];
       flag = "discrete-coreflector";
-      install = Coreflector.install (module Coreflector.Discrete : Coreflector.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Coreflector.install (module Coreflector.Discrete (N) : Coreflector.Variant) ());
       discrete_of = Some [ "coreflector" ];
       requires_parametric = true;
       external_ok = `One;
@@ -75,7 +78,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "comonad" ];
       flag = "discrete-comonad";
-      install = Comonad.install (module Comonad.Discrete : Comonad.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Comonad.install (module Comonad.Discrete (N) : Comonad.Variant) ());
       discrete_of = Some [ "comonad" ];
       requires_parametric = true;
       external_ok = `Any;
@@ -106,7 +112,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "spatial" ];
       flag = "discrete-spatial";
-      install = Spatial.install (module Spatial.Discrete : Spatial.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Spatial.install (module Spatial.Discrete (N) : Spatial.Variant) ());
       discrete_of = Some [ "spatial" ];
       requires_parametric = true;
       doc = "The spatial mode theory with discrete coreflector";
@@ -122,7 +131,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "functor" ];
       flag = "discrete-functor";
-      install = Functor.install (module Functor.Discrete : Functor.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Functor.install (module Functor.Discrete (N) : Functor.Variant) ());
       discrete_of = Some [ "functor" ];
       requires_parametric = true;
       doc = "The functor mode theory with discrete domain mode";
@@ -166,7 +178,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "adjunction" ];
       flag = "discrete-adjunction";
-      install = Adjunction.install (module Adjunction.Discrete : Adjunction.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Adjunction.install (module Adjunction.Discrete (N) : Adjunction.Variant) ());
       discrete_of = Some [ "adjunction" ];
       requires_parametric = true;
       external_ok = `Any;
@@ -183,7 +198,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "coreflection" ];
       flag = "discrete-coreflection";
-      install = Coreflection.install (module Coreflection.Discrete : Coreflection.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Coreflection.install (module Coreflection.Discrete (N) : Coreflection.Variant) ());
       discrete_of = Some [ "coreflection" ];
       requires_parametric = true;
       external_ok = `One;
@@ -214,7 +232,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "local" ];
       flag = "discrete-local";
-      install = Local.install (module Local.Discrete : Local.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Local.install (module Local.Discrete (N) : Local.Variant) ());
       discrete_of = Some [ "local" ];
       requires_parametric = true;
       doc = "The discrete local mode theory";
@@ -223,7 +244,10 @@ let all : entry list =
       default with
       name = [ "inconsistent"; "local" ];
       flag = "inconsistent-local";
-      install = Local.install (module Local.Inconsistent : Local.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Local.install (module Local.Inconsistent (N) : Local.Variant) ());
       requires_parametric = true;
       (* Hidden: this variant exists only to exhibit the inconsistency that the discrete local mode theory avoids, so it is deliberately left out of the usage message. *)
       doc = "";
@@ -239,7 +263,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "tconn" ];
       flag = "discrete-tconn";
-      install = Tconn.install (module Tconn.Discrete : Tconn.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Tconn.install (module Tconn.Discrete (N) : Tconn.Variant) ());
       discrete_of = Some [ "tconn" ];
       requires_parametric = true;
       external_ok = `One;
@@ -257,7 +284,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "cospatial" ];
       flag = "discrete-cospatial";
-      install = Cospatial.install (module Cospatial.Discrete : Cospatial.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Cospatial.install (module Cospatial.Discrete (N) : Cospatial.Variant) ());
       discrete_of = Some [ "cospatial" ];
       requires_parametric = true;
       external_ok = `One;
@@ -275,7 +305,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "ambiflector" ];
       flag = "discrete-ambiflector";
-      install = Ambiflector.install (module Ambiflector.Discrete : Ambiflector.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Ambiflector.install (module Ambiflector.Discrete (N) : Ambiflector.Variant) ());
       discrete_of = Some [ "ambiflector" ];
       requires_parametric = true;
       arity_ok = `One;
@@ -292,7 +325,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "ambiflection" ];
       flag = "discrete-ambiflection";
-      install = Ambiflection.install (module Ambiflection.Discrete : Ambiflection.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Ambiflection.install (module Ambiflection.Discrete (N) : Ambiflection.Variant) ());
       discrete_of = Some [ "ambiflection" ];
       requires_parametric = true;
       arity_ok = `One;
@@ -309,7 +345,10 @@ let all : entry list =
       default with
       name = [ "discrete"; "gwpt" ];
       flag = "discrete-gwpt";
-      install = Gwpt.install (module Gwpt.Discrete : Gwpt.Variant);
+      install =
+        (fun () ->
+          let module N = (val Mode.discrete ()) in
+          Gwpt.install (module Gwpt.Discrete (N) : Gwpt.Variant) ());
       discrete_of = Some [ "gwpt" ];
       requires_parametric = true;
       external_ok = `Any;

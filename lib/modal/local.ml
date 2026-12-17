@@ -28,19 +28,19 @@ module Ordinary = struct
   let tri_pellucid = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
+module Discrete (N : Mode.Nonparametric) = struct
+  type nonparametric = N.nonparametric
 
-  let nonparametric = D.one
+  let nonparametric = N.nonparametric
   let name = "discrete local"
   let nabla_tangible = false
   let tri_pellucid = true
 end
 
-module Inconsistent = struct
-  type nonparametric = D.one
+module Inconsistent (N : Mode.Nonparametric) = struct
+  type nonparametric = N.nonparametric
 
-  let nonparametric = D.one
+  let nonparametric = N.nonparametric
   let name = "inconsistent local"
   let nabla_tangible = true
   let tri_pellucid = true

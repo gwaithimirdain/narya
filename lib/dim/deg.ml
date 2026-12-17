@@ -227,10 +227,15 @@ type any_deg = Any_deg : ('m, 'n) deg -> any_deg
 
 (* A degeneracy is represented by a list of positive integers and strings.  The integers give a permutation of the codomain, and the strings are endpoint-denoting characters indicating where degeneracies are inserted in the domain.  Thus the length of the list is equal to the length of the domain. *)
 
+(* The letters of the directions in a dimension, listed from the innermost (last) one, which is the order in which positions are counted by insertions. *)
+let rec letters_of_dim : type a. a D.t -> string list = function
+  | Word Zero -> []
+  | Word (Suc (a, g)) -> String.make 1 (Dir.letter g) :: letters_of_dim (Word a)
+
 let rec strings_of_deg : type a b. int -> (a, b) deg -> string list =
  fun i s ->
   match D.compare_zero (cod_deg s) with
-  | Zero -> List.init (D.length (dom_deg s)) (fun _ -> Endpoints.refl_string ())
+  | Zero -> letters_of_dim (dom_deg s)
   | Pos (Pos _) ->
       let (Residual_index (s, k)) = deg_residual_index s in
       List_extra.insert k (string_of_int i) (strings_of_deg (i + 1) s)
@@ -240,17 +245,24 @@ let string_of_deg : type a b. (a, b) deg -> string =
 
 type _ deg_to = To : ('m, 'n) deg -> 'm deg_to
 
+(* Whether a Bwv of strings consists of the letters of the directions of a dimension, in order. *)
+let rec letters_match : type n a. n D.t -> ([ `Int of int | `Str of string ], a) Bwv.t -> bool =
+ fun n xs ->
+  match (n, xs) with
+  | Word Zero, Emp -> true
+  | Word (Suc (n, g)), Snoc (xs, `Str x) ->
+      x = String.make 1 (Dir.letter g) && letters_match (Word n) xs
+  | _ -> false
+
 (* The Bwv is the list of strings, and n is the dimension of its domain.  Their lengths must agree (both are the length of the input list); the caller is responsible for that.  We could parametrize the Bwv by the dimension, but Bwv is parametrized by N, not D, and after the wordunit refactor those are no longer the same type.  *)
 let rec deg_of_strings : type n a.
     n D.t -> ([ `Int of int | `Str of string ], a) Bwv.t -> int -> n deg_to option =
  fun n xs i ->
   let open Monad.Ops (Monad.Maybe) in
-  let finished () =
-    if Bwv.fold_right (fun x b -> x = `Str (Endpoints.refl_string ()) && b) xs true then
-      Some (To (deg_zero n))
-    else None in
+  (* If we have removed all the numbers, only letters are left, and they must be those of the remaining directions of the domain. *)
+  let finished () = if letters_match n xs then Some (To (deg_zero n)) else None in
   (* We find where the expected number of the *codomain* occurs and remove it, remembering its index to supply to Suc.
-     If the list is empty, or if we otherwise don't find it, then we must have removed all the numbers and only refl strings are left. *)
+     If the list is empty, or if we otherwise don't find it, then we must have removed all the numbers and only letters are left. *)
   match xs with
   | Emp -> finished ()
   | Snoc _ -> (
@@ -281,8 +293,9 @@ let deg_of_string : string -> any_deg option =
   let parsestr x m =
     match int_of_string_opt x with
     | Some i -> (`Int i, max i m)
-    | None -> if x = Endpoints.refl_string () then (`Str x, m) else raise (Invalid_direction_name x)
-  in
+    | None ->
+        if String.length x = 1 && Option.is_some (Dir.of_letter x.[0]) then (`Str x, m)
+        else raise (Invalid_direction_name x) in
   try
     let Wrap strs, _i =
       List.fold_right
@@ -290,8 +303,19 @@ let deg_of_string : string -> any_deg option =
           let x, i = parsestr c i in
           (Wrap (Snoc (l, x)), i))
         strs (Wrap Emp, 0) in
-    (* Build a D.t whose int length matches the Bwv strs.  deg_of_strings trusts these to agree at runtime. *)
-    let (D.Wrap n) = D.of_int (N.to_int (Bwv.length strs)) in
+    (* Build the domain dimension, whose length matches the Bwv strs.  The direction of each position named by a letter is determined by that letter.  TODO(multidirection, Phase 2): the direction of a position named by a number is that of the corresponding position of the codomain, which is only known at typechecking time, so for now we assume there is only one direction. *)
+    let rec dom_of : type a. ([ `Int of int | `Str of string ], a) Bwv.t -> D.wrapped = function
+      | Emp -> Wrap D.zero
+      | Snoc (xs, x) -> (
+          let (Wrap n) = dom_of xs in
+          match x with
+          | `Str x ->
+              let (Dir.Wrap g) = Option.get (Dir.of_letter x.[0]) in
+              Wrap (D.suc n g)
+          | `Int _ ->
+              let (Dir.Wrap g) = Dir.unique () in
+              Wrap (D.suc n g)) in
+    let (Wrap n) = dom_of strs in
     (* Finally we pass off to deg_of_strings. *)
     match deg_of_strings n strs 1 with
     | None -> None
@@ -300,7 +324,12 @@ let deg_of_string : string -> any_deg option =
 
 (* A degeneracy is "locking" if it has degenerate external directions. *)
 let locking : type a b. (a, b) deg -> bool =
- fun (Deg (s, _)) -> sdeg_is_degenerating s && not (Endpoints.internal ())
+ fun (Deg (s, _)) ->
+  let (Wrap d) = sdeg_degenerated s in
+  let rec external_in : type d. d D.t -> bool = function
+    | Word Zero -> false
+    | Word (Suc (d, g)) -> (not (Dir.internal g)) || external_in (Word d) in
+  external_in d
 
 (* The word of dimensions degenerated by a degeneracy: those inserted into its domain that are not images of the codomain, i.e. the word at its base.  This is functorial: the degenerated word of a composite is the concatenation (up to permutation) of the degenerated words of the factors, and permutations degenerate nothing. *)
 let degenerated_dims : type a b. (a, b) deg -> D.wrapped = fun (Deg (s, _)) -> sdeg_degenerated s

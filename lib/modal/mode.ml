@@ -88,6 +88,25 @@ let allows_deg : type m n a. a t -> (m, n) deg -> bool =
   | Eq -> true
   | Neq -> false
 
+(* The directions in which a discrete mode theory's discrete modes are nonparametric, for use in instantiating its variant functor when it is installed. *)
+module type Nonparametric = sig
+  type nonparametric
+
+  val nonparametric : nonparametric D.t
+end
+
+let nonparametric_module : type a. a D.t -> (module Nonparametric) =
+ fun np ->
+  (module struct
+    type nonparametric = a
+
+    let nonparametric = np
+  end)
+
+let discrete () : (module Nonparametric) =
+  let (Wrap np) = discrete_dims () in
+  nonparametric_module np
+
 module type Generator = sig
   (* The default name of the mode. *)
   val name : string

@@ -26,6 +26,15 @@ end
 
 module Map : MAP_MAKER with module Key := Mode
 
+module type Nonparametric = sig
+  type nonparametric
+
+  val nonparametric : nonparametric D.t
+end
+
+(* The directions that the installed discrete mode theory is discrete in, as a module for instantiating its variant functor. *)
+val discrete : unit -> (module Nonparametric)
+
 module type Generator = sig
   (* The default name of the mode. *)
   val name : string

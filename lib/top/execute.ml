@@ -185,8 +185,19 @@ let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
   (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings are invalid, which can only be checked once the mode theory has been generated.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
   Util.Rollback.protect @@ fun () ->
   (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
-  Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
-    ~internal:opts.internal ~hott:opts.hott;
+  (let discrete =
+     match Options.Theories.find opts.theory with
+     (* The theories that require parametricity are those with modes that are nonparametric in its direction.  TODO(multidirection, Phase 5): with several directions, the discrete clause will say which of them. *)
+     | Some e -> e.requires_parametric
+     | None -> false in
+   if !Dim.Dir.bootstrapping then Dim.Dir.set ~hott:`Bootstrap []
+   else if opts.hott then Dim.Dir.set ~hott:`On []
+   else
+     Dim.Dir.set ~hott:`Off
+       [
+         ( { letter = opts.refl_char; names = opts.refl_names; internal = opts.internal; discrete },
+           opts.arity );
+       ]);
   (match Options.Theories.find opts.theory with
   | Some e -> e.install ()
   | None ->

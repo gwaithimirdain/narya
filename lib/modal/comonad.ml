@@ -39,10 +39,10 @@ module Ordinary = struct
   let locker = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
+module Discrete (N : Mode.Nonparametric) = struct
+  type nonparametric = N.nonparametric
 
-  let nonparametric = D.one
+  let nonparametric = N.nonparametric
   let name = "discrete comonad"
   let locker = true
 end

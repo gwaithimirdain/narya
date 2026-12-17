@@ -5760,8 +5760,8 @@ and synth_inst : type mode a b n.
         TubeOf.mmap
           { map = (fun _ [ { tm; ty = _ } ] -> tm) }
           [ TubeOf.pboundary (D.zero_plus m) msuc tyargs ] in
-      let (Wrap l) = Endpoints.wrapped () in
-      let doms = TubeOf.to_cube_bwv k l tyargs1 in
+      let (Has_singleton_len l) = singleton_len k in
+      let doms = TubeOf.to_cube_bwv l tyargs1 in
       let idm = Modality.id (Ctx.mode ctx) in
       (* We thread the leftover arguments through the vector iteration in a mutable reference. *)
       let state = ref (sfn.loc, fn, args) in
@@ -5790,8 +5790,8 @@ and synth_inst : type mode a b n.
             | [] -> fatal Not_enough_arguments_to_instantiation) in
       let newloc, newfn, rest = !state in
       (* The synthesized type *of* the instantiation is itself a full instantiation of a universe, at the instantiations of the type arguments at the evaluated term arguments.  This is computed by tyof_inst. *)
-      let cargs = TubeOf.of_cube_bwv m k msuc l cargs in
-      let nargs = TubeOf.of_cube_bwv m k msuc l nargs in
+      let cargs = TubeOf.of_cube_bwv m l msuc cargs in
+      let nargs = TubeOf.of_cube_bwv m l msuc nargs in
       ( { value = Term.Inst (Kinetic, sfn.value, cargs); loc = newloc },
         tyof_inst (Ctx.mode ctx) tyargs nargs,
         newfn,

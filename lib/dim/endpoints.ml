@@ -1,67 +1,30 @@
 open Util
 
-(* We parametrize over an abstract module specifying how many endpoints our cubes have.  Internally it just counts them with a stored natural number *)
+(* The endpoints of a direction of parametricity.  Each direction has its own arity, which is determined by its type (see Dir.len). *)
 
-type 'l len = 'l N.t
-type wrapped = Wrap : 'l len -> wrapped
-type 'l t = 'l len * 'l N.index
+type ('g, 'l) len = ('g, 'l) Dir.len
+type 'g has_len = 'g Dir.has_len = Len : ('g, 'l) len -> 'g has_len
 
-type data = {
-  arity : wrapped;
-  refl_string : string;
-  refl_names : string list;
-  internal : bool;
-  hott : bool;
-}
+(* An endpoint of a direction: its arity and an index into it. *)
+type ('g, 'l) t = ('g, 'l) len * 'l N.index
 
-(* Restored if installing the type theory fails. *)
-let data : data option ref = Rollback.ref None
+let arity : type g. g D.G.t -> g has_len = Dir.len_of
+let uniq : type g l1 l2. (g, l1) len -> (g, l2) len -> (l1, l2) Eq.t = Dir.uniq
+let len : type g l. (g, l) len -> l N.t = Dir.len_out
 
-let read () =
-  match !data with
-  | Some d -> d
-  | None -> failwith "Endpoints.data not set"
+(* TODO(multidirection, Phase 3): the static direction will always be active. *)
+let hott : unit -> (Dir.hott, N.two) len option =
+ fun () -> if Dir.hott_on () then Some Dir.hott_len else None
 
-let hott : unit -> N.two len option =
- fun () ->
-  if (read ()).hott then
-    let (Wrap arity) = (read ()).arity in
-    match N.compare arity N.two with
-    | Eq -> Some N.two
-    | Neq -> None
-  else None
+(* TODO(multidirection, Phase 5): externality will be per direction. *)
+let internal () = List.for_all (fun (Dir.Wrap d) -> Dir.internal d) (Dir.all ())
 
-let unary : unit -> N.one len option =
- fun () ->
-  let (Wrap arity) = (read ()).arity in
-  match N.compare arity N.one with
-  | Eq -> Some N.one
-  | Neq -> None
-
-let set ~arity ~refl_char ~refl_names ~internal ~hott =
-  let (Plus_something arity) = N.plus_of_int arity in
-  let refl_string = String.make 1 refl_char in
-  data := Some { arity = Wrap (Nat arity); refl_string; refl_names; internal; hott }
-
-let wrapped () = (read ()).arity
-let refl_string () = (read ()).refl_string
-let refl_names () = (read ()).refl_names
-let internal () = (read ()).internal
-
-let uniq : type l1 l2. l1 len -> l2 len -> (l1, l2) Eq.t =
- fun l1 l2 ->
-  match N.compare l1 l2 with
-  | Eq -> Eq
-  | _ -> raise (Failure "unexpected arity")
-
-let len l = l
-
-(* Since 'indices' is called at every branch node of the generic cube and tube traversals, and rebuilding it is quadratic in the arity, we memoize it per arity.  The cache is keyed by the length with N.compare, recomputing on a mismatch, so it remains correct even if different arities appear in one process. *)
-type indices_cache = Indices : 'l len * ('l t, 'l) Bwv.t -> indices_cache
+(* Since 'indices' is called at every branch node of the generic cube and tube traversals, and rebuilding it is quadratic in the arity, we memoize it per direction. *)
+type indices_cache = Indices : ('g, 'l) len * (('g, 'l) t, 'l) Bwv.t -> indices_cache
 
 let indices_cache : indices_cache list ref = ref []
 
-let indices : type l. l len -> (l t, l) Bwv.t =
+let indices : type g l. (g, l) len -> ((g, l) t, l) Bwv.t =
  fun l ->
   let rec lookup = function
     | [] ->
@@ -69,23 +32,27 @@ let indices : type l. l len -> (l t, l) Bwv.t =
         indices_cache := Indices (l, ixs) :: !indices_cache;
         ixs
     | Indices (l', ixs) :: rest -> (
-        match N.compare l' l with
-        | Eq -> ixs
+        match Dir.compare (Dir.len_dir l') (Dir.len_dir l) with
+        | Eq ->
+            let Eq = uniq l l' in
+            ixs
         | Neq -> lookup rest) in
   lookup !indices_cache
 
+(* Endpoints are written as digits, counting down from the arity minus one to zero, with the arity itself denoting the "middle", i.e. no endpoint. *)
+
 let subscripts = [| "₀"; "₁"; "₂"; "₃"; "₄"; "₅"; "₆"; "₇"; "₈"; "₉" |]
+let digit ~unicode j = if unicode then subscripts.(j) else string_of_int j
 
-let to_string : type l. ?unicode:bool -> l t option -> string =
- fun ?(unicode = false) i ->
-  let (Wrap l) = wrapped () in
-  let j =
-    match i with
-    | Some i -> N.to_int (len l) - N.int_of_index (snd i) - 1
-    | None -> N.to_int (len l) in
-  if unicode then subscripts.(j) else string_of_int j
+let to_string : type g l. ?unicode:bool -> (g, l) t -> string =
+ fun ?(unicode = false) (l, i) -> digit ~unicode (N.to_int (len l) - N.int_of_index i - 1)
 
-let of_char : type l. l len -> char -> (l t option, unit) result =
+let mid_to_string : type g. ?unicode:bool -> g D.G.t -> string =
+ fun ?(unicode = false) g ->
+  let (Len l) = arity g in
+  digit ~unicode (N.to_int (len l))
+
+let of_char : type g l. (g, l) len -> char -> ((g, l) t option, unit) result =
  fun l c ->
   try
     let i = N.to_int (len l) - (int_of_char c - int_of_char '0') in
@@ -96,11 +63,14 @@ let of_char : type l. l len -> char -> (l t option, unit) result =
       | None -> Error ()
   with Failure _ -> Error ()
 
-(* A dimension is totally nullary if all its directions have arity zero.  Currently there is only one direction, so it suffices to test whether the overall arity is zero.  *)
-
-let totally_nullary : type a. a D.t -> bool =
- fun _ ->
-  let (Wrap l) = wrapped () in
+let is_nullary : type g. g D.G.t -> bool =
+ fun g ->
+  let (Len l) = arity g in
   match len l with
   | N.Nat Zero -> true
   | N.Nat (Suc _) -> false
+
+(* A dimension is totally nullary if all its directions have arity zero. *)
+let rec totally_nullary : type a. a D.t -> bool = function
+  | Word Zero -> true
+  | Word (Suc (a, g)) -> is_nullary g && totally_nullary (Word a)
