@@ -35,6 +35,8 @@ module Endpoints : sig
   val set :
     arity:int -> refl_char:char -> refl_names:string list -> internal:bool -> hott:bool -> unit
 
+  val end_bootstrap : unit -> unit
+
   val uniq : 'l1 len -> 'l2 len -> ('l1, 'l2) Eq.t
   val len : 'l len -> 'l N.t
   val indices : 'l len -> ('l t, 'l) Bwv.t

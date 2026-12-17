@@ -7,17 +7,32 @@ open Tctx
 include Variables
 include Energy
 
-type (_, _, _, _) is_glue =
-  | Glue :
-      ( 'mode,
-        Hott.dim,
-        ( ( (('mode emp, ('mode id, D.zero) dim_entry) snoc, ('mode id, D.zero) dim_entry) snoc,
-            ('mode id, D.zero) dim_entry )
-          snoc,
-          ('mode id, D.zero) dim_entry )
-        snoc,
-        has_eta )
-      is_glue
+(* A scope of zero-dimensional unmodal variables, such as the parameters of glue. *)
+type ('mode, 'a) zero_param = ('a, ('mode id, D.zero) dim_entry) snoc
+
+(* The scope of the parameters of glue: the types A and B, the correspondence R, and the eight components of its 1-1-ness. *)
+type 'mode glue_scope = ('mode, ('mode, ('mode, ('mode, ('mode, ('mode, ('mode, ('mode, ('mode, ('mode, ('mode, 'mode emp) zero_param) zero_param) zero_param) zero_param) zero_param) zero_param) zero_param) zero_param) zero_param) zero_param) zero_param
+
+(* A witness that a scope consists of zero-dimensional unmodal variables, which we can compare to that of glue. *)
+type (_, _) zero_params =
+  | Zero_params : ('mode, 'mode emp) zero_params
+  | Zero_param : ('mode, 'a) zero_params -> ('mode, ('mode, 'a) zero_param) zero_params
+
+let rec compare_zero_params : type mode a b.
+    (mode, a) zero_params -> (mode, b) zero_params -> (a, b) Eq.compare =
+ fun x y ->
+  match (x, y) with
+  | Zero_params, Zero_params -> Eq
+  | Zero_param x, Zero_param y -> (
+      match compare_zero_params x y with
+      | Eq -> Eq
+      | Neq -> Neq)
+  | Zero_params, Zero_param _ | Zero_param _, Zero_params -> Neq
+
+let glue_params : type mode. (mode, mode glue_scope) zero_params =
+  Zero_param (Zero_param (Zero_param (Zero_param (Zero_param (Zero_param (Zero_param (Zero_param (Zero_param (Zero_param (Zero_param (Zero_params)))))))))))
+
+type (_, _, _, _) is_glue = Glue : ('mode, Hott.dim, 'mode glue_scope, has_eta) is_glue
 
 (* ******************** Tuple binders ******************** *)
 

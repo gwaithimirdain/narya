@@ -423,22 +423,49 @@ it must specify exactly the options in force.
 Under higher observational type theory, a string sees the names it defines, whether or not
 it is the source that fixes the type theory.
 
-  $ narya -e 'echo isBisim'
-  isBisim
-    : (A : Type) (B : Type) (R : A → B → Type) → Type
+  $ narya -e 'echo glue'
+  glue
+    : (A : Type) (B : Type) (R : A → B → Type) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
+      → Type⁽ᵉ⁾ A B
   
 
-  $ narya -e 'axiom A : Type' -e 'echo isBisim'
-  isBisim
-    : (A : Type) (B : Type) (R : A → B → Type) → Type
+  $ narya -e 'axiom A : Type' -e 'echo glue'
+  glue
+    : (A : Type) (B : Type) (R : A → B → Type) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
+      → Type⁽ᵉ⁾ A B
   
 
-  $ narya hott.ny -e 'echo isBisim'
+  $ narya hott.ny -e 'echo glue'
   refl a
     : Id A a a
   
-  isBisim
-    : (A : Type) (B : Type) (R : A → B → Type) → Type
+  glue
+    : (A : Type) (B : Type) (R : A → B → Type) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
+      → Type⁽ᵉ⁾ A B
   
 
 The names of the bootstrap belong to the type theory, so they can't be redefined.
@@ -446,8 +473,8 @@ The names of the bootstrap belong to the type theory, so they can't be redefined
   $ narya redef.ny
    ￫ error[E2102]
    ￭ $TESTCASE_ROOT/redef.ny
-   1 | def isBisim : Type ≔ sig ()
-     ^ can't redefine isBisim, which belongs to the type theory
+   1 | def glue : Type ≔ sig ()
+     ^ can't redefine glue, which belongs to the type theory
   
   [1]
 
@@ -461,8 +488,8 @@ The names of the bootstrap belong to the type theory, so they can't be redefined
 
 Under parametricity there is no bootstrap, so those names are free.
 
-  $ narya -e 'option parametric p ≔ 2 def isBisim : Type ≔ sig () echo isBisim'
-  isBisim
+  $ narya -e 'option parametric p ≔ 2 def glue : Type ≔ sig () echo glue'
+  glue
     : Type
   
 

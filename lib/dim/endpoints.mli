@@ -10,6 +10,8 @@ val unary : unit -> N.one len option
 val set :
   arity:int -> refl_char:char -> refl_names:string list -> internal:bool -> hott:bool -> unit
 
+val end_bootstrap : unit -> unit
+
 val wrapped : unit -> wrapped
 val refl_string : unit -> string
 val refl_names : unit -> string list

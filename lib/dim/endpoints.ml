@@ -43,6 +43,12 @@ let set ~arity ~refl_char ~refl_names ~internal ~hott =
   let refl_string = String.make 1 refl_char in
   data := Some { arity = Wrap (Nat arity); refl_string; refl_names; internal; hott }
 
+(* Once the fibrancy predicate has been bootstrapped, the rest of the bootstrap (the fibrancy of particular types) is checked with fibrancy active, so that the types it defines, such as the Σ-types used in the fibrancy of glue, are fibrant too. *)
+let end_bootstrap () =
+  match !data with
+  | Some d -> data := Some { d with hott = true }
+  | None -> ()
+
 let wrapped () = (read ()).arity
 let refl_string () = (read ()).refl_string
 let refl_names () = (read ()).refl_names
