@@ -385,7 +385,7 @@ module F = struct
     | Empty_co_match -> fprintf ppf "Emptycomatch(?)"
     | Data _ -> fprintf ppf "Data(?)"
     | Codata _ -> fprintf ppf "Codata(?)"
-    | Record (_, _, _, _) -> fprintf ppf "Record(?)"
+    | Record (_, _, _, _, _) -> fprintf ppf "Record(?)"
     | SelfRecord _ -> fprintf ppf "SelfRecord(?)"
     | Refute (_, _) -> fprintf ppf "Refute(?)"
     | Hole _ -> fprintf ppf "Hole"

@@ -120,7 +120,11 @@ module rec Make : functor (I : Indices) -> sig
     | Data : (Constr.t, 'a dataconstr located) Abwd.t * Variables.hints -> 'a check
     | Codata : (Field.wrapped, 'a codatafield) Abwd.t * Variables.hints -> 'a check
     | Record :
-        ('a, 'c, 'ac) Namevec.t located * ('ac, 'd, 'acd) tel * opacity * Variables.hints
+        ('a, 'c, 'ac) Namevec.t located
+        * ('ac, 'd, 'acd) tel
+        * (Asai.Range.t option, 'd) Vec.t
+        * opacity
+        * Variables.hints
         -> 'a check
     | SelfRecord : (Field.wrapped, 'a codatafield) Abwd.t * opacity * Variables.hints -> 'a check
     | Refute :
@@ -157,7 +161,8 @@ module rec Make : functor (I : Indices) -> sig
 
   and _ codatafield =
     | Codatafield :
-        I.name
+        Asai.Range.t option
+        * I.name
         * string located list located option
         * 'a check located option
         * 'a I.suc check located
@@ -344,9 +349,13 @@ functor
       | Data : (Constr.t, 'a dataconstr located) Abwd.t * Variables.hints -> 'a check
       (* A codatatype binds one more "self" variable in the types of each of its fields.  For a higher-dimensional codatatype (like a codata version of Gel), this becomes a cube of variables.  The field also knows its dimension already. *)
       | Codata : (Field.wrapped, 'a codatafield) Abwd.t * Variables.hints -> 'a check
-      (* A record type binds its "self" variable namelessly, exposing it to the user by additional variables that are bound locally to its fields.  This can't be "cubeified" as easily, so we have the user specify a list of ordinary variables to be its boundary.  Thus, in practice below 'c must be a number of faces associated to a dimension, but the parser doesn't know the dimension, so it can't ensure that.  The unnamed internal variable is included as the last one. *)
+      (* A record type binds its "self" variable namelessly, exposing it to the user by additional variables that are bound locally to its fields.  This can't be "cubeified" as easily, so we have the user specify a list of ordinary variables to be its boundary.  Thus, in practice below 'c must be a number of faces associated to a dimension, but the parser doesn't know the dimension, so it can't ensure that.  The unnamed internal variable is included as the last one.  We also store the location of the name of each field, for reporting duplicates. *)
       | Record :
-          ('a, 'c, 'ac) Namevec.t located * ('ac, 'd, 'acd) tel * opacity * Variables.hints
+          ('a, 'c, 'ac) Namevec.t located
+          * ('ac, 'd, 'acd) tel
+          * (Asai.Range.t option, 'd) Vec.t
+          * opacity
+          * Variables.hints
           -> 'a check
       (* There's also a notation for record types that uses self variables like codata. *)
       | SelfRecord : (Field.wrapped, 'a codatafield) Abwd.t * opacity * Variables.hints -> 'a check
@@ -394,10 +403,11 @@ functor
     and _ dataconstr = Dataconstr : ('a, 'b, 'ab) tel * 'ab check located option -> 'a dataconstr
 
     (* A field of a codatatype has a self variable and a type.  At the raw level we don't need any more information about higher fields. *)
-    (* A codata field records the name of the locking modality (the left adjoint of its adjunction), if any, specified by the user with a modal ascription of the self variable such as "(x :f| _) .fld : A".  The type can be supplied instead of a placeholder. *)
+    (* A codata field records the name of the locking modality (the left adjoint of its adjunction), if any, specified by the user with a modal ascription of the self variable such as "(x :f| _) .fld : A".  The type can be supplied instead of a placeholder.  It also stores the location of the field name, for reporting duplicates. *)
     and _ codatafield =
       | Codatafield :
-          I.name
+          Asai.Range.t option
+          * I.name
           * string located list located option
           * 'a check located option
           * 'a I.suc check located
@@ -694,27 +704,27 @@ module Resolve (R : Resolver) = struct
       | Codata (fields, hints) ->
           Codata
             ( Abwd.map
-                (fun (R.T1.Codatafield (x, lock, ty, fld)) ->
+                (fun (R.T1.Codatafield (loc, x, lock, ty, fld)) ->
                   R.T2.Codatafield
-                    (R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld))
+                    (loc, R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld))
                 fields,
               hints )
       | SelfRecord (fields, opaq, hints) ->
           SelfRecord
             ( Abwd.map
-                (fun (R.T1.Codatafield (x, lock, ty, fld)) ->
+                (fun (R.T1.Codatafield (loc, x, lock, ty, fld)) ->
                   R.T2.Codatafield
-                    (R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld))
+                    (loc, R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld))
                 fields,
               opaq,
               hints )
-      | Record (xs, fields, opaq, hints) ->
+      | Record (xs, fields, locs, opaq, hints) ->
           let (Bplus ac2) = R.T2.bplus (R.T1.Namevec.length xs.value) in
           let xs2 = renames ctx xs.value ac2 in
           let ctx2 = append ctx xs.value ac2 in
           let (Bplus ad) = R.T2.bplus (R.T1.fwn_of_tel fields) in
           let fields2, _ = tel ctx2 fields ad in
-          Record (locate_opt xs.loc xs2, fields2, opaq, hints)
+          Record (locate_opt xs.loc xs2, fields2, locs, opaq, hints)
       | Refute (args, sort) -> Refute (List.map (fun (tm, w) -> (synth ctx tm, w)) args, sort)
       | Hole { scope; loc; li; ri; stops; num } ->
           Hole { scope = R.rescope ctx scope; loc; li; ri; stops; num }

@@ -1300,13 +1300,263 @@ Similarly, a match on that datatype can omit the failed constructor, and using t
   
   [1]
 
-A duplicate constructor is reported, but the first one can still be used.
+A duplicate constructor is reported, but the first one can still be used.  Any errors in the duplicate are reported too.
 
   $ narya failed.ny -e 'def D : Type ≔ data [ c. | c. (_ : a) ] and f : D ≔ c.'
    ￫ error[E1503]
    ￭ command-line exec string
    1 | def D : Type ≔ data [ c. | c. (_ : a) ] and f : D ≔ c.
      ^ duplicate constructor in datatype: c
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def D : Type ≔ data [ c. | c. (_ : a) ] and f : D ≔ c.
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+  [1]
+
+Errors in later constructors are also reported after a duplicate one.
+
+  $ narya failed.ny -e 'def D : Type ≔ data [ c. | c. | d. (_ : a) ]'
+   ￫ error[E1503]
+   ￭ command-line exec string
+   1 | def D : Type ≔ data [ c. | c. | d. (_ : a) ]
+     ^ duplicate constructor in datatype: c
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def D : Type ≔ data [ c. | c. | d. (_ : a) ]
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+  [1]
+
+Similarly, a duplicate field of a record type or codatatype is reported, along with any errors in it and in later fields, and the first one can still be used.
+
+  $ narya failed.ny -e 'def R : Type ≔ sig (x : A, x : a, y : a, z : Id A x x) and f (s : R) : A ≔ s .x'
+   ￫ error[E1501]
+   ￭ command-line exec string
+   1 | def R : Type ≔ sig (x : A, x : a, y : a, z : Id A x x) and f (s : R) : A ≔ s .x
+     ^ duplicate field in record type: x
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ sig (x : A, x : a, y : a, z : Id A x x) and f (s : R) : A ≔ s .x
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ sig (x : A, x : a, y : a, z : Id A x x) and f (s : R) : A ≔ s .x
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+  [1]
+
+  $ narya failed.ny -e 'def R : Type ≔ sig (x x : A, y : a)'
+   ￫ error[E1501]
+   ￭ command-line exec string
+   1 | def R : Type ≔ sig (x x : A, y : a)
+     ^ duplicate field in record type: x
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ sig (x x : A, y : a)
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+  [1]
+
+  $ narya failed.ny -e 'def R : Type ≔ sig (s .x : A, s .x : a, s .y : a) and f (s : R) : A ≔ s .x'
+   ￫ error[E1501]
+   ￭ command-line exec string
+   1 | def R : Type ≔ sig (s .x : A, s .x : a, s .y : a) and f (s : R) : A ≔ s .x
+     ^ duplicate field in record type: x
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ sig (s .x : A, s .x : a, s .y : a) and f (s : R) : A ≔ s .x
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ sig (s .x : A, s .x : a, s .y : a) and f (s : R) : A ≔ s .x
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+  [1]
+
+  $ narya failed.ny -e 'def R : Type ≔ codata [ s .x : A | s .x : a | s .y : a ] and f (s : R) : A ≔ s .x'
+   ￫ error[E1502]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x : A | s .x : a | s .y : a ] and f (s : R) : A ≔ s .x
+     ^ duplicate method in codatatype: x
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x : A | s .x : a | s .y : a ] and f (s : R) : A ≔ s .x
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x : A | s .x : a | s .y : a ] and f (s : R) : A ≔ s .x
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+  [1]
+
+This includes higher fields, whether the field of the same name is higher or lower.
+
+  $ narya failed.ny -e 'def R : Type ≔ codata [ s .x.e : A | s .x.e : a | s .y : a ]'
+   ￫ error[E1502]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x.e : A | s .x.e : a | s .y : a ]
+     ^ duplicate method in codatatype: x
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x.e : A | s .x.e : a | s .y : a ]
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x.e : A | s .x.e : a | s .y : a ]
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+  [1]
+
+  $ narya failed.ny -e 'def R : Type ≔ codata [ s .x : A | s .x.e : a | s .y : a ]'
+   ￫ error[E1507]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x : A | s .x.e : a | s .y : a ]
+     ^ codatatype has both lower and higher methods named 'x'
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x : A | s .x.e : a | s .y : a ]
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x : A | s .x.e : a | s .y : a ]
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+  [1]
+
+  $ narya failed.ny -e 'def R : Type ≔ codata [ s .x.e : A | s .x : a | s .y : a ]'
+   ￫ error[E1507]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x.e : A | s .x : a | s .y : a ]
+     ^ codatatype has both lower and higher methods named 'x'
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x.e : A | s .x : a | s .y : a ]
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x.e : A | s .x : a | s .y : a ]
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
   
   [1]
 
