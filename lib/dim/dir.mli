@@ -42,7 +42,6 @@ val internal : 'g t -> bool
 val discrete : 'g t -> bool
 val all : unit -> wrapped list
 val of_letter : char -> wrapped option
-val unique : unit -> wrapped
 
 module Map : sig
   module Key : sig

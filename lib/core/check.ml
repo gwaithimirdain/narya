@@ -192,15 +192,44 @@ let spine : type a.
     | _ -> (tm, args) in
   spine tm []
 
-(* Pull all the actions off of a term and compose them. *)
-let rec actions : type a. a check located option -> any_deg * a check located option =
+(* Pull all the actions off of a term, outermost first. *)
+let rec actions : type a. a check located option -> deg_spec list * a check located option =
  fun tm ->
   match tm with
   | Some { value = Synth (Act (_, s, tm)); _ } ->
-      let Any_deg s', tm = actions tm in
-      let (DegExt (_, _, ss')) = comp_deg_extending s' s in
-      (Any_deg ss', tm)
-  | _ -> (Any_deg (id_deg D.zero), tm)
+      let ss, tm = actions tm in
+      (s :: ss, tm)
+  | _ -> ([], tm)
+
+(* Interpret and compose the actions pulled off of a zero-dimensional term.  Each is interpreted on the dimension of the result of the ones inside it. *)
+let compose_actions : deg_spec list -> any_deg option =
+ fun ss ->
+  List.fold_right
+    (fun s acc ->
+      match acc with
+      | None -> None
+      | Some (Any_deg s') -> (
+          match deg_of_spec_cod s (dom_deg s') with
+          | Resolved (Any_deg s) ->
+              let (DegExt (_, _, ss')) = comp_deg_extending s' s in
+              Some (Any_deg ss')
+          | Unsatisfied _ -> None))
+    ss
+    (Some (Any_deg (id_deg D.zero)))
+
+(* Interpret a degeneracy written by the user that acts on a term of dimension n. *)
+let deg_of_spec_arg : type n. string -> deg_spec -> n D.t -> any_deg =
+ fun name spec n ->
+  match deg_of_spec_cod spec n with
+  | Resolved s -> s
+  | Unsatisfied needed -> fatal (Low_dimensional_argument_of_degeneracy { name; needed; got = n })
+
+(* Interpret a degeneracy written by the user that is checked against a type of dimension n. *)
+let deg_of_spec_ty : type n. string -> deg_spec -> n D.t -> (any_deg, Code.t) Result.t =
+ fun name spec n ->
+  match deg_of_spec_dom spec n with
+  | Resolved s -> Ok s
+  | Unsatisfied needed -> Error (Low_dimensional_type_of_degeneracy { name; needed; got = n })
 
 (* Temporarily define a given head (constant or meta) to be a given value, in executing a callback.  If some parts of that value failed to typecheck, they are represented by Failed terms, so that anything that needs to inspect them fails silently, but the other parts can still be used. *)
 let run_with_definition : type mode a c.
@@ -858,95 +887,108 @@ let rec check : type mode a b s.
     | Synth (Letrec (vtys, vs, body)), _ ->
         let clet, Not_some = synth_or_check_letrec status ctx vtys vs body (Some ty) in
         clet
-    | Synth (Act (str, fa, x) as stm), _ -> (
-        (* An action can always synthesize, but can usually also check. *)
-        match (perm_of_deg fa, x) with
-        | Some pfa, Some x -> (
-            (* It can check if its degeneracy is a pure permutation, since then the type of the argument can be inferred by applying the inverse permutation to the ambient type. *)
-            let fainv = deg_of_perm (perm_inv pfa) in
-            match
-              Reporter.try_with ~fatal:(fun d ->
-                  (* If the user has given a symmetrized term that synthesizes but doesn't match the checking type, we want the error reported to be Unequal_synthesized_type.  So we fall back to synthesizing if the checking type doesn't symmetrize.  *)
-                  match d.message with
-                  | Low_dimensional_argument_of_degeneracy _ -> Error d
-                  | _ -> fatal_diagnostic d)
-              @@ fun () ->
-              Ok
-                (gact_ty None ty fainv ~err:(low_dim_arg_err str.value)
-                   (Modalcell.id2 (Ctx.mode ctx)))
-            with
-            | Error nosynth ->
-                (* However, if the given term *doesn't* synthesize, we want to report the low-dimensional error, so we pass that diagnostic on. *)
-                check_of_synth ~nosynth status ctx stm tm.loc ty
-            | Ok ty_fainv ->
-                (* A pure permutation is never locking.  *)
-                let cx = check Kinetic ctx x ty_fainv in
-                realize status
-                  (Term.Act
-                     ( Kinetic,
-                       cx,
-                       fa,
-                       (sort_of_ty ctx (view_type ty "checking act"), canonical_head cx) )))
-        | Some _, None -> fatal (Nonsynthesizing "pure symmetry of placeholder")
-        | None, _ -> (
-            (* It can also check if it is *not* a permutation and the arity is positive, since then we can extract the needed type of its argument from the boundary of the type it is checking against. *)
-            let (Full_tube tyargs) = get_tyargs ty "type of checking degeneracy" in
-            match D.factor (TubeOf.inst tyargs) (dom_deg fa) with
-            | None ->
-                (* Again, in this case, if the term synthesizes, we want the error reported to be Unequal_synthesized_type.  So we fall back to synthesizing if the checking type doesn't symmetrize, reporting the low-dimensional error in case of a failure to synthesize. *)
-                let nosynth =
-                  diagnostic
-                    ((low_dim_ty_err str.value).make ~got:(TubeOf.inst tyargs) ~needed:(dom_deg fa))
-                in
-                check_of_synth ~nosynth status ctx stm tm.loc ty
-            | Some (Factor nk) -> (
-                let (Plus mk) = D.plus (D.plus_right nk) in
-                let fa = deg_plus fa mk nk in
-                (* If the arity is zero, or if parametricity is external (since they we'd have to un-key the boundary somehow to get the term to degenerate), we just give up and try to synthesize. *)
-                match (section_of_deg fa, Endpoints.internal ()) with
-                | None, _ | Some _, false -> check_of_synth status ctx stm tm.loc ty
-                | Some (Face (fs, fp)), true -> (
-                    match pface_of_sface fs with
-                    | `Id _ ->
-                        fatal (Anomaly "non-permutation degeneracy doesn't have a proper section")
-                    | `Proper fs -> (
-                        if not (Modal.Mode.allows_deg (Ctx.mode ctx) fa) then
-                          fatal (Nonparametric_mode_degeneracy (str.value, Ctx.mode ctx));
-                        let arg = TubeOf.find tyargs fs in
-                        let sxty = arg.ty in
-                        let xty =
-                          gact_ty
-                            ~err:(anomaly_dim_err "dimension confusion in checking degeneracy")
-                            None (Lazy.force sxty) (deg_of_perm fp)
-                            (Modalcell.id2 (Ctx.mode ctx)) in
-                        let cx, xloc =
-                          match x with
-                          | Some x -> (check Kinetic ctx x xty, x.loc)
-                          | None -> (readback_nf ctx arg, None) in
-                        (* We also have to check that the rest of the output type is correct. *)
-                        let ex = eval_term (Ctx.env ctx) cx in
-                        let sty =
-                          with_loc xloc @@ fun () ->
-                          act_ty ex xty fa ~err:(low_dim_arg_err str.value)
-                            (Modalcell.id2 (Ctx.mode ctx)) in
-                        match subtype_of ctx sty ty with
-                        | Ok () ->
-                            realize status
-                              (Term.Act
-                                 ( Kinetic,
-                                   cx,
-                                   fa,
-                                   (sort_of_ty ctx (view_type ty "checking act"), canonical_head cx)
-                                 ))
-                        | Error why ->
+    | Synth (Act (str, spec, x) as stm), _ -> (
+        (* An action can always synthesize, but can usually also check.  To check, we interpret its degeneracy on the dimension of the type, which must be (a prefix of) its domain. *)
+        let (Full_tube tyargs) = get_tyargs ty "type of checking degeneracy" in
+        match (deg_of_spec_dom spec (TubeOf.inst tyargs), x) with
+        | _, None when spec_is_perm spec -> fatal (Nonsynthesizing "pure symmetry of placeholder")
+        | Unsatisfied needed, _ ->
+            (* If the user has given a degenerated term that synthesizes but doesn't match the checking type, we want the error reported to be Unequal_synthesized_type.  So we fall back to synthesizing, reporting the low-dimensional error in case of a failure to synthesize. *)
+            let got = TubeOf.inst tyargs in
+            let nosynth =
+              diagnostic
+                (if spec_is_perm spec then
+                   Low_dimensional_argument_of_degeneracy { name = str.value; needed; got }
+                 else Low_dimensional_type_of_degeneracy { name = str.value; needed; got }) in
+            check_of_synth ~nosynth status ctx stm tm.loc ty
+        | Resolved (Any_deg fa), _ -> (
+            match (perm_of_deg fa, x) with
+            | Some pfa, Some x -> (
+                (* It can check if its degeneracy is a pure permutation, since then the type of the argument can be inferred by applying the inverse permutation to the ambient type. *)
+                let fainv = deg_of_perm (perm_inv pfa) in
+                match
+                  Reporter.try_with ~fatal:(fun d ->
+                      (* If the user has given a symmetrized term that synthesizes but doesn't match the checking type, we want the error reported to be Unequal_synthesized_type.  So we fall back to synthesizing if the checking type doesn't symmetrize.  *)
+                      match d.message with
+                      | Low_dimensional_argument_of_degeneracy _ -> Error d
+                      | _ -> fatal_diagnostic d)
+                  @@ fun () ->
+                  Ok
+                    (gact_ty None ty fainv ~err:(low_dim_arg_err str.value)
+                       (Modalcell.id2 (Ctx.mode ctx)))
+                with
+                | Error nosynth ->
+                    (* However, if the given term *doesn't* synthesize, we want to report the low-dimensional error, so we pass that diagnostic on. *)
+                    check_of_synth ~nosynth status ctx stm tm.loc ty
+                | Ok ty_fainv ->
+                    (* A pure permutation is never locking.  *)
+                    let cx = check Kinetic ctx x ty_fainv in
+                    realize status
+                      (Term.Act
+                         ( Kinetic,
+                           cx,
+                           fa,
+                           (sort_of_ty ctx (view_type ty "checking act"), canonical_head cx) )))
+            | Some _, None -> fatal (Nonsynthesizing "pure symmetry of placeholder")
+            | None, _ -> (
+                (* It can also check if it is *not* a permutation and the arity is positive, since then we can extract the needed type of its argument from the boundary of the type it is checking against. *)
+                match D.factor (TubeOf.inst tyargs) (dom_deg fa) with
+                | None ->
+                    (* Again, in this case, if the term synthesizes, we want the error reported to be Unequal_synthesized_type.  So we fall back to synthesizing if the checking type doesn't symmetrize, reporting the low-dimensional error in case of a failure to synthesize. *)
+                    let nosynth =
+                      diagnostic
+                        ((low_dim_ty_err str.value).make ~got:(TubeOf.inst tyargs)
+                           ~needed:(dom_deg fa)) in
+                    check_of_synth ~nosynth status ctx stm tm.loc ty
+                | Some (Factor nk) -> (
+                    let (Plus mk) = D.plus (D.plus_right nk) in
+                    let fa = deg_plus fa mk nk in
+                    (* If the arity is zero, or if parametricity is external (since they we'd have to un-key the boundary somehow to get the term to degenerate), we just give up and try to synthesize. *)
+                    match (section_of_deg fa, Endpoints.internal ()) with
+                    | None, _ | Some _, false -> check_of_synth status ctx stm tm.loc ty
+                    | Some (Face (fs, fp)), true -> (
+                        match pface_of_sface fs with
+                        | `Id _ ->
                             fatal
-                              (Unequal_synthesized_type
-                                 {
-                                   got = PVal (ctx, sty);
-                                   expected = PVal (ctx, ty);
-                                   which = None;
-                                   why;
-                                 }))))))
+                              (Anomaly "non-permutation degeneracy doesn't have a proper section")
+                        | `Proper fs -> (
+                            if not (Modal.Mode.allows_deg (Ctx.mode ctx) fa) then
+                              fatal (Nonparametric_mode_degeneracy (str.value, Ctx.mode ctx));
+                            let arg = TubeOf.find tyargs fs in
+                            let sxty = arg.ty in
+                            let xty =
+                              gact_ty
+                                ~err:(anomaly_dim_err "dimension confusion in checking degeneracy")
+                                None (Lazy.force sxty) (deg_of_perm fp)
+                                (Modalcell.id2 (Ctx.mode ctx)) in
+                            let cx, xloc =
+                              match x with
+                              | Some x -> (check Kinetic ctx x xty, x.loc)
+                              | None -> (readback_nf ctx arg, None) in
+                            (* We also have to check that the rest of the output type is correct. *)
+                            let ex = eval_term (Ctx.env ctx) cx in
+                            let sty =
+                              with_loc xloc @@ fun () ->
+                              act_ty ex xty fa ~err:(low_dim_arg_err str.value)
+                                (Modalcell.id2 (Ctx.mode ctx)) in
+                            match subtype_of ctx sty ty with
+                            | Ok () ->
+                                realize status
+                                  (Term.Act
+                                     ( Kinetic,
+                                       cx,
+                                       fa,
+                                       ( sort_of_ty ctx (view_type ty "checking act"),
+                                         canonical_head cx ) ))
+                            | Error why ->
+                                fatal
+                                  (Unequal_synthesized_type
+                                     {
+                                       got = PVal (ctx, sty);
+                                       expected = PVal (ctx, ty);
+                                       which = None;
+                                       why;
+                                     })))))))
     (* Similarly, an application can always synthesize, but can also check, as a non-dependent application, if enough domains are ascribed or arguments are synthesizing. *)
     | Synth (App _), _ -> (
         let fn, args = spine tm in
@@ -1430,17 +1472,15 @@ and check_constr : type mode a b s.
   (* A constructor can also check at a function-type by eta-expansion. *)
   | Canonical (_, Pi { x; _ }, _, _) ->
       let name = locate_opt None (option_of_binder_name (top_variable x)) in
-      let cube, fa =
+      let cube =
         match D.compare_zero (dim_variables x) with
-        | Zero -> (locate_opt None `Normal, None)
-        | Pos _ ->
-            (locate_opt None (`Cube (ref None)), Some (Any_sface (id_sface (dim_variables x))))
-      in
+        | Zero -> locate_opt None `Normal
+        | Pos _ -> locate_opt None (`Cube (ref None)) in
       let args =
         List.fold_right
           (fun (arg, i) acc -> (locate_opt arg.loc (Weaken (arg.value, Eq)), i) :: acc)
           args
-          [ (locate_opt None (Synth (Var (Top, fa))), locate_opt None `Explicit) ] in
+          [ (locate_opt None (Synth (Var (Top, None))), locate_opt None `Explicit) ] in
       let body = locate_opt loc (Constr ({ value = constr; loc = constr_loc }, args)) in
       check status ctx
         (locate_opt loc (Lam { name; cube; implicit = `Explicit; dom = None; body }))
@@ -5187,16 +5227,22 @@ and synth : type mode a b s.
         let fn, args = spine { value = Synth tm.value; loc = tm.loc } in
         let stm, sty = synth_or_check_apps ctx fn args None in
         (realize status stm, sty)
-    | Act (str, fa, Some { value = Synth x; loc }), _ ->
+    | Act (str, spec, Some { value = Synth x; loc }), _ ->
         let x = { value = x; loc } in
         let mode = Ctx.mode ctx in
-        if not (Modal.Mode.allows_deg (Ctx.mode ctx) fa) then
+        (* Whether the degeneracy is allowed, and whether it locks the context, depend only on the directions it degenerates, which are named by letters. *)
+        let (Wrap degenerated) = spec_degenerated spec in
+        if not (Modal.Mode.allows_dims (Ctx.mode ctx) degenerated) then
           fatal (Nonparametric_mode_degeneracy (str.value, mode));
         let (Maybe_locked (lctx, plus_src, cell)) =
-          Ctx.maybe_lock ctx (Modalcell.parametric_locker mode) fa in
+          Ctx.maybe_lock_dims ctx (Modalcell.parametric_locker mode) degenerated in
         (* We pass on the "nosynth" error, so that we can look through multiple degeneracies before noticing a nonsynthesizing term. *)
         let sx, ety = synth ?nosynth Kinetic lctx x in
         let ex = eval_term (Ctx.env lctx) sx in
+        (* Now we can interpret the degeneracy on the dimension of its argument. *)
+        let (Full_tube etyargs) = get_tyargs ety "type of argument of degeneracy" in
+        let (Any_deg fa) =
+          with_loc x.loc @@ fun () -> deg_of_spec_arg str.value spec (TubeOf.inst etyargs) in
         let sty =
           with_loc x.loc @@ fun () -> act_ty ex ety fa cell ~err:(low_dim_arg_err str.value) in
         ( realize status
@@ -5813,7 +5859,10 @@ and synth_or_check_apps : type mode a b.
       (stm, sty)
   (* Otherwise, we try getting information from the arguments. *)
   | _, (_, None) -> fatal (Nonsynthesizing "degeneracy of placeholder function")
-  | _, (Any_deg s, Some fn) -> (
+  | _, (ss, Some fn) -> (
+      let (Any_deg s) =
+        compose_actions ss <|> Unimplemented "typechecking degenerated higher-dimensional redices"
+      in
       match D.compare_zero (cod_deg s) with
       | Zero ->
           let mode = Ctx.mode ctx in

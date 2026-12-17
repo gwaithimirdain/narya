@@ -101,7 +101,27 @@ type any_deg = Any_deg : ('m, 'n) deg -> any_deg
 type _ deg_to = To : ('m, 'n) deg -> 'm deg_to
 
 val string_of_deg : ('a, 'b) deg -> string
-val deg_of_string : string -> any_deg option
+
+(* A degeneracy as written by the user, whose numbered positions can only be interpreted once we know the dimension of what it acts on (or of the type it is checked against). *)
+type deg_spec
+
+val deg_spec_of_string : string -> deg_spec option
+val spec_dom_length : deg_spec -> int
+val spec_cod_length : deg_spec -> int
+val spec_is_zero : deg_spec -> bool
+val spec_is_perm : deg_spec -> bool
+val spec_degenerated : deg_spec -> D.wrapped
+
+(* What a specification needs of a dimension that it can't be interpreted against: either a dimension that that one must factor through (if it is known), or a number of directions that it must have at least. *)
+type needed_dim = Needed_dim : 'a D.t -> needed_dim | Needed_count : int -> needed_dim
+type spec_result = Resolved of any_deg | Unsatisfied of needed_dim
+
+(* Interpret a specification whose domain, or codomain, is a prefix of the given dimension. *)
+val deg_of_spec_dom : deg_spec -> 'd D.t -> spec_result
+val deg_of_spec_cod : deg_spec -> 'c D.t -> spec_result
+
+(* Interpret a specification of a degeneracy with zero codomain on its own. *)
+val deg_of_spec : deg_spec -> any_deg option
 
 type (_, _) sface
 type ('a, 'b) opt_sface
@@ -144,7 +164,8 @@ val singleton_sface :
 type any_sface = Any_sface : ('n, 'k) sface -> any_sface
 
 val string_of_sface : ?unicode:bool -> ('n, 'k) sface -> string
-val sface_of_string : string -> any_sface option
+val sface_of_string : 'n D.t -> string -> 'n sface_of option
+val is_face_string : string -> bool
 
 module Cube (F : Fam2) : sig
   type ('m, 'n, 'b) gt
@@ -951,7 +972,7 @@ val except_comp :
   ('e1, 'e2, 'e12) D.plus -> ('e2, 'a, 'b) except -> ('e1, 'b, 'c) except -> ('e12, 'a, 'c) except
 
 (* *)
-val deg_of_name : string -> any_deg option
+val deg_of_name : string -> deg_spec option
 
 (* Returns the name a degeneracy should be displayed with, if any, and the number of times it should be applied ("max" is the greatest number of iterations the user wants displayed with names rather than a superscript). *)
 val name_of_deg :
@@ -962,6 +983,9 @@ val name_of_deg :
 
 (* *)
 val locking : ('a, 'b) deg -> bool
+
+(* Whether degenerating the directions in a word is locking. *)
+val locking_dims : 'd D.t -> bool
 val degenerated_dims : ('a, 'b) deg -> D.wrapped
 
 module Hott : sig

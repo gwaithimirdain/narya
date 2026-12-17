@@ -79,14 +79,18 @@ let name : type m. m t -> string = fun (PK i) -> (Gennames.current ()).modes.(i)
 let slot : type m. m t -> int = fun (PK i) -> i
 let nonparametric : type m. m t -> D.wrapped = fun (PK i) -> Dynarray.get Data.nonparametric i
 
-let allows_deg : type m n a. a t -> (m, n) deg -> bool =
- fun mode s ->
-  let (Wrap d) = degenerated_dims s in
+let allows_dims : type d a. a t -> d D.t -> bool =
+ fun mode d ->
   let (Wrap np) = nonparametric mode in
   let (Except ex) = except_dirs np d in
   match D.compare (excepted ex d) d with
   | Eq -> true
   | Neq -> false
+
+let allows_deg : type m n a. a t -> (m, n) deg -> bool =
+ fun mode s ->
+  let (Wrap d) = degenerated_dims s in
+  allows_dims mode d
 
 (* The directions in which a discrete mode theory's discrete modes are nonparametric, for use in instantiating its variant functor when it is installed. *)
 module type Nonparametric = sig

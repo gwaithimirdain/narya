@@ -617,7 +617,7 @@ let constant_name : type n. n Names.t -> string list -> string list =
   let captor =
     match name with
     | [ x ] -> Some x
-    | [ x; face ] when Option.is_some (sface_of_string face) -> Some x
+    | [ x; face ] when is_face_string face -> Some x
     | _ -> None in
   match captor with
   | Some x ->

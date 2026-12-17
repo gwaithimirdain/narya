@@ -66,6 +66,12 @@ let string_of_dim0 dim =
   let str = string_of_dim dim in
   if str = "" then "0" else str
 
+let pp_needed_dim got ppf = function
+  | Needed_dim needed ->
+      Format.fprintf ppf "%s does not factor through %s" (string_of_dim0 got)
+        (string_of_dim0 needed)
+  | Needed_count n -> Format.fprintf ppf "%s has fewer than %d directions" (string_of_dim0 got) n
+
 let record_or_codata : type s et. (s, et) eta -> string = function
   | Eta -> "record"
   | Noeta -> "codata"
@@ -200,8 +206,13 @@ module Code = struct
     | Undefined_constant : printable -> t
     | Undefined_metavariable : printable -> t
     | Nonsynthesizing : string -> t
-    | Low_dimensional_argument_of_degeneracy : { name : string; needed : 'a D.t; got : 'b D.t } -> t
-    | Low_dimensional_type_of_degeneracy : { name : string; needed : 'a D.t; got : 'b D.t } -> t
+    | Low_dimensional_argument_of_degeneracy : {
+        name : string;
+        needed : needed_dim;
+        got : 'b D.t;
+      }
+        -> t
+    | Low_dimensional_type_of_degeneracy : { name : string; needed : needed_dim; got : 'b D.t } -> t
     | Missing_argument_of_degeneracy : string -> t
     | Applying_nonfunction_nontype : printable * printable -> t
     | Unexpected_implicitness : [ `Implicit | `Explicit ] * string * string -> t
@@ -246,7 +257,7 @@ module Code = struct
     | Non_mode_synthesizing : string -> t
     | Invalid_mode_theory : string -> t
     | Nonparametric_mode_degeneracy : string * 'a Mode.t -> t
-    | Invalid_variable_face : 'a D.t * ('n, 'm) sface -> t
+    | Invalid_variable_face : 'a D.t * string -> t
     | Anomaly : string -> t
     | No_such_level : printable -> t
     (* Raised by Names.lookup when an anonymous self-variable of a record being displayed with field-variable syntax is used directly rather than through a field; caught by the unparser to fall back to self-variable syntax.  A Bug because it should always be caught. *)
@@ -845,8 +856,7 @@ module Code = struct
       | Invalid_degeneracy str ->
           if str = "" then text "missing degeneracy" else textf "invalid degeneracy: %s" str
       | Invalid_variable_face (k, fa) ->
-          textf "invalid face: variable of dimension %s has no face '%s'" (string_of_dim0 k)
-            (string_of_sface fa)
+          textf "invalid face: variable of dimension %s has no face '%s'" (string_of_dim0 k) fa
       | No_relative_precedence (n1, n2) ->
           textf
             "notations \"%s\" and \"%s\" have no relative precedence or associativity; they can only be combined with parentheses"
@@ -1041,13 +1051,11 @@ module Code = struct
       | Undefined_metavariable v -> textf "undefined metavariable: %a" pp_printed (print v)
       | Nonsynthesizing pos -> textf "non-synthesizing term in synthesizing position (%s)" pos
       | Low_dimensional_argument_of_degeneracy { name; needed; got } ->
-          textf
-            "@[<hv 0>insufficient dimension for argument of degeneracy '%s':@  %s does not factor through %s@]"
-            name (string_of_dim0 got) (string_of_dim0 needed)
+          textf "@[<hv 0>insufficient dimension for argument of degeneracy '%s':@  %a@]" name
+            (pp_needed_dim got) needed
       | Low_dimensional_type_of_degeneracy { name; needed; got } ->
-          textf
-            "@[<hv 0>insufficient dimension for expected type of degeneracy '%s':@  %s does not factor through %s@]"
-            name (string_of_dim0 got) (string_of_dim0 needed)
+          textf "@[<hv 0>insufficient dimension for expected type of degeneracy '%s':@  %a@]" name
+            (pp_needed_dim got) needed
       | Missing_argument_of_degeneracy deg -> textf "missing argument for degeneracy %s" deg
       | Applying_nonfunction_nontype (tm, ty) ->
           textf
@@ -1518,10 +1526,18 @@ let struct_at_nonrecord : type s et. (s, et) eta -> printable -> Code.t =
 type dim_err = { make : 'a 'b. needed:'a D.t -> got:'b D.t -> Code.t }
 
 let low_dim_arg_err (name : string) : dim_err =
-  { make = (fun ~needed ~got -> Low_dimensional_argument_of_degeneracy { name; needed; got }) }
+  {
+    make =
+      (fun ~needed ~got ->
+        Low_dimensional_argument_of_degeneracy { name; needed = Needed_dim needed; got });
+  }
 
 let low_dim_ty_err (name : string) : dim_err =
-  { make = (fun ~needed ~got -> Low_dimensional_type_of_degeneracy { name; needed; got }) }
+  {
+    make =
+      (fun ~needed ~got ->
+        Low_dimensional_type_of_degeneracy { name; needed = Needed_dim needed; got });
+  }
 
 let anomaly_dim_err str : dim_err =
   {

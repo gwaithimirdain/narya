@@ -206,15 +206,32 @@ let rec string_of_sface : type n k. ?unicode:bool -> (n, k) sface -> string =
   | End (fa, _, e) -> Endpoints.to_string ~unicode e ^ string_of_sface ~unicode fa
   | Mid (fa, g) -> Endpoints.mid_to_string ~unicode g ^ string_of_sface ~unicode fa
 
-(* TODO(multidirection, Phase 2): parse a face string at typechecking time, against the dimension of the cube it indexes, since each position has its own direction.  For now there is only one direction. *)
-let sface_of_string : string -> any_sface option =
+(* A face of a cube is written as a string of digits, one for each direction of the dimension of the cube, starting with its last direction.  Each digit is interpreted according to the arity of its direction (see Endpoints), so the string can only be interpreted once that dimension is known. *)
+let sface_of_string : type n. n D.t -> string -> n sface_of option =
+ fun n str ->
+  let len = String.length str in
+  let rec go : type n. n D.t -> int -> n sface_of option =
+   fun n i ->
+    match n with
+    | Word Zero -> if i = len then Some (SFace_of Zero) else None
+    | Word (Suc (n', g)) -> (
+        if i >= len then None
+        else
+          let (Len l) = Endpoints.arity g in
+          match (Endpoints.of_char l str.[i], go (Word n') (i + 1)) with
+          | Ok (Some e), Some (SFace_of fa) -> Some (SFace_of (End (fa, g, e)))
+          | Ok None, Some (SFace_of fa) -> Some (SFace_of (Mid (fa, g)))
+          | _ -> None) in
+  go n 0
+
+(* Whether a string could denote a face of a cube of some dimension: all its characters are digits that are at most the arity of some direction. *)
+let is_face_string : string -> bool =
  fun str ->
-  let (Dir.Wrap g) = Dir.unique () in
-  let (Len l) = Endpoints.arity g in
-  String.fold_right
-    (fun x fa ->
-      match (fa, Endpoints.of_char l x) with
-      | None, _ | _, Error _ -> None
-      | Some (Any_sface fa), Ok (Some e) -> Some (Any_sface (End (fa, g, e)))
-      | Some (Any_sface fa), Ok None -> Some (Any_sface (Mid (fa, g))))
-    str (Some (Any_sface Zero))
+  let max_arity =
+    List.fold_left
+      (fun m (Dir.Wrap g) ->
+        let (Len l) = Endpoints.arity g in
+        max m (N.to_int (Endpoints.len l)))
+      (-1) (Dir.all ()) in
+  String.length str > 0
+  && String.for_all (fun c -> c >= '0' && c <= '9' && Char.code c - Char.code '0' <= max_arity) str

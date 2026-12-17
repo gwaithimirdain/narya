@@ -2040,7 +2040,7 @@ type (_, _) cbranches =
 (* A discriminee of a match that is already a variable in the match scope, identified by its level (see Matchscope), possibly with a face.  This includes the pattern variables, which become discriminees for deep matching, and also the later discriminees of a match with several of them, which we process only once (see bind_discriminees).  It is "generated" if it is a variable let-bound by the parser to a discriminee that is not a variable, so that matching against it is explicitly non-dependent.  It also remembers the window modality of the discriminee, if any, which is also the modality with which a generated variable is let-bound. *)
 type disc_var = {
   num : int;
-  face : any_sface option;
+  face : string option;
   generated : bool;
   window : string located list located option;
 }

@@ -31,28 +31,29 @@ let discrete_dims () : D.wrapped =
 
 type any_dim = Any : 'n D.t -> any_dim
 
+(* A dimension is written like a degeneracy of a zero-dimensional thing, by the letters of its directions. *)
 let dim_of_string : string -> any_dim option =
- fun str -> Option.map (fun (Any_deg s) -> Any (dom_deg s)) (deg_of_string str)
+ fun str ->
+  match Option.bind (deg_spec_of_string str) deg_of_spec with
+  | Some (Any_deg s) -> Some (Any (dom_deg s))
+  | None -> None
 
 let string_of_dim : type n. n D.t -> string = fun n -> string_of_deg (deg_zero n)
 
 (* ********** Special generators ********** *)
 
-(* The generating symmetry, of a two-dimensional dimension both of whose directions are the same.  TODO(multidirection, Phase 2): "sym" should apply to any two directions, determined at typechecking time from the dimension of its argument. *)
+(* The generating symmetry of two directions, which can be any directions, so its specification is just the permutation. *)
+let sym_spec : deg_spec = [ Num 2; Num 1 ]
+
 let sym : type g. g D.G.t -> ((D.zero, g) D.suc, g) D.suc deg_to =
  fun g -> To (deg_suc (deg_suc (deg_zero D.zero) g Now) g (Later Now))
 
-(* Each direction can have names for its reflexivity degeneracy: the first is the one used on terms, the second (if any) on types, and the third (if any) on functions. *)
-let deg_of_name : string -> any_deg option =
+(* The degeneracies that have names: each direction can have names for its reflexivity degeneracy (the first is the one used on terms, the second (if any) on types, and the third (if any) on functions), and there is the symmetry. *)
+let deg_of_name : string -> deg_spec option =
  fun str ->
   match List.find_opt (fun (Dir.Wrap g) -> List.mem str (Dir.names g)) (Dir.all ()) with
-  | Some (Wrap g) -> Some (Any_deg (deg_zero (D.singleton g)))
-  | None ->
-      if str = "sym" then
-        let (Wrap g) = Dir.unique () in
-        let (To s) = sym g in
-        Some (Any_deg s)
-      else None
+  | Some g -> Some [ Dirn g ]
+  | None -> if str = "sym" then Some sym_spec else None
 
 (* If all the directions in a dimension are the same, return it. *)
 let uniform_dir : type a. a D.t -> Dir.wrapped option =

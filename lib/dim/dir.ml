@@ -141,12 +141,6 @@ let hott_on () =
 
 let of_letter (c : char) : wrapped option = List.find_opt (fun (Wrap d) -> letter d = c) (all ())
 
-(* TODO(multidirection, Phase 2): the parser still converts strings denoting faces and degeneracies, which don't mention the directions of their positions, into typed operators, and so needs to know what directions those positions have.  Until that is done at typechecking time, there is only ever one active direction, which this returns. *)
-let unique () : wrapped =
-  match all () with
-  | [ d ] -> d
-  | _ -> failwith "Anomaly: expected exactly one direction of parametricity"
-
 let key : type g. g t -> int = function
   | Hott -> -1
   | PK (i, _) -> i
