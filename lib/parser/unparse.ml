@@ -2461,13 +2461,15 @@ and unparse_ctx : type dom modality mode a b.
           bool ->
           b Names.t * Print.printed_entry Bwd.t * LinkSet.t =
        fun { plus_lock; vis; bindings; vars = evars } linkable linking varnames show ->
-        (* First we recurse, unparsing the rest of the context. *)
+        (* First we recurse, unparsing the rest of the context.  We pass it the linkable variables from here and to the right, and collect the variables to the left that were actually linked. *)
         let names, result, linked = unparse_ctx names lock vars linkable plen ctx in
+        (* Now we have to unparse this entry. *)
         match (evars, vis) with
-        (* An invisible alias has neither raw nor checked variables, so there is nothing to display or name. *)
-        | Alias, Invis _ -> (names, result, linked)
+        | Alias, Invis _ ->
+            (* An invisible alias has neither raw nor checked variables, so there is nothing to display or name. *)
+            (names, result, linked)
         | Vars, Invis { hints; name = Some _ } when show ->
-            (* A named invisible cube that isn't linked (see below) is displayed under its own name made unique, like a visible cube of variables, except that its faces that are missing aren't displayed.  Since the user didn't write its name, it is not in scope. *)
+            (* A named invisible cube that isn't linked is displayed under its own name made unique, like a visible cube of variables, except that its faces that are missing aren't displayed.  Since the user didn't write its name, it is not in scope. *)
             let Variables (_, plusdim, xs), names =
               Names.add names (singleton_variables (CubeOf.dim bindings) (`Anon hints)) in
             let xnames = Names.add_lock names plus_lock in
