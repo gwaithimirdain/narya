@@ -1212,6 +1212,28 @@ Higher-dimensional splits
      ----------------------------------------------------------------------
      prod⁽ᵉ⁾ (Id B) (Id A) (u.0 .snd, u.0 .fst) (u.1 .snd, u.1 .fst)
   
+   ￫ info[I0000]
+   ￮ constant unit defined
+  
+   ￫ info[I0000]
+   ￮ constant letrec_alias defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?17:
+     
+     A : Type
+     B : Type
+     x.0 : prod A B
+     x.1 : prod A B
+     x.2 : prod⁽ᵉ⁾ (Id A) (Id B) x.0 x.1
+     w.1 : unit
+     w.0 ≔ () : unit
+     w.2 ≔ () : unit⁽ᵉ⁾ () w.1
+     g ≔ letrec_alias._g : prod A B
+     v ≔ x.0 : prod A B
+     ----------------------------------------------------------------------
+     prod A B
+  
    ￫ error[E3002]
    ￮ file cubeholes.ny contains open holes
   
@@ -1420,6 +1442,26 @@ Higher-dimensional splits with window modalities and modal fields
    ￮ command-line exec string contains open holes
   
   [1]
+
+A modal face is let-bound to a face of the rebinding cube through a key, and a let-binding inside the bound term of a let rec comes after the alias of the let rec's variable, which mustn't shift the level of the variable that it is bound to.
+
+  $ narya -v cubemodal.ny -e 'def unit : Type ≔ sig ()' -e 'def t (A B :♭| Type) : Id ((x :♭| prod A B) → (w :♭| unit) → prod A B) (x w ↦ x) (x w ↦ x) ≔ x ⤇ w ⤇ match w.2 [ () ↦ match w.0 [ () ↦ let rec g : prod A B ≔ (let v :♭| prod A B ≔ x.0 in ?) in x.2 ] ]' 2>&1 | grep -v '^ *$' | tail -n 16
+   ￫ info[I3003]
+   ￮ hole ?0:
+     A :♭| Type
+     B :♭| Type
+     x.0 :♭| prod A B
+     x.1 :♭| prod A B
+     x.2 :♭| prod⁽ᵉ⁾ (Id A) (Id B) x.0 x.1
+     w.1 :♭| unit
+     w.0 ≔ () :♭| unit
+     w.2 ≔ () :♭| unit⁽ᵉ⁾ () w.1
+     g ≔ t._g : prod A B
+     v ≔ x.0 :♭| prod A B
+     ----------------------------------------------------------------------
+     prod A B
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
 
 A higher-dimensional split under a nonparametric window modality
 

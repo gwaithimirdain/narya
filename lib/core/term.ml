@@ -1049,11 +1049,13 @@ module Termctx = struct
 
   let tctx (Permute (_, ctx)) = ordered_tctx ctx
 
+  (* The number of checked entries (cubes of variables) in a term context, i.e. the length of its checked context ignoring locks.  Aliases and weakenings don't extend the checked context, so they don't count. *)
   let rec ordered_length : type mode a b. (mode, a, b) ordered_termctx -> int = function
     | Emp _ -> 0
     | Lock (ctx, _) -> ordered_length ctx
     | Weaken (ctx, _) -> ordered_length ctx
-    | Ext (ctx, _, _) -> ordered_length ctx + 1
+    | Ext (ctx, { vars = Vars; _ }, _) -> ordered_length ctx + 1
+    | Ext (ctx, { vars = Alias; _ }, _) -> ordered_length ctx
 
   let ordered_ext_let : type dom modality mode a b bm.
       (mode, a, b) ordered_termctx ->

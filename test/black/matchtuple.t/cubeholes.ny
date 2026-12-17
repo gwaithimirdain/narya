@@ -90,3 +90,12 @@ def motive (A B : Type) (u0 u1 : prod A B) (g : bool → Id (prod A B) u0 u1)
 def alias (A B : Type)
   : Id (prod A B → prod B A) (u ↦ (u .snd, u .fst)) (u ↦ (u .snd, u .fst))
   ≔ u ⤇ match u.2 [ (a, b) ↦ let v ≔ u.0 in ? ]
+
+def unit : Type ≔ sig ()
+
+{` A let-binding inside the bound term of a let rec comes after the alias of the let rec's variable.  The alias doesn't extend the checked context, so it mustn't shift the level of the variable that the let-binding is bound to.  Here the checked entry just after x is the cube that rebinds the boundary of w, whose refined face w.0 no visible face is bound to, so a level off by one would display v in its place. `}
+def letrec_alias (A B : Type)
+  : Id ((x : prod A B) → (w : unit) → prod A B) (x w ↦ x) (x w ↦ x)
+  ≔ x ⤇ w ⤇ match w.2 [
+| () ↦ match w.0 [
+  | () ↦ let rec g : prod A B ≔ (let v ≔ x.0 in ?) in x.2]]

@@ -2377,28 +2377,58 @@ end
 module LinkSet = Set.Make (Link)
 module LinkMap = Map.Make (Link)
 
+let rec comp_dims : type a b c d e f. (a, b, c, d, e, f) Tctx.comp -> int = function
+  | Zero -> 0
+  | Suc (c, Dim _) -> comp_dims c + 1
+  | Suc (c, (Lock _ | Proj _)) -> comp_dims c
+
+(* The checked entry, by its level, and face that a let-bound term is exactly, if it is a variable, given the level of the last checked entry of the context of that term.  The extension to the right of a variable usually consists only of locks, but it can also contain checked entries (see Tctx.index), which we have to skip.  A variable behind a lock, such as a modal one, is read back as a weakening, i.e. a key whose cell is the identity: this strips off the entries and locks of its plus_tgt and replaces them by the locks of its plus_src, which contain no entries. *)
+let rec var_target : type mode b. int -> (mode, b, kinetic) term -> Link.t option =
+ fun top tm ->
+  match tm with
+  | Var (Index (ins, fa, _, Plus_with_locks (comp, _))) ->
+      Some (top - comp_dims comp - int_of_insert ins, Any_sface fa)
+  | Key { tm; cell; plus_tgt = Plus_with_locks (comp, _); _ } when Modalcell.is_id cell ->
+      var_target (top - comp_dims comp) tm
+  | _ -> None
+
 (* Unparse a term context, given a vector of variable names obtained by pre-uniquifying a variable list, and a list of names for the empty context that nevertheless remembers the variables in that vector, as produced by Names.uniquify_vars.  Yields not only the list of unparsed terms/types, but a corresponding list of names that can be used to unparse further objects in that context. *)
 let rec unparse_ctx : type dom modality mode a b.
     Names.uniquified_vars ->
     (dom, modality, mode) Modality.t ->
     (string * [ `Original | `Renamed ], a) Bwv.t ->
+    (mode, a, b) ordered_termctx ->
+    b Names.t * Print.printed_entry Bwd.t =
+ fun names lock vars ctx ->
+  let names, result, _ =
+    unparse_ctx_linking names lock vars LinkMap.empty (Termctx.ordered_length ctx) ctx in
+  (names, result)
+
+(* The same, given the linkable variables found to the right of this context (see below) and the number of checked entries in this context, which we use to compute the levels of its entries.  Also returns the keys of the linkable variables that were linked to invisible cubes in this context, and haven't yet been hidden. *)
+and unparse_ctx_linking : type dom modality mode a b.
+    Names.uniquified_vars ->
+    (dom, modality, mode) Modality.t ->
+    (string * [ `Original | `Renamed ], a) Bwv.t ->
     (string * [ `Original | `Renamed ]) LinkMap.t ->
+    int ->
     (mode, a, b) ordered_termctx ->
     b Names.t * Print.printed_entry Bwd.t * LinkSet.t =
- fun names lock vars linkable ctx ->
+ fun names lock vars linkable len ctx ->
   match ctx with
   | Emp _ -> (Names.of_uniquified_vars names, Emp, LinkSet.empty)
   | Lock (ctx, newlock) ->
       let (Comp ll) = Modality.comp lock in
       let names, out, linked =
-        unparse_ctx names (Modality.comp_out (Modality.of_gen newlock) ll) vars linkable ctx in
+        unparse_ctx_linking names
+          (Modality.comp_out (Modality.of_gen newlock) ll)
+          vars linkable len ctx in
       ( Names.add_lock names (plus_lock_suc (plus_no_lock (Modality.Gen.tgt newlock)) newlock),
         out,
         linked )
   | Weaken (ctx, _) ->
       (* A weakening entry is a variable hidden by a lock or key: it is still in textual scope, so that its name shadows a constant or an earlier variable, but it can't be used and its type isn't available.  So we display it with a placeholder type and a marker. *)
       let (Snoc (vars, (x, orig))) = vars in
-      let names, result, linked = unparse_ctx names lock vars linkable ctx in
+      let names, result, linked = unparse_ctx_linking names lock vars linkable len ctx in
       let renamed =
         match orig with
         | `Renamed -> true
@@ -2424,6 +2454,11 @@ let rec unparse_ctx : type dom modality mode a b.
         * (a', x, a) N.plus) -> (
       (* Split off the uniquified variables [xs] pertaining to this entry. *)
       let vars, xs = Bwv.unappend af vars in
+      (* The number of checked entries before this one, which is also its level if it is a cube of variables.  An alias doesn't extend the checked context. *)
+      let plen =
+        match entry.vars with
+        | Vars -> len - 1
+        | Alias -> len in
       (* This function will do the work, after some preprocessing later to create variable links. *)
       let unparse_entry : type f.
           (edom, emod, mode, f, n, b', b, bm) Term.entry ->
@@ -2438,7 +2473,7 @@ let rec unparse_ctx : type dom modality mode a b.
           b Names.t * Print.printed_entry Bwd.t * LinkSet.t =
        fun { plus_lock; vis; bindings; vars = evars } linkable linking varnames ->
         (* First we recurse, unparsing the rest of the context. *)
-        let names, result, linked = unparse_ctx names lock vars linkable ctx in
+        let names, result, linked = unparse_ctx_linking names lock vars linkable plen ctx in
         match (evars, vis) with
         (* An invisible alias has neither raw nor checked variables, so there is nothing to display or name. *)
         | Alias, Invis _ -> (names, result, linked)
@@ -2530,9 +2565,9 @@ let rec unparse_ctx : type dom modality mode a b.
               | _ -> names in
             (names, !result, !linked) in
       (* Now we prepare the variable linking before calling [unparse_entry]. *)
-      match vis with
-      | Vis { plusdim; hasfields = No_fields; names = cube; fplus = Zero; _ } ->
-          (* For a visible variable cube with no fields, we look for all the variables that are let-bound to other variables, which are candidates for linking.  We key these by the De Bruijn level and face of the variable they are bound to, and assemble them in a cube and also add these keys to the map associating linkable variables to their names. *)
+      match (entry.vars, vis) with
+      | _, Vis { plusdim; hasfields = No_fields; names = cube; fplus = Zero; _ } ->
+          (* For a visible variable cube with no fields, or a visible alias, we look for all the variables that are let-bound to other variables, which are candidates for linking.  We key these by the De Bruijn level and face of the variable they are bound to, and assemble them in a cube and also add these keys to the map associating linkable variables to their names.  The bindings live in the context extended by this entry (if it is a cube of variables), whose last checked entry has level [len - 1]. *)
           let linkable = ref linkable in
           (* TODO: The computation of [vardata] and [varname] here duplicate work with [unparse_entry]. *)
           let vardata = vis_vardata cube xs in
@@ -2543,18 +2578,20 @@ let rec unparse_ctx : type dom modality mode a b.
                   (fun fab [ b ] ->
                     let varname = face_display_name plusdim vardata fab in
                     match b with
-                    | Known { tm = Some (Var (Index (i, f, _, _))); _ } ->
-                        let key = (Termctx.ordered_length ctx - int_of_insert i, Any_sface f) in
-                        linkable := LinkMap.add key varname !linkable;
-                        Some key
+                    | Known { tm = Some tm; _ } -> (
+                        match var_target (len - 1) tm with
+                        | Some key ->
+                            linkable := LinkMap.add key varname !linkable;
+                            Some key
+                        | None -> None)
                     | _ -> None);
               }
               [ bindings ] in
           unparse_entry entry !linkable (Some linking) (Right xs)
-      | Invis { name = Some _; _ } ->
-          (* For an invisible variable cube, we check whether any of its variables, keyed by current De Bruijn level and face, match those that we've noticed so far as linkable.  If so, we collect the saved names of those variables to show these invisible variables with. *)
+      | Vars, Invis _ ->
+          (* For an invisible variable cube, named or not, we check whether any of its variables, keyed by current De Bruijn level and face, match those that we've noticed so far as linkable.  If so, we collect the saved names of those variables to show these invisible variables with.  (An unnamed one arises from splitting an anonymous cube variable, such as one bound by a constructor pattern "c. (a, b) ⤇".) *)
           let newlinked = ref LinkSet.empty in
-          let lgth = Termctx.ordered_length ctx in
+          let lgth = plen in
           let [ newbindings; varnames ] =
             CubeOf.pmap
               {
@@ -2656,8 +2693,7 @@ let () =
           run @@ fun () ->
           let vars, names = Names.uniquify_vars (hole_vars termctx vars) in
           let mode = Termctx.ordered_mode ctx in
-          let names, ctx, _ =
-            unparse_ctx names (Modality.id mode) (Bwv.permute vars p) LinkMap.empty ctx in
+          let names, ctx = unparse_ctx names (Modality.id mode) (Bwv.permute vars p) ctx in
           let ty = unparse names ty No.Interval.entire No.Interval.entire in
           pp_hole ctx (Wrap ty) mode
       | PModality m -> utf8string (Modality.to_string m)
