@@ -265,7 +265,7 @@ Now in the hole we have ``x :▱○| X``, annotated by the composite modality ``
    def lax (X :▱○| AType) (u : ▱ (○ X)) : ▱○ X ≔ match u [
    | par. y ↦ match (y :▱| _) [ circ. x ↦ parcirc. x ]]
 
-In general, the correct window modality for a match cannot be deduced automatically, and must be supplied by the user with an annotation of this sort.  However, there is one case in which a window modality is inferred automatically: if the term being matched against is a free variable with a modal annotation on it, then it obviously needs *some* window modality, and the obvious choice is the same one as its annotation.  This is the case in the example of ``lax`` above, so we actually *can* also write
+In general, the correct window modality for a match cannot be deduced automatically, and must be supplied by the user with an annotation of this sort.  However, there is one case in which a window modality is inferred automatically: if the term being matched against is a free variable with a modal annotation on it, and no window modality is supplied explicitly, then the window defaults to the variable's annotation modality.  This is the case in the example of ``lax`` above, so we actually *can* also write
 
 .. code-block:: none
 
