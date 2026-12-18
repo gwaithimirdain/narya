@@ -1,4 +1,4 @@
-Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at each mode, with its constants at each mode prefixed by the name of the mode (Type too), so that transport and lifting along e compute in types at every mode.  (Not yet for modes that are discrete for some direction of parametricity.)  For the common mode theories it is precompiled:
+Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at each mode, with its constants at each mode prefixed by the name of the mode (Type too), so that transport and lifting along e compute in types at every mode.  For the common mode theories it is precompiled:
 
   $ narya tconn.ny
   X⁽ᵉᵉ⁾ e (refl x) .trr (s .fst)
@@ -51,6 +51,37 @@ Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at
       (Rb : CodType.isBisim A B R)
       → CodType⁽ᵉ⁾ A B
   
+
+A mode that is discrete for a direction of parametricity, like Disc in display type theory, has fibrancy, but no 'id' field for that direction:
+
+  $ narya dtt.ny
+  X⁽ᵉᵉ⁾ e (refl x) .trr (s .fst)
+    : Id X x' x
+  
+  X⁽ᵉᵉ⁾ e (refl x) .liftr (s .fst)
+    : X⁽ᵉᵉ⁾ e (refl x) (s .fst) (X⁽ᵉᵉ⁾ e (refl x) .trr (s .fst))
+  
+  (_ ≔ Id R e (refl x) .trr (g .unglue))
+    : Disc.glue X X R Re x' x
+  
+
+  $ narya dtt-bisim.ny
+   ￫ error[E1402]
+   ￭ $TESTCASE_ROOT/dtt-bisim.ny
+   3 | def idT (A : Type) : Type.isBisim A A (x y ↦ Id A x y) ≔ [
+   4 | | .trr ↦ a ↦ a
+   5 | | .liftr ↦ a ↦ refl a
+   6 | | .trl ↦ b ↦ b
+   7 | | .liftl ↦ b ↦ refl b
+   8 | | .ide.e ↦ a0 b0 r0 a1 b1 r1 ↦ ? ]
+     ^ codata method 'idd.d' missing in comatch
+  
+   ￫ error[E1403]
+   ￭ $TESTCASE_ROOT/dtt-bisim.ny
+   16 | | .idd.d ↦ a0 b0 r0 ↦ ? ]
+      ^ method 'idd.d' in comatch doesn't occur in codata type
+  
+  [1]
 
 For others it is generated at startup:
 

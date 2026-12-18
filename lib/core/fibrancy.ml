@@ -467,10 +467,13 @@ module Codata = struct
     <: Entry (ftrl, Higher (idadj, idlock, trl))
     <: Entry (fliftl, Higher (idadj, idlock, liftl))
     |> fun flds ->
+    (* A mode that is discrete for a direction has no 'id' field for it, as its types have no instantiations in that direction. *)
     List.fold_left
       (fun flds (Id_field (one, fld)) ->
-        let (Has_singleton_len sl) = singleton_len one in
-        Snoc (flds, id_entry one sl fld))
+        if Mode.allows_dims mode (Field.dim fld) then
+          let (Has_singleton_len sl) = singleton_len one in
+          Snoc (flds, id_entry one sl fld)
+        else flds)
       flds !id_fields
 
   (* TODO: It would be nice to memoize the "finish" computation.  But we can't store it as a mutable field inside a Term, because it contains a LazyHigher and so is not marshalable.  Maybe we could use a hashtable, but it would be tricky to ensure the output types depend correctly on the input ones.  I guess we could have a mutable Map depending on 'n' and 'a' and then hashtables inside of that.  But then it starts to get questionable how much time would be saved.  Let's wait until we do some profiling and see if this is actually a pain point. *)

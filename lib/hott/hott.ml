@@ -15,21 +15,21 @@ let modal =
     ([ "DomType"; "CodType"; "Disc" ], [%blob "hott-lfc.nyb"]);
   ]
 
-(* The bootstraps for higher observational type theory with one added internal direction of parametricity, indexed by its arity. *)
+(* The bootstraps for higher observational type theory with one added internal direction of parametricity p, indexed by its arity. *)
 let internal = [| [%blob "hott-p0.nyb"]; [%blob "hott-p1.nyb"]; [%blob "hott-p2.nyb"] |]
 
-(* The bootstraps for higher observational type theory with one added external direction of parametricity, indexed by its arity and by the mode theory with its discreteness.  Unlike an internal one, an external direction needs a mode theory with a parametric locker, and its bootstrap contains the modalities of that mode theory, so it depends on it.  We include only the one for display type theory (the "dtt" setting). *)
-let external_ = [ ((1, [ "discrete"; "tconn" ], true), [%blob "hott-dtt.nyb"]) ]
+(* The bootstraps for higher observational type theory with one added external direction of parametricity, indexed by its letter and arity and by the mode theory with its discreteness.  Unlike an internal one, an external direction needs a mode theory with a parametric locker, and its bootstrap contains the modalities of that mode theory, so it depends on it.  We include only the one for display type theory (the "dtt" setting). *)
+let external_ = [ (('d', 1, [ "discrete"; "tconn" ], true), [%blob "hott-dtt.nyb"]) ]
 
-(* The precompiled bootstrap for a type theory, if there is one.  A mode theory with several modes has a bootstrap for each of them (see Bootstrap.modes), so apart from the one for display type theory, we use one only for a mode theory with the modes it was checked in.  The bootstraps with an internal direction are checked in the trivial mode theory, but we use them in any mode theory with only the mode Type, since they don't mention its modalities.  (A precompiled bootstrap refers to its direction by the letter p, but directions are stored by their position, so it applies to a direction with any letter.) *)
+(* The precompiled bootstrap for a type theory, if there is one.  A mode theory with several modes has a bootstrap for each of them (see Bootstrap.modes), so apart from the one for display type theory, we use one only for a mode theory with the modes it was checked in.  The bootstraps with an internal direction are checked in the trivial mode theory, but we use them in any mode theory with only the mode Type, since they don't mention its modalities.  Since the 'id' field of the fibrancy of a direction, and of bisimulations, is named after its letter, as in idp.p, a precompiled bootstrap applies only to a direction with the letter it was checked with. *)
 let precompiled (options : Options.t) : string option =
   let modes = Dynarray.to_list Modal.Gennames.Defaults.modes in
   match options with
   | { directions = []; _ } -> List.assoc_opt modes modal
-  | { directions = [ { arity; internal = true; _ } ]; _ }
+  | { directions = [ { arity; internal = true; letter = 'p'; _ } ]; _ }
     when modes = [ "Type" ] && arity < Array.length internal -> Some internal.(arity)
   | { directions = [ { arity; internal = false; letter; _ } ]; theory; discrete; _ } ->
-      List.assoc_opt (arity, theory, List.mem letter discrete) external_
+      List.assoc_opt (letter, arity, theory, List.mem letter discrete) external_
   | _ -> None
 
 (* The command-line flag with which Narya runs as a child process bootstrapping a type theory, given in a file, writing the result to another file. *)

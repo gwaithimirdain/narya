@@ -1,4 +1,4 @@
-Fibrancy in added directions of parametricity.  The bootstrap of a theory with added directions gives their instantiated types fibrancy along e (an 'id' field for each direction), so that transport and lifting along e compute in them.  For common theories it is precompiled, as for one added internal direction q of arity at most 2:
+Fibrancy in added directions of parametricity.  The bootstrap of a theory with added directions gives their instantiated types fibrancy along e (an 'id' field for each direction), so that transport and lifting along e compute in them.  For common theories it is precompiled, as for one added internal direction p of arity at most 2; the 'id' fields are named after the letter of the direction, so with another letter, such as q here, it is generated at startup (see below):
 
   $ narya nullary.ny
   A⁽𐞥ᵉ⁾ . .trr (b .fst)

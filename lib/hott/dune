@@ -73,6 +73,8 @@
  (action
   (run
    ./bootstrap_main.exe
+   -letter
+   d
    -arity
    1
    -external

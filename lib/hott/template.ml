@@ -416,34 +416,33 @@ let defined (text : string) : string list =
 
 (* The bootstrap of a mode of a mode theory with several modes, which is that of Type with Type replaced by the mode's universe and each of the constants defined by the bootstrap, c, renamed M.c, where M is the name of the mode (even if it is Type).  These names are recognized as whole identifiers, perhaps followed by a degeneracy, but not as parts of other identifiers or as fields. *)
 let at_mode (defined : string list) (mode : string) (text : string) : string =
-    (* Longest first, so that eq.trr is renamed as a whole rather than as eq. *)
-    let names =
-      List.sort_uniq
-        (fun x y -> compare (String.length y, y) (String.length x, x))
-        ("Type" :: defined) in
-    let rename n = if n = "Type" then mode else mode ^ "." ^ n in
-    let len = String.length text in
-    let starts_ok i = i = 0 || String.contains " \n\t([{" text.[i - 1] in
-    let ends_ok i =
-      i = len || String.contains " \n\t)]},^" text.[i] || (i + 3 <= len && String.sub text i 3 = "⁽")
-    in
-    let buf = Buffer.create (len + 1024) in
-    let rec go i =
-      if i < len then
-        match
-          if starts_ok i then
-            List.find_opt
-              (fun n ->
-                let k = String.length n in
-                i + k <= len && String.sub text i k = n && ends_ok (i + k))
-              names
-          else None
-        with
-        | Some n ->
-            Buffer.add_string buf (rename n);
-            go (i + String.length n)
-        | None ->
-            Buffer.add_char buf text.[i];
-            go (i + 1) in
-    go 0;
-    Buffer.contents buf
+  (* Longest first, so that eq.trr is renamed as a whole rather than as eq. *)
+  let names =
+    List.sort_uniq (fun x y -> compare (String.length y, y) (String.length x, x)) ("Type" :: defined)
+  in
+  let rename n = if n = "Type" then mode else mode ^ "." ^ n in
+  let len = String.length text in
+  let starts_ok i = i = 0 || String.contains " \n\t([{" text.[i - 1] in
+  let ends_ok i =
+    i = len || String.contains " \n\t)]},^" text.[i] || (i + 3 <= len && String.sub text i 3 = "⁽")
+  in
+  let buf = Buffer.create (len + 1024) in
+  let rec go i =
+    if i < len then
+      match
+        if starts_ok i then
+          List.find_opt
+            (fun n ->
+              let k = String.length n in
+              i + k <= len && String.sub text i k = n && ends_ok (i + k))
+            names
+        else None
+      with
+      | Some n ->
+          Buffer.add_string buf (rename n);
+          go (i + String.length n)
+      | None ->
+          Buffer.add_char buf text.[i];
+          go (i + 1) in
+  go 0;
+  Buffer.contents buf

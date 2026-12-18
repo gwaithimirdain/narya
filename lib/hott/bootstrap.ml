@@ -22,14 +22,15 @@ let bootstrap_options (options : Options.t) : Options.t =
     transparencies = [];
   }
 
-(* The modes of the installed mode theory that get fibrancy, by name.  Fibrancy is not yet bootstrapped for a mode that is discrete for some direction of parametricity. *)
+(* The modes of the installed mode theory, by name, each with whether it is discrete (for the directions of parametricity that the mode theory's discrete modes are discrete for). *)
 let modes () =
-  List.filter_map
+  List.map
     (fun (name, Modal.Mode.Wrap m) ->
       let (Wrap np) = Modal.Mode.nonparametric m in
-      match D.compare_zero np with
-      | Zero -> Some name
-      | Pos _ -> None)
+      ( name,
+        match D.compare_zero np with
+        | Zero -> false
+        | Pos _ -> true ))
     (Modal.Mode.all ())
 
 (* In a mode theory with several modes, the constants of the bootstrap at each mode are prefixed by its name (see Template.at_mode).  In one with a single mode, which is Type, they are not. *)
@@ -38,21 +39,27 @@ let prefixed () = List.length (Modal.Mode.all ()) > 1
 (* The name of a constant of the bootstrap at a mode. *)
 let at_mode mode name = if prefixed () then mode :: name else name
 
-(* The bootstrap files for a type theory with the given modes: a copy of each for each mode. *)
-let sources (modes : string list) (options : Options.t) =
-  let fill =
-    Template.fill (List.map (fun (d : Options.direction) -> (d.letter, d.arity)) options.directions)
-  in
-  let texts =
-    List.map fill [ [%blob "visible.ny"]; [%blob "isfibrant.ny"]; [%blob "fibrancy.ny"] ] in
-  let defined = List.concat_map Template.defined texts in
+(* The bootstrap files for a type theory with the given modes: a copy of each for each mode, with the parts for the directions of parametricity that it isn't discrete for. *)
+let sources (modes : (string * bool) list) (options : Options.t) =
+  let blobs = [ [%blob "visible.ny"]; [%blob "isfibrant.ny"]; [%blob "fibrancy.ny"] ] in
+  let fill discrete =
+    Template.fill
+      (List.filter_map
+         (fun (d : Options.direction) ->
+           if discrete && List.mem d.letter options.discrete then None else Some (d.letter, d.arity))
+         options.directions) in
+  (* The constants defined at any mode, which are those of a nondiscrete one. *)
+  let defined = List.concat_map (fun blob -> Template.defined (fill false blob)) blobs in
   match
     List.map
-      (fun text ->
+      (fun blob ->
         if prefixed () then
-          String.concat "\n\n" (List.map (fun mode -> Template.at_mode defined mode text) modes)
-        else text)
-      texts
+          String.concat "\n\n"
+            (List.map
+               (fun (mode, discrete) -> Template.at_mode defined mode (fill discrete blob))
+               modes)
+        else fill false blob)
+      blobs
   with
   | [ visible; isfibrant; fibrancy ] -> (visible, isfibrant, fibrancy)
   | _ -> fatal (Anomaly "wrong number of bootstrap files")
@@ -176,7 +183,7 @@ let run (options : Options.t) (ofile : string) : unit =
   bootstrap "visible bootstrap" visible;
   Check.gel_ok := false;
   List.iter
-    (fun mode ->
+    (fun (mode, _) ->
       let get name = get (at_mode mode name) in
       let glue = get [ "glue" ] in
 
@@ -203,7 +210,7 @@ let run (options : Options.t) (ofile : string) : unit =
   ( Origin.with_file ~holes_allowed:false isfibrant_file @@ fun () ->
     bootstrap "isfibrant bootstrap" isfibrant;
     List.iter
-      (fun mode ->
+      (fun (mode, _) ->
         let get name = get (at_mode mode name) in
         (* Use this to compute the types of fibrancy fields. *)
         let isfibrant = get [ "isFibrant" ] in
@@ -228,17 +235,18 @@ let run (options : Options.t) (ofile : string) : unit =
             with
             | Zero, Zero, Zero, Eq ->
                 let Eq = D.plus_uniq plusdim (D.zero_plus dim) in
-                (* The higher fields other than transport and lifting are the corecursive 'id' fields, one for each direction that has fibrancy. *)
+                (* The higher fields other than transport and lifting are the corecursive 'id' fields, one for each direction that has fibrancy.  A mode that is discrete for a direction has none for it, so we collect them from all the modes. *)
                 let transport = [ "trr"; "liftr"; "trl"; "liftl" ] in
                 Fibrancy.id_fields :=
-                  Bwd.fold_right
-                    (fun (Term.CodatafieldAbwd.Entry (f, _)) acc ->
-                      if List.mem (Field.to_string f) transport then acc
-                      else
-                        match Fibrancy.singleton_of_dim (Field.dim f) with
-                        | Some one -> Fibrancy.Id_field (one, f) :: acc
-                        | None -> acc)
-                    fields [];
+                  !Fibrancy.id_fields
+                  @ Bwd.fold_right
+                      (fun (Term.CodatafieldAbwd.Entry (f, _)) acc ->
+                        if List.mem (Field.to_string f) transport || Fibrancy.is_id_field f then acc
+                        else
+                          match Fibrancy.singleton_of_dim (Field.dim f) with
+                          | Some one -> Fibrancy.Id_field (one, f) :: acc
+                          | None -> acc)
+                      fields [];
                 Fibrancy.fields :=
                   Fibrancy.FieldsMap.add mode
                     (* The recursive "id" field is not exposed to the user; they access it simply by instantiating higher-dimensional types. *)
@@ -255,7 +263,7 @@ let run (options : Options.t) (ofile : string) : unit =
   ( Origin.with_file ~holes_allowed:false fibrancy_file @@ fun () ->
     bootstrap "fibrancy bootstrap" fibrancy;
     List.iter
-      (fun mode ->
+      (fun (mode, _) ->
         let get name = get (at_mode mode name) in
         let eq_trr = get [ "eq"; "trr" ] in
         let eq_trr2 = get [ "eq"; "trr2" ] in
