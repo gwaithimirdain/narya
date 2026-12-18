@@ -1,6 +1,6 @@
 option modal ≔ guarded
 
-{` The bootstrap of this mode theory is not precompiled, so it is generated at startup. `}
+{` The precompiled bootstrap for two modes was checked with the names Disc and Type, which here are Type and Timed. `}
 
 axiom X : Timed
 

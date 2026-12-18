@@ -6,13 +6,12 @@ open Core
 (* The bootstrap of higher observational type theory alone. *)
 let base = [%blob "hott.nyb"]
 
-(* The bootstraps for higher observational type theory alone in a mode theory, indexed by the default names of its modes, in order.  Such a bootstrap mentions no modalities, so it depends only on the modes: one with modes Disc and Type, for instance, serves the theories adjunction, tconn, coreflection, local, ambiflection, and gwpt.  We include those for the mode theories used most often. *)
+(* The bootstraps for higher observational type theory alone in a mode theory, indexed by its number of modes, with the names of the modes that each was checked with.  Such a bootstrap mentions no modalities, and its terms refer to modes only by their position, so it applies to any mode theory with that number of modes.  Only the names of its constants depend on the names of the modes, when there are several of them, as they are prefixed by them (see Template.at_mode), so we rename these when loading it. *)
 let modal =
   [
-    ([ "Type" ], base);
-    ([ "Disc"; "Type" ], [%blob "hott-disc-type.nyb"]);
-    ([ "DomType"; "CodType" ], [%blob "hott-functor.nyb"]);
-    ([ "DomType"; "CodType"; "Disc" ], [%blob "hott-lfc.nyb"]);
+    (1, ([ "Type" ], base));
+    (2, ([ "Disc"; "Type" ], [%blob "hott-2modes.nyb"]));
+    (3, ([ "DomType"; "CodType"; "Disc" ], [%blob "hott-3modes.nyb"]));
   ]
 
 (* The bootstraps for higher observational type theory with one added internal direction of parametricity, indexed by its letter and arity: the usual letter w for arity 0, and p for arities 1 and 2. *)
@@ -26,15 +25,18 @@ let internal =
 (* The bootstraps for higher observational type theory with one added external direction of parametricity, indexed by its letter and arity and by the mode theory with its discreteness.  Unlike an internal one, an external direction needs a mode theory with a parametric locker, and its bootstrap contains the modalities of that mode theory, so it depends on it.  We include only the one for display type theory (the "dtt" setting). *)
 let external_ = [ (('d', 1, [ "discrete"; "tconn" ], true), [%blob "hott-dtt.nyb"]) ]
 
-(* The precompiled bootstrap for a type theory, if there is one.  A mode theory with several modes has a bootstrap for each of them (see Bootstrap.modes), so apart from the one for display type theory, we use one only for a mode theory with the modes it was checked in.  The bootstraps with an internal direction are checked in the trivial mode theory, but we use them in any mode theory with only the mode Type, since they don't mention its modalities.  Since the 'id' field of the fibrancy of a direction, and of bisimulations, is named after its letter, as in idp.p, a precompiled bootstrap applies only to a direction with the letter it was checked with. *)
-let precompiled (options : Options.t) : string option =
-  let modes = Dynarray.to_list Modal.Gennames.Defaults.modes in
+(* The precompiled bootstrap for a type theory, if there is one, with the names of the modes it was checked with, if they may differ from the default names of those of the type theory.  A mode theory with several modes has a bootstrap for each of them (see Bootstrap.modes), so apart from the one for display type theory, we use one only for a mode theory with as many modes as it was checked in.  The bootstraps with an internal direction are checked in the trivial mode theory, but we use them in any mode theory with one mode, since they don't mention its modalities.  Since the 'id' field of the fibrancy of a direction, and of bisimulations, is named after its letter, as in idp.p, a precompiled bootstrap applies only to a direction with the letter it was checked with. *)
+let precompiled (options : Options.t) : (string * string list option) option =
+  let nmodes = Dynarray.length Modal.Gennames.Defaults.modes in
   match options with
-  | { directions = []; _ } -> List.assoc_opt modes modal
-  | { directions = [ { arity; internal = true; letter; _ } ]; _ } when modes = [ "Type" ] ->
-      List.assoc_opt (letter, arity) internal
+  | { directions = []; _ } ->
+      Option.map (fun (names, blob) -> (blob, Some names)) (List.assoc_opt nmodes modal)
+  | { directions = [ { arity; internal = true; letter; _ } ]; _ } when nmodes = 1 ->
+      Option.map (fun blob -> (blob, None)) (List.assoc_opt (letter, arity) internal)
   | { directions = [ { arity; internal = false; letter; _ } ]; theory; discrete; _ } ->
-      List.assoc_opt (letter, arity, theory, List.mem letter discrete) external_
+      Option.map
+        (fun blob -> (blob, None))
+        (List.assoc_opt (letter, arity, theory, List.mem letter discrete) external_)
   | _ -> None
 
 (* The command-line flag with which Narya runs as a child process bootstrapping a type theory, given in a file, writing the result to another file. *)
@@ -78,17 +80,27 @@ let generate (options : Options.t) : string option =
 
 let install () =
   let options = Options.get () in
-  let blob =
+  (* If the bootstrap can't be generated, we fall back to that of higher observational type theory alone in a mode theory with the same number of modes, if there is one. *)
+  let fallback () =
+    Option.value ~default:(base, None) (precompiled { options with directions = [] }) in
+  let blob, names =
     match precompiled options with
-    | Some blob -> blob
+    | Some x -> x
     | None -> (
         match generate options with
-        | Some blob -> blob
-        | None -> base
+        | Some blob -> (blob, None)
+        | None -> fallback ()
         | exception (Sys_error msg | Failure msg) ->
             Reporter.emit (Bootstrap_failed msg);
-            base
+            fallback ()
         | exception Unix.Unix_error (err, fn, _) ->
             Reporter.emit (Bootstrap_failed (fn ^ ": " ^ Unix.error_message err));
-            base) in
-  Io.unmarshal (Istream.string blob)
+            fallback ()) in
+  let trie = Io.unmarshal (Istream.string blob) in
+  (* Rename the prefixes of the names of the constants from the names of the modes that the bootstrap was checked with to their default names in this mode theory, which the caller renames further to those in force. *)
+  match names with
+  | None -> trie
+  | Some names ->
+      Parser.Scope.rename_prefixes
+        (List.combine names (Dynarray.to_list Modal.Gennames.Defaults.modes))
+        trie

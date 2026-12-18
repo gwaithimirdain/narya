@@ -292,6 +292,19 @@ let import_subtree ?context_modifier ?context_visible ?modifier (path, ns) =
 let theory_names : trie ref = ref Trie.empty
 let set_theory_names names = theory_names := names
 
+(* Rename the top-level prefixes of a trie: each pair (old, new) moves the names under old to under new.  We detach them all first, so that the renaming can permute the prefixes. *)
+let rename_prefixes (renaming : (string * string) list) (trie : trie) : trie =
+  let renaming = List.filter (fun (old, nw) -> old <> nw) renaming in
+  let detached, trie =
+    List.fold_left
+      (fun (detached, trie) (old, nw) ->
+        let sub, trie = Trie.detach_subtree [ old ] trie in
+        ((nw, sub) :: detached, trie))
+      ([], trie) renaming in
+  List.fold_left
+    (fun trie (nw, sub) -> Trie.union_subtree (fun _ _ y -> y) trie ([ nw ], sub))
+    trie detached
+
 (* Add the names that belong to the type theory to the visible namespace of the current origin, but underneath the names already there.  A source can't redefine these names, but if it started with the names of the sources executed before it, those may include other things with the same names, imported from elsewhere, which take precedence. *)
 let include_theory_names () =
   M.exclusively @@ fun () ->

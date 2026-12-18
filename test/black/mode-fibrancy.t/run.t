@@ -1,4 +1,4 @@
-Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at each mode, with its constants at each mode prefixed by the name of the mode (Type too), so that transport and lifting along e compute in types at every mode.  For the common mode theories it is precompiled:
+Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at each mode, with its constants at each mode prefixed by the name of the mode (Type too), so that transport and lifting along e compute in types at every mode.  Without added directions it is precompiled, for each number of modes:
 
   $ narya tconn.ny
   X⁽ᵉᵉ⁾ e (refl x) .trr (s .fst)
@@ -52,6 +52,17 @@ Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at
       → CodType⁽ᵉ⁾ A B
   
 
+A precompiled bootstrap only depends on the number of modes, so it applies to a mode theory with other names for them, and its constants are renamed accordingly:
+
+  $ narya guarded.ny
+  X⁽ᵉᵉ⁾ e (refl x) .trr (s .fst)
+    : Id X x' x
+  
+  Timed.glue
+    : (A : Timed) (B : Timed) (R : A → B → Timed) (Rb : Timed.isBisim A B R)
+      → Timed⁽ᵉ⁾ A B
+  
+
 A mode that is discrete for a direction of parametricity, like Disc in display type theory, has fibrancy, but no 'id' field for that direction:
 
   $ narya dtt.ny
@@ -83,16 +94,7 @@ A mode that is discrete for a direction of parametricity, like Disc in display t
   
   [1]
 
-For others it is generated at startup:
-
-  $ narya guarded.ny
-  X⁽ᵉᵉ⁾ e (refl x) .trr (s .fst)
-    : Id X x' x
-  
-  Timed.glue
-    : (A : Timed) (B : Timed) (R : A → B → Timed) (Rb : Timed.isBisim A B R)
-      → Timed⁽ᵉ⁾ A B
-  
+With added directions, it is precompiled only for common theories, and otherwise generated at startup:
 
   $ narya param.ny
   P⁽ᵖᵉ⁾ e2 f0 (refl u1) .trr u2

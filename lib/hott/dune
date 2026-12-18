@@ -29,25 +29,19 @@
 
 (rule
  (deps bootstrap_main.exe)
- (targets hott-disc-type.nyb)
+ (targets hott-2modes.nyb)
  (action
-  (run ./bootstrap_main.exe -theory "tconn" hott-disc-type.nyb)))
+  (run ./bootstrap_main.exe -theory "tconn" hott-2modes.nyb)))
 
 (rule
  (deps bootstrap_main.exe)
- (targets hott-functor.nyb)
- (action
-  (run ./bootstrap_main.exe -theory "functor" hott-functor.nyb)))
-
-(rule
- (deps bootstrap_main.exe)
- (targets hott-lfc.nyb)
+ (targets hott-3modes.nyb)
  (action
   (run
    ./bootstrap_main.exe
    -theory
    "left factored coreflection"
-   hott-lfc.nyb)))
+   hott-3modes.nyb)))
 
 (rule
  (deps bootstrap_main.exe)
@@ -96,6 +90,5 @@
   (file hott-p1.nyb)
   (file hott-p2.nyb)
   (file hott-dtt.nyb)
-  (file hott-disc-type.nyb)
-  (file hott-functor.nyb)
-  (file hott-lfc.nyb)))
+  (file hott-2modes.nyb)
+  (file hott-3modes.nyb)))

@@ -181,25 +181,6 @@ let canonical ?(into = Modal.Gennames.default ()) (names : Modal.Gennames.t) (op
   }
 
 (* Actually install a complete set of type theory options, fixing the theory for the rest of the run, and return the names that they give to the generators of the mode theory.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations, the names of the bootstrap, and the names of the generators of the mode theory -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory.  If [check] is given, it is called with the names once they are known, and can reject the options. *)
-(* In a mode theory with several modes, the constants that the bootstrap defines at each mode are named with the mode's default name as a prefix (see Template.at_mode).  We move them to its name in force, if the user has renamed it. *)
-let rename_theory_names (names : Modal.Gennames.t) (trie : Scope.trie) : Scope.trie =
-  let renamed =
-    List.filter_map
-      (fun i ->
-        let d = Dynarray.get Modal.Gennames.Defaults.modes i and c = names.modes.(i) in
-        if d = c then None else Some (d, c))
-      (List.init (Array.length names.modes) Fun.id) in
-  (* We detach them all first, in case the renaming permutes some of the default names. *)
-  let detached, trie =
-    List.fold_left
-      (fun (detached, trie) (d, c) ->
-        let sub, trie = Trie.detach_subtree [ d ] trie in
-        ((c, sub) :: detached, trie))
-      ([], trie) renamed in
-  List.fold_left
-    (fun trie (c, sub) -> Trie.union_subtree (fun _ _ y -> y) trie ([ c ], sub))
-    trie detached
-
 let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
   (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings are invalid, which can only be checked once the mode theory has been generated.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
   Util.Rollback.protect @@ fun () ->
@@ -232,7 +213,12 @@ let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
        transparencies);
   installed_names := Some names;
   Options.set_installed opts;
-  Scope.set_theory_names (rename_theory_names names (install_hott ()));
+  (* In a mode theory with several modes, the constants that the bootstrap defines at each mode are named with the mode's default name as a prefix (see Template.at_mode).  We move them to its name in force, if the user has renamed it. *)
+  Scope.set_theory_names
+    (Scope.rename_prefixes
+       (List.init (Array.length names.modes) (fun i ->
+            (Dynarray.get Modal.Gennames.Defaults.modes i, names.modes.(i))))
+       (install_hott ()));
   (* The bootstrap installed gives fibrancy to some of the added directions of parametricity (see Hott.install), namely those that have an 'id' field.  We warn about the others.  This doesn't apply when there is no bootstrap, as while bootstrapping and in some white-box tests. *)
   (if Fibrancy.has_id_field Dim.Dir.hott then
      match
