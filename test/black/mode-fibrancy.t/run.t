@@ -1,4 +1,4 @@
-Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at each mode, with its constants at a mode other than Type prefixed by the name of the mode, so that transport and lifting along e compute in types at every mode.  (Not yet for modes that are discrete for some direction of parametricity.)  For the common mode theories it is precompiled:
+Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at each mode, with its constants at each mode prefixed by the name of the mode (Type too), so that transport and lifting along e compute in types at every mode.  (Not yet for modes that are discrete for some direction of parametricity.)  For the common mode theories it is precompiled:
 
   $ narya tconn.ny
   X⁽ᵉᵉ⁾ e (refl x) .trr (s .fst)
@@ -17,8 +17,8 @@ Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at
     : (A : Disc) (B : Disc) (R : A → B → Disc) (Rb : Disc.isBisim A B R)
       → Disc⁽ᵉ⁾ A B
   
-  glue
-    : (A : Type) (B : Type) (R : A → B → Type) (Rb : isBisim A B R)
+  Type.glue
+    : (A : Type) (B : Type) (R : A → B → Type) (Rb : Type.isBisim A B R)
       → Type⁽ᵉ⁾ A B
   
 
@@ -30,8 +30,8 @@ Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at
     : (A : Crisp) (B : Crisp) (R : A → B → Crisp) (Rb : Crisp.isBisim A B R)
       → Crisp⁽ᵉ⁾ A B
   
-  glue
-    : (A : U) (B : U) (R : A → B → U) (Rb : isBisim A B R) → U⁽ᵉ⁾ A B
+  U.glue
+    : (A : U) (B : U) (R : A → B → U) (Rb : U.isBisim A B R) → U⁽ᵉ⁾ A B
   
 
   $ narya functor.ny

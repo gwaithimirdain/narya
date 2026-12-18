@@ -45,6 +45,8 @@ The final change in HOTT mode is that gel types are replaced by glue types.  Spe
 
    glue : (A B : Type) (R : A → B → Type) (Rb : isBisim A B R) → Id Type A B
 
+(In a mode theory with several modes, each mode has its own ``glue`` and ``isBisim``, prefixed by the name of the mode: see :ref:`Modal HOTT`.)
+
 That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as a higher-dimensional record type, but it also requires the given correspondence ``R`` to be a *bisimulation* of types.  Here ``isBisim`` is another built-in constant, but its definition could have been given by a user:
 
 .. code-block:: none

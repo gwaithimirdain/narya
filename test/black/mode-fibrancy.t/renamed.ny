@@ -11,4 +11,4 @@ axiom e : Id X x x'
 axiom g : G x x
 echo refl ((y : X) ↦ G y x) e .trr g
 echo Crisp.glue
-echo glue
+echo U.glue

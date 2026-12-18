@@ -414,10 +414,8 @@ let defined (text : string) : string list =
     | p -> go (p + 1) (Str.matched_group 1 text :: acc) in
   go 0 []
 
-(* The bootstrap of a mode other than the one named Type, which is that of Type with Type replaced by the mode's universe and each of the constants defined by the bootstrap, c, renamed M.c, where M is the name of the mode.  These names are recognized as whole identifiers, perhaps followed by a degeneracy, but not as parts of other identifiers or as fields. *)
+(* The bootstrap of a mode of a mode theory with several modes, which is that of Type with Type replaced by the mode's universe and each of the constants defined by the bootstrap, c, renamed M.c, where M is the name of the mode (even if it is Type).  These names are recognized as whole identifiers, perhaps followed by a degeneracy, but not as parts of other identifiers or as fields. *)
 let at_mode (defined : string list) (mode : string) (text : string) : string =
-  if mode = "Type" then text
-  else
     (* Longest first, so that eq.trr is renamed as a whole rather than as eq. *)
     let names =
       List.sort_uniq

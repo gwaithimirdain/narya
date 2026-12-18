@@ -32,8 +32,11 @@ let modes () =
       | Pos _ -> None)
     (Modal.Mode.all ())
 
-(* The name of a constant of the bootstrap at a mode (see Template.at_mode). *)
-let at_mode mode name = if mode = "Type" then name else mode :: name
+(* In a mode theory with several modes, the constants of the bootstrap at each mode are prefixed by its name (see Template.at_mode).  In one with a single mode, which is Type, they are not. *)
+let prefixed () = List.length (Modal.Mode.all ()) > 1
+
+(* The name of a constant of the bootstrap at a mode. *)
+let at_mode mode name = if prefixed () then mode :: name else name
 
 (* The bootstrap files for a type theory with the given modes: a copy of each for each mode. *)
 let sources (modes : string list) (options : Options.t) =
@@ -46,7 +49,9 @@ let sources (modes : string list) (options : Options.t) =
   match
     List.map
       (fun text ->
-        String.concat "\n\n" (List.map (fun mode -> Template.at_mode defined mode text) modes))
+        if prefixed () then
+          String.concat "\n\n" (List.map (fun mode -> Template.at_mode defined mode text) modes)
+        else text)
       texts
   with
   | [ visible; isfibrant; fibrancy ] -> (visible, isfibrant, fibrancy)

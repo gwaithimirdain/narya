@@ -4,8 +4,8 @@ option dtt
 axiom A : Type
 axiom B : Type
 axiom R : A → B → Type
-axiom Re : isBisim A B R
-def G ≔ glue A B R Re
+axiom Re : Type.isBisim A B R
+def G ≔ Type.glue A B R Re
 axiom b : B
 def GxB (x : A) : Type ≔ G x b
 axiom a : A

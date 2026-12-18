@@ -181,7 +181,7 @@ let canonical ?(into = Modal.Gennames.default ()) (names : Modal.Gennames.t) (op
   }
 
 (* Actually install a complete set of type theory options, fixing the theory for the rest of the run, and return the names that they give to the generators of the mode theory.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations, the names of the bootstrap, and the names of the generators of the mode theory -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory.  If [check] is given, it is called with the names once they are known, and can reject the options. *)
-(* The constants that the bootstrap defines at a mode other than Type are named with the mode's default name as a prefix (see Template.at_mode).  We move them to its name in force, if the user has renamed it. *)
+(* In a mode theory with several modes, the constants that the bootstrap defines at each mode are named with the mode's default name as a prefix (see Template.at_mode).  We move them to its name in force, if the user has renamed it. *)
 let rename_theory_names (names : Modal.Gennames.t) (trie : Scope.trie) : Scope.trie =
   let renamed =
     List.filter_map

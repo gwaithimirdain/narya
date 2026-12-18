@@ -17,11 +17,11 @@ echo refl S e .trr s .fst
 echo refl S e .liftr s .fst
 echo refl ((y : X) ↦ P y → Q y) e .trr
 
-{` Glue types at each mode. `}
+{` Glue types at each mode, including Type, are prefixed by its name. `}
 axiom R : X → X → Disc
 axiom Re : Disc.isBisim X X R
 def G ≔ Disc.glue X X R Re
 axiom g : G x x
 echo refl ((y : X) ↦ G y x) e .trr g
 echo Disc.glue
-echo glue
+echo Type.glue
