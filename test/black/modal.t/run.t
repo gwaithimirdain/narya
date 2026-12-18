@@ -1212,7 +1212,7 @@ suffix (or at a wrong dimension) is an error, as for ordinary higher fields.
    ￫ error[E1403]
    ￭ command-line exec string
    1 | def bad : √♭A ≔ [ .root ↦ a ]
-     ^ method 'root.' in comatch doesn't occur in codata type
+     ^ method 'root' in comatch doesn't occur in codata type
   
   [1]
 

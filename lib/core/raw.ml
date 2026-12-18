@@ -109,7 +109,7 @@ module rec Make : functor (I : Indices) -> sig
     | Struct :
         ('s, 'et) eta
         * ( (string * string list) option,
-            [ `Normal | `Cube ] located * 'a check option located )
+            Asai.Range.t option * [ `Normal | `Cube ] located * 'a check option located )
           Abwd.t
         -> 'a check
     | Constr :
@@ -332,11 +332,11 @@ functor
           body : 'a I.suc check located;
         }
           -> 'a check
-      (* A "Struct" is our current name for both tuples and comatches, which share a lot of their implementation even though they are conceptually and syntactically distinct.  Those with eta=`Eta are tuples, those with eta=`Noeta are comatches.  We index them by an option so as to include any unlabeled fields, with their relative order to the labeled ones.  The field hasn't been interned to an intrinsic dimension yet (that depends on what it checks against), so it's just a string name, plus a list of strings to indicate a pbij for higher fields.  We also store whether they were defined with a ↦ or a ⤇.  A component written as a dot "." is None: it asserts that its field is modally filtered away at the dimension of the tuple or comatch, so that unlabeled components after it can be assigned to the later fields. *)
+      (* A "Struct" is our current name for both tuples and comatches, which share a lot of their implementation even though they are conceptually and syntactically distinct.  Those with eta=`Eta are tuples, those with eta=`Noeta are comatches.  We index them by an option so as to include any unlabeled fields, with their relative order to the labeled ones.  The field hasn't been interned to an intrinsic dimension yet (that depends on what it checks against), so it's just a string name, plus a list of strings to indicate a pbij for higher fields.  We also store the location of the label, if any, for reporting duplicates, and whether they were defined with a ↦ or a ⤇.  A component written as a dot "." is None: it asserts that its field is modally filtered away at the dimension of the tuple or comatch, so that unlabeled components after it can be assigned to the later fields. *)
       | Struct :
           ('s, 'et) eta
           * ( (string * string list) option,
-              [ `Normal | `Cube ] located * 'a check option located )
+              Asai.Range.t option * [ `Normal | `Cube ] located * 'a check option located )
             Abwd.t
           -> 'a check
       (* The arguments of a constructor application.  In the higher-dimensional case the user may optionally supply the redundant boundary arguments of each argument's cube, as implicit arguments preceding the explicit top-dimensional one; they are then checked against the boundary extracted from the type being checked against. *)
@@ -692,8 +692,9 @@ module Resolve (R : Resolver) = struct
           Struct
             ( eta,
               Abwd.map
-                (fun (cube, ({ value; loc } : _ located)) ->
-                  ( cube,
+                (fun (lblloc, cube, ({ value; loc } : _ located)) ->
+                  ( lblloc,
+                    cube,
                     locate_opt loc
                       (Option.map (fun x -> (check ctx (locate_opt loc x)).value) value) ))
                 fields )

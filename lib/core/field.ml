@@ -13,7 +13,8 @@ let to_string (x : 'i t) : string = fst x
 let strings_to_string (f : string) (p : string list) =
   f
   ^
-  if List.exists (fun x -> String.length x > 1) p then ".." ^ String.concat "." p
+  if List.is_empty p then ""
+  else if List.exists (fun x -> String.length x > 1) p then ".." ^ String.concat "." p
   else "." ^ String.concat "" p
 
 let dim (x : 'i t) : 'i D.t = snd x
