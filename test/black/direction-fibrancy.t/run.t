@@ -1,77 +1,105 @@
-Fibrancy in added directions of parametricity.  The bootstrap of a theory with added directions gives their instantiated types fibrancy along e (an 'id' field for each direction), so that transport and lifting along e compute in them.  For common theories it is precompiled, as for one added internal direction p of arity at most 2; the 'id' fields are named after the letter of the direction, so with another letter, such as q here, it is generated at startup (see below):
+Fibrancy in added directions of parametricity.  The bootstrap of a theory with added directions gives their instantiated types fibrancy along e (an 'id' field for each direction), so that transport and lifting along e compute in them.  For common theories it is precompiled, as for one added internal direction p of arity at most 2.  (The 'id' fields are named after the letter of the direction, so with another letter, such as q below, it is generated at startup.)
 
   $ narya nullary.ny
-  A⁽𐞥ᵉ⁾ . .trr (b .fst)
-    : Qr A .
+  A⁽ᵖᵉ⁾ . .trr (b .fst)
+    : Br A .
   
-  A⁽𐞥ᵉ⁾ . .liftr (b .snd)
-    : A⁽𐞥ᵉ⁾ . (b .snd) (A⁽𐞥ᵉ⁾ . .trr (b .snd))
+  A⁽ᵖᵉ⁾ . .liftr (b .snd)
+    : A⁽ᵖᵉ⁾ . (b .snd) (A⁽ᵖᵉ⁾ . .trr (b .snd))
   
-  A⁽𐞥ᵉ⁾ . .trl (A⁽𐞥ᵉ⁾ . .trr (b .fst))
-    : Qr A .
+  A⁽ᵖᵉ⁾ . .trl (A⁽ᵖᵉ⁾ . .trr (b .fst))
+    : Br A .
   
-  a ⤇ A⁽𐞥ᵉ⁾ . .trr (g (C⁽𐞥ᵉ⁾ et⁽𐞥¹⁾ . .trl a.0))
-    : (x₀ : Qr C (qrel t') .) →⁽𐞥⁾ Qr A .
+  a ⤇ A⁽ᵖᵉ⁾ . .trr (g (C⁽ᵖᵉ⁾ et⁽ᵖ¹⁾ . .trl a.0))
+    : (x₀ : Br C (rel t') .) →⁽ᵖ⁾ Br A .
   
-  A⁽ᵉ𐞥ᵉ⁾ (e⁽𐞥¹⁾ .fst) (e⁽𐞥¹⁾ .fst) . .trr (h .fst)
-    : A⁽ᵉ𐞥⁾ (qrel v' .fst) (qrel v' .fst) .
+  A⁽ᵉᵖᵉ⁾ (e⁽ᵖ¹⁾ .fst) (e⁽ᵖ¹⁾ .fst) . .trr (h .fst)
+    : A⁽ᵉᵖ⁾ (rel v' .fst) (rel v' .fst) .
   
 
   $ narya unary.ny
-  A⁽𐞥ᵉ⁾ (e .fst) .trr (b .fst)
-    : Qr A (v' .fst)
+  A⁽ᵖᵉ⁾ (e .fst) .trr (b .fst)
+    : Br A (v' .fst)
   
-  A⁽𐞥ᵉ⁾ (e .snd) .liftr (b .snd)
-    : A⁽𐞥ᵉ⁾ (e .snd) (b .snd) (A⁽𐞥ᵉ⁾ (e .snd) .trr (b .snd))
+  A⁽ᵖᵉ⁾ (e .snd) .liftr (b .snd)
+    : A⁽ᵖᵉ⁾ (e .snd) (b .snd) (A⁽ᵖᵉ⁾ (e .snd) .trr (b .snd))
   
-  A⁽𐞥ᵉ⁾ (e .fst) .trl (A⁽𐞥ᵉ⁾ (e .fst) .trr (b .fst))
-    : Qr A (v .fst)
+  A⁽ᵖᵉ⁾ (e .fst) .trl (A⁽ᵖᵉ⁾ (e .fst) .trr (b .fst))
+    : Br A (v .fst)
   
   a ⤇
-  A⁽𐞥ᵉ⁾ (refl v .fst) .trr (g (C⁽𐞥ᵉ⁾ et⁽𐞥¹⁾ (Id C et .liftl a.0) .trl a.1))
-    : {x₀ : C t'} (x₁ : Qr C (qrel t') x₀) →⁽𐞥⁾ Qr A (v .fst)
+  A⁽ᵖᵉ⁾ (refl v .fst) .trr (g (C⁽ᵖᵉ⁾ et⁽ᵖ¹⁾ (Id C et .liftl a.0) .trl a.1))
+    : {x₀ : C t'} (x₁ : Br C (rel t') x₀) →⁽ᵖ⁾ Br A (v .fst)
   
-  A⁽ᵉ𐞥ᵉ⁾ (e⁽𐞥¹⁾ .fst) (e⁽𐞥¹⁾ .fst) (e⁽ᵉ¹⁾ .fst) .trr (h .fst)
-    : A⁽ᵉ𐞥⁾ (qrel v' .fst) (qrel v' .fst) (refl v' .fst)
+  A⁽ᵉᵖᵉ⁾ (e⁽ᵖ¹⁾ .fst) (e⁽ᵖ¹⁾ .fst) (e⁽ᵉ¹⁾ .fst) .trr (h .fst)
+    : A⁽ᵉᵖ⁾ (rel v' .fst) (rel v' .fst) (refl v' .fst)
   
-  A⁽𐞥ᵉᵉ⁾ (e⁽ᵉ¹⁾ .fst) (f0 .fst) (f1 .fst) .trr (c .fst)
-    : A⁽𐞥ᵉ⁾ (refl v' .fst) (b' .fst) (b1' .fst)
+  A⁽ᵖᵉᵉ⁾ (e⁽ᵉ¹⁾ .fst) (f0 .fst) (f1 .fst) .trr (c .fst)
+    : A⁽ᵖᵉ⁾ (refl v' .fst) (b' .fst) (b1' .fst)
   
-  A⁽𐞥ᵉᵉ⁾ (e⁽ᵉ¹⁾ .snd) (f0 .snd) (f1 .snd) .liftr (c .snd)
-    : A⁽𐞥ᵉᵉ⁾ (e⁽ᵉ¹⁾ .snd) (f0 .snd) (f1 .snd) (c .snd)
-        (A⁽𐞥ᵉᵉ⁾ (e⁽ᵉ¹⁾ .snd) (f0 .snd) (f1 .snd) .trr (c .snd))
+  A⁽ᵖᵉᵉ⁾ (e⁽ᵉ¹⁾ .snd) (f0 .snd) (f1 .snd) .liftr (c .snd)
+    : A⁽ᵖᵉᵉ⁾ (e⁽ᵉ¹⁾ .snd) (f0 .snd) (f1 .snd) (c .snd)
+        (A⁽ᵖᵉᵉ⁾ (e⁽ᵉ¹⁾ .snd) (f0 .snd) (f1 .snd) .trr (c .snd))
   
 
   $ narya binary.ny
-  A⁽𐞥ᵉ⁾ (e .fst) (refl u1 .fst) .trr (b .fst)
-    : Qr A (v' .fst) (u1 .fst)
+  A⁽ᵖᵉ⁾ (e .fst) (refl u1 .fst) .trr (b .fst)
+    : Br A (v' .fst) (u1 .fst)
   
-  A⁽𐞥ᵉ⁾ (e .snd) (refl u1 .snd) .liftr (b .snd)
-    : A⁽𐞥ᵉ⁾ (e .snd) (refl u1 .snd) (b .snd)
-        (A⁽𐞥ᵉ⁾ (e .snd) (refl u1 .snd) .trr (b .snd))
+  A⁽ᵖᵉ⁾ (e .snd) (refl u1 .snd) .liftr (b .snd)
+    : A⁽ᵖᵉ⁾ (e .snd) (refl u1 .snd) (b .snd)
+        (A⁽ᵖᵉ⁾ (e .snd) (refl u1 .snd) .trr (b .snd))
   
-  A⁽𐞥ᵉ⁾ (e .fst) (refl u1 .fst)
-    .trl (A⁽𐞥ᵉ⁾ (e .fst) (refl u1 .fst) .trr (b .fst))
-    : Qr A (v .fst) (u1 .fst)
+  A⁽ᵖᵉ⁾ (e .fst) (refl u1 .fst)
+    .trl (A⁽ᵖᵉ⁾ (e .fst) (refl u1 .fst) .trr (b .fst))
+    : Br A (v .fst) (u1 .fst)
   
   a ⤇
-  A⁽𐞥ᵉ⁾ (refl v .fst) (refl u1 .fst)
-  .trr (g (C⁽𐞥ᵉ⁾ et⁽𐞥¹⁾ (Id C et .liftl a.0) (Id C et .liftl a.1) .trl a.2))
-    : {x₀ : C t'} {x₁ : C t'} (x₂ : Qr C (qrel t') x₀ x₁)
-      →⁽𐞥⁾ Qr A (v .fst) (u1 .fst)
+  A⁽ᵖᵉ⁾ (refl v .fst) (refl u1 .fst)
+  .trr (g (C⁽ᵖᵉ⁾ et⁽ᵖ¹⁾ (Id C et .liftl a.0) (Id C et .liftl a.1) .trl a.2))
+    : {x₀ : C t'} {x₁ : C t'} (x₂ : Br C (rel t') x₀ x₁)
+      →⁽ᵖ⁾ Br A (v .fst) (u1 .fst)
   
-  A⁽ᵉ𐞥ᵉ⁾ (e⁽𐞥¹⁾ .fst) (e⁽𐞥¹⁾ .fst) (e⁽ᵉ¹⁾ .fst) (e⁽ᵉ¹⁾ .fst) .trr (h .fst)
-    : A⁽ᵉ𐞥⁾ (qrel v' .fst) (qrel v' .fst) (refl v' .fst) (refl v' .fst)
+  A⁽ᵉᵖᵉ⁾ (e⁽ᵖ¹⁾ .fst) (e⁽ᵖ¹⁾ .fst) (e⁽ᵉ¹⁾ .fst) (e⁽ᵉ¹⁾ .fst) .trr (h .fst)
+    : A⁽ᵉᵖ⁾ (rel v' .fst) (rel v' .fst) (refl v' .fst) (refl v' .fst)
   
 
   $ narya glue.ny
-  R⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾ b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue)
-    : Qr R (qrel a') (qrel b) (r' .unglue) (r1' .unglue)
+  R⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾ b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue)
+    : Br R (rel a') (rel b) (r' .unglue) (r1' .unglue)
   
-  R⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾ b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .liftr (s .unglue)
-    : R⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾ b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) (s .unglue)
-        (R⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾ b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue))
+  R⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾ b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) .liftr (s .unglue)
+    : R⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾ b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) (s .unglue)
+        (R⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾ b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue))
   
+
+The 'id' fields are named after the letter of the direction, whether the bootstrap is precompiled (as for p) or generated at startup (as for q):
+
+  $ narya bisim-p.ny
+   ￫ error[E1402]
+   ￭ $TESTCASE_ROOT/bisim-p.ny
+   4 | def idB (A : Type) : isBisim A A (x y ↦ Id A x y) ≔ [
+   5 | | .trr ↦ a ↦ a
+   6 | | .liftr ↦ a ↦ refl a
+   7 | | .trl ↦ b ↦ b
+   8 | | .liftl ↦ b ↦ refl b
+   9 | | .ide.e ↦ a0 b0 r0 a1 b1 r1 ↦ ? ]
+     ^ codata method 'idp.p' missing in comatch
+  
+  [1]
+
+  $ narya bisim-q.ny
+   ￫ error[E1402]
+   ￭ $TESTCASE_ROOT/bisim-q.ny
+   4 | def idB (A : Type) : isBisim A A (x y ↦ Id A x y) ≔ [
+   5 | | .trr ↦ a ↦ a
+   6 | | .liftr ↦ a ↦ refl a
+   7 | | .trl ↦ b ↦ b
+   8 | | .liftl ↦ b ↦ refl b
+   9 | | .ide.e ↦ a0 b0 r0 a1 b1 r1 ↦ ? ]
+     ^ codata method 'idq.q' missing in comatch
+  
+  [1]
 
 Display type theory, with a single external direction d, has a template compiled in its mode theory.
 
