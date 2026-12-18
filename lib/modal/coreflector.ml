@@ -46,6 +46,8 @@ module CoreflectorCells
     (Coreflector : Modality.Generated with module G := CoreflectorGen(V)(Testmode)) =
 struct
   let comonad = Modality.of_gen Coreflector.modality
+
+  (* The 2-cell of the parametric locker, the counit ♭ ⇒ 1, is generated first, as in every one-mode theory with a parametric locker.  The terms of a precompiled bootstrap for an external direction refer to generating modalities and 2-cells by their position, so this lets such theories share one (see Hott.external_).  Don't change this order. *)
   let counit = Modalcell.of_gen (Modalcell.generate "ε" comonad (Modality.id Testmode.mode))
 
   let comult =

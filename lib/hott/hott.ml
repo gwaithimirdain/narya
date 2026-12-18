@@ -29,8 +29,18 @@ let internal =
     (('p', 2, [ true; false ]), (two, [%blob "hott-p2-2modes-discrete.nyb"]));
   ]
 
-(* The bootstraps for higher observational type theory with one added external direction of parametricity, indexed by its letter and arity and by the mode theory with its discreteness.  Unlike an internal one, an external direction needs a mode theory with a parametric locker, and its bootstrap contains the modalities of that mode theory, so it depends on it.  We include only the one for display type theory (the "dtt" setting). *)
-let external_ = [ (('d', 1, [ "discrete"; "tconn" ], true), [%blob "hott-dtt.nyb"]) ]
+(* The bootstraps for higher observational type theory with one added external direction of parametricity, discrete for it, indexed by its letter and arity, with the mode theories they apply to and the names of the modes they were checked with.  Unlike an internal one, an external direction needs a mode theory with a parametric locker, whose generating modalities and 2-cells appear in the bootstrap.  These are referred to by their position, and the two-mode theories with a parametric locker all generate those of the locker first and in the same order, so that they get the same bootstrap.  We include only the one for display type theory (the "dtt" setting). *)
+let external_ =
+  [
+    ( ('d', 1),
+      ( [
+          [ "discrete"; "adjunction" ];
+          [ "discrete"; "gwpt" ];
+          [ "discrete"; "tconn" ];
+          [ "discrete"; "coreflection" ];
+        ],
+        ([ "Disc"; "Type" ], [%blob "hott-dtt.nyb"]) ) );
+  ]
 
 (* The precompiled bootstrap for a type theory, if there is one, with the names of the modes it was checked with, if they may differ from the default names of those of the type theory.  A mode theory with several modes has a bootstrap for each of them (see Bootstrap.modes), so apart from the one for display type theory, we use one only for a mode theory with as many modes as it was checked in, and with an internal direction, also with the same ones discrete for it.  Since the 'id' field of the fibrancy of a direction, and of bisimulations, is named after its letter, as in idp.p, a precompiled bootstrap applies only to a direction with the letter it was checked with. *)
 let precompiled (options : Options.t) : (string * string list option) option =
@@ -43,10 +53,11 @@ let precompiled (options : Options.t) : (string * string list option) option =
       Option.map
         (fun (names, blob) -> (blob, Some names))
         (List.assoc_opt (letter, arity, discrete) internal)
-  | { directions = [ { arity; internal = false; letter; _ } ]; theory; discrete; _ } ->
-      Option.map
-        (fun blob -> (blob, None))
-        (List.assoc_opt (letter, arity, theory, List.mem letter discrete) external_)
+  | { directions = [ { arity; internal = false; letter; _ } ]; theory; discrete; _ }
+    when List.mem letter discrete -> (
+      match List.assoc_opt (letter, arity) external_ with
+      | Some (theories, (names, blob)) when List.mem theory theories -> Some (blob, Some names)
+      | _ -> None)
   | _ -> None
 
 (* The command-line flag with which Narya runs as a child process bootstrapping a type theory, given in a file, writing the result to another file. *)
