@@ -466,7 +466,9 @@ This must then match the modality of the function-type argument of the head (if 
 Modal HOTT
 ----------
 
-The interaction of modal features with :ref:`Higher Observational Type Theory` is not yet fully implemented.  About all that can be relied on is that the HOTT primitives should work *in single-mode theories* for *types not involving modal features*.
+The interaction of modal features with :ref:`Higher Observational Type Theory` is not yet fully implemented.  About all that can be relied on is that the HOTT primitives should work for *types not involving modal features*.
+
+In a mode theory with several modes, the HOTT primitives work at each of them.  Types at every mode have transport and lifting, and each mode has its own ``glue`` and ``isBisim``, for its own universe.  Those of the mode named ``Type`` are called ``glue`` and ``isBisim``.  Those of another mode are prefixed by the mode's name, as in ``Disc.glue : (A B : Disc) (R : A → B → Disc) (Rb : Disc.isBisim A B R) → Id Disc A B``, and if the mode is renamed with a ``modes`` clause, the prefix follows the renaming.  Modes that are discrete for some direction of parametricity (see :ref:`Modal parametric discreteness`) don't yet have fibrancy.
 
 
 List of mode theories

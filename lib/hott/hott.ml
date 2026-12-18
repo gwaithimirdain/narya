@@ -1,10 +1,19 @@
 open Util
 open Core
 
-(* The fibrancy of higher observational type theory, and of the added directions of parametricity of a type theory, is defined by a bootstrap (see Bootstrap).  For common type theories we include it precompiled; for others we run it when the type theory is installed, which takes about half a second. *)
+(* The fibrancy of higher observational type theory, and of the added directions of parametricity of a type theory, is defined by a bootstrap (see Bootstrap).  For common type theories we include it precompiled; for others we run it when the type theory is installed, which takes about half a second per mode. *)
 
 (* The bootstrap of higher observational type theory alone. *)
 let base = [%blob "hott.nyb"]
+
+(* The bootstraps for higher observational type theory alone in a mode theory, indexed by the default names of its modes, in order.  Such a bootstrap mentions no modalities, so it depends only on the modes: one with modes Disc and Type, for instance, serves the theories adjunction, tconn, coreflection, local, ambiflection, and gwpt.  We include those for the mode theories used most often. *)
+let modal =
+  [
+    ([ "Type" ], base);
+    ([ "Disc"; "Type" ], [%blob "hott-disc-type.nyb"]);
+    ([ "DomType"; "CodType" ], [%blob "hott-functor.nyb"]);
+    ([ "DomType"; "CodType"; "Disc" ], [%blob "hott-lfc.nyb"]);
+  ]
 
 (* The bootstraps for higher observational type theory with one added internal direction of parametricity, indexed by its arity. *)
 let internal = [| [%blob "hott-p0.nyb"]; [%blob "hott-p1.nyb"]; [%blob "hott-p2.nyb"] |]
@@ -12,12 +21,13 @@ let internal = [| [%blob "hott-p0.nyb"]; [%blob "hott-p1.nyb"]; [%blob "hott-p2.
 (* The bootstraps for higher observational type theory with one added external direction of parametricity, indexed by its arity and by the mode theory with its discreteness.  Unlike an internal one, an external direction needs a mode theory with a parametric locker, and its bootstrap contains the modalities of that mode theory, so it depends on it.  We include only the one for display type theory (the "dtt" setting). *)
 let external_ = [ ((1, [ "discrete"; "tconn" ], true), [%blob "hott-dtt.nyb"]) ]
 
-(* The precompiled bootstrap for a type theory, if there is one.  The bootstraps with an internal direction are checked in the trivial mode theory, but like the bootstrap of higher observational type theory alone, we use them in any mode theory.  (A precompiled bootstrap refers to its direction by the letter p, but directions are stored by their position, so it applies to a direction with any letter.) *)
+(* The precompiled bootstrap for a type theory, if there is one.  A mode theory with several modes has a bootstrap for each of them (see Bootstrap.modes), so apart from the one for display type theory, we use one only for a mode theory with the modes it was checked in.  The bootstraps with an internal direction are checked in the trivial mode theory, but we use them in any mode theory with only the mode Type, since they don't mention its modalities.  (A precompiled bootstrap refers to its direction by the letter p, but directions are stored by their position, so it applies to a direction with any letter.) *)
 let precompiled (options : Options.t) : string option =
+  let modes = Dynarray.to_list Modal.Gennames.Defaults.modes in
   match options with
-  | { directions = []; _ } -> Some base
-  | { directions = [ { arity; internal = true; _ } ]; _ } when arity < Array.length internal ->
-      Some internal.(arity)
+  | { directions = []; _ } -> List.assoc_opt modes modal
+  | { directions = [ { arity; internal = true; _ } ]; _ }
+    when modes = [ "Type" ] && arity < Array.length internal -> Some internal.(arity)
   | { directions = [ { arity; internal = false; letter; _ } ]; theory; discrete; _ } ->
       List.assoc_opt (arity, theory, List.mem letter discrete) external_
   | _ -> None

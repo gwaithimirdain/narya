@@ -11,7 +11,7 @@ open Reporter
 
 (* Here we bootstrap the HOTT fibrancy data using definitions that are parsed and checked.  The Narya code for this is stored in the following three source files, dropped here with ppx_blob, with markers that are filled by the parts for the added directions of parametricity of the type theory (see Template). *)
 
-(* The type theory in which to bootstrap a given one.  The bootstrap refers to the added directions only by their letters, and to none of the modes, modalities, or cells of the mode theory, so we discard their names, which could otherwise clash with the names that the bootstrap defines. *)
+(* The type theory in which to bootstrap a given one.  The bootstrap refers to the added directions only by their letters, and to the modes and modalities of the mode theory only by their default names, so we discard their renamings, which could otherwise clash with the names that the bootstrap defines.  We also discard the overrides of the transparencies of modalities, which are keyed by their names and don't affect the bootstrap (and are applied when it is loaded anyway). *)
 let bootstrap_options (options : Options.t) : Options.t =
   {
     options with
@@ -19,14 +19,38 @@ let bootstrap_options (options : Options.t) : Options.t =
     modes = [];
     modalities = [];
     modalcells = [];
+    transparencies = [];
   }
 
-(* The bootstrap files for a type theory. *)
-let sources (options : Options.t) =
+(* The modes of the installed mode theory that get fibrancy, by name.  Fibrancy is not yet bootstrapped for a mode that is discrete for some direction of parametricity. *)
+let modes () =
+  List.filter_map
+    (fun (name, Modal.Mode.Wrap m) ->
+      let (Wrap np) = Modal.Mode.nonparametric m in
+      match D.compare_zero np with
+      | Zero -> Some name
+      | Pos _ -> None)
+    (Modal.Mode.all ())
+
+(* The name of a constant of the bootstrap at a mode (see Template.at_mode). *)
+let at_mode mode name = if mode = "Type" then name else mode :: name
+
+(* The bootstrap files for a type theory with the given modes: a copy of each for each mode. *)
+let sources (modes : string list) (options : Options.t) =
   let fill =
     Template.fill (List.map (fun (d : Options.direction) -> (d.letter, d.arity)) options.directions)
   in
-  (fill [%blob "visible.ny"], fill [%blob "isfibrant.ny"], fill [%blob "fibrancy.ny"])
+  let texts =
+    List.map fill [ [%blob "visible.ny"]; [%blob "isfibrant.ny"]; [%blob "fibrancy.ny"] ] in
+  let defined = List.concat_map Template.defined texts in
+  match
+    List.map
+      (fun text ->
+        String.concat "\n\n" (List.map (fun mode -> Template.at_mode defined mode text) modes))
+      texts
+  with
+  | [ visible; isfibrant; fibrancy ] -> (visible, isfibrant, fibrancy)
+  | _ -> fatal (Anomaly "wrong number of bootstrap files")
 
 (* First we define some stripped-down versions of the batch file loading functions. *)
 
@@ -120,149 +144,167 @@ let rec zero_params_body : type mode a s.
 (* The number of parameters of glue (see Term.glue_scope). *)
 let glue_arity = 4
 
-(* MODALTODO: We need to do all of this separately for each mode, and in the case of pi-types separately for each modality.  At present, we only bootstrap the fibrancy of the ambient mode and non-modal pi-types. *)
+(* We do all of this separately for each mode.  MODALTODO: In the case of pi-types we should do it separately for each modality.  At present, we only bootstrap the fibrancy of non-modal pi-types. *)
+
+(* Print the source of the bootstrap of a type theory. *)
+let print (options : Options.t) : unit =
+  Dim.Dir.bootstrapping := true;
+  Top.cmdline_options := Some (bootstrap_options options);
+  Top.run_top ~interactive:false @@ fun () ->
+  let visible, isfibrant, fibrancy = sources (modes ()) options in
+  print_string visible;
+  print_string isfibrant;
+  print_string fibrancy
 
 (* Bootstrap a type theory, writing the result to a file. *)
 let run (options : Options.t) (ofile : string) : unit =
-  let visible, isfibrant, fibrancy = sources options in
   (* Wrap everything in the standard effect handlers.  The type theory is installed by run_top itself, from these options recorded as those of the command line. *)
   (* We check the bootstrap files in the static direction of higher observational type theory, but without its fibrancy, which is what they define (see Dim.Dir.bootstrapping). *)
   Dim.Dir.bootstrapping := true;
   Top.cmdline_options := Some (bootstrap_options options);
   Top.run_top ~interactive:false @@ fun () ->
-  (* *)
+  let modes = modes () in
+  let visible, isfibrant, fibrancy = sources modes options in
 
   (* Load the visible bootstrap file, which defines glue. *)
   Check.gel_ok := true;
   bootstrap "visible bootstrap" visible;
   Check.gel_ok := false;
-  let glue = get [ "glue" ] in
+  List.iter
+    (fun mode ->
+      let get name = get (at_mode mode name) in
+      let glue = get [ "glue" ] in
 
-  (* Mark glue as being glue. *)
-  (match Global.find_const glue with
-  | Definition (type mode) ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
-      let mark : type a.
-          (mode, a) Term.zero_params -> (mode, a, potential) Term.term -> (mode, a, potential) Term.term
-          =
-       fun params body ->
-        match (Term.compare_zero_params params Term.glue_params, body) with
-        | Eq, Canonical (Codata c) -> (
-            match (D.compare c.dim Hott.dim, c.eta) with
-            | Eq, Eta -> Canonical (Codata { c with is_glue = Some Glue })
-            | _ -> fatal (Anomaly "glue has wrong dimension"))
-        | _ -> fatal (Anomaly "glue has wrong shape") in
-      Global.set glue mode
-        (under_zero_params "glue" glue_arity Zero_params tm { under = mark })
-  | _ -> fatal (Anomaly "glue undefined"));
+      (* Mark glue as being glue. *)
+      match Global.find_const glue with
+      | Definition (type mode) ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
+          let mark : type a.
+              (mode, a) Term.zero_params ->
+              (mode, a, potential) Term.term ->
+              (mode, a, potential) Term.term =
+           fun params body ->
+            match (Term.compare_zero_params params Term.glue_params, body) with
+            | Eq, Canonical (Codata c) -> (
+                match (D.compare c.dim Hott.dim, c.eta) with
+                | Eq, Eta -> Canonical (Codata { c with is_glue = Some Glue })
+                | _ -> fatal (Anomaly "glue has wrong dimension"))
+            | _ -> fatal (Anomaly "glue has wrong shape") in
+          Global.set glue mode (under_zero_params "glue" glue_arity Zero_params tm { under = mark })
+      | _ -> fatal (Anomaly "glue undefined"))
+    modes;
 
   (* Load the hidden isfibrant bootstrap file *)
   let isfibrant_file = File.isfibrant_bootstrap in
   ( Origin.with_file ~holes_allowed:false isfibrant_file @@ fun () ->
     bootstrap "isfibrant bootstrap" isfibrant;
-
-    (* Use this to compute the types of fibrancy fields. *)
-    let isfibrant = get [ "isFibrant" ] in
-    match Global.find_const isfibrant with
-    | Definition
-        {
-          tm =
-            `Defined
-              (Lam
-                 ( x,
-                   _,
-                   modality,
-                   Canonical (Codata { eta = Noeta; evaldim; dim; plusdim; fields; _ }) ));
-          mode;
-          _;
-        } -> (
-        match
-          ( D.compare_zero (dim_variables x),
-            D.compare_zero evaldim,
-            D.compare_zero dim,
-            Modality.compare_id (Modality.filter_modality modality) )
-        with
-        | Zero, Zero, Zero, Eq ->
-            let Eq = D.plus_uniq plusdim (D.zero_plus dim) in
-            (* The higher fields other than transport and lifting are the corecursive 'id' fields, one for each direction that has fibrancy. *)
-            let transport = [ "trr"; "liftr"; "trl"; "liftl" ] in
-            Fibrancy.id_fields :=
-              Bwd.fold_right
-                (fun (Term.CodatafieldAbwd.Entry (f, _)) acc ->
-                  if List.mem (Field.to_string f) transport then acc
-                  else
-                    match Fibrancy.singleton_of_dim (Field.dim f) with
-                    | Some one -> Fibrancy.Id_field (one, f) :: acc
-                    | None -> acc)
-                fields [];
-            Fibrancy.fields :=
-              Fibrancy.FieldsMap.add mode
-                (* The recursive "id" field is not exposed to the user; they access it simply by instantiating higher-dimensional types. *)
-                (Bwd.filter
-                   (fun (Term.CodatafieldAbwd.Entry (f, _)) -> not (Fibrancy.is_id_field f))
-                   fields)
-                !Fibrancy.fields
-        | _ -> fatal (Anomaly "isFibrant has wrong dimension or modality"))
-    | _ -> fatal (Anomaly "isFibrant has wrong shape") );
+    List.iter
+      (fun mode ->
+        let get name = get (at_mode mode name) in
+        (* Use this to compute the types of fibrancy fields. *)
+        let isfibrant = get [ "isFibrant" ] in
+        match Global.find_const isfibrant with
+        | Definition
+            {
+              tm =
+                `Defined
+                  (Lam
+                     ( x,
+                       _,
+                       modality,
+                       Canonical (Codata { eta = Noeta; evaldim; dim; plusdim; fields; _ }) ));
+              mode;
+              _;
+            } -> (
+            match
+              ( D.compare_zero (dim_variables x),
+                D.compare_zero evaldim,
+                D.compare_zero dim,
+                Modality.compare_id (Modality.filter_modality modality) )
+            with
+            | Zero, Zero, Zero, Eq ->
+                let Eq = D.plus_uniq plusdim (D.zero_plus dim) in
+                (* The higher fields other than transport and lifting are the corecursive 'id' fields, one for each direction that has fibrancy. *)
+                let transport = [ "trr"; "liftr"; "trl"; "liftl" ] in
+                Fibrancy.id_fields :=
+                  Bwd.fold_right
+                    (fun (Term.CodatafieldAbwd.Entry (f, _)) acc ->
+                      if List.mem (Field.to_string f) transport then acc
+                      else
+                        match Fibrancy.singleton_of_dim (Field.dim f) with
+                        | Some one -> Fibrancy.Id_field (one, f) :: acc
+                        | None -> acc)
+                    fields [];
+                Fibrancy.fields :=
+                  Fibrancy.FieldsMap.add mode
+                    (* The recursive "id" field is not exposed to the user; they access it simply by instantiating higher-dimensional types. *)
+                    (Bwd.filter
+                       (fun (Term.CodatafieldAbwd.Entry (f, _)) -> not (Fibrancy.is_id_field f))
+                       fields)
+                    !Fibrancy.fields
+            | _ -> fatal (Anomaly "isFibrant has wrong dimension or modality"))
+        | _ -> fatal (Anomaly "isFibrant has wrong shape"))
+      modes );
 
   (* Load the hidden bootstrap file.  This requires that types already *have* fibrancy fields, so it has to be a separate file from hott-isfibrant. *)
   let fibrancy_file = File.fibrancy_bootstrap in
   ( Origin.with_file ~holes_allowed:false fibrancy_file @@ fun () ->
     bootstrap "fibrancy bootstrap" fibrancy;
+    List.iter
+      (fun mode ->
+        let get name = get (at_mode mode name) in
+        let eq_trr = get [ "eq"; "trr" ] in
+        let eq_trr2 = get [ "eq"; "trr2" ] in
+        let id_rtr = get [ "Id_rtr" ] in
+        let fib_rtr = get [ "fib_rtr" ] in
+        let glue_rtr = get [ "glue_rtr" ] in
+        let fib_pi = get [ "fib_pi" ] in
+        let fib_glue = get [ "fib_glue" ] in
 
-    let eq_trr = get [ "eq"; "trr" ] in
-    let eq_trr2 = get [ "eq"; "trr2" ] in
-    let id_rtr = get [ "Id_rtr" ] in
-    let fib_rtr = get [ "fib_rtr" ] in
-    let glue_rtr = get [ "glue_rtr" ] in
-    let fib_pi = get [ "fib_pi" ] in
-    let fib_glue = get [ "fib_glue" ] in
-
-    (* We remove the eq.trr's from the definition of fib_rtr, and the eq.trr2's from id_rtr, since they are always unnecessary computationally.  This doesn't seem to materially affect performance, but it's cleaner. *)
-    (match Global.find_const fib_rtr with
-    | Definition
-        (type mode)
-        ({
-           tm =
-             `Defined
-               (Lam
-                  ( aa,
-                    aad,
-                    aam,
-                    Lam (bb, bbd, bbm, Lam (e, ed, em, Struct ({ fields; eta = Noeta; _ } as s))) ));
-           mode;
-           _;
-         } :
-          mode Global.definition_args) ->
-        let fields =
-          Bwd.map
-            (function
-              | Term.StructfieldAbwd.Entry
-                  ( f,
-                    Higher
-                      (type f g gmode ag)
-                      ((adj, plus_lock, tms) :
-                        (_, f, g, gmode) Modalcell.adjunction
-                        * (_, _, g, gmode, ag) plus_lock
-                        * (_, _, gmode * ag) Term.PlusPbijmap.t) ) ->
-                  let tms =
-                    Term.PlusPbijmap.mmap
-                      {
-                        map =
-                          (fun _ [ x ] ->
-                            Option.map
-                              (function
-                                | Term.PlusFam.PlusFam
-                                    (type a)
-                                    (( p,
-                                       Lam
-                                         (type k kn modality dom)
-                                         (( b,
-                                            bd,
-                                            bm,
-                                            Realize
-                                              (App
-                                                 ( Kinetic,
-                                                   App
+        (* We remove the eq.trr's from the definition of fib_rtr, and the eq.trr2's from id_rtr, since they are always unnecessary computationally.  This doesn't seem to materially affect performance, but it's cleaner. *)
+        (match Global.find_const fib_rtr with
+        | Definition
+            (type mode)
+            ({
+               tm =
+                 `Defined
+                   (Lam
+                      ( aa,
+                        aad,
+                        aam,
+                        Lam (bb, bbd, bbm, Lam (e, ed, em, Struct ({ fields; eta = Noeta; _ } as s)))
+                      ));
+               mode;
+               _;
+             } :
+              mode Global.definition_args) ->
+            let fields =
+              Bwd.map
+                (function
+                  | Term.StructfieldAbwd.Entry
+                      ( f,
+                        Higher
+                          (type f g gmode ag)
+                          ((adj, plus_lock, tms) :
+                            (_, f, g, gmode) Modalcell.adjunction
+                            * (_, _, g, gmode, ag) plus_lock
+                            * (_, _, gmode * ag) Term.PlusPbijmap.t) ) ->
+                      let tms =
+                        Term.PlusPbijmap.mmap
+                          {
+                            map =
+                              (fun _ [ x ] ->
+                                Option.map
+                                  (function
+                                    | Term.PlusFam.PlusFam
+                                        (type a)
+                                        (( p,
+                                           Lam
+                                             (type k kn modality dom)
+                                             (( b,
+                                                bd,
+                                                bm,
+                                                Realize
+                                                  (App
                                                      ( Kinetic,
                                                        App
                                                          ( Kinetic,
@@ -270,7 +312,13 @@ let run (options : Options.t) (ofile : string) : unit =
                                                              ( Kinetic,
                                                                App
                                                                  ( Kinetic,
-                                                                   App (Kinetic, Const c, _, _, _),
+                                                                   App
+                                                                     ( Kinetic,
+                                                                       App
+                                                                         (Kinetic, Const c, _, _, _),
+                                                                       _,
+                                                                       _,
+                                                                       _ ),
                                                                    _,
                                                                    _,
                                                                    _ ),
@@ -282,110 +330,110 @@ let run (options : Options.t) (ofile : string) : unit =
                                                            _ ),
                                                        _,
                                                        _,
-                                                       _ ),
-                                                   _,
-                                                   _,
-                                                   Modal (modality, plus, tm) )) ) :
-                                           k variables
-                                           * kn D.t
-                                           * (dom, modality, gmode, k, kn) Modality.filter_dim
-                                           * _) ) :
-                                      _ * (gmode, a, potential) Term.term)
-                                  when c = eq_trr -> (
-                                    match (Modality.compare_id modality, plus) with
-                                    | Eq, Plus_lock (Zero _, Zero) ->
-                                        Term.PlusFam.PlusFam
-                                          ( p,
-                                            Lam
-                                              ( b,
-                                                bd,
-                                                bm,
-                                                Realize
-                                                  (CubeOf.find_top tm
-                                                    : ( gmode,
-                                                        (a, (modality, k) dim_entry) Tbwd.snoc,
-                                                        kinetic )
-                                                      Term.term) ) )
-                                    | _ -> fatal (Anomaly "wrong modality in fib_rtr"))
-                                | y -> y)
-                              x);
-                      }
-                      [ tms ] in
-                  Term.StructfieldAbwd.Entry (f, Higher (adj, plus_lock, tms))
-              | s -> s)
-            fields in
-        Global.set fib_rtr mode
-          (Lam (aa, aad, aam, Lam (bb, bbd, bbm, Lam (e, ed, em, Struct { s with fields }))))
-    | _ -> ());
-    (match Global.find_const id_rtr with
-    | Definition
-        (type mode)
-        ({
-           tm =
-             `Defined
-               (Lam
-                  ( a0,
-                    a0d,
-                    a0m,
-                    Lam
-                      ( a1,
-                        a1d,
-                        a1m,
-                        Lam
-                          ( a2,
-                            a2d,
-                            a2m,
-                            Lam
-                              ( b0,
-                                b0d,
-                                b0m,
-                                Lam
-                                  ( b1,
-                                    b1d,
-                                    b1m,
-                                    Lam
-                                      ( b2,
-                                        b2d,
-                                        b2m,
-                                        Lam
-                                          ( e0,
-                                            e0d,
-                                            e0m,
-                                            Lam
-                                              ( e1,
-                                                e1d,
-                                                e1m,
+                                                       Modal (modality, plus, tm) )) ) :
+                                               k variables
+                                               * kn D.t
+                                               * (dom, modality, gmode, k, kn) Modality.filter_dim
+                                               * _) ) :
+                                          _ * (gmode, a, potential) Term.term)
+                                      when c = eq_trr -> (
+                                        match (Modality.compare_id modality, plus) with
+                                        | Eq, Plus_lock (Zero _, Zero) ->
+                                            Term.PlusFam.PlusFam
+                                              ( p,
                                                 Lam
-                                                  ( e2,
-                                                    e2d,
-                                                    e2m,
-                                                    Lam (x0, x0d, x0m, Lam (x1, x1d, x1m, Struct s))
-                                                  ) ) ) ) ) ) ) ) ));
-           mode;
-           _;
-         } :
-          mode Global.definition_args) ->
-        let field_mapper : type mode n a s et.
-            (mode * (n * a * s * et)) Term.StructfieldAbwd.entry ->
-            (mode * (n * a * s * et)) Term.StructfieldAbwd.entry = function
-          | Term.StructfieldAbwd.Entry (fld, Lower (fld_adj, fld_plus_lock, body, l)) as entry -> (
-              (* The HOTT fibrancy fields are always non-modal, so the adjunction is the identity; we establish that here so the field's term lives at the ambient mode. *)
-              match Modalcell.compare_adjunction_id fld_adj with
-              | Neq -> entry
-              | Eq -> (
-                  let Eq = plus_lock_id fld_plus_lock in
-                  match body with
-                  | Lam
-                      (type k kn dom' modality')
-                      (( b,
-                         bd,
-                         bm,
-                         Realize
-                           (App
-                              (type dom modality n m)
-                              (( Kinetic,
-                                 App
-                                   ( Kinetic,
+                                                  ( b,
+                                                    bd,
+                                                    bm,
+                                                    Realize
+                                                      (CubeOf.find_top tm
+                                                        : ( gmode,
+                                                            (a, (modality, k) dim_entry) Tbwd.snoc,
+                                                            kinetic )
+                                                          Term.term) ) )
+                                        | _ -> fatal (Anomaly "wrong modality in fib_rtr"))
+                                    | y -> y)
+                                  x);
+                          }
+                          [ tms ] in
+                      Term.StructfieldAbwd.Entry (f, Higher (adj, plus_lock, tms))
+                  | s -> s)
+                fields in
+            Global.set fib_rtr mode
+              (Lam (aa, aad, aam, Lam (bb, bbd, bbm, Lam (e, ed, em, Struct { s with fields }))))
+        | _ -> ());
+        (match Global.find_const id_rtr with
+        | Definition
+            (type mode)
+            ({
+               tm =
+                 `Defined
+                   (Lam
+                      ( a0,
+                        a0d,
+                        a0m,
+                        Lam
+                          ( a1,
+                            a1d,
+                            a1m,
+                            Lam
+                              ( a2,
+                                a2d,
+                                a2m,
+                                Lam
+                                  ( b0,
+                                    b0d,
+                                    b0m,
+                                    Lam
+                                      ( b1,
+                                        b1d,
+                                        b1m,
+                                        Lam
+                                          ( b2,
+                                            b2d,
+                                            b2m,
+                                            Lam
+                                              ( e0,
+                                                e0d,
+                                                e0m,
+                                                Lam
+                                                  ( e1,
+                                                    e1d,
+                                                    e1m,
+                                                    Lam
+                                                      ( e2,
+                                                        e2d,
+                                                        e2m,
+                                                        Lam
+                                                          ( x0,
+                                                            x0d,
+                                                            x0m,
+                                                            Lam (x1, x1d, x1m, Struct s) ) ) ) ) )
+                                      ) ) ) ) ));
+               mode;
+               _;
+             } :
+              mode Global.definition_args) ->
+            let field_mapper : type mode n a s et.
+                (mode * (n * a * s * et)) Term.StructfieldAbwd.entry ->
+                (mode * (n * a * s * et)) Term.StructfieldAbwd.entry = function
+              | Term.StructfieldAbwd.Entry (fld, Lower (fld_adj, fld_plus_lock, body, l)) as entry
+                -> (
+                  (* The HOTT fibrancy fields are always non-modal, so the adjunction is the identity; we establish that here so the field's term lives at the ambient mode. *)
+                  match Modalcell.compare_adjunction_id fld_adj with
+                  | Neq -> entry
+                  | Eq -> (
+                      let Eq = plus_lock_id fld_plus_lock in
+                      match body with
+                      | Lam
+                          (type k kn dom' modality')
+                          (( b,
+                             bd,
+                             bm,
+                             Realize
+                               (App
+                                  (type dom modality n m)
+                                  (( Kinetic,
                                      App
                                        ( Kinetic,
                                          App
@@ -400,7 +448,12 @@ let run (options : Options.t) (ofile : string) : unit =
                                                            ( Kinetic,
                                                              App
                                                                ( Kinetic,
-                                                                 App (Kinetic, Const c, _, _, _),
+                                                                 App
+                                                                   ( Kinetic,
+                                                                     App (Kinetic, Const c, _, _, _),
+                                                                     _,
+                                                                     _,
+                                                                     _ ),
                                                                  _,
                                                                  _,
                                                                  _ ),
@@ -424,238 +477,246 @@ let run (options : Options.t) (ofile : string) : unit =
                                          _ ),
                                      _,
                                      _,
-                                     _ ),
-                                 _,
-                                 _,
-                                 Modal (modality, plus, tm) ) :
-                                _
-                                * _
-                                * m D.t
-                                * _
-                                * ( n,
-                                    dom,
-                                    modality,
-                                    mode,
-                                    (a, (modality', k) dim_entry) Tbwd.snoc,
-                                    kinetic )
-                                  Term.modal_term_cube)) ) :
-                        k variables
-                        * kn D.t
-                        * (dom', modality', mode, k, kn) Modality.filter_dim
-                        * _)
-                    when c = eq_trr2 -> (
-                      match (Modality.compare_id modality, plus) with
-                      | Eq, Plus_lock (Zero _, Zero) ->
-                          Term.StructfieldAbwd.Entry
+                                     Modal (modality, plus, tm) ) :
+                                    _
+                                    * _
+                                    * m D.t
+                                    * _
+                                    * ( n,
+                                        dom,
+                                        modality,
+                                        mode,
+                                        (a, (modality', k) dim_entry) Tbwd.snoc,
+                                        kinetic )
+                                      Term.modal_term_cube)) ) :
+                            k variables
+                            * kn D.t
+                            * (dom', modality', mode, k, kn) Modality.filter_dim
+                            * _)
+                        when c = eq_trr2 -> (
+                          match (Modality.compare_id modality, plus) with
+                          | Eq, Plus_lock (Zero _, Zero) ->
+                              Term.StructfieldAbwd.Entry
+                                ( fld,
+                                  Lower
+                                    ( fld_adj,
+                                      fld_plus_lock,
+                                      Lam
+                                        ( b,
+                                          bd,
+                                          bm,
+                                          Realize
+                                            (CubeOf.find_top tm
+                                              : ( mode,
+                                                  (a, (modality', k) dim_entry) Tbwd.snoc,
+                                                  kinetic )
+                                                Term.term) ),
+                                      l ) )
+                          | _ -> fatal (Anomaly "wrong modality in rtr"))
+                      | _ -> entry))
+              | y -> y in
+            let fields = Bwd.map field_mapper s.fields in
+            Global.set id_rtr mode
+              (Lam
+                 ( a0,
+                   a0d,
+                   a0m,
+                   Lam
+                     ( a1,
+                       a1d,
+                       a1m,
+                       Lam
+                         ( a2,
+                           a2d,
+                           a2m,
+                           Lam
+                             ( b0,
+                               b0d,
+                               b0m,
+                               Lam
+                                 ( b1,
+                                   b1d,
+                                   b1m,
+                                   Lam
+                                     ( b2,
+                                       b2d,
+                                       b2m,
+                                       Lam
+                                         ( e0,
+                                           e0d,
+                                           e0m,
+                                           Lam
+                                             ( e1,
+                                               e1d,
+                                               e1m,
+                                               Lam
+                                                 ( e2,
+                                                   e2d,
+                                                   e2m,
+                                                   Lam
+                                                     ( x0,
+                                                       x0d,
+                                                       x0m,
+                                                       Lam (x1, x1d, x1m, Struct { s with fields })
+                                                     ) ) ) ) ) ) ) ) ) ))
+        | _ -> ());
+
+        (* We adjust the case tree boundary for id_pi_rtr, and for the br_pi_rtr of a template, to avoid exposing that constant to the user when a higher fibrancy field is applied only to a function but not a further argument. *)
+        List.iter
+          (fun name ->
+            match Parser.Scope.lookup (at_mode mode name) with
+            | None -> ()
+            | Some pi_rtr -> (
+                match Global.find_const pi_rtr with
+                | Definition
+                    (type mode)
+                    ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
+                    Global.set pi_rtr mode
+                      (under_lams tm
+                         {
+                           under =
+                             (function
+                             | Struct s ->
+                                 let fields =
+                                   Bwd.map
+                                     Term.StructfieldAbwd.(
+                                       function
+                                       | Entry (fld, Lower (adj, plst, Lam (f, fd, fm, body), l))
+                                         -> (
+                                           match unrealize body with
+                                           | Some tm ->
+                                               Entry
+                                                 ( fld,
+                                                   Lower (adj, plst, Lam (f, fd, fm, Realize tm), l)
+                                                 )
+                                           | None ->
+                                               Entry
+                                                 (fld, Lower (adj, plst, Lam (f, fd, fm, body), l)))
+                                       | s -> s)
+                                     s.fields in
+                                 Struct { s with fields }
+                             | _ -> fatal (Anomaly (String.concat "." name ^ " has wrong shape")));
+                         })
+                | _ -> fatal (Anomaly (String.concat "." name ^ " undefined"))))
+          ([ "id_pi_rtr" ]
+          :: List.map
+               (fun (d : Options.direction) -> [ "dir" ^ String.make 1 d.letter ^ "_pi_rtr" ])
+               options.directions);
+
+        (* As with id_pi_rtr, so with glue_rtr, whose parameters are those of glue and then a and b. *)
+        (match Global.find_const glue_rtr with
+        | Definition (type mode) ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
+            let realize : type a.
+                (mode, a) Term.zero_params ->
+                (mode, a, potential) Term.term ->
+                (mode, a, potential) Term.term =
+             fun _ body ->
+              match body with
+              | Struct s ->
+                  let fields =
+                    Bwd.map
+                      Term.StructfieldAbwd.(
+                        function
+                        | Entry
                             ( fld,
                               Lower
-                                ( fld_adj,
-                                  fld_plus_lock,
+                                ( adj,
+                                  plst,
                                   Lam
-                                    ( b,
-                                      bd,
-                                      bm,
-                                      Realize
-                                        (CubeOf.find_top tm
-                                          : ( mode,
-                                              (a, (modality', k) dim_entry) Tbwd.snoc,
-                                              kinetic )
-                                            Term.term) ),
-                                  l ) )
-                      | _ -> fatal (Anomaly "wrong modality in rtr"))
-                  | _ -> entry))
-          | y -> y in
-        let fields = Bwd.map field_mapper s.fields in
-        Global.set id_rtr mode
-          (Lam
-             ( a0,
-               a0d,
-               a0m,
-               Lam
-                 ( a1,
-                   a1d,
-                   a1m,
-                   Lam
-                     ( a2,
-                       a2d,
-                       a2m,
-                       Lam
-                         ( b0,
-                           b0d,
-                           b0m,
-                           Lam
-                             ( b1,
-                               b1d,
-                               b1m,
-                               Lam
-                                 ( b2,
-                                   b2d,
-                                   b2m,
-                                   Lam
-                                     ( e0,
-                                       e0d,
-                                       e0m,
-                                       Lam
-                                         ( e1,
-                                           e1d,
-                                           e1m,
-                                           Lam
-                                             ( e2,
-                                               e2d,
-                                               e2m,
-                                               Lam
-                                                 ( x0,
-                                                   x0d,
-                                                   x0m,
-                                                   Lam (x1, x1d, x1m, Struct { s with fields }) ) )
-                                         ) ) ) ) ) ) ) ))
-    | _ -> ());
+                                    ( r,
+                                      rd,
+                                      rm,
+                                      Struct { dim; fields; eta = Eta; energy = Potential } ),
+                                  l ) ) ->
+                            let fields =
+                              Bwd.map
+                                Term.StructfieldAbwd.(
+                                  function
+                                  | Entry (stfld, Lower (stadj, stplst, Realize y, stl)) ->
+                                      Entry (stfld, Lower (stadj, stplst, y, stl))
+                                  | _ -> fatal (Anomaly "glue_rtr has wrong shape"))
+                                fields in
+                            Entry
+                              ( fld,
+                                Lower
+                                  ( adj,
+                                    plst,
+                                    Lam
+                                      ( r,
+                                        rd,
+                                        rm,
+                                        Realize
+                                          (Struct { dim; fields; eta = Eta; energy = Kinetic }) ),
+                                    l ) )
+                        | x -> x)
+                      s.fields in
+                  Struct { s with fields }
+              | _ -> fatal (Anomaly "glue_rtr has wrong shape") in
+            Global.set glue_rtr mode
+              (under_zero_params "glue_rtr" (glue_arity + 2) Zero_params tm { under = realize })
+        | _ -> fatal (Anomaly "glue_rtr undefined"));
 
-    (* We adjust the case tree boundary for id_pi_rtr, and for the br_pi_rtr of a template, to avoid exposing that constant to the user when a higher fibrancy field is applied only to a function but not a further argument. *)
-    List.iter
-      (fun name ->
-        match Parser.Scope.lookup name with
-        | None -> ()
-        | Some pi_rtr -> (
-            match Global.find_const pi_rtr with
-            | Definition (type mode) ({ tm = `Defined tm; mode; _ } : mode Global.definition_args)
-              ->
-                Global.set pi_rtr mode
-                  (under_lams tm
-                     {
-                       under =
-                         (function
-                         | Struct s ->
-                             let fields =
-                               Bwd.map
-                                 Term.StructfieldAbwd.(
-                                   function
-                                   | Entry (fld, Lower (adj, plst, Lam (f, fd, fm, body), l)) -> (
-                                       match unrealize body with
-                                       | Some tm ->
-                                           Entry
-                                             (fld, Lower (adj, plst, Lam (f, fd, fm, Realize tm), l))
-                                       | None ->
-                                           Entry (fld, Lower (adj, plst, Lam (f, fd, fm, body), l)))
-                                   | s -> s)
-                                 s.fields in
-                             Struct { s with fields }
-                         | _ -> fatal (Anomaly (String.concat "." name ^ " has wrong shape")));
-                     })
-            | _ -> fatal (Anomaly (String.concat "." name ^ " undefined"))))
-      ([ "id_pi_rtr" ]
-      :: List.map
-           (fun (d : Options.direction) -> [ "dir" ^ String.make 1 d.letter ^ "_pi_rtr" ])
-           options.directions);
+        (* Now we pull out the fields from the definition of fib_pi to insert them in Fibrancy.pi. *)
+        (match Global.find_const fib_pi with
+        | Definition
+            {
+              tm =
+                `Defined
+                  (Lam
+                     ( a,
+                       ad,
+                       am,
+                       Lam (b, bd, bm, Struct { dim; fields; eta = Noeta; energy = Potential }) ));
+              _;
+            } -> (
+            let _ = (ad, bd) in
+            match
+              ( D.compare_zero (dim_variables a),
+                D.compare_zero (dim_variables b),
+                D.compare_zero dim,
+                (* The type of fib_pi is "(A : Type) (B : A → Type) → isFibrant ((x : A) → B x)", which in the modal case becomes "(A :: Type) (B : (x :: A) → Type) → isFibrant ((x :: A) → B x)".  So the modality of A can be nontrivial, but that of B should be trivial. *)
+                Modality.compare_id (Modality.filter_modality bm) )
+            with
+            | Zero, Zero, Zero, Eq ->
+                (* We rearrange the end of the case trees for tr and lift so that after applying to a single function argument they compute to an abstraction.  This is actually not what we'd want in principle, but we do it for consistency with the higher-dimensional case where we don't seem to have another option. *)
+                let fields =
+                  Bwd.map
+                    (function
+                      | Term.StructfieldAbwd.Entry (f, Higher (adj, plus_lock, tms)) ->
+                          let tms =
+                            Term.PlusPbijmap.mmap
+                              {
+                                map =
+                                  (fun _ [ x ] ->
+                                    Option.map
+                                      (function
+                                        | Term.PlusFam.PlusFam
+                                            (p, Lam (f, fd, fm, Lam (a, ad, am, Realize tm))) ->
+                                            Term.PlusFam.PlusFam
+                                              (p, Lam (f, fd, fm, Realize (Lam (a, ad, am, tm))))
+                                        | y -> y)
+                                      x);
+                              }
+                              [ tms ] in
+                          Term.StructfieldAbwd.Entry (f, Higher (adj, plus_lock, tms))
+                      | s -> s)
+                    fields in
+                Fibrancy.pi :=
+                  Fibrancy.PiValuesMap.add (Modality.filter_modality am) fields !Fibrancy.pi
+            | _ -> fatal (Anomaly "fib_pi has wrong dimension or mode"))
+        | _ -> fatal (Anomaly "fib_pi has wrong shape"));
 
-    (* As with id_pi_rtr, so with glue_rtr, whose parameters are those of glue and then a and b. *)
-    (match Global.find_const glue_rtr with
-    | Definition (type mode) ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
-        let realize : type a.
-            (mode, a) Term.zero_params ->
-            (mode, a, potential) Term.term ->
-            (mode, a, potential) Term.term =
-         fun _ body ->
-          match body with
-          | Struct s ->
-              let fields =
-                Bwd.map
-                  Term.StructfieldAbwd.(
-                    function
-                    | Entry
-                        ( fld,
-                          Lower
-                            ( adj,
-                              plst,
-                              Lam (r, rd, rm, Struct { dim; fields; eta = Eta; energy = Potential }),
-                              l ) ) ->
-                        let fields =
-                          Bwd.map
-                            Term.StructfieldAbwd.(
-                              function
-                              | Entry (stfld, Lower (stadj, stplst, Realize y, stl)) ->
-                                  Entry (stfld, Lower (stadj, stplst, y, stl))
-                              | _ -> fatal (Anomaly "glue_rtr has wrong shape"))
-                            fields in
-                        Entry
-                          ( fld,
-                            Lower
-                              ( adj,
-                                plst,
-                                Lam
-                                  ( r,
-                                    rd,
-                                    rm,
-                                    Realize (Struct { dim; fields; eta = Eta; energy = Kinetic }) ),
-                                l ) )
-                    | x -> x)
-                  s.fields in
-              Struct { s with fields }
-          | _ -> fatal (Anomaly "glue_rtr has wrong shape") in
-        Global.set glue_rtr mode
-          (under_zero_params "glue_rtr" (glue_arity + 2) Zero_params tm { under = realize })
-    | _ -> fatal (Anomaly "glue_rtr undefined"));
-
-    (* Now we pull out the fields from the definition of fib_pi to insert them in Fibrancy.pi. *)
-    (match Global.find_const fib_pi with
-    | Definition
-        {
-          tm =
-            `Defined
-              (Lam
-                 ( a,
-                   ad,
-                   am,
-                   Lam (b, bd, bm, Struct { dim; fields; eta = Noeta; energy = Potential }) ));
-          _;
-        } -> (
-        let _ = (ad, bd) in
-        match
-          ( D.compare_zero (dim_variables a),
-            D.compare_zero (dim_variables b),
-            D.compare_zero dim,
-            (* The type of fib_pi is "(A : Type) (B : A → Type) → isFibrant ((x : A) → B x)", which in the modal case becomes "(A :: Type) (B : (x :: A) → Type) → isFibrant ((x :: A) → B x)".  So the modality of A can be nontrivial, but that of B should be trivial. *)
-            Modality.compare_id (Modality.filter_modality bm) )
-        with
-        | Zero, Zero, Zero, Eq ->
-            (* We rearrange the end of the case trees for tr and lift so that after applying to a single function argument they compute to an abstraction.  This is actually not what we'd want in principle, but we do it for consistency with the higher-dimensional case where we don't seem to have another option. *)
-            let fields =
-              Bwd.map
-                (function
-                  | Term.StructfieldAbwd.Entry (f, Higher (adj, plus_lock, tms)) ->
-                      let tms =
-                        Term.PlusPbijmap.mmap
-                          {
-                            map =
-                              (fun _ [ x ] ->
-                                Option.map
-                                  (function
-                                    | Term.PlusFam.PlusFam
-                                        (p, Lam (f, fd, fm, Lam (a, ad, am, Realize tm))) ->
-                                        Term.PlusFam.PlusFam
-                                          (p, Lam (f, fd, fm, Realize (Lam (a, ad, am, tm))))
-                                    | y -> y)
-                                  x);
-                          }
-                          [ tms ] in
-                      Term.StructfieldAbwd.Entry (f, Higher (adj, plus_lock, tms))
-                  | s -> s)
-                fields in
-            Fibrancy.pi :=
-              Fibrancy.PiValuesMap.add (Modality.filter_modality am) fields !Fibrancy.pi
-        | _ -> fatal (Anomaly "fib_pi has wrong dimension or mode"))
-    | _ -> fatal (Anomaly "fib_pi has wrong shape"));
-
-    (* And similarly for Fibrancy.glue. *)
-    match Global.find_const fib_glue with
-    | Definition { tm = `Defined tm; mode; _ } -> (
-        let (Zero_body (params, body)) = zero_params_body "fib_glue" glue_arity Zero_params tm in
-        match (Term.compare_zero_params params Term.glue_params, body) with
-        | Eq, Struct { dim; fields; eta = Noeta; energy = Potential } -> (
-            match D.compare dim Hott.dim with
-            | Eq -> Fibrancy.glue := Fibrancy.GlueValuesMap.add mode fields !Fibrancy.glue
-            | Neq -> fatal (Anomaly "fib_glue has wrong dimension"))
-        | _ -> fatal (Anomaly "fib_glue has wrong shape"))
-    | _ -> fatal (Anomaly "fib_glue undefined") );
+        (* And similarly for Fibrancy.glue. *)
+        match Global.find_const fib_glue with
+        | Definition { tm = `Defined tm; mode; _ } -> (
+            let (Zero_body (params, body)) = zero_params_body "fib_glue" glue_arity Zero_params tm in
+            match (Term.compare_zero_params params Term.glue_params, body) with
+            | Eq, Struct { dim; fields; eta = Noeta; energy = Potential } -> (
+                match D.compare dim Hott.dim with
+                | Eq -> Fibrancy.glue := Fibrancy.GlueValuesMap.add mode fields !Fibrancy.glue
+                | Neq -> fatal (Anomaly "fib_glue has wrong dimension"))
+            | _ -> fatal (Anomaly "fib_glue has wrong shape"))
+        | _ -> fatal (Anomaly "fib_glue undefined"))
+      modes );
 
   Out_channel.with_open_bin ofile @@ fun chan -> Io.marshal chan isfibrant_file fibrancy_file

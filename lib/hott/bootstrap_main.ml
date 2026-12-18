@@ -1,6 +1,6 @@
 open Core
 
-(* Called as "bootstrap outfile", this bootstraps higher observational type theory alone.  With "-arity n", it instead bootstraps it with an added direction of parametricity p of arity n, which is internal unless "-external" is given, in the mode theory named by "-theory" (default trivial), and discrete for that mode theory if "-discrete" is given.  Narya includes these as precompiled templates for common type theories (see Hott).  With "-print" it only prints the source of the bootstrap. *)
+(* Called as "bootstrap outfile", this bootstraps higher observational type theory alone.  With "-arity n", it instead bootstraps it with an added direction of parametricity p of arity n, which is internal unless "-external" is given, in the mode theory named by "-theory" (default trivial, which can also be given without an added direction), and discrete for that mode theory if "-discrete" is given.  Narya includes these as precompiled templates for common type theories (see Hott).  With "-print" it only prints the source of the bootstrap. *)
 let () =
   let arity = ref None
   and external_ = ref false
@@ -30,17 +30,10 @@ let () =
         let o =
           Options.add_direction Options.defaults
             { letter = 'p'; names = []; arity; internal = not !external_ } in
-        {
-          o with
-          theory = Option.value ~default:o.theory !theory;
-          discrete = (if !discrete then [ 'p' ] else []);
-        } in
+        { o with discrete = (if !discrete then [ 'p' ] else []) } in
+  let options = { options with theory = Option.value ~default:options.theory !theory } in
   match (!print_only, !ofile) with
-  | true, _ ->
-      let visible, isfibrant, fibrancy = Bootstrap.sources options in
-      print_string visible;
-      print_string isfibrant;
-      print_string fibrancy
+  | true, _ -> Bootstrap.print options
   | false, Some ofile -> Bootstrap.run options ofile
   | false, None ->
       prerr_endline usage;

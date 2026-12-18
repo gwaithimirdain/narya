@@ -366,7 +366,8 @@ let parts (letter : char) (n : int) : (string * string) list =
       ^ sp
           (bnd (fun i -> Printf.sprintf "{R.%d}" i)
           @ [ "(x y ⤇ " ^ ft "R" ^ " x." ^ t ^ " y." ^ t ^ ")" ]
-          @ bnd (fun i -> Printf.sprintf "{a b ↦ glue A.%d B.%d %s a b}" i i (args (string_of_int i)))
+          @ bnd (fun i ->
+              Printf.sprintf "{a b ↦ glue A.%d B.%d %s a b}" i i (args (string_of_int i)))
           @ [
               "(a b ⤇ " ^ rglue ^ " a." ^ t ^ " b." ^ t ^ ")";
               "(" ^ br "glue_rtr" ^ " " ^ ft "A" ^ " " ^ ft "B" ^ " " ^ args t ^ ")";
@@ -403,3 +404,48 @@ let fill (dirs : (char * int) list) (text : string) : string =
              | None -> failwith ("unknown bootstrap marker: " ^ name))
            parts))
     text
+
+(* The constants defined by some bootstrap source. *)
+let defined (text : string) : string list =
+  let re = Str.regexp "^def \\([^ :(\n]+\\)" in
+  let rec go pos acc =
+    match Str.search_forward re text pos with
+    | exception Not_found -> acc
+    | p -> go (p + 1) (Str.matched_group 1 text :: acc) in
+  go 0 []
+
+(* The bootstrap of a mode other than the one named Type, which is that of Type with Type replaced by the mode's universe and each of the constants defined by the bootstrap, c, renamed M.c, where M is the name of the mode.  These names are recognized as whole identifiers, perhaps followed by a degeneracy, but not as parts of other identifiers or as fields. *)
+let at_mode (defined : string list) (mode : string) (text : string) : string =
+  if mode = "Type" then text
+  else
+    (* Longest first, so that eq.trr is renamed as a whole rather than as eq. *)
+    let names =
+      List.sort_uniq
+        (fun x y -> compare (String.length y, y) (String.length x, x))
+        ("Type" :: defined) in
+    let rename n = if n = "Type" then mode else mode ^ "." ^ n in
+    let len = String.length text in
+    let starts_ok i = i = 0 || String.contains " \n\t([{" text.[i - 1] in
+    let ends_ok i =
+      i = len || String.contains " \n\t)]},^" text.[i] || (i + 3 <= len && String.sub text i 3 = "⁽")
+    in
+    let buf = Buffer.create (len + 1024) in
+    let rec go i =
+      if i < len then
+        match
+          if starts_ok i then
+            List.find_opt
+              (fun n ->
+                let k = String.length n in
+                i + k <= len && String.sub text i k = n && ends_ok (i + k))
+              names
+          else None
+        with
+        | Some n ->
+            Buffer.add_string buf (rename n);
+            go (i + String.length n)
+        | None ->
+            Buffer.add_char buf text.[i];
+            go (i + 1) in
+    go 0;
+    Buffer.contents buf
