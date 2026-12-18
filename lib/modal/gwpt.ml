@@ -32,9 +32,7 @@ open Pairing
    The enumeration in [Enumerate] below recurses on the source ends of the two words by case analysis on the fate of the source-most generator of m (killed by an arc, with everything inside the arc killed, or passed through after stripping unit-created arcs from the source end of n), together with the (◇, ∇) cap when m is exhausted; each pairing corresponds to exactly one recursion trace, so none is found twice.  (This is checked, up to a given length, by the test in test/white/modal_closure.ml.) *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
   val nabla_tangible : bool
@@ -42,19 +40,15 @@ module type Variant = sig
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "adjunction"
   let locker = false
   let nabla_tangible = true
   let tri_pellucid = false
 end
 
-module Discrete (N : Mode.Nonparametric) = struct
-  type nonparametric = N.nonparametric
-
-  let nonparametric = N.nonparametric
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete adjunction"
   let locker = true
   let nabla_tangible = false
@@ -63,18 +57,12 @@ end
 
 module DiscGen (V : Variant) = struct
   let name = "Disc"
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
 module TypeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -91,9 +79,6 @@ struct
 
   (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
   let transparency = if V.tri_pellucid then `Any else `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
@@ -111,9 +96,6 @@ struct
 
   (* □ is a right adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
@@ -131,9 +113,6 @@ struct
 
   (* ◇ is a left adjoint, and in the discrete external case, whose semantics is in (EI-)inverse diagrams with ◇ being evaluation at 0, it preserves everything. *)
   let transparency = if V.tri_pellucid && not (Endpoints.internal ()) then `Any else `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
@@ -151,9 +130,6 @@ struct
 
   (* ∇ is a right adjoint, and in the discrete case it isn't even tangible. *)
   let transparency = if V.nabla_tangible then `Singleton else `None
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 

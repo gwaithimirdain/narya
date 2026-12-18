@@ -36,40 +36,28 @@ open Dim
    and □, transparent. *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "ambiflection"
 end
 
-module Discrete (N : Mode.Nonparametric) = struct
-  type nonparametric = N.nonparametric
-
-  let nonparametric = N.nonparametric
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete ambiflection"
 end
 
 module DiscGen (V : Variant) = struct
   let name = "Disc"
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
 module TypeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -86,9 +74,6 @@ struct
 
   (* △ is a left adjoint, by one of the two adjunctions. *)
   let transparency = `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
@@ -106,9 +91,6 @@ struct
 
   (* □ is a left adjoint, by the other of the two adjunctions. *)
   let transparency = `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 

@@ -13,27 +13,21 @@ open Pairing
    Concretely, listing the generators of each word in application order (first-applied first), the pairings arising from 2-cells m ⇒ n are exactly the following: some disjoint collection of *adjacent* pairs (□, △) in m are paired with each other (killed by counits), some disjoint collection of adjacent pairs (△, □) in n are paired with each other (created by units), and the remaining generators of m and n, which must form equal words, are paired with each other in order.  (Arcs connecting non-adjacent generators cannot occur: an arc can enclose no through-strands, by planarity, so the innermost arc under any arc would have to connect adjacent generators; but since the words alternate, the generators directly inside a domain arc (□, △) begin with △ and those directly inside a codomain arc (△, □) begin with □, so no arc can sit immediately inside another.  For the same reason, no closed loops can be created when composing pairings vertically: the source-most middle generator on such a loop would have to begin both a domain arc, as a □, and a codomain arc, as a △.) *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
   val tri_pellucid : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "adjunction"
   let locker = false
   let tri_pellucid = false
 end
 
-module Discrete (N : Mode.Nonparametric) = struct
-  type nonparametric = N.nonparametric
-
-  let nonparametric = N.nonparametric
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete adjunction"
   let locker = true
   let tri_pellucid = true
@@ -41,18 +35,12 @@ end
 
 module DiscGen (V : Variant) = struct
   let name = "Disc"
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
 module TypeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -69,9 +57,6 @@ struct
 
   (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
   let transparency = if V.tri_pellucid then `Any else `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
@@ -89,9 +74,6 @@ struct
 
   (* □ is a right adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 

@@ -3,27 +3,21 @@ open Dim
 (* A coreflection, i.e. connected geometric morphism.  *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
   val tri_pellucid : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "coreflection"
   let locker = false
   let tri_pellucid = false
 end
 
-module Discrete (N : Mode.Nonparametric) = struct
-  type nonparametric = N.nonparametric
-
-  let nonparametric = N.nonparametric
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete coreflection"
   let locker = true
   let tri_pellucid = true
@@ -31,18 +25,12 @@ end
 
 module DiscGen (V : Variant) = struct
   let name = "Disc"
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
 module TypeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -59,9 +47,6 @@ struct
 
   (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
   let transparency = if V.tri_pellucid then `Any else `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
@@ -79,9 +64,6 @@ struct
 
   (* □ is a right adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 

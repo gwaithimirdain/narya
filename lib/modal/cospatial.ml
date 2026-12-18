@@ -17,35 +17,26 @@ open Dim
    neither. *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "cospatial"
   let locker = false
 end
 
-module Discrete (N : Mode.Nonparametric) = struct
-  type nonparametric = N.nonparametric
-
-  let nonparametric = N.nonparametric
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete cospatial"
   let locker = true
 end
 
 module TypeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 (* In the discrete case, both modalities are discrete/nonparametric, since they land in the same subcategory. *)
@@ -60,9 +51,6 @@ module ShapeGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) =
 
   (* ʃ is a left adjoint. *)
   let transparency = `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
@@ -76,9 +64,6 @@ module FlatGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) = 
 
   (* ♭ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
