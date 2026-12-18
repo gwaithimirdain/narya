@@ -14,8 +14,57 @@ let other = (`Other, `Other)
 
 (* The names of the fibrancy fields. *)
 
-let ([ ftrr; fliftr; ftrl; fliftl; fid ] : (Hott.dim Field.t, Fwn.five) Vec.t) =
-  Vec.map (fun x -> Field.intern x Hott.dim) [ "trr"; "liftr"; "trl"; "liftl"; "id" ]
+let ([ ftrr; fliftr; ftrl; fliftl ] : (Hott.dim Field.t, Fwn.four) Vec.t) =
+  Vec.map (fun x -> Field.intern x Hott.dim) [ "trr"; "liftr"; "trl"; "liftl" ]
+
+(* The corecursive fibrancy fields, one for each direction that has fibrancy: the field of a direction gives the fibrancy of the instantiations of a type in that direction.  The transport and lifting fields are only in the direction of higher observational type theory, but fibrancy is preserved by instantiation in every direction.  These are read off from the definition of isFibrant when it is bootstrapped: they are its higher fields other than the four above, each of which has the dimension of a single direction. *)
+type id_field = Id_field : 'k is_singleton * 'k Field.t -> id_field
+
+let id_fields : id_field list ref = ref []
+
+(* The 'id' field whose dimension is the given one, if any. *)
+let id_field : type k. k D.t -> k Field.t option =
+ fun k ->
+  List.find_map
+    (fun (Id_field (_, f)) : k Field.t option ->
+      match D.compare (Field.dim f) k with
+      | Eq -> Some f
+      | Neq -> None)
+    !id_fields
+
+(* The direction of a dimension that consists of a single one. *)
+let singleton_of_dim : type k. k D.t -> k is_singleton option =
+ fun k ->
+  match D.compare_zero k with
+  | Zero -> None
+  | Pos p -> (
+      let (Is_suc (n, n_1, one)) = suc_pos p in
+      match D.compare_zero n with
+      | Pos _ -> None
+      | Zero ->
+          let Eq = D.plus_uniq n_1 (D.zero_plus (D.plus_right n_1)) in
+          Some one)
+
+(* Whether a field of isFibrant is one of the 'id' fields. *)
+let is_id_field : type i. i Field.t -> bool =
+ fun f ->
+  List.exists
+    (fun (Id_field (_, f')) ->
+      match Field.equal f f' with
+      | Eq -> true
+      | Neq -> false)
+    !id_fields
+
+(* Whether a direction has fibrancy, i.e. an 'id' field. *)
+let has_id_field : type g. g Dir.t -> bool =
+ fun g ->
+  List.exists
+    (fun (Id_field (one, _)) ->
+      let (Wrap g') = singleton_dir one in
+      match Dir.compare g g' with
+      | Eq -> true
+      | Neq -> false)
+    !id_fields
 
 (* The types of the user-accessible, non-corecursive, fibrancy fields *)
 
@@ -57,21 +106,69 @@ let pi : unit PiValuesMap.t ref = ref PiValuesMap.empty
 
 module GlueValues = struct
   type ('a, 'mode) t =
-    ('mode
-    * (Hott.dim
-      * ( ( (('mode emp, ('mode id, D.zero) dim_entry) snoc, ('mode id, D.zero) dim_entry) snoc,
-            ('mode id, D.zero) dim_entry )
-          snoc,
-          ('mode id, D.zero) dim_entry )
-        snoc
-      * potential
-      * no_eta))
-    StructfieldAbwd.t
+    ('mode * (Hott.dim * 'mode glue_scope * potential * no_eta)) StructfieldAbwd.t
 end
 
 module GlueValuesMap = Mode.Map.Make (GlueValues)
 
 let glue : unit GlueValuesMap.t ref = ref GlueValuesMap.empty
+
+(* Contexts extended by some zero-dimensional unmodal variables, such as the boundary arguments of a fibrancy 'id' field. *)
+type (_, _, _) zero_vars =
+  | Zero_vars : ('mode, 'b, 'b) zero_vars
+  | Suc_vars :
+      ('mode, 'b, 'c) zero_vars
+      -> ('mode, 'b, ('c, ('mode id, D.zero) dim_entry) snoc) zero_vars
+
+(* A number of such variables, together with those variables as terms in the extended context. *)
+type (_, _, _) zero_vars_of_len =
+  | Zero_vars_of_len :
+      ('mode, 'b, 'c) zero_vars * (('mode, 'c, kinetic) term, 'l) Bwv.t
+      -> ('mode, 'b, 'l) zero_vars_of_len
+
+let var_now : type mode b.
+    mode Mode.t -> (mode, (b, (mode id, D.zero) dim_entry) snoc, kinetic) term =
+ fun mode -> Var (Index (Now, id_sface D.zero, Modality.id mode, plus_with_no_locks mode))
+
+let rec zero_vars_of_len : type mode b l. mode Mode.t -> l N.t -> (mode, b, l) zero_vars_of_len =
+ fun mode l ->
+  match l with
+  | Nat Zero -> Zero_vars_of_len (Zero_vars, Emp)
+  | Nat (Suc l) ->
+      let (Zero_vars_of_len (z, xs)) = zero_vars_of_len mode (Nat l) in
+      Zero_vars_of_len (Suc_vars z, Snoc (Bwv.map (weaken mode) xs, var_now mode))
+
+let rec weaken_vars : type mode b c s.
+    mode Mode.t -> (mode, b, c) zero_vars -> (mode, b, s) term -> (mode, c, s) term =
+ fun mode z tm ->
+  match z with
+  | Zero_vars -> tm
+  | Suc_vars z -> weaken mode (weaken_vars mode z tm)
+
+let rec tctx_vars : type mode b c.
+    mode Mode.t -> (mode, b) Tctx.t -> (mode, b, c) zero_vars -> (mode, c) Tctx.t =
+ fun mode len z ->
+  match z with
+  | Zero_vars -> len
+  | Suc_vars z -> Plusmap.Dom.suc (tctx_vars mode len z) (Dim (D.zero, Modality.id mode))
+
+(* The variables of an 'id' field are named like those of isFibrant. *)
+let id_var_names = [| "x"; "y"; "z"; "w"; "u"; "v"; "s"; "t"; "p"; "q" |]
+
+let rec id_lams : type mode b c.
+    mode Mode.t -> (mode, b, c) zero_vars -> (mode, c, potential) term -> (mode, b, potential) term
+    =
+ fun mode z body ->
+  let rec depth : type c'. (mode, b, c') zero_vars -> int = function
+    | Zero_vars -> 0
+    | Suc_vars z -> depth z + 1 in
+  match z with
+  | Zero_vars -> body
+  | Suc_vars z' ->
+      let i = depth z - 1 in
+      let name = if i < Array.length id_var_names then id_var_names.(i) else "x" ^ string_of_int i in
+      id_lams mode z'
+        (Lam (singleton_variables D.zero (`Named name), D.zero, Modality.filter_id mode D.zero, body))
 
 (* Codata types *)
 
@@ -95,7 +192,8 @@ module Codata = struct
    fun glue dim length eta ty ->
     let (Exists (type hb) (plusmap : (Hott.dim, b, hb, mode) plusmap)) =
       plusmap_exists Hott.dim length in
-    let (Plus dimh) = D.plus Hott.dim in
+    (* Lifting lands in the degeneration of the codatatype by the direction of fibrancy, which is on the left of its dimension (see Act.deg_plus_to). *)
+    let (Plus dimh) = D.plus dim in
     Fibrancy
       {
         evaldim = Eq;
@@ -216,7 +314,6 @@ module Codata = struct
        { evaldim = Eq; glue; dim; length; plusmap; ty; eta; dimh; trr; trl; liftr; liftl } ->
     let idm = Modality.id mode in
     let xname = singleton_variables D.zero (`Named "x") in
-    let yname = singleton_variables D.zero (`Named "y") in
     let plusfam x = Some (PlusFam.PlusFam (plusmap, x)) in
     let _pluszero x = Some (PlusFam.PlusFam (Plusmap.zerol length, x)) in
     (* Generic function combining trr and trl. *)
@@ -239,7 +336,7 @@ module Codata = struct
       | Right _ins -> None in
     let trr = PlusPbijmap.build glue Hott.dim { build = (fun p -> tr `Right trr p) } in
     let trl = PlusPbijmap.build glue Hott.dim { build = (fun p -> tr `Left trl p) } in
-    let dimh = D.plus_out dim dimh in
+    let dimh = D.plus_out Hott.dim dimh in
     (* Generic function combining liftr and liftl. *)
     let lift : type r.
         [ `Left | `Right ] ->
@@ -258,132 +355,109 @@ module Codata = struct
       | Right _ins -> None in
     let liftr = PlusPbijmap.build glue Hott.dim { build = (fun p -> lift `Right liftr p) } in
     let liftl = PlusPbijmap.build glue Hott.dim { build = (fun p -> lift `Left liftl p) } in
-    let id : type r. (g, Hott.dim, r) pbij -> (r, mode * b) PlusFam.t =
-     fun p ->
-      match singleton_pbij p Hott.singleton with
-      | Left -> (
-          match D.compare_zero glue with
-          | Zero ->
-              let hlength = Plusmap.cod Hott.dim plusmap in
-              let hlength00 =
-                Plusmap.Dom.suc (Plusmap.Dom.suc hlength (Dim (D.zero, idm))) (Dim (D.zero, idm))
-              in
-              let makeidx v =
-                Var (Index (v, id_sface D.zero, Modality.id mode, plus_with_no_locks mode)) in
-              let x0 = makeidx (Later (Later Now)) in
-              let x1 = makeidx (Later Now) in
-              let x2 = makeidx Now in
-              let* xtube = Hott.tube x0 x1 in
-              let* xcube = Hott.cube x0 x1 x2 in
-              let folder :
-                  (mode
-                  * ((hb, (mode id, D.zero) dim_entry) snoc, (mode id, D.zero) dim_entry) snoc
-                  * D.zero
-                  * g
-                  * et)
-                  CodatafieldAbwd.t
-                  * ( mode,
-                      g,
-                      nh,
-                      ((hb, (mode id, D.zero) dim_entry) snoc, (mode id, D.zero) dim_entry) snoc,
-                      et )
-                    t ->
-                  (mode * b * D.zero * g * et) CodatafieldAbwd.entry ->
-                  (mode
-                  * ((hb, (mode id, D.zero) dim_entry) snoc, (mode id, D.zero) dim_entry) snoc
-                  * D.zero
-                  * g
-                  * et)
-                  CodatafieldAbwd.t
-                  * ( mode,
-                      g,
-                      nh,
-                      ((hb, (mode id, D.zero) dim_entry) snoc, (mode id, D.zero) dim_entry) snoc,
-                      et )
-                    t =
-               fun (fields, fib)
-                   (CodatafieldAbwd.Entry (fld, Codatafield (selfvar, adj, plus_lock, fldty))) ->
-                match fldty with
-                | Lower fldty -> (
-                    match Modalcell.compare_adjunction_id adj with
-                    | Neq ->
-                        (* MODALTODO: fibrancy of modal fields *)
-                        (fields, fib)
-                    | Eq ->
-                        let Eq = plus_lock_id plus_lock in
-                        let xsname = singleton_variables D.zero (`Named "x") in
-                        let idm = Modality.id mode in
-                        let idf = Modality.filter_id mode Hott.dim in
-                        let field =
-                          CodatafieldAbwd.Entry
-                            ( fld,
-                              Codatafield
-                                ( selfvar,
-                                  Modalcell.id_adjunction mode,
-                                  plus_no_lock mode,
-                                  Lower
-                                    (Inst
-                                       ( Kinetic,
-                                         App
-                                           ( Kinetic,
-                                             weaken mode
-                                               (weaken mode
-                                                  (weaken mode
-                                                     (Shift
-                                                        ( Hott.dim,
-                                                          plusmap,
-                                                          Lam
-                                                            ( xsname,
-                                                              D.zero,
-                                                              Modality.filter_id mode D.zero,
-                                                              fldty ) )))),
-                                             Hott.dim,
-                                             idf,
-                                             Modal (idm, plus_no_lock mode, xcube) ),
-                                         (* x and y are elements of the dim-dimensional codatatype, so their fields are projected at dimension dim (which is nonzero when id is iterated). *)
-                                         TubeOf.mmap
-                                           {
-                                             map = (fun _ [ x ] -> field mode x fld (ins_zero dim));
-                                           }
-                                           [ xtube ] )) ) ) in
-                        (Snoc (fields, field), add_field mode fib field))
-                | Higher _ ->
-                    (* TODO *)
-                    (fields, fib) in
-              let x0 = makeidx (Later Now) in
-              let x1 :
-                  ( mode,
-                    ((hb, (mode id, D.zero) dim_entry) snoc, (mode id, D.zero) dim_entry) snoc,
-                    kinetic )
-                  term =
-                makeidx Now in
-              let* xtube = Hott.tube x0 x1 in
-              let fields, Fibrancy fib =
-                Bwd.fold_left folder
-                  ( Emp,
-                    empty glue dimh hlength00 eta
-                      (Inst
-                         (Kinetic, weaken mode (weaken mode (Shift (Hott.dim, plusmap, ty))), xtube))
-                  )
-                  fields in
-              let fib = finish mode fields fib in
-              plusfam
-              @@ Lam
-                   ( xname,
-                     D.zero,
-                     Modality.filter_id mode D.zero,
-                     Lam
-                       ( yname,
-                         D.zero,
-                         Modality.filter_id mode D.zero,
-                         Struct { dim = glue; eta = Noeta; energy = Potential; fields = fib } ) )
-          | Pos _ ->
-              (* The bisim .id case.  Again, this would be only for glue, so we ignore it. *)
-              None)
-      | Right _ins ->
-          (* Would also be only for glue. *)
-          None in
-    let id = lazy (PlusPbijmap.build glue Hott.dim { build = (fun p -> id p) }) in
+    (* The 'id' field of a direction, whose dimension is the singleton k of arity l. *)
+    let id_entry : type k l.
+        k is_singleton ->
+        (k, l) singleton_len ->
+        k Field.t ->
+        (mode * (g * b * potential * no_eta)) StructfieldAbwd.entry =
+     fun one sl fld ->
+      let k = Field.dim fld in
+      let (Exists (type kb) (kplusmap : (k, b, kb, mode) plusmap)) = plusmap_exists k length in
+      let id : type r. (g, k, r) pbij -> (r, mode * b) PlusFam.t =
+       fun p ->
+        match singleton_pbij p one with
+        | Left -> (
+            match D.compare_zero glue with
+            | Zero ->
+                let (Zero_vars_of_len (type c) ((z, xs) : (mode, kb, c) zero_vars * _)) =
+                  zero_vars_of_len mode (singleton_len_out sl) in
+                let klength = Plusmap.cod k kplusmap in
+                let clength = tctx_vars mode klength z in
+                let tube_of xs =
+                  TubeOf.of_cube_bwv D.zero sl (D.zero_plus k) (Bwv.map CubeOf.singleton xs) in
+                (* The fields of the instantiated codatatype are in the context extended by its self variable, in which the boundary variables are weakened once more and the self variable fills the cube. *)
+                let xtube = tube_of (Bwv.map (weaken mode) xs) in
+                let xcube = TubeOf.plus_cube xtube (CubeOf.singleton (var_now mode)) in
+                let idf = Modality.filter_id mode k in
+                (* The instantiated codatatype is the degeneration of the n-dimensional one by k, which is on the left of its dimension (see Act.deg_plus_to). *)
+                let (Plus (type nk) (dimk : (k, n, nk) D.plus)) = D.plus dim in
+                let folder :
+                    (mode * c * D.zero * g * et) CodatafieldAbwd.t * (mode, g, nk, c, et) t ->
+                    (mode * b * D.zero * g * et) CodatafieldAbwd.entry ->
+                    (mode * c * D.zero * g * et) CodatafieldAbwd.t * (mode, g, nk, c, et) t =
+                 fun (fields, fib)
+                     (CodatafieldAbwd.Entry (fld, Codatafield (selfvar, adj, plus_lock, fldty))) ->
+                  match fldty with
+                  | Lower fldty -> (
+                      match Modalcell.compare_adjunction_id adj with
+                      | Neq ->
+                          (* MODALTODO: fibrancy of modal fields *)
+                          (fields, fib)
+                      | Eq ->
+                          let Eq = plus_lock_id plus_lock in
+                          let xsname = singleton_variables D.zero (`Named "x") in
+                          let field =
+                            CodatafieldAbwd.Entry
+                              ( fld,
+                                Codatafield
+                                  ( selfvar,
+                                    Modalcell.id_adjunction mode,
+                                    plus_no_lock mode,
+                                    Lower
+                                      (Inst
+                                         ( Kinetic,
+                                           App
+                                             ( Kinetic,
+                                               weaken mode
+                                                 (weaken_vars mode z
+                                                    (Shift
+                                                       ( k,
+                                                         kplusmap,
+                                                         Lam
+                                                           ( xsname,
+                                                             D.zero,
+                                                             Modality.filter_id mode D.zero,
+                                                             fldty ) ))),
+                                               k,
+                                               idf,
+                                               Modal (idm, plus_no_lock mode, xcube) ),
+                                           (* The boundary variables are elements of the dim-dimensional codatatype, so their fields are projected at dimension dim (which is nonzero when id is iterated). *)
+                                           TubeOf.mmap
+                                             {
+                                               map =
+                                                 (fun _ [ x ] -> field mode x fld (ins_zero dim));
+                                             }
+                                             [ xtube ] )) ) ) in
+                          (Snoc (fields, field), add_field mode fib field))
+                  | Higher _ ->
+                      (* TODO *)
+                      (fields, fib) in
+                let fields, Fibrancy fib =
+                  Bwd.fold_left folder
+                    ( Emp,
+                      empty glue (D.plus_out k dimk) clength eta
+                        (Inst (Kinetic, weaken_vars mode z (Shift (k, kplusmap, ty)), tube_of xs))
+                    )
+                    fields in
+                let fib = finish mode fields fib in
+                Some
+                  (PlusFam.PlusFam
+                     ( kplusmap,
+                       id_lams mode z
+                         (Struct { dim = glue; eta = Noeta; energy = Potential; fields = fib }) ))
+            | Pos _ ->
+                (* The bisim .id case.  Again, this would be only for glue, so we ignore it. *)
+                None)
+        | Right _ins ->
+            (* Would also be only for glue. *)
+            None in
+      StructfieldAbwd.Entry
+        ( fld,
+          LazyHigher
+            ( Modalcell.id_adjunction mode,
+              plus_no_lock mode,
+              lazy (PlusPbijmap.build glue k { build = (fun p -> id p) }) ) ) in
     (* Fibrancy fields are always non-modal, i.e. over the identity adjunction. *)
     let idadj = Modalcell.id_adjunction mode in
     let idlock = plus_no_lock mode in
@@ -392,7 +466,12 @@ module Codata = struct
     <: Entry (fliftr, Higher (idadj, idlock, liftr))
     <: Entry (ftrl, Higher (idadj, idlock, trl))
     <: Entry (fliftl, Higher (idadj, idlock, liftl))
-    <: Entry (fid, LazyHigher (idadj, idlock, id))
+    |> fun flds ->
+    List.fold_left
+      (fun flds (Id_field (one, fld)) ->
+        let (Has_singleton_len sl) = singleton_len one in
+        Snoc (flds, id_entry one sl fld))
+      flds !id_fields
 
   (* TODO: It would be nice to memoize the "finish" computation.  But we can't store it as a mutable field inside a Term, because it contains a LazyHigher and so is not marshalable.  Maybe we could use a hashtable, but it would be tricky to ensure the output types depend correctly on the input ones.  I guess we could have a mutable Map depending on 'n' and 'a' and then hashtables inside of that.  But then it starts to get questionable how much time would be saved.  Let's wait until we do some profiling and see if this is actually a pain point. *)
   let finished : type mode n nh a ha et.

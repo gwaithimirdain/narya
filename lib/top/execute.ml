@@ -185,20 +185,19 @@ let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
   (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings are invalid, which can only be checked once the mode theory has been generated.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
   Util.Rollback.protect @@ fun () ->
   (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
-  if !Dim.Dir.bootstrapping then Dim.Dir.set ~hott:`Bootstrap []
-  else
-    Dim.Dir.set ~hott:`On
-      (List.map
-         (fun (d : Options.direction) ->
-           ( ({
-                letter = d.letter;
-                names = d.names;
-                internal = d.internal;
-                discrete = List.mem d.letter opts.discrete;
-              }
-               : Dim.Dir.data),
-             d.arity ))
-         opts.directions);
+  Dim.Dir.set
+    ~hott:(if !Dim.Dir.bootstrapping then `Bootstrap else `On)
+    (List.map
+       (fun (d : Options.direction) ->
+         ( ({
+              letter = d.letter;
+              names = d.names;
+              internal = d.internal;
+              discrete = List.mem d.letter opts.discrete;
+            }
+             : Dim.Dir.data),
+           d.arity ))
+       opts.directions);
   (match Options.Theories.find opts.theory with
   | Some e -> e.install ()
   | None ->
@@ -215,6 +214,18 @@ let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
   installed_names := Some names;
   Options.set_installed opts;
   Scope.set_theory_names (install_hott ());
+  (* The bootstrap installed gives fibrancy to some of the added directions of parametricity (see Hott.install), namely those that have an 'id' field.  We warn about the others.  This doesn't apply when there is no bootstrap, as while bootstrapping and in some white-box tests. *)
+  (if Fibrancy.has_id_field Dim.Dir.hott then
+     match
+       List.filter_map
+         (fun (Dim.Dir.Wrap d) ->
+           match Dim.Dir.compare d Dim.Dir.hott with
+           | Eq -> None
+           | Neq -> if Fibrancy.has_id_field d then None else Some (Dim.Dir.letter d))
+         (Dim.Dir.all ())
+     with
+     | [] -> ()
+     | ds -> emit ?loc (Unfibrant_directions ds));
   names
 
 (* The options in force, in canonical form, for recording in compiled files. *)
