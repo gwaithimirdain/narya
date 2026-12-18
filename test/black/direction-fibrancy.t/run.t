@@ -1,20 +1,20 @@
-Fibrancy in added directions of parametricity.  The bootstrap of a theory with added directions gives their instantiated types fibrancy along e (an 'id' field for each direction), so that transport and lifting along e compute in them.  For common theories it is precompiled, as for one added internal direction p of arity at most 2.  (The 'id' fields are named after the letter of the direction, so with another letter, such as q below, it is generated at startup.)
+Fibrancy in added directions of parametricity.  The bootstrap of a theory with added directions gives their instantiated types fibrancy along e (an 'id' field for each direction), so that transport and lifting along e compute in them.  For common theories it is precompiled, as for one added internal direction of arity at most 2 with its usual letter (w for arity 0, p for arities 1 and 2).  (The 'id' fields are named after the letter of the direction, so with another letter, such as q below, it is generated at startup.)
 
   $ narya nullary.ny
-  A⁽ᵖᵉ⁾ . .trr (b .fst)
-    : Br A .
+  A⁽ʷᵉ⁾ . .trr (b .fst)
+    : Wk A .
   
-  A⁽ᵖᵉ⁾ . .liftr (b .snd)
-    : A⁽ᵖᵉ⁾ . (b .snd) (A⁽ᵖᵉ⁾ . .trr (b .snd))
+  A⁽ʷᵉ⁾ . .liftr (b .snd)
+    : A⁽ʷᵉ⁾ . (b .snd) (A⁽ʷᵉ⁾ . .trr (b .snd))
   
-  A⁽ᵖᵉ⁾ . .trl (A⁽ᵖᵉ⁾ . .trr (b .fst))
-    : Br A .
+  A⁽ʷᵉ⁾ . .trl (A⁽ʷᵉ⁾ . .trr (b .fst))
+    : Wk A .
   
-  a ⤇ A⁽ᵖᵉ⁾ . .trr (g (C⁽ᵖᵉ⁾ et⁽ᵖ¹⁾ . .trl a.0))
-    : (x₀ : Br C (rel t') .) →⁽ᵖ⁾ Br A .
+  a ⤇ A⁽ʷᵉ⁾ . .trr (g (C⁽ʷᵉ⁾ et⁽ʷ¹⁾ . .trl a.0))
+    : (x₀ : Wk C (wk t') .) →⁽ʷ⁾ Wk A .
   
-  A⁽ᵉᵖᵉ⁾ (e⁽ᵖ¹⁾ .fst) (e⁽ᵖ¹⁾ .fst) . .trr (h .fst)
-    : A⁽ᵉᵖ⁾ (rel v' .fst) (rel v' .fst) .
+  A⁽ᵉʷᵉ⁾ (e⁽ʷ¹⁾ .fst) (e⁽ʷ¹⁾ .fst) . .trr (h .fst)
+    : A⁽ᵉʷ⁾ (wk v' .fst) (wk v' .fst) .
   
 
   $ narya unary.ny

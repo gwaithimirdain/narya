@@ -51,9 +51,9 @@
 
 (rule
  (deps bootstrap_main.exe)
- (targets hott-p0.nyb)
+ (targets hott-w0.nyb)
  (action
-  (run ./bootstrap_main.exe -arity 0 hott-p0.nyb)))
+  (run ./bootstrap_main.exe -arity 0 -letter w hott-w0.nyb)))
 
 (rule
  (deps bootstrap_main.exe)
@@ -92,7 +92,7 @@
   (pps ppx_blob))
  (preprocessor_deps
   (file hott.nyb)
-  (file hott-p0.nyb)
+  (file hott-w0.nyb)
   (file hott-p1.nyb)
   (file hott-p2.nyb)
   (file hott-dtt.nyb)

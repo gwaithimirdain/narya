@@ -15,8 +15,13 @@ let modal =
     ([ "DomType"; "CodType"; "Disc" ], [%blob "hott-lfc.nyb"]);
   ]
 
-(* The bootstraps for higher observational type theory with one added internal direction of parametricity p, indexed by its arity. *)
-let internal = [| [%blob "hott-p0.nyb"]; [%blob "hott-p1.nyb"]; [%blob "hott-p2.nyb"] |]
+(* The bootstraps for higher observational type theory with one added internal direction of parametricity, indexed by its letter and arity: the usual letter w for arity 0, and p for arities 1 and 2. *)
+let internal =
+  [
+    (('w', 0), [%blob "hott-w0.nyb"]);
+    (('p', 1), [%blob "hott-p1.nyb"]);
+    (('p', 2), [%blob "hott-p2.nyb"]);
+  ]
 
 (* The bootstraps for higher observational type theory with one added external direction of parametricity, indexed by its letter and arity and by the mode theory with its discreteness.  Unlike an internal one, an external direction needs a mode theory with a parametric locker, and its bootstrap contains the modalities of that mode theory, so it depends on it.  We include only the one for display type theory (the "dtt" setting). *)
 let external_ = [ (('d', 1, [ "discrete"; "tconn" ], true), [%blob "hott-dtt.nyb"]) ]
@@ -26,8 +31,8 @@ let precompiled (options : Options.t) : string option =
   let modes = Dynarray.to_list Modal.Gennames.Defaults.modes in
   match options with
   | { directions = []; _ } -> List.assoc_opt modes modal
-  | { directions = [ { arity; internal = true; letter = 'p'; _ } ]; _ }
-    when modes = [ "Type" ] && arity < Array.length internal -> Some internal.(arity)
+  | { directions = [ { arity; internal = true; letter; _ } ]; _ } when modes = [ "Type" ] ->
+      List.assoc_opt (letter, arity) internal
   | { directions = [ { arity; internal = false; letter; _ } ]; theory; discrete; _ } ->
       List.assoc_opt (letter, arity, theory, List.mem letter discrete) external_
   | _ -> None
