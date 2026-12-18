@@ -891,7 +891,9 @@ let rec check : type mode a b s.
         (* An action can always synthesize, but can usually also check.  To check, we interpret its degeneracy on the dimension of the type, which must be (a prefix of) its domain. *)
         let (Full_tube tyargs) = get_tyargs ty "type of checking degeneracy" in
         match (deg_of_spec_dom spec (TubeOf.inst tyargs), x) with
-        | _, None when spec_is_perm spec -> fatal (Nonsynthesizing "pure symmetry of placeholder")
+        (* The argument of a pure symmetry doesn't appear in the boundary of its type, so it can't be a placeholder. *)
+        | _, None when spec_is_perm spec ->
+            fatal (Missing_argument_of_degeneracy (`Placeholder, str.value))
         | Unsatisfied needed, _ ->
             (* If the user has given a degenerated term that synthesizes but doesn't match the checking type, we want the error reported to be Unequal_synthesized_type.  So we fall back to synthesizing, reporting the low-dimensional error in case of a failure to synthesize. *)
             let got = TubeOf.inst tyargs in
@@ -929,7 +931,7 @@ let rec check : type mode a b s.
                            cx,
                            fa,
                            (sort_of_ty ctx (view_type ty "checking act"), canonical_head cx) )))
-            | Some _, None -> fatal (Nonsynthesizing "pure symmetry of placeholder")
+            | Some _, None -> fatal (Anomaly "pure symmetry of placeholder not caught earlier")
             | None, _ -> (
                 (* It can also check if it is *not* a permutation and the arity is positive, since then we can extract the needed type of its argument from the boundary of the type it is checking against. *)
                 match D.factor (TubeOf.inst tyargs) (dom_deg fa) with
@@ -945,7 +947,10 @@ let rec check : type mode a b s.
                     let fa = deg_plus fa mk nk in
                     (* If the arity of a degenerated direction is zero, or if one of them is external (since then we'd have to un-key the boundary somehow to get the term to degenerate), we just give up and try to synthesize. *)
                     match (section_of_deg fa, locking fa) with
-                    | None, _ | Some _, true -> check_of_synth status ctx stm tm.loc ty
+                    | None, _ | Some _, true -> (
+                        match x with
+                        | Some _ -> check_of_synth status ctx stm tm.loc ty
+                        | None -> fatal (Missing_argument_of_degeneracy (`Placeholder, str.value)))
                     | Some (Face (fs, fp)), false -> (
                         match pface_of_sface fs with
                         | `Id _ ->

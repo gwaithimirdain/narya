@@ -86,7 +86,7 @@ let process_ident ctx loc parts =
         | None -> (
             match parts with
             | [ str ] when Option.is_some (deg_of_name str) ->
-                fatal (Missing_argument_of_degeneracy str)
+                fatal (Missing_argument_of_degeneracy (`None, str))
             | _ -> fatal (Unbound_variable (String.concat "." parts, []))))
 
 (* If an identifier doesn't resolve, we check whether the user might have meant to project one or more fields from a shorter identifier, and give them a hint that field projections require spaces. *)

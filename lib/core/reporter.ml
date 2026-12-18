@@ -215,7 +215,8 @@ module Code = struct
       }
         -> t
     | Low_dimensional_type_of_degeneracy : { name : string; needed : needed_dim; got : 'b D.t } -> t
-    | Missing_argument_of_degeneracy : string -> t
+    (* Either there is no argument at all, or it is a placeholder that can't be determined from the type being checked against. *)
+    | Missing_argument_of_degeneracy : [ `None | `Placeholder ] * string -> t
     | Applying_nonfunction_nontype : printable * printable -> t
     | Unexpected_implicitness : [ `Implicit | `Explicit ] * string * string -> t
     | Insufficient_dimension : { needed : 'a D.t; got : 'b D.t; which : string } -> t
@@ -1064,7 +1065,11 @@ module Code = struct
       | Low_dimensional_type_of_degeneracy { name; needed; got } ->
           textf "@[<hv 0>insufficient dimension for expected type of degeneracy '%s':@  %a@]" name
             (pp_needed_dim got) needed
-      | Missing_argument_of_degeneracy deg -> textf "missing argument for degeneracy %s" deg
+      | Missing_argument_of_degeneracy (`None, deg) ->
+          textf "missing argument for degeneracy %s" deg
+      | Missing_argument_of_degeneracy (`Placeholder, deg) ->
+          textf "argument of degeneracy %s can't be omitted: it can't be determined from the type"
+            deg
       | Applying_nonfunction_nontype (tm, ty) ->
           textf
             "@[<hv 0>attempt to apply/instantiate@;<1 2>%a@ of type@;<1 2>%a@ which is not a function-type or universe@]"
