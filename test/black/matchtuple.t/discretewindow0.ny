@@ -1,5 +1,5 @@
-option parametric p (rel, Br) ≔ 0
-and modal ≔ spatial (discrete ≔ p)
+option parametric w (rel, Br) ≔ 0
+and modal ≔ spatial (discrete ≔ w)
 
 def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )
 

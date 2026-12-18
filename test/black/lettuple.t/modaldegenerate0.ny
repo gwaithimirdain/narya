@@ -1,5 +1,5 @@
-option parametric p (rel, Br) ≔ 0
-and modal ≔ spatial (discrete ≔ p)
+option parametric w (rel, Br) ≔ 0
+and modal ≔ spatial (discrete ≔ w)
 
 def N : Type ≔ data [ zero. | suc. (_ : N) ]
 
