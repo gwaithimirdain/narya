@@ -94,12 +94,28 @@ A mode that is discrete for a direction of parametricity, like Disc in display t
   
   [1]
 
-With added directions, it is precompiled only for common theories, and otherwise generated at startup:
+With an added direction with its usual letter (w for arity 0, p for arities 1 and 2), it is also precompiled for one mode and for two modes, which depends on which modes are discrete for the direction:
 
-  $ narya param.ny
+  $ narya functor-discrete.ny
   P⁽ᵖᵉ⁾ e2 f0 (refl u1) .trr u2
     : Br P x2' u0' u1
   
-  P⁽ᵖᵉ⁾ e2 f0 (refl u1) .liftr u2
-    : P⁽ᵖᵉ⁾ e2 f0 (refl u1) u2 (P⁽ᵖᵉ⁾ e2 f0 (refl u1) .trr u2)
+  D⁽ᵉᵉ⁾ ed (refl d) .trr (s .fst)
+    : Id D d' d
+  
+  DomType.isBisim
+    : (A : DomType) (B : DomType) (R : A → B → DomType) → DomType
+  
+  CodType.isBisim
+    : (A : CodType) (B : CodType) (R : A → B → CodType) → CodType
+  
+
+Otherwise it is generated at startup:
+
+  $ narya param.ny
+  P⁽𐞥ᵉ⁾ e2 f0 (refl u1) .trr u2
+    : Br P x2' u0' u1
+  
+  P⁽𐞥ᵉ⁾ e2 f0 (refl u1) .liftr u2
+    : P⁽𐞥ᵉ⁾ e2 f0 (refl u1) u2 (P⁽𐞥ᵉ⁾ e2 f0 (refl u1) .trr u2)
   

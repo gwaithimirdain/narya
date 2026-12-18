@@ -45,6 +45,93 @@
 
 (rule
  (deps bootstrap_main.exe)
+ (targets hott-w0-2modes.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   0
+   -letter
+   w
+   -theory
+   "tconn"
+   hott-w0-2modes.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-w0-2modes-discrete.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   0
+   -letter
+   w
+   -discrete
+   -theory
+   "discrete adjunction"
+   hott-w0-2modes-discrete.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p1-2modes.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   1
+   -letter
+   p
+   -theory
+   "tconn"
+   hott-p1-2modes.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p1-2modes-discrete.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   1
+   -letter
+   p
+   -discrete
+   -theory
+   "discrete adjunction"
+   hott-p1-2modes-discrete.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p2-2modes.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   2
+   -letter
+   p
+   -theory
+   "tconn"
+   hott-p2-2modes.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p2-2modes-discrete.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   2
+   -letter
+   p
+   -discrete
+   -theory
+   "discrete adjunction"
+   hott-p2-2modes-discrete.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
  (targets hott-w0.nyb)
  (action
   (run ./bootstrap_main.exe -arity 0 -letter w hott-w0.nyb)))
@@ -91,4 +178,10 @@
   (file hott-p2.nyb)
   (file hott-dtt.nyb)
   (file hott-2modes.nyb)
-  (file hott-3modes.nyb)))
+  (file hott-3modes.nyb)
+  (file hott-w0-2modes.nyb)
+  (file hott-w0-2modes-discrete.nyb)
+  (file hott-p1-2modes.nyb)
+  (file hott-p1-2modes-discrete.nyb)
+  (file hott-p2-2modes.nyb)
+  (file hott-p2-2modes-discrete.nyb)))
