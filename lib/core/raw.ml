@@ -1,3 +1,4 @@
+open Bwd
 open Util
 open Dim
 open Modal
@@ -108,25 +109,24 @@ module rec Make : functor (I : Indices) -> sig
         -> 'a check
     | Struct :
         ('s, 'et) eta
-        * ( (string * string list) option,
-            Asai.Range.t option * [ `Normal | `Cube ] located * 'a check option located )
-          Abwd.t
+        * ((string * string list) option located
+          * [ `Normal | `Cube ] located
+          * 'a check option located)
+          Bwd.t
         -> 'a check
     | Constr :
         Constr.t located * ('a check located * [ `Implicit | `Explicit ] located) list
         -> 'a check
     | Numeral : Q.t -> 'a check
     | Empty_co_match : 'a check
-    | Data : (Constr.t, 'a dataconstr located) Abwd.t * Variables.hints -> 'a check
-    | Codata : (Field.wrapped, 'a codatafield) Abwd.t * Variables.hints -> 'a check
+    | Data : (Constr.t located * 'a dataconstr located) Bwd.t * Variables.hints -> 'a check
+    | Codata : (Field.wrapped located * 'a codatafield) Bwd.t * Variables.hints -> 'a check
     | Record :
-        ('a, 'c, 'ac) Namevec.t located
-        * ('ac, 'd, 'acd) tel
-        * (Asai.Range.t option, 'd) Vec.t
-        * opacity
-        * Variables.hints
+        ('a, 'c, 'ac) Namevec.t located * ('ac, 'd, 'acd) tel * opacity * Variables.hints
         -> 'a check
-    | SelfRecord : (Field.wrapped, 'a codatafield) Abwd.t * opacity * Variables.hints -> 'a check
+    | SelfRecord :
+        (Field.wrapped located * 'a codatafield) Bwd.t * opacity * Variables.hints
+        -> 'a check
     | Refute :
         ('a synth located * string located list located option) list * [ `Explicit | `Implicit ]
         -> 'a check
@@ -161,8 +161,7 @@ module rec Make : functor (I : Indices) -> sig
 
   and _ codatafield =
     | Codatafield :
-        Asai.Range.t option
-        * I.name
+        I.name
         * string located list located option
         * 'a check located option
         * 'a I.suc check located
@@ -177,9 +176,9 @@ module rec Make : functor (I : Indices) -> sig
   and (_, _, _) tel =
     | Emp : ('a, Fwn.zero, 'a) tel
     | Ext :
-        I.name * string located list located * 'a check located * ('a I.suc, 'b, 'ab) tel
+        I.name located * string located list located * 'a check located * ('a I.suc, 'b, 'ab) tel
         -> ('a, 'b Fwn.suc, 'ab) tel
-    | Same : I.name * ('a I.suc, 'b, 'ab) tel -> ('a, 'b Fwn.suc, 'ab) tel
+    | Same : I.name located * ('a I.suc, 'b, 'ab) tel -> ('a, 'b Fwn.suc, 'ab) tel
 
   and (_, _) letonly_clauses =
     | No_clauses : ('a, I.emp) letonly_clauses
@@ -332,12 +331,13 @@ functor
           body : 'a I.suc check located;
         }
           -> 'a check
-      (* A "Struct" is our current name for both tuples and comatches, which share a lot of their implementation even though they are conceptually and syntactically distinct.  Those with eta=`Eta are tuples, those with eta=`Noeta are comatches.  We index them by an option so as to include any unlabeled fields, with their relative order to the labeled ones.  The field hasn't been interned to an intrinsic dimension yet (that depends on what it checks against), so it's just a string name, plus a list of strings to indicate a pbij for higher fields.  We also store the location of the label, if any, for reporting duplicates, and whether they were defined with a ↦ or a ⤇.  A component written as a dot "." is None: it asserts that its field is modally filtered away at the dimension of the tuple or comatch, so that unlabeled components after it can be assigned to the later fields. *)
+      (* A "Struct" is our current name for both tuples and comatches, which share a lot of their implementation even though they are conceptually and syntactically distinct.  Those with eta=`Eta are tuples, those with eta=`Noeta are comatches.  The label of each field is an option so as to include any unlabeled fields, with their relative order to the labeled ones.  The field hasn't been interned to an intrinsic dimension yet (that depends on what it checks against), so it's just a string name, plus a list of strings to indicate a pbij for higher fields.  We also store whether they were defined with a ↦ or a ⤇.  This is a list rather than an Abwd because a label could be duplicated, which is reported when typechecking.  A component written as a dot "." is None: it asserts that its field is modally filtered away at the dimension of the tuple or comatch, so that unlabeled components after it can be assigned to the later fields. *)
       | Struct :
           ('s, 'et) eta
-          * ( (string * string list) option,
-              Asai.Range.t option * [ `Normal | `Cube ] located * 'a check option located )
-            Abwd.t
+          * ((string * string list) option located
+            * [ `Normal | `Cube ] located
+            * 'a check option located)
+            Bwd.t
           -> 'a check
       (* The arguments of a constructor application.  In the higher-dimensional case the user may optionally supply the redundant boundary arguments of each argument's cube, as implicit arguments preceding the explicit top-dimensional one; they are then checked against the boundary extracted from the type being checked against. *)
       | Constr :
@@ -346,19 +346,18 @@ functor
       | Numeral : Q.t -> 'a check
       (* "[]", which could be either an empty pattern-matching lambda or an empty comatch *)
       | Empty_co_match : 'a check
-      | Data : (Constr.t, 'a dataconstr located) Abwd.t * Variables.hints -> 'a check
-      (* A codatatype binds one more "self" variable in the types of each of its fields.  For a higher-dimensional codatatype (like a codata version of Gel), this becomes a cube of variables.  The field also knows its dimension already. *)
-      | Codata : (Field.wrapped, 'a codatafield) Abwd.t * Variables.hints -> 'a check
-      (* A record type binds its "self" variable namelessly, exposing it to the user by additional variables that are bound locally to its fields.  This can't be "cubeified" as easily, so we have the user specify a list of ordinary variables to be its boundary.  Thus, in practice below 'c must be a number of faces associated to a dimension, but the parser doesn't know the dimension, so it can't ensure that.  The unnamed internal variable is included as the last one.  We also store the location of the name of each field, for reporting duplicates. *)
+      (* As for a Struct, the constructor names might not be distinct.  The location of each constructor is that of its name together with its arguments. *)
+      | Data : (Constr.t located * 'a dataconstr located) Bwd.t * Variables.hints -> 'a check
+      (* A codatatype binds one more "self" variable in the types of each of its fields.  For a higher-dimensional codatatype (like a codata version of Gel), this becomes a cube of variables.  The field also knows its dimension already.  As for a Struct, the field names might not be distinct. *)
+      | Codata : (Field.wrapped located * 'a codatafield) Bwd.t * Variables.hints -> 'a check
+      (* A record type binds its "self" variable namelessly, exposing it to the user by additional variables that are bound locally to its fields.  This can't be "cubeified" as easily, so we have the user specify a list of ordinary variables to be its boundary.  Thus, in practice below 'c must be a number of faces associated to a dimension, but the parser doesn't know the dimension, so it can't ensure that.  The unnamed internal variable is included as the last one. *)
       | Record :
-          ('a, 'c, 'ac) Namevec.t located
-          * ('ac, 'd, 'acd) tel
-          * (Asai.Range.t option, 'd) Vec.t
-          * opacity
-          * Variables.hints
+          ('a, 'c, 'ac) Namevec.t located * ('ac, 'd, 'acd) tel * opacity * Variables.hints
           -> 'a check
       (* There's also a notation for record types that uses self variables like codata. *)
-      | SelfRecord : (Field.wrapped, 'a codatafield) Abwd.t * opacity * Variables.hints -> 'a check
+      | SelfRecord :
+          (Field.wrapped located * 'a codatafield) Bwd.t * opacity * Variables.hints
+          -> 'a check
       (* Empty match against the first one of the arguments belonging to an empty type.  Each argument carries an optional window modality. *)
       | Refute :
           ('a synth located * string located list located option) list * [ `Explicit | `Implicit ]
@@ -403,11 +402,10 @@ functor
     and _ dataconstr = Dataconstr : ('a, 'b, 'ab) tel * 'ab check located option -> 'a dataconstr
 
     (* A field of a codatatype has a self variable and a type.  At the raw level we don't need any more information about higher fields. *)
-    (* A codata field records the name of the locking modality (the left adjoint of its adjunction), if any, specified by the user with a modal ascription of the self variable such as "(x :f| _) .fld : A".  The type can be supplied instead of a placeholder.  It also stores the location of the field name, for reporting duplicates. *)
+    (* A codata field records the name of the locking modality (the left adjoint of its adjunction), if any, specified by the user with a modal ascription of the self variable such as "(x :f| _) .fld : A".  The type can be supplied instead of a placeholder. *)
     and _ codatafield =
       | Codatafield :
-          Asai.Range.t option
-          * I.name
+          I.name
           * string located list located option
           * 'a check located option
           * 'a I.suc check located
@@ -423,10 +421,10 @@ functor
     and (_, _, _) tel =
       | Emp : ('a, Fwn.zero, 'a) tel
       | Ext :
-          I.name * string located list located * 'a check located * ('a I.suc, 'b, 'ab) tel
+          I.name located * string located list located * 'a check located * ('a I.suc, 'b, 'ab) tel
           -> ('a, 'b Fwn.suc, 'ab) tel
       (* Another variable with the same modality and type as the previous entry, such as y in "(x y : A)".  The type is stored only once, in the scope outside all the variables that share it, so it is processed and typechecked only once.  This can only follow an Ext or another Same. *)
-      | Same : I.name * ('a I.suc, 'b, 'ab) tel -> ('a, 'b Fwn.suc, 'ab) tel
+      | Same : I.name located * ('a I.suc, 'b, 'ab) tel -> ('a, 'b Fwn.suc, 'ab) tel
 
     (* The clauses of a let-only in ambient context 'a, binding the variables of the body context 'e, as a backwards list.  An ordinary clause has a variable, a modality, a type in the body context so far, and a bound term in the ambient context.  A lock clause has a modality, by which the body context so far is locked; and a key clause has the name of a key, which acts on the bound terms so far.  When checking, we start from the right in the ambient context, peeling off its locks as we pass lock and key clauses. *)
     and (_, _) letonly_clauses =
@@ -691,9 +689,9 @@ module Resolve (R : Resolver) = struct
       | Struct (eta, fields) ->
           Struct
             ( eta,
-              Abwd.map
-                (fun (lblloc, cube, ({ value; loc } : _ located)) ->
-                  ( lblloc,
+              Bwd.map
+                (fun (lbl, cube, ({ value; loc } : _ located)) ->
+                  ( lbl,
                     cube,
                     locate_opt loc
                       (Option.map (fun x -> (check ctx (locate_opt loc x)).value) value) ))
@@ -701,31 +699,34 @@ module Resolve (R : Resolver) = struct
       | Constr (c, args) -> Constr (c, List.map (fun (tm, i) -> (check ctx tm, i)) args)
       | Numeral x -> Numeral x
       | Empty_co_match -> Empty_co_match
-      | Data (constrs, hints) -> Data (Abwd.map (locate_map (dataconstr ctx)) constrs, hints)
+      | Data (constrs, hints) ->
+          Data (Bwd.map (fun (c, dc) -> (c, locate_map (dataconstr ctx) dc)) constrs, hints)
       | Codata (fields, hints) ->
           Codata
-            ( Abwd.map
-                (fun (R.T1.Codatafield (loc, x, lock, ty, fld)) ->
-                  R.T2.Codatafield
-                    (loc, R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld))
+            ( Bwd.map
+                (fun (name, R.T1.Codatafield (x, lock, ty, fld)) ->
+                  ( name,
+                    R.T2.Codatafield
+                      (R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld) ))
                 fields,
               hints )
       | SelfRecord (fields, opaq, hints) ->
           SelfRecord
-            ( Abwd.map
-                (fun (R.T1.Codatafield (loc, x, lock, ty, fld)) ->
-                  R.T2.Codatafield
-                    (loc, R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld))
+            ( Bwd.map
+                (fun (name, R.T1.Codatafield (x, lock, ty, fld)) ->
+                  ( name,
+                    R.T2.Codatafield
+                      (R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld) ))
                 fields,
               opaq,
               hints )
-      | Record (xs, fields, locs, opaq, hints) ->
+      | Record (xs, fields, opaq, hints) ->
           let (Bplus ac2) = R.T2.bplus (R.T1.Namevec.length xs.value) in
           let xs2 = renames ctx xs.value ac2 in
           let ctx2 = append ctx xs.value ac2 in
           let (Bplus ad) = R.T2.bplus (R.T1.fwn_of_tel fields) in
           let fields2, _ = tel ctx2 fields ad in
-          Record (locate_opt xs.loc xs2, fields2, locs, opaq, hints)
+          Record (locate_opt xs.loc xs2, fields2, opaq, hints)
       | Refute (args, sort) -> Refute (List.map (fun (tm, w) -> (synth ctx tm, w)) args, sort)
       | Hole { scope; loc; li; ri; stops; num } ->
           Hole { scope = R.rescope ctx scope; loc; li; ri; stops; num }
@@ -837,15 +838,15 @@ module Resolve (R : Resolver) = struct
         let Eq = R.T2.bplus_zero ab in
         (Emp, ctx)
     | Ext (x, modality, ty, rest) ->
-        let ctx2 = R.snoc ctx x in
+        let ctx2 = R.snoc ctx x.value in
         let ab = R.T2.bplus_suc ab in
         let rest3, ctx3 = tel ctx2 rest ab in
-        (Ext (R.rename ctx x, modality, check ctx ty, rest3), ctx3)
+        (Ext (locate_map (R.rename ctx) x, modality, check ctx ty, rest3), ctx3)
     | Same (x, rest) ->
-        let ctx2 = R.snoc ctx x in
+        let ctx2 = R.snoc ctx x.value in
         let ab = R.T2.bplus_suc ab in
         let rest3, ctx3 = tel ctx2 rest ab in
-        (Same (R.rename ctx x, rest3), ctx3)
+        (Same (locate_map (R.rename ctx) x, rest3), ctx3)
 end
 
 (* Since the De Bruijn index version is the standard one, we include that here. *)

@@ -810,10 +810,9 @@ let rec check_has_case_tree : type a. a check -> bool = function
   | Synth stm -> synth_has_case_tree stm
   | Lam { body; _ } -> check_has_case_tree body.value
   | Struct (Eta, fields) ->
-      Abwd.fold
-        (fun _ (_, _, tm) found ->
-          found || Option.fold ~none:false ~some:check_has_case_tree tm.value)
-        fields false
+      Bwd.exists
+        (fun (_, _, (tm : _ located)) -> Option.fold ~none:false ~some:check_has_case_tree tm.value)
+        fields
   | Struct (Noeta, _) | Empty_co_match | Refute _ | Data _ | Codata _ | Record _ | SelfRecord _ ->
       true
   | Realize tm -> check_has_case_tree tm
@@ -1265,7 +1264,7 @@ let rec check : type mode a b s.
         match (view_type ~severity ty "checking empty (co)match", status) with
         | Canonical (_, Pi _, _, _), Potential _ -> check_empty_match_lam ctx ty `First
         | Canonical (_, Pi _, _, _), Kinetic -> kinetic_of_potential ctx tm ty "matching lambda"
-        | _, _ -> check status ctx { value = Struct (Noeta, Abwd.empty); loc = tm.loc } ty)
+        | _, _ -> check status ctx { value = Struct (Noeta, Emp); loc = tm.loc } ty)
     | Refute (tms, i), Potential _ -> check_refute ctx tms i
     (* Now we go through the canonical types. *)
     | Codata (fields, hints), Potential (head, apps, _) -> (
@@ -1293,7 +1292,7 @@ let rec check : type mode a b s.
                 let Eq = eq_of_ins_zero ins in
                 let has_higher_fields =
                   Bwd.fold_left
-                    (fun acc (Field.Wrap fld, _) ->
+                    (fun acc (({ value = Field.Wrap fld; _ } : _ located), _) ->
                       match acc with
                       | Some () -> Some ()
                       | None -> (
@@ -1309,7 +1308,7 @@ let rec check : type mode a b s.
                          (readback_neu ctx (head_of_potential head) apps))
                       (Bwd.to_list fields)))
         | _ -> fatal (Universe_expected (`Check, "codatatype", PVal (ctx, ty))))
-    | Record (xs, fields, locs, opacity, hints), Potential (head, apps, _) -> (
+    | Record (xs, fields, opacity, hints), Potential (head, apps, _) -> (
         match view_type ~severity ty "typechecking record" with
         | Canonical (_, UU (_mode, dim), ins, tyargs) -> (
             (* Higher-dimensional types in the direction of higher observational type theory must be defined with glue, since they must be fibrant.  In other directions they can be defined directly. *)
@@ -1323,7 +1322,7 @@ let rec check : type mode a b s.
                 check_record status dim ctx opacity hints tyargs vars Emp Zero af Emp
                   (Fibrancy.Codata.empty dim dim (Ctx.tctx ctx) Eta
                      (readback_neu ctx (head_of_potential head) apps))
-                  None fields locs)
+                  None fields)
         | _ -> fatal (Universe_expected (`Check, "record type", PVal (ctx, ty))))
     | Data (constrs, hints), Potential (head, apps, _) ->
         (* For a datatype, the type to check against might not be a universe, it could include indices. *)
@@ -2051,7 +2050,7 @@ and make_letrec_metas : type mode a b c ac v.
                 let cty = check Kinetic ctx rty (universe mode D.zero) in
                 (cty, eval_term (Ctx.env ctx) cty) in
               (* We create the metavariable and define it temporarily as an axiom with this type. *)
-              let local = Meta.local_name x in
+              let local = Meta.local_name x.value in
               let meta =
                 Meta.make_def (`Letrec block) mode (Ctx.raw_length ctx) (Ctx.tctx ctx) Potential
               in
@@ -2060,9 +2059,10 @@ and make_letrec_metas : type mode a b c ac v.
               (* Then we extend the context by an alias for that metavariable, and continue to the next one. *)
               let tm = eval_term (Ctx.env ctx) (Meta (meta, Kinetic)) in
               let actx =
-                Ctx.ext_alias ~dirt:(dirt_of_meta meta) ctx (Modality.id mode) x
+                Ctx.ext_alias ~dirt:(dirt_of_meta meta) ctx (Modality.id mode) x.value
                   { tm; ty = Lazy.from_val ety } in
-              Letrec_meta { name = x; meta; ty = cty } :: make_letrec_metas block actx tel vtms))
+              Letrec_meta { name = x.value; meta; ty = cty }
+              :: make_letrec_metas block actx tel vtms))
   | Same _, _ -> fatal (Anomaly "shared types in let-rec")
 
 (* Check the bound terms of a let-rec.  Since they all depend on each other mutually, each is checked in the context of the let-rec extended by aliases for all of the variables, which refer directly to their metavariables, so that its checked term lives in the context of the metavariables and can be its definition directly. *)
@@ -3723,7 +3723,7 @@ and check_data : type mode a b i.
     (mode, kinetic) value ->
     i Fwn.t ->
     (Constr.t, (mode, b, kinetic) term) Abwd.t ->
-    (Constr.t * a Raw.dataconstr located) list ->
+    (Constr.t located * a Raw.dataconstr located) list ->
     (mode, b, potential) term =
  fun ~recursive ~hints ~tyfam status ctx ty num_indices checked_constrs raw_constrs ->
   match (raw_constrs, status) with
@@ -3739,7 +3739,7 @@ and check_data : type mode a b i.
              hints;
              tyfam;
            })
-  | ( (c, { value = Dataconstr (args, output); loc }) :: raw_constrs,
+  | ( ({ value = c; loc = cloc }, { value = Dataconstr (args, output); loc }) :: raw_constrs,
       Potential (head, current_apps, hyp) ) -> (
       with_loc loc @@ fun () ->
       (* Temporarily bind the current constant to the up-until-now value, for recursive purposes, and also for specifying the output types for indexed inductive families (and presumably, one day, for higher inductive types). *)
@@ -3758,7 +3758,7 @@ and check_data : type mode a b i.
       @@ fun () ->
       (* A duplicate constructor doesn't prevent us from going on with the first one of that name.  We still check the duplicate, to report any errors in it, but then we discard it. *)
       let duplicate = Abwd.mem c checked_constrs in
-      if duplicate then mortal (Duplicate_constructor_in_data c);
+      if duplicate then mortal ?loc:cloc (Duplicate_constructor_in_data c);
       let add_constr (tm : (mode, b, kinetic) term) =
         if duplicate then checked_constrs else Abwd.add c tm checked_constrs in
       match output with
@@ -3968,7 +3968,7 @@ and check_codata : type mode a b n et.
     (D.zero, n, n, mode normal) TubeOf.t ->
     (mode * b * D.zero * n * et) Term.CodatafieldAbwd.t ->
     (mode, n, n, b, et) Fibrancy.Codata.t ->
-    (Field.wrapped * a Raw.codatafield) list ->
+    (Field.wrapped located * a Raw.codatafield) list ->
     (mode, b, potential) term =
  fun status ctx opacity eta hints tyargs checked_fields fibrancy raw_fields ->
   let dim = TubeOf.inst tyargs in
@@ -3976,7 +3976,7 @@ and check_codata : type mode a b n et.
   | [] ->
       with_codata_so_far status eta ctx opacity hints dim tyargs checked_fields fibrancy
       @@ fun _ codataterm -> codataterm
-  | (Wrap fld, Codatafield (loc, x, lock, self_ty, rty)) :: raw_fields -> (
+  | ({ value = Wrap fld; loc }, Codatafield (x, lock, self_ty, rty)) :: raw_fields -> (
       with_codata_so_far status eta ctx opacity hints dim tyargs checked_fields fibrancy
       @@ fun (Self_vars { self }) _ ->
       (* If a type was given for the self variable, it must be equal to the current codatatype with its parameters. *)
@@ -4132,13 +4132,11 @@ and check_record : type mode a f1 f2 f af d acd b n.
     (* The checked type of the previous field, if it typechecked, for a next field that shares it. *)
     (mode, (b, (mode id, n) dim_entry) snoc, kinetic) term option ->
     (af, d, acd) Raw.tel ->
-    (* The locations of the names of the remaining fields *)
-    (Asai.Range.t option, d) Vec.t ->
     (mode, b, potential) term =
  fun status dim ctx opacity hints tyargs vars ctx_fields fplus af checked_fields fibrancy prev
-     raw_fields locs ->
-  match (raw_fields, locs) with
-  | Emp, [] ->
+     raw_fields ->
+  match raw_fields with
+  | Emp ->
       let fields, Fibrancy fibrancy = (checked_fields, fibrancy) in
       Term.Canonical
         (Codata
@@ -4153,10 +4151,11 @@ and check_record : type mode a f1 f2 f af d acd b n.
              fibrancy = Some fibrancy;
              is_glue = None;
            })
-  | Ext (None, _, _, _), _ | Same (None, _), _ -> fatal (Anomaly "unnamed field in check_record")
-  | Ext (Some name, modality, rty, raw_fields), loc :: locs ->
+  | Ext ({ value = None; _ }, _, _, _) | Same ({ value = None; _ }, _) ->
+      fatal (Anomaly "unnamed field in check_record")
+  | Ext ({ value = Some name; loc }, modality, rty, raw_fields) ->
       check_record_field status dim ctx opacity hints tyargs vars ctx_fields fplus af checked_fields
-        fibrancy name loc
+        fibrancy (locate_opt loc name)
         (fun newctx ->
           match Modality.of_name_tgt (Ctx.mode ctx) modality.value with
           | Error e -> modality_fatal "field annotation" (e :> modality_error)
@@ -4164,13 +4163,13 @@ and check_record : type mode a f1 f2 f af d acd b n.
               match Modality.compare_id modality with
               | Neq -> fatal (Unimplemented "modal record fields in telescope syntax")
               | Eq -> check Kinetic newctx rty (universe (Ctx.mode ctx) D.zero)))
-        raw_fields locs
+        raw_fields
   (* A field sharing the type of the previous one, such as snd in "sig (fst snd : A)".  The field variables are projections of the self variable, so all the fields are checked in the same context, and we can reuse the checked type of the previous field.  If that failed to typecheck, it is Failed, its error has already been reported, and this field is Failed too. *)
-  | Same (Some name, raw_fields), loc :: locs ->
+  | Same ({ value = Some name; loc }, raw_fields) ->
       check_record_field status dim ctx opacity hints tyargs vars ctx_fields fplus af checked_fields
-        fibrancy name loc
+        fibrancy (locate_opt loc name)
         (fun _ -> prev <|> Anomaly "shared type at the start of a record")
-        raw_fields locs
+        raw_fields
 
 (* Add one field to a record type, whose type is computed from the context in which it is checked. *)
 and check_record_field : type mode a f1 f2 f af d acd b n.
@@ -4186,15 +4185,13 @@ and check_record_field : type mode a f1 f2 f af d acd b n.
     (a, f, af) N.plus ->
     (mode * b * D.zero * n * has_eta) Term.CodatafieldAbwd.t ->
     (mode, n, n, b, has_eta) Fibrancy.Codata.t ->
-    string ->
-    Asai.Range.t option ->
+    string located ->
     ((mode, af, (b, (mode id, n) dim_entry) snoc) Ctx.t ->
     (mode, (b, (mode id, n) dim_entry) snoc, kinetic) term) ->
     (af N.suc, d, acd) Raw.tel ->
-    (Asai.Range.t option, d) Vec.t ->
     (mode, b, potential) term =
- fun status dim ctx opacity hints tyargs vars ctx_fields fplus af checked_fields fibrancy name loc
-     field_ty raw_fields locs ->
+ fun status dim ctx opacity hints tyargs vars ctx_fields fplus af checked_fields fibrancy
+     { value = name; loc } field_ty raw_fields ->
   with_codata_so_far status Eta ctx opacity hints dim tyargs checked_fields fibrancy
   @@ fun (Self_vars { self }) _ ->
   let fld = Field.intern name D.zero in
@@ -4221,7 +4218,7 @@ and check_record_field : type mode a f1 f2 f af d acd b n.
     add_field (field_ty newctx) in
   check_record status dim ctx opacity hints tyargs vars
     (Bwv.Snoc (ctx_fields, (fld, name, ())))
-    (Suc fplus) (Suc af) checked_fields fibrancy (Some cty) raw_fields locs
+    (Suc fplus) (Suc af) checked_fields fibrancy (Some cty) raw_fields
 
 and check_struct : type mode a b c s m n mn et.
     (mode, b, s) status ->
@@ -4235,24 +4232,23 @@ and check_struct : type mode a b c s m n mn et.
     (mode, m, n, c, et) codata_args ->
     (D.zero, mn, mn, mode normal) TubeOf.t ->
     (* The fields supplied by the user *)
-    ( (string * string list) option,
-      Asai.Range.t option * [ `Normal | `Cube ] located * a check option located )
-    Abwd.t ->
+    ((string * string list) option located * [ `Normal | `Cube ] located * a check option located)
+    Bwd.t ->
     (mode, b, s) term =
  fun status eta ctx ty m mn ({ fields; _ } as codata_args) tyargs tms ->
   (* If there is more than one component with the same label, we report the later ones, and attach them to the first one so that they can be checked at the same type, to report any errors in them, but then discarded. *)
   let tms =
     Bwd.fold_left
-      (fun tms (key, (lblloc, cube, ({ value; loc } as tm : a check option located))) ->
-        match key with
-        | Some fld when Abwd.mem key tms ->
-            mortal ?loc:lblloc (duplicate_field_in_struct eta fld);
+      (fun tms ((lbl : _ located), cube, ({ value; loc } as tm : a check option located)) ->
+        match lbl.value with
+        | Some fld when Abwd.mem lbl.value tms ->
+            mortal ?loc:lbl.loc (duplicate_field_in_struct eta fld);
             let add_duplicate (cube, (first : a struct_component located)) =
               match first.value with
               | `Given (x, dups) -> (cube, { first with value = `Given (x, Bwd.Snoc (dups, tm)) })
               | `Taken -> (cube, first) in
-            Abwd.update key (Option.map add_duplicate) tms
-        | _ -> Abwd.add key (cube, locate_opt loc (`Given (value, Bwd.Emp))) tms)
+            Abwd.update lbl.value (Option.map add_duplicate) tms
+        | _ -> Abwd.add lbl.value (cube, locate_opt loc (`Given (value, Bwd.Emp))) tms)
       Abwd.empty tms in
   (* If a field fails to typecheck, it is recorded as Failed, so that we can go on to check later fields: those that depend on the failed one will then fail dependently. *)
   (* The type of each record field, at which we check the corresponding field supplied in the struct, is the type associated to that field name in general, evaluated at the supplied parameters and at "the term itself".  We don't have the whole term available while typechecking, of course, but we can build a version of it that contains all the previously typechecked fields, which is all we need for a well-typed record.  So we iterate through the fields (in the order specified in the *type*, since that determines the dependencies) while also accumulating the previously typechecked and evaluated fields.  At the end, we throw away the evaluated fields (although as usual, that seems wasteful).  Note that check_fields returns a modified version of the *user* fields 'tms', since it may need to resolve positional fields to named ones. *)
@@ -5142,7 +5138,7 @@ and synth : type mode a b s.
                 (* The next domain: its variable, its evaluated type and location, and the rest of the telescope. *)
                 type _ entry =
                   | Entry :
-                      string option
+                      string option located
                       * (dom, kinetic) value
                       * Asai.Range.t option
                       * ('ac N.suc, 'r, ar) Raw.tel
@@ -5204,7 +5200,7 @@ and synth : type mode a b s.
                 Hashtbl.add domstbl (SFace_of s) dom;
                 (* I think we want the identity modalities here since this is temporary for adding a bunch of domains to the same context. *)
                 let idm = Modality.id (Ctx.mode xctx) in
-                let newctx = Ctx.ext xctx idm x edom in
+                let newctx = Ctx.ext xctx idm x.value edom in
                 (* We also get and store the normal corresponding to this variable, for checking the tyargs of later domains. *)
                 (match Ctx.lookup newctx (Top, None) with
                 | Found (Lookup { value; modality; plus = Plus_with_locks (_, locks); _ }) -> (
@@ -5214,7 +5210,7 @@ and synth : type mode a b s.
                     | _ -> fatal (Anomaly "invalid modalities when checking InstHigherPi"))
                 | Aliased _ -> fatal (Anomaly "alias when checking InstHigherPi"));
                 Fwrap
-                  ( NFamOf (View.hinted x edom),
+                  ( NFamOf (View.hinted x.value edom),
                     State { xctx = newctx; plus = Suc ac; tele = rest; prev = Some (edom, domloc) }
                   ) in
               (* We don't care about the produced context, since its checked length is wrong.  We want just one cube of variables, the total raw length added to the previous one, and the leftover telescope.  *)
@@ -5240,11 +5236,11 @@ and synth : type mode a b s.
                     (* We likewise check the codomain against universe 0. *)
                     | [] -> check Kinetic newctx cod (universe mode D.zero)
                     (* If there are more variables sharing the primary domain, the codomain is the pi-type whose only domain is that shared one.  There can't have been any boundary domains, since then those variables would need their own. *)
-                    | { value = y; loc = yloc } :: extras -> (
+                    | y :: extras -> (
                         match Raw.fwn_of_tel doms with
                         | Suc Zero -> group newctx (Same (y, Emp)) last extras cod
                         | _ ->
-                            fatal ?loc:yloc
+                            fatal ?loc:y.loc
                               (Invalid_higher_function
                                  "a primary domain with boundaries can't be shared by several variables")
                         ) in
@@ -6204,10 +6200,10 @@ and check_tel : type mode a b c ac.
                 Constant.Map.mem name (Positivity.beingdefined ())
             | _ -> false in
           Positivity.record (Positivity.argument_type ~instance ~occurrences argrec);
-          check_tel_ext ctx (Tel_prev (modality, plus, cty, ety)) x tys)
+          check_tel_ext ctx (Tel_prev (modality, plus, cty, ety)) x.value tys)
   | Same (x, tys) -> (
       match prev with
-      | Some prev -> check_tel_ext ctx prev x tys
+      | Some prev -> check_tel_ext ctx prev x.value tys
       | None -> fatal (Anomaly "Same at the start of a telescope"))
 
 (* Extend the context by a variable of an already-checked type, and go on checking the rest of the telescope.  If the next entry shares that type, its checked type is the weakening of this one behind the lock, while its evaluated type is the same.  If the type failed, the variable has a failed type, which any later ones that share it share too. *)

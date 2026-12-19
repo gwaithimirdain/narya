@@ -548,10 +548,10 @@ let rec process_letrec_terms : type c a.
   match obs with
   | Token (And, _) :: Term x :: Token (Colon, _) :: Term ty :: Token (Coloneq, _) :: Term tm :: rest
     ->
-      let x = get_var x in
+      let x = locate_opt x.loc (get_var x) in
       let ty = process ctx ty in
       let (Letrec_terms (tel, Suc cb, terms, body)) =
-        process_letrec_terms (Snoc (ctx, x)) rest (Snoc (terms, Wrap tm)) (N.suc c) in
+        process_letrec_terms (Snoc (ctx, x.value)) rest (Snoc (terms, Wrap tm)) (N.suc c) in
       Letrec_terms (Ext (x, locate_opt None [], ty, tel), cb, terms, body)
   | [ Token (In, _); Term body ] ->
       let (Fplus cb) = Fwn.fplus c in
@@ -1315,11 +1315,11 @@ let rec process_higher_dom_group : type n.
       | `Explicit ->
           (* The primary domain ends the group, so any other variables sharing its type become further pi-types with only a primary domain. *)
           let (Some_vars (names, newctx)) = some_vars (Bwv.snoc ctx x.value) xs in
-          Higher_dom_group (Ext (x.value, modality, cdom, Emp), names, newctx, rest, loc)
+          Higher_dom_group (Ext (x, modality, cdom, Emp), names, newctx, rest, loc)
       | `Implicit ->
           let (Higher_dom_group (tele, names, newctx, rest2, loc2)) =
             process_higher_dom_same (Bwv.snoc ctx x.value) xs rest loc in
-          Higher_dom_group (Ext (x.value, modality, cdom, tele), names, newctx, rest2, loc2))
+          Higher_dom_group (Ext (x, modality, cdom, tele), names, newctx, rest2, loc2))
   | _ -> invalid "higher pi"
 
 and process_higher_dom_same : type n.
@@ -1334,7 +1334,7 @@ and process_higher_dom_same : type n.
   | (x, _) :: xs ->
       let (Higher_dom_group (tele, names, newctx, rest, loc)) =
         process_higher_dom_same (Bwv.snoc ctx x.value) xs doms loc in
-      Higher_dom_group (Same (x.value, tele), names, newctx, rest, loc)
+      Higher_dom_group (Same (x, tele), names, newctx, rest, loc)
 
 let rec process_inst_higher_pi : type n lt ls rt rs m.
     (string option, n) Bwv.t ->
@@ -1545,9 +1545,8 @@ let process_component : type n lt ls rt rs.
   | _ -> locate_map Option.some (process ctx tm)
 
 let rec process_tuple : type n.
-    ( (string * string list) option,
-      Asai.Range.t option * [ `Normal | `Cube ] located * n check option located )
-    Abwd.t ->
+    ((string * string list) option located * [ `Normal | `Cube ] located * n check option located)
+    Bwd.t ->
     (string option, n) Bwv.t ->
     observation list ->
     Asai.Range.t option ->
@@ -1567,17 +1566,19 @@ let rec process_tuple : type n.
           (* Duplicate fields are reported when typechecking, so that other errors can be reported too. *)
           process_tuple
             (* Tuples have no higher fields, so the bwd of strings labeling a dimension is always empty. *)
-            (Abwd.add (Some (fld, [])) (xloc, locate_opt None `Normal, tm) flds)
+            (Snoc (flds, (locate_opt xloc (Some (fld, [])), locate_opt None `Normal, tm)))
             ctx obs loc
-      | [ Term { value = Placeholder _; _ }; Token (Coloneq, _); Term tm ] ->
+      | [ Term { value = Placeholder _; loc = xloc }; Token (Coloneq, _); Term tm ] ->
           let tm = process_component ctx tm in
-          process_tuple (Abwd.add None (None, locate_opt None `Normal, tm) flds) ctx obs loc
+          process_tuple
+            (Snoc (flds, (locate_opt xloc None, locate_opt None `Normal, tm)))
+            ctx obs loc
       | [ Term x; Token (Coloneq, _); _ ] -> fatal ?loc:x.loc Invalid_field_in_tuple
       | _ -> invalid "tuple (process labeled)")
   (* Unlabeled field *)
   | Term tm :: obs ->
       let tm = process_component ctx tm in
-      process_tuple (Abwd.add None (None, locate_opt None `Normal, tm) flds) ctx obs loc
+      process_tuple (Snoc (flds, (locate_opt None None, locate_opt None `Normal, tm))) ctx obs loc
   | _ -> invalid "tuple (process)"
 
 (* A tuple pattern in a match.  Its components are labeled or unlabeled as in a tuple, and can be a dot "." for a modally filtered field.  An unlabeled component is given the location of its pattern as the location of its (missing) label, for error reporting. *)
@@ -1693,7 +1694,7 @@ let () =
       processor =
         (fun ctx obs loc ->
           match parens_case obs with
-          | `Tuple (_, obs) -> process_tuple Abwd.empty ctx obs loc
+          | `Tuple (_, obs) -> process_tuple Emp ctx obs loc
           | `Parens (_, Wrap body, _) -> process ctx body);
       (* Parentheses can appear in patterns and we just look through them, while a tuple is a tuple pattern. *)
       pattern =
@@ -2784,9 +2785,8 @@ let rec comatch_fields () =
   field (ops [ (Mapsto, rest); (DblMapsto, rest) ])
 
 let rec process_comatch : type n.
-    ( (string * string list) option,
-      Asai.Range.t option * [ `Normal | `Cube ] located * n check option located )
-    Abwd.t ->
+    ((string * string list) option located * [ `Normal | `Cube ] located * n check option located)
+    Bwd.t ->
     (string option, n) Bwv.t ->
     observation list ->
     Asai.Range.t option ->
@@ -2806,7 +2806,7 @@ let rec process_comatch : type n.
         | DblMapsto -> locate `Cube mloc
         | _ -> invalid "comatch" in
       (* Comatches can't have unlabeled fields.  Duplicate methods are reported when typechecking, so that other errors can be reported too. *)
-      process_comatch (Abwd.add (Some (fld, pbij)) (fldloc, cube, tm) flds) ctx obs loc
+      process_comatch (Snoc (flds, (locate_opt fldloc (Some (fld, pbij)), cube, tm))) ctx obs loc
   | _ -> invalid "comatch"
 
 let () =
@@ -2836,7 +2836,7 @@ let () =
           (* We strip off the starting bracket and make sure there is an initial bar, so that process_comatch can treat each clause uniformly. *)
           | Token (LBracket, _) :: obs ->
               let obs = must_start_with (Op "|") obs in
-              process_comatch Abwd.empty ctx obs loc
+              process_comatch Emp ctx obs loc
           | _ -> invalid "comatch");
       pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "comatch"));
       print_term = None;
@@ -2971,7 +2971,7 @@ let process_codata_field : type n lt ls rt rs lt' ls' rt' rs'.
     (string option, n) Bwv.t ->
     (lt, ls, rt, rs) parse located ->
     (lt', ls', rt', rs') parse located ->
-    Field.wrapped * n Raw.codatafield =
+    Field.wrapped located * n Raw.codatafield =
  fun ctx tm ty ->
   (* The self variable can be a bare identifier or placeholder, or (for a modal field) a modal ascription "(x :f| _)" specifying the locking modality f. *)
   let self_var_of : type lt ls rt rs.
@@ -3006,13 +3006,13 @@ let process_codata_field : type n lt ls rt rs lt' ls' rt' rs'.
           (* Different fields can't share a name, but that is reported when typechecking, so that other errors can be reported too. *)
           let self_ty = Option.map (fun (Wrap t) -> (process ctx) t) self_ty in
           let ty = process (Bwv.snoc ctx x) ty in
-          (Field.Wrap fld, Raw.Codatafield (fldloc, x, lock, self_ty, ty))
+          (locate_opt fldloc (Field.Wrap fld), Raw.Codatafield (x, lock, self_ty, ty))
       | None -> fatal (Invalid_field (String.concat "." ("" :: fstr :: fdstr))))
   | _ -> fatal ?loc:tm.loc (Parse_error "invalid codata field")
 
 let rec process_codata : type n.
     Variables.hints ->
-    (Field.wrapped, n Raw.codatafield) Abwd.t ->
+    (Field.wrapped located * n Raw.codatafield) Bwd.t ->
     (string option, n) Bwv.t ->
     observation list ->
     Asai.Range.t option ->
@@ -3126,55 +3126,51 @@ let rec record_fields () =
              (terms [ (Op ",", Lazy (lazy (record_fields ()))); (RParen, Done_closed record) ]));
     }
 
-(* The fields of a record type, along with the locations of their names. *)
-type _ any_tel = Any_tel : ('a, 'c, 'ac) Raw.tel * (Asai.Range.t option, 'c) Vec.t -> 'a any_tel
+type _ any_tel = Any_tel : ('a, 'c, 'ac) Raw.tel -> 'a any_tel
 
-(* The names of a group of record fields sharing a type, such as "fst snd" in "sig (fst snd : A)", with their locations. *)
+(* The names of a group of record fields sharing a type, such as "fst snd" in "sig (fst snd : A)". *)
 let rec record_field_names : type lt ls rt rs.
-    (lt, ls, rt, rs) parse located ->
-    (string * Asai.Range.t option) list ->
-    (string * Asai.Range.t option) list option =
+    (lt, ls, rt, rs) parse located -> string located list -> string located list option =
  fun tm accum ->
   match tm.value with
-  | Ident ([ name ], _) -> Some ((name, tm.loc) :: accum)
+  | Ident ([ name ], _) -> Some (locate_opt tm.loc name :: accum)
   | App { fn; arg = { value = Ident ([ name ], _); loc }; _ } ->
-      record_field_names fn ((name, loc) :: accum)
+      record_field_names fn (locate_opt loc name :: accum)
   | _ -> None
 
 let rec process_tel : type a. (string option, a) Bwv.t -> observation list -> a any_tel =
  fun ctx obs ->
   match obs with
-  | [ Token (RParen, _) ] -> Any_tel (Emp, [])
+  | [ Token (RParen, _) ] -> Any_tel Emp
   | Token (Op ",", _) :: obs -> process_tel ctx obs
   | Term tm :: Token (Colon, _) :: Term ty :: obs -> (
       match record_field_names tm [] with
-      | Some ((name, loc) :: names as all_names) ->
+      | Some (name :: names as all_names) ->
           List.iter
-            (fun (name, loc) ->
+            (fun ({ value = name; loc } : _ located) ->
               if not (Lexer.valid_field name) then fatal ?loc (Invalid_field name))
             all_names;
           (* The type is shared by all the fields in the group, so we process it only once, in the scope outside all of them. *)
           let ty = process ctx ty in
-          let (Any_tel (tel, locs)) = process_tel_same (Bwv.snoc ctx (Some name)) names obs in
-          Any_tel (Ext (Some name, locate_opt None [], ty, tel), loc :: locs)
+          let (Any_tel tel) = process_tel_same (Bwv.snoc ctx (Some name.value)) names obs in
+          Any_tel (Ext (locate_map Option.some name, locate_opt None [], ty, tel))
       | _ -> fatal ?loc:tm.loc (Parse_error "invalid record field name"))
   | _ -> invalid "record"
 
 (* The remaining fields that share the type of the previous one. *)
 and process_tel_same : type a.
-    (string option, a) Bwv.t -> (string * Asai.Range.t option) list -> observation list -> a any_tel
-    =
+    (string option, a) Bwv.t -> string located list -> observation list -> a any_tel =
  fun ctx names obs ->
   match names with
   | [] -> process_tel ctx obs
-  | (name, loc) :: names ->
-      let (Any_tel (tel, locs)) = process_tel_same (Bwv.snoc ctx (Some name)) names obs in
-      Any_tel (Same (Some name, tel), loc :: locs)
+  | name :: names ->
+      let (Any_tel tel) = process_tel_same (Bwv.snoc ctx (Some name.value)) names obs in
+      Any_tel (Same (locate_map Option.some name, tel))
 
 let rec process_self_record : type n.
     opacity ->
     Variables.hints ->
-    (Field.wrapped, n Raw.codatafield) Abwd.t ->
+    (Field.wrapped located * n Raw.codatafield) Bwd.t ->
     (string option, n) Bwv.t ->
     observation list ->
     Asai.Range.t option ->
@@ -3203,19 +3199,15 @@ let process_record ctx obs loc =
       let (Wrap vars) = Vec.of_list (var_names vars) in
       let (Bplus ac) = Fwn.bplus (Vec.length vars) in
       let ctx = Bwv.append ac ctx vars in
-      let (Any_tel (tel, locs)) = process_tel ctx obs in
-      Range.locate
-        (Raw.Record (locate_opt x.loc (namevec_of_vec ac vars), tel, locs, opacity, hints))
-        loc
+      let (Any_tel tel) = process_tel ctx obs in
+      Range.locate (Raw.Record (locate_opt x.loc (namevec_of_vec ac vars), tel, opacity, hints)) loc
   (* A field of a self-record, such as "x .fst", is an application of a self variable to a field; an application of identifiers, such as "fst snd", is instead a group of fields sharing a type. *)
   | Token (LParen, _) :: (Term { value = App { arg = { value = Field _; _ }; _ }; _ } :: _ as obs)
     -> process_self_record opacity hints Emp ctx obs loc
   | Token (LParen, _) :: obs ->
       let ctx = Bwv.snoc ctx None in
-      let (Any_tel (tel, locs)) = process_tel ctx obs in
-      Range.locate
-        (Raw.Record ({ value = [ locate_opt None None ]; loc }, tel, locs, opacity, hints))
-        loc
+      let (Any_tel tel) = process_tel ctx obs in
+      Range.locate (Raw.Record ({ value = [ locate_opt None None ]; loc }, tel, opacity, hints)) loc
   | _ -> invalid "record"
 
 let rec pp_record_fields prews accum obs =
@@ -3337,8 +3329,9 @@ let rec data_constrs bar_ok =
 (* Extract all the typed arguments of a constructor given before its colon. *)
 let rec constr_tel :
     observation ->
-    (string option list * string located list located * wrapped_parse) list ->
-    Constr.t located * (string option list * string located list located * wrapped_parse) list =
+    (string option located list * string located list located * wrapped_parse) list ->
+    Constr.t located
+    * (string option located list * string located list located * wrapped_parse) list =
  fun tel accum ->
   match tel with
   (* Found all the arguments and reached the constructor. *)
@@ -3349,7 +3342,7 @@ let rec constr_tel :
       | [ Token (LParen, _); Term xs; Token (Colon, _); Term ty; Token (RParen, _) ] -> (
           match process_var_list xs [] with
           | Some vars ->
-              constr_tel (Term fn) ((var_names vars, locate_opt None [], Wrap ty) :: accum)
+              constr_tel (Term fn) ((List.map fst vars, locate_opt None [], Wrap ty) :: accum)
           | None -> fatal (Parse_error "invalid constructor argument variables"))
       | [
        Token (LParen, _);
@@ -3362,7 +3355,7 @@ let rec constr_tel :
       ] -> (
           match process_var_list xs [] with
           | Some vars ->
-              constr_tel (Term fn) ((var_names vars, get_modality fst modality, Wrap ty) :: accum)
+              constr_tel (Term fn) ((List.map fst vars, get_modality fst modality, Wrap ty) :: accum)
           | None -> fatal (Parse_error "invalid constructor argument variables"))
       | _ -> invalid "tel")
   | Term { loc; _ } -> fatal ?loc (Parse_error "invalid constructor")
@@ -3370,7 +3363,7 @@ let rec constr_tel :
 
 let rec process_dataconstr : type n.
     (string option, n) Bwv.t ->
-    (string option list * string located list located * wrapped_parse) list ->
+    (string option located list * string located list located * wrapped_parse) list ->
     wrapped_parse option ->
     n Raw.dataconstr =
  fun ctx tel_args ty ->
@@ -3396,10 +3389,10 @@ let rec process_dataconstr : type n.
                   | Dep { vars = []; _ } -> None
                   | Dep { vars; modality; ty; implicit = `Explicit; _ } ->
                       let modality = process_modality modality in
-                      Some (var_names vars, modality, ty)
+                      Some (List.map fst vars, modality, ty)
                   | Dep { implicit = `Implicit; _ } ->
                       fatal (Unimplemented "general implicit function-types")
-                  | Nondep { ty; _ } -> Some ([ None ], locate_opt None [], ty))
+                  | Nondep { ty; _ } -> Some ([ locate_opt None None ], locate_opt None [], ty))
                 doms in
             process_dataconstr ctx tel_args (Some cod)
           else
@@ -3410,10 +3403,10 @@ let rec process_dataconstr : type n.
 
 and process_dataconstr_vars : type n.
     (string option, n) Bwv.t ->
-    string option list ->
+    string option located list ->
     (* We only carry the modality and type if we are at the first variable in the list. *)
     (string located list located * wrapped_parse) option ->
-    (string option list * string located list located * wrapped_parse) list ->
+    (string option located list * string located list located * wrapped_parse) list ->
     wrapped_parse option ->
     n Raw.dataconstr =
  fun ctx vars argty tel_args ty ->
@@ -3425,17 +3418,17 @@ and process_dataconstr_vars : type n.
           (* The type is shared by all the variables, so we process it only once, in the scope outside all of them. *)
           let arg = process ctx argty in
           let (Dataconstr (args, body)) =
-            process_dataconstr_vars (Bwv.snoc ctx x) xs None tel_args ty in
+            process_dataconstr_vars (Bwv.snoc ctx x.value) xs None tel_args ty in
           Dataconstr (Ext (x, modality, arg, args), body)
       | None ->
           (* The remaining variables that share the type of the previous one. *)
           let (Dataconstr (args, body)) =
-            process_dataconstr_vars (Bwv.snoc ctx x) xs None tel_args ty in
+            process_dataconstr_vars (Bwv.snoc ctx x.value) xs None tel_args ty in
           Dataconstr (Same (x, args), body))
 
 let rec process_data : type n.
     Variables.hints ->
-    (Constr.t, n Raw.dataconstr located) Abwd.t ->
+    (Constr.t located * n Raw.dataconstr located) Bwd.t ->
     (string option, n) Bwv.t ->
     observation list ->
     Asai.Range.t option ->
@@ -3454,9 +3447,7 @@ let rec process_data : type n.
       let c, tel_args = constr_tel (Term tel) [] in
       (* Duplicate constructors are reported when typechecking, so that other errors can be reported too. *)
       let dc = process_dataconstr ctx tel_args ty in
-      process_data hints
-        (Abwd.add c.value ({ value = dc; loc = tel.loc } : n dataconstr located) constrs)
-        ctx obs loc
+      process_data hints (Snoc (constrs, (c, locate_opt tel.loc dc))) ctx obs loc
   | _ -> invalid "data"
 
 let rec pp_data_constrs first prews accum obs =

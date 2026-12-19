@@ -1322,6 +1322,23 @@ A duplicate constructor is reported, but the first one can still be used.  Any e
   
   [1]
 
+The error about a duplicate constructor is located at its name, not including its arguments.
+
+  $ cat >dupconstr.ny <<'EOF'
+  > axiom A : Type
+  > def D : Type ≔ data [
+  > | c.
+  > | c.
+  >     (_ : A) ]
+  > EOF
+  $ narya -no-reformat dupconstr.ny
+   ￫ error[E1503]
+   ￭ $TESTCASE_ROOT/dupconstr.ny
+   4 | | c.
+     ^ duplicate constructor in datatype: c
+  
+  [1]
+
 Errors in later constructors are also reported after a duplicate one.
 
   $ narya failed.ny -e 'def D : Type ≔ data [ c. | c. | d. (_ : a) ]'

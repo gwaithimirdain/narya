@@ -366,8 +366,9 @@ module F = struct
     | Struct (_, flds) ->
         fprintf ppf "Struct(";
         Mbwd.miter
-          (fun [ (f, (_, _, (x : a check option Asai.Range.located))) ] ->
-            let f = Option.fold ~some:(fun (f, ps) -> String.concat "." (f :: ps)) ~none:"_" f in
+          (fun [ ((f : _ Asai.Range.located), _, (x : a check option Asai.Range.located)) ] ->
+            let f =
+              Option.fold ~some:(fun (f, ps) -> String.concat "." (f :: ps)) ~none:"_" f.value in
             match x.value with
             | Some x -> fprintf ppf "%s ≔ %a, " f check x
             | None -> fprintf ppf "%s ≔ ., " f)
@@ -385,7 +386,7 @@ module F = struct
     | Empty_co_match -> fprintf ppf "Emptycomatch(?)"
     | Data _ -> fprintf ppf "Data(?)"
     | Codata _ -> fprintf ppf "Codata(?)"
-    | Record (_, _, _, _, _) -> fprintf ppf "Record(?)"
+    | Record (_, _, _, _) -> fprintf ppf "Record(?)"
     | SelfRecord _ -> fprintf ppf "SelfRecord(?)"
     | Refute (_, _) -> fprintf ppf "Refute(?)"
     | Hole _ -> fprintf ppf "Hole"
