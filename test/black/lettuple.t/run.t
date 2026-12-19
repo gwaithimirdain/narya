@@ -499,7 +499,7 @@ including when the modal field disappears at that dimension, at any arity
 
   $ narya modaldegenerate0.ny -e 'echo rel get u2 .b'
   u2 .one
-    : N⁽ᵖ⁾ .
+    : N⁽ʷ⁾ .
   
 
 A let-binding of a tuple pattern can be loaded from a compiled file

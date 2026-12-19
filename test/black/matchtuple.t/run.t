@@ -1509,7 +1509,7 @@ A higher-dimensional split under a nonparametric window modality
 
   $ narya -v discretewindow0.ny
    ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 0, modal ≔ spatial (discrete ≔ p)
+   ￮ options set: parametric w (rel, Br) ≔ 0, modal ≔ spatial (discrete ≔ w)
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -1521,7 +1521,7 @@ A higher-dimensional split under a nonparametric window modality
    ￮ constant f defined
   
   A B u ↦ match (u :♭| _) [ (a, b) ↦ a ]
-    : (A :♭| Type) (B :♭| Type) (u :♭| prod⁽ᵖ⁾ (Br A) (Br B) .) → Br A .
+    : (A :♭| Type) (B :♭| Type) (u :♭| prod⁽ʷ⁾ (Br A) (Br B) .) → Br A .
   
    ￫ info[I0000]
    ￮ constant f_eq defined

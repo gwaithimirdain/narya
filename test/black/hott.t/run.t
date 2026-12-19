@@ -1116,11 +1116,11 @@ Gel is not allowed
   sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ .liftr
     : (x₀ : A₂ a₀ a₁)
       → sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ x₀
-          (Rb₂ .id a₀ b₀ r₀ a₁ b₁ r₁ .trr x₀)
+          (Rb₂ .ide a₀ b₀ r₀ a₁ b₁ r₁ .trr x₀)
   
   sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ .liftl
     : (x₁ : B₂ b₀ b₁)
-      → sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ (Rb₂ .id a₀ b₀ r₀ a₁ b₁ r₁ .trl x₁)
+      → sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ (Rb₂ .ide a₀ b₀ r₀ a₁ b₁ r₁ .trl x₁)
           x₁
   
 

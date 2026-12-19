@@ -89,9 +89,10 @@ struct
      and comultiplication, and (both directions of) the two given isomorphisms.  As elsewhere,
      both isomorphisms get an explicit inverse generator; since the theory is posetal, it does
      not matter that these are freely generated rather than literally inverse. *)
+  (* The 2-cell of the parametric locker, the counit ♭ ⇒ 1, is generated first, as in every one-mode theory with a parametric locker.  The terms of a precompiled bootstrap for an external direction refer to generating modalities and 2-cells by their position, so this lets such theories share one (see Hott.external_).  Don't change this order. *)
+  let flat_counit = Modalcell.of_gen (Modalcell.generate "ε♭" flat (Modality.id typ))
   let shape_unit = Modalcell.of_gen (Modalcell.generate "ηʃ" (Modality.id typ) shape)
   let shape_mult = Modalcell.of_gen (Modalcell.generate "μʃ" shapeshape shape)
-  let flat_counit = Modalcell.of_gen (Modalcell.generate "ε♭" flat (Modality.id typ))
   let flat_comult = Modalcell.of_gen (Modalcell.generate "Δ♭" flat flatflat)
   let sf_to = Modalcell.of_gen (Modalcell.generate "ʃ♭_to_♭" shapeflat flat) (* ʃ♭ ⇒ ♭ *)
   let sf_from = Modalcell.of_gen (Modalcell.generate "♭_to_ʃ♭" flat shapeflat) (* ♭ ⇒ ʃ♭ *)
@@ -264,8 +265,9 @@ let install (module V : Variant) () =
   let module Type = Mode.Generate (TypeGen) in
   let module Sh = ShapeGen (V) (Type) in
   let module Fl = FlatGen (V) (Type) in
-  let module Shape = Modality.Generate (Sh) in
+  (* ♭, the parametric locker, is generated first, as in every one-mode theory with a parametric locker, so that they can share a precompiled bootstrap (see the generating 2-cells).  Don't change this order. *)
   let module Flat = Modality.Generate (Fl) in
+  let module Shape = Modality.Generate (Sh) in
   let module Cells = CospatialCells (V) (Type) (Shape) (Flat) in
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
   Modality.choose_theory (module Cells.Modalities : Modality.Theory);

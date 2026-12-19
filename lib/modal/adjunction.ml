@@ -96,8 +96,9 @@ struct
   let boxtri = Modality.Path (Suc (Suc (Zero, Box.modality), Triangle.modality), disc)
 
   (* The generating 2-cells: unit : 1_Disc ⇒ □△ and counit : △□ ⇒ 1_Type. *)
-  let unit_gen = Modalcell.generate "η" (Modality.id disc) boxtri
+  (* The 2-cell of the parametric locker, the counit △□ ⇒ 1, is generated first, as in every two-mode theory with a parametric locker.  The terms of a precompiled bootstrap for an external direction refer to generating modalities and 2-cells by their position, so this lets such theories share one (see Hott.external_).  Don't change this order. *)
   let counit_gen = Modalcell.generate "ε" tribox (Modality.id typ)
+  let unit_gen = Modalcell.generate "η" (Modality.id disc) boxtri
   let unit = Modalcell.of_gen unit_gen
   let counit = Modalcell.of_gen counit_gen
 
@@ -280,6 +281,7 @@ let install (module V : Variant) () =
   let module Type = Mode.Generate (TypeGen) in
   let module Tri = TriangleGen (V) (Disc) (Type) in
   let module Bx = BoxGen (V) (Disc) (Type) in
+  (* △ and □, which make up the parametric locker, are generated first and in this order, as in every two-mode theory with a parametric locker, so that they can share a precompiled bootstrap (see the generating 2-cells).  Don't change this order. *)
   let module Triangle = Modality.Generate (Tri) in
   let module Box = Modality.Generate (Bx) in
   let module Cells = AdjunctionCells (V) (Disc) (Type) (Triangle) (Box) in

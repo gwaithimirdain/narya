@@ -168,8 +168,9 @@ struct
        box_dia : □ ⇒ ◇                       tri_nab : △ ⇒ ∇
 
      We have to be more careful in choosing the names of these cells than we would in a locally posetal theory, because the user may need to refer to them in manual key operations.  And since there are multiple adjunctions around, we can't just call them η and ε.  We choose to name them by their source and target with a ⇨ between. *)
-  let tb_unit_gen = Modalcell.generate "1⇨□△" (Modality.id disc) boxtri
+  (* The 2-cell of the parametric locker, the counit △□ ⇒ 1, is generated first, as in every two-mode theory with a parametric locker.  The terms of a precompiled bootstrap for an external direction refer to generating modalities and 2-cells by their position, so this lets such theories share one (see Hott.external_).  Don't change this order. *)
   let tb_counit_gen = Modalcell.generate "△□⇨1" tribox (Modality.id typ)
+  let tb_unit_gen = Modalcell.generate "1⇨□△" (Modality.id disc) boxtri
   let dn_unit_gen = Modalcell.generate "1⇨∇◇" (Modality.id typ) nabdia
   let dn_counit_gen = Modalcell.generate "◇∇⇨1" dianab (Modality.id disc)
   let dn_counit_inv_gen = Modalcell.generate "1⇨◇∇" (Modality.id disc) dianab
@@ -686,6 +687,7 @@ let install (module V : Variant) () =
   let module Bx = BoxGen (V) (Disc) (Type) in
   let module Dia = DiamondGen (V) (Disc) (Type) in
   let module Nab = NablaGen (V) (Disc) (Type) in
+  (* △ and □, which make up the parametric locker, are generated first and in this order, as in every two-mode theory with a parametric locker, so that they can share a precompiled bootstrap (see the generating 2-cells).  Don't change this order. *)
   let module Triangle = Modality.Generate (Tri) in
   let module Box = Modality.Generate (Bx) in
   let module Diamond = Modality.Generate (Dia) in

@@ -49,6 +49,7 @@ type trie = (Param.data, Param.tag) Trie.t
 type t
 
 val set_theory_names : trie -> unit
+val rename_prefixes : (string * string) list -> trie -> trie
 val include_theory_names : unit -> unit
 val set_gennames : Modal.Gennames.t -> unit
 val resolve : Trie.path -> (Param.data * Param.tag) option

@@ -45,6 +45,8 @@ The final change in HOTT mode is that gel types are replaced by glue types.  Spe
 
    glue : (A B : Type) (R : A → B → Type) (Rb : isBisim A B R) → Id Type A B
 
+(In a mode theory with several modes, each mode has its own ``glue`` and ``isBisim``, prefixed by the name of the mode: see :ref:`Modal HOTT`.)
+
 That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as a higher-dimensional record type, but it also requires the given correspondence ``R`` to be a *bisimulation* of types.  Here ``isBisim`` is another built-in constant, but its definition could have been given by a user:
 
 .. code-block:: none
@@ -54,11 +56,21 @@ That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as
    | x .liftr : (a : A) → R a (x .trr a)
    | x .trl : B → A
    | x .liftl : (b : B) → R (x .trl b) b
-   | x .id.e
+   | x .ide.e
      : (a0 : A.0) (b0 : B.0) (r0 : R.0 a0 b0) (a1 : A.1) (b1 : B.1) (r1 : R.1 a1 b1)
        → isBisim (A.2 a0 a1) (B.2 b0 b1) (a2 b2 ↦ R.2 a0 a1 a2 b0 b1 b2 r0 r1) ]
 
-Note that it has four ordinary fields that are non-recursive, and one higher field that is recursive.  It is possible to prove that any equivalence gives rise to a bisimulation, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The fields of ``isBisim`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational; the corecursive higher field ``id`` is used to deal with higher degeneracies of ``glue``.
+Note that it has four ordinary fields that are non-recursive, and one higher field that is recursive.  It is possible to prove that any equivalence gives rise to a bisimulation, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The fields of ``isBisim`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational; the corecursive higher field ``ide`` is used to deal with higher degeneracies of ``glue``.
+
+In a theory with added :ref:`directions of parametricity <Several directions of parametricity>`, ``isBisim`` has one more corecursive higher field for each of them, saying that the instantiations of ``R`` in that direction are again bisimulations.  For instance, with a binary direction ``p`` whose reflexivity is named ``rel`` and ``Br``, there is a field
+
+.. code-block:: none
+
+   | x .idp.p
+     : (a0 : A.0) (b0 : B.0) (r0 : R.0 a0 b0) (a1 : A.1) (b1 : B.1) (r1 : R.1 a1 b1)
+       → isBisim (A.2 a0 a1) (B.2 b0 b1) (a2 b2 ↦ R.2 a2 b2 r0 r1)
+
+where now ``A.2 : Br Type A.0 A.1``, and so on.  The field for a direction is named ``id`` followed by its letter, so that no two of them share a name.  Thus the type of ``glue``, and the proofs that something is a bisimulation, depend on the directions present.
 
 The syntax of ``glue`` and ``isBisim`` is provisional and may change in the future.  Since they belong to the type theory, these names can't be redefined, although they can still be used as the names of fields, constructors, and local variables.
 
@@ -97,7 +109,7 @@ HOTT can also be encoded in binary observational parametricity by defining a hig
    | x .trl.e : A.1 → A.0
    | x .liftr.e : (a₀ : A.0) → A.2 a₀ (x.2 .trr.1 a₀)
    | x .liftl.e : (a₁ : A.1) → A.2 (x.2 .trl.1 a₁) a₁
-   | x .id.e : (a₀ : A.0) (a₁ : A.1) → isFibrant (A.2 a₀ a₁)
+   | x .ide.e : (a₀ : A.0) (a₁ : A.1) → isFibrant (A.2 a₀ a₁)
    ]
 
 All five methods are 1-dimensional, so their types are defined in a higher-dimensional context consisting of
@@ -111,6 +123,6 @@ All five methods are 1-dimensional, so their types are defined in a higher-dimen
    x.1 : isFibrant A.1
    x.2 : refl isFibrant A.0 A.1 A.2 x.0 x.1
 
-In other words, the behavior of fibrancy only becomes visible once we have not just one fibrant type, but an equality between fibrant types (including their witnesses of fibrancy).  Given this, the fields ``trr`` and ``trl`` say that we can transport elements back and forth across such an equality, while the fields ``liftr`` and ``liftl`` give "path lifting" operations that "equate" each point to its transported version, heterogeneously along the family ``A``.  Finally, the last field ``id`` says corecursively that the (heterogeneous) identity types of a fibrant type are again fibrant.
+In other words, the behavior of fibrancy only becomes visible once we have not just one fibrant type, but an equality between fibrant types (including their witnesses of fibrancy).  Given this, the fields ``trr`` and ``trl`` say that we can transport elements back and forth across such an equality, while the fields ``liftr`` and ``liftl`` give "path lifting" operations that "equate" each point to its transported version, heterogeneously along the family ``A``.  Finally, the last field ``ide`` says corecursively that the (heterogeneous) identity types of a fibrant type are again fibrant.
 
 The file `test/black/hct-hott.t/fibrant_types.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hct-hott.t/fibrant_types.ny>`_ contains proofs that this notion of fibrancy is preserved by most of the standard type constructors (the exceptions being indexed inductive types, which require "fibrant replacement", and the universe, which should be fibrant but this may not be provable internally).  These proofs, in turn, translate into the *definitions* of how the transport and lifting operations should compute on canonical types in the native HOTT mode (although they have to be generalized from, say, W-types to arbitrary inductive types, and so on).

@@ -292,11 +292,11 @@ Since the boundary types come from the constructor's own environment (rather tha
 
 In a parametricity configuration with no endpoints (arity 0), a degenerate datatype still displays: an arity-0 cube has no proper faces, so there is no boundary to instantiate at, but there is still the (empty) instantiation, displayed as ".".
 
-  $ narya -e 'option parametric p (rel, Br) ≔ 0 axiom X : Type' -e 'def List : Type → Type ≔ A ↦ data [ nil. | cons. (x : A) (xs : List A) ]' -e 'about (List X)⁽ᵖ⁾'
-  data⁽ᵖ⁾ [
-  | nil. : List⁽ᵖ⁾ (Br X) .
-  | cons. : (x₀ : Br X .) (xs₀ : List⁽ᵖ⁾ (Br X) .) →⁽ᵖ⁾ List⁽ᵖ⁾ (Br X) . ]
-    : Type⁽ᵖ⁾ .
+  $ narya -e 'option parametric w (rel, Br) ≔ 0 axiom X : Type' -e 'def List : Type → Type ≔ A ↦ data [ nil. | cons. (x : A) (xs : List A) ]' -e 'about (List X)⁽ʷ⁾'
+  data⁽ʷ⁾ [
+  | nil. : List⁽ʷ⁾ (Br X) .
+  | cons. : (x₀ : Br X .) (xs₀ : List⁽ʷ⁾ (Br X) .) →⁽ʷ⁾ List⁽ʷ⁾ (Br X) . ]
+    : Type⁽ʷ⁾ .
   
 
 
@@ -422,14 +422,14 @@ A struct at a codatatype with a nonzero intrinsic (Gel-like) dimension is read b
 
 In a parametricity configuration with no endpoints (arity 0), a degenerate higher comatch still lists the same instances as the corresponding degenerate codatatype.
 
-  $ narya -e 'option parametric p (rel, Br) ≔ 0 def N : Type ≔ data [ zero. | suc. (_ : N) ]' -e 'def √N : Type ≔ codata [ x .root.p : N ]' -e 'def r : √N ≔ [ .root.p ↦ 0 ]' -e 'about (√N⁽ᵖ⁾)' -e 'about (r⁽ᵖ⁾)'
-  codata⁽ᵖ⁾ [
-  | x .root.p : N⁽ᵖ⁾ .
+  $ narya -e 'option parametric w (rel, Br) ≔ 0 def N : Type ≔ data [ zero. | suc. (_ : N) ]' -e 'def √N : Type ≔ codata [ x .root.w : N ]' -e 'def r : √N ≔ [ .root.w ↦ 0 ]' -e 'about (√N⁽ʷ⁾)' -e 'about (r⁽ʷ⁾)'
+  codata⁽ʷ⁾ [
+  | x .root.w : N⁽ʷ⁾ .
   | x .root.1 : N ]
-    : Type⁽ᵖ⁾ .
+    : Type⁽ʷ⁾ .
   
-  [ .root.p ↦ rel 0 | .root.1 ↦ 0 ]
-    : √N⁽ᵖ⁾ .
+  [ .root.w ↦ rel 0 | .root.1 ↦ 0 ]
+    : √N⁽ʷ⁾ .
   
 
 
