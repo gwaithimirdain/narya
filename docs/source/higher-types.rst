@@ -48,8 +48,6 @@ Unsurprisingly, therefore, the field ``root`` can only be projected out of a hig
     1 | x .root
       ^ codata type √A has no field named root
 
-The name of a field must be unique in a codatatype: an ordinary field and a higher field can't share a name, and neither can two higher fields, even if their dimensions differ (such as in different :ref:`directions of parametricity <Several directions of parametricity>`).  This is because the suffix of a higher field is not part of its name, as we will now see.
-
 The syntax for using a higher field is different from the syntax for defining it, however.  In the simplest case, when projecting from a 1-dimensional element, we replace the suffix ``e`` by ``1``:
 
 .. code-block:: none
