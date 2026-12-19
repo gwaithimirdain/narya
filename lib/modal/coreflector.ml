@@ -2,25 +2,19 @@ open Util
 open Dim
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "coreflector"
   let locker = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete coreflector"
   let locker = true
 end
@@ -29,10 +23,7 @@ end
 
 module TestmodeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module CoreflectorGen (V : Variant) (Testmode : Mode.Generated with module G := TestmodeGen) =
@@ -46,9 +37,6 @@ struct
 
   (* ♭ is a coreflector, hence a right adjoint, so it preserves no more than the structure of a single-constructor datatype. *)
   let transparency = `Singleton
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 

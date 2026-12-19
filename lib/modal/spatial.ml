@@ -8,35 +8,26 @@ open Dim
    Every word in {♭,♯} is isomorphic to its outermost generator, or to the identity if it is empty, since ♭∘♭ ≅ ♭ and ♭∘♯ ≅ ♭, and dually ♯∘♯ ≅ ♯ and ♯∘♭ ≅ ♯ (see normalize, which constructs these isomorphisms from the generating cells).  So up to isomorphism the modalities are id, ♭, and ♯, among which there is a 2-cell exactly when the first is at most the second in the order ♭ ≤ id ≤ ♯.  Thus find_unique below decides existence of a 2-cell x ⇒ y completely, by normalizing x and y and composing the isomorphisms with the 2-cell between their normal forms, if there is one; e.g. it finds ♭∘♯ ⇒ ♭∘♯∘♭, since both normalize to ♭.  And since the theory is locally posetal, such a cell is the only one, so find_all can list all the cells: none or that one. *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val tangible_sharp : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "spatial"
   let tangible_sharp = true
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete spatial"
   let tangible_sharp = false
 end
 
 module TestmodeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -49,9 +40,6 @@ module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := Testmod
 
   (* ♭ is a left adjoint. *)
   let transparency = `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
@@ -67,10 +55,7 @@ module SharpGen (V : Variant) (Testmode : Mode.Generated with module G := Testmo
 
   (* ♯ is not a left adjoint, and in the discrete case it isn't even tangible. *)
   let transparency = if V.tangible_sharp then `Singleton else `None
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module SpatialCells

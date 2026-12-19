@@ -22,7 +22,7 @@ module rec Make : functor (I : Indices) -> sig
   module Patternvars : module type of Patternvars (I)
   include module type of Namevec.P
 
-  type 'a index = 'a I.index * any_sface option
+  type 'a index = 'a I.index * string option
 
   type _ synth =
     | Var : 'a index -> 'a synth
@@ -65,7 +65,7 @@ module rec Make : functor (I : Indices) -> sig
         -> 'a synth
     | Letrec : ('a, 'b, 'ab) tel * ('ab check located, 'b) Vec.t * 'ab check located -> 'a synth
     | Letonly : 'k D.t * ('a, 'e) letonly_clauses * 'e synth located -> 'a synth
-    | Act : string located * ('m, 'n) deg * 'a check located option -> 'a synth
+    | Act : string located * deg_spec * 'a check located option -> 'a synth
     | Match : {
         tm : 'a synth located;
         window : string located list located option;
@@ -215,8 +215,8 @@ functor
     module Patternvars = Patternvars (I)
     include Namevec.P
 
-    (* A raw De Bruijn index is a well-scoped (backwards) natural number (or, more generally, an element of I.index) together with a possible face.  During typechecking we will verify that the face, if given, is applicable to the variable as a "cube variable", and compile the combination into a more strongly well-scoped kind of index. *)
-    type 'a index = 'a I.index * any_sface option
+    (* A raw De Bruijn index is a well-scoped (backwards) natural number (or, more generally, an element of I.index) together with a possible face, as a string.  During typechecking we will interpret the face, if given, according to the dimension of the variable as a "cube variable", and compile the combination into a more strongly well-scoped kind of index. *)
+    type 'a index = 'a I.index * string option
 
     (* Synthesizable raw terms *)
     type _ synth =
@@ -272,8 +272,8 @@ functor
       | Letrec : ('a, 'b, 'ab) tel * ('ab check located, 'b) Vec.t * 'ab check located -> 'a synth
       (* Letonly has a dimension, a list of clauses, and a body in the context of only the variables bound by the clauses.  The bound terms form a substitution of that dimension into the context of the types.  The body must synthesize, since the type of the whole let-only is obtained by substituting the bound terms into its type. *)
       | Letonly : 'k D.t * ('a, 'e) letonly_clauses * 'e synth located -> 'a synth
-      (* An Act can also often check, but can also synthesizes if its body does.  *)
-      | Act : string located * ('m, 'n) deg * 'a check located option -> 'a synth
+      (* An Act can also often check, but can also synthesizes if its body does.  Its degeneracy is stored as the user wrote it, since the directions of its numbered positions are those of the dimension of its argument (or of the type it is checked against).  *)
+      | Act : string located * deg_spec * 'a check located option -> 'a synth
       (* A Match can also sometimes check, but synthesizes if it has an explicit return type or if it is nondependent and its first branch synthesizes. *)
       | Match : {
           tm : 'a synth located;

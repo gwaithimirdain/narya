@@ -271,9 +271,27 @@
    ￫ warning[W2400]
    ￮ not re-executing echo/synth/show commands when loading compiled file $TESTCASE_ROOT/degblank.nyo
   
-   ￫ error[E0400]
+   ￫ error[E0600]
    ￭ command-line exec string
    1 | import "degblank" echo sym _ : Id (Id A) a2 a2 (refl a0) (refl a1)
-     ^ non-synthesizing term in synthesizing position (pure symmetry of placeholder)
+     ^ argument of degeneracy sym can't be omitted: it can't be determined from the type
+  
+  [1]
+
+The boundary doesn't determine the argument in arity zero, where it is empty, or for an external direction, where it can't be unlocked.
+
+  $ narya -e 'option parametric w (wk, Wk) ≔ 0' -e 'axiom A : Type' -e 'echo wk _ : Wk A .'
+   ￫ error[E0600]
+   ￭ command-line exec string
+   1 | echo wk _ : Wk A .
+     ^ argument of degeneracy wk can't be omitted: it can't be determined from the type
+  
+  [1]
+
+  $ narya -e 'option parametric d ≔ 1 (external) and modal ≔ tconn (discrete ≔ d)' -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]' -e 'def z : ℕ ≔ 0' -e 'echo _⁽ᵈ⁾ : ℕ⁽ᵈ⁾ z'
+   ￫ error[E0600]
+   ￭ command-line exec string
+   1 | echo _⁽ᵈ⁾ : ℕ⁽ᵈ⁾ z
+     ^ argument of degeneracy d can't be omitted: it can't be determined from the type
   
   [1]

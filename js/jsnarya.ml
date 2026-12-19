@@ -34,9 +34,12 @@ let _ =
     object%js
       (* The 'start' method gets things started by setting up the configuration flags and calling the initializer function. *)
       method start ar dir intr startup =
-        set_arity ar;
-        set_refls dir;
-        set_internal intr;
+        (* Higher observational type theory, with its direction e, is always present; a different direction is added to it. *)
+        if not (String.length dir > 0 && dir.[0] = 'e') then (
+          set_parametric ();
+          set_arity ar;
+          set_refls dir;
+          set_internal intr);
         inputs := Snoc (Emp, `String (Js.to_string startup));
         try
           let _ = Pauser.init ~use_ansi:true (fun () -> "") in

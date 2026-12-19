@@ -115,7 +115,8 @@ let run f =
   Readback.Displaying.run ~env:false @@ fun () ->
   Positivity.run @@ fun () ->
   Meta.run_owner @@ fun () ->
-  Dim.Endpoints.set ~arity:2 ~refl_char:'e' ~refl_names:[ "refl"; "Id" ] ~internal:true ~hott:false;
+  Dim.Dir.set ~hott:`Off
+    [ ({ letter = 'e'; names = [ "refl"; "Id" ]; internal = true; discrete = false }, 2) ];
   Reporter.run ~emit:Reporter.display
     ~mortal:(fun d ->
       Reporter.display d;

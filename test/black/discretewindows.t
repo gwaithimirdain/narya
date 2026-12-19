@@ -80,11 +80,11 @@ The whole match can be degenerated, which filters the environment but not the ma
   > option parametric p (rel, Br) ≔ 2
   > and modal ≔ spatial (discrete ≔ p)
   > import "prelude"
-  > def ap (A B :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) (b0 b1 :♭| B) (b2 :♭| Br B b0 b1)
+  > def apb (A B :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) (b0 b1 :♭| B) (b2 :♭| Br B b0 b1)
   >   : Br (Br A) (rel a0) (rel a1) a2 a2
   >   ≔ rel bfst A B (pair. a0 b0) (pair. a1 b1) (pair. a2 b2)
   > def apeq (A B :♭| Type) (a0 a1 :♭| A) (a2 :♭| Br A a0 a1) (b0 b1 :♭| B) (b2 :♭| Br B b0 b1)
-  >   : eq (Br (Br A) (rel a0) (rel a1) a2 a2) (ap A B a0 a1 a2 b0 b1 b2) (rel a2)
+  >   : eq (Br (Br A) (rel a0) (rel a1) a2 a2) (apb A B a0 a1 a2 b0 b1 b2) (rel a2)
   >   ≔ rfl.
   > EOF
 
@@ -228,10 +228,10 @@ In arity zero, there are no boundaries.
   > def prod (A B : Type) : Type ≔ data [ pair. (a : A) (b : B) ]
   > def bfst (A B :♭| Type) (u :♭| Br (prod A B) .) : Br A . ≔ match u [ pair. a b ⤇ a ]
   > about bfst
-  > def ap (A B :♭| Type) (a :♭| Br A .) (b :♭| Br B .) : Br (Br A .) . ≔ rel bfst A B (pair. a b)
+  > def apb (A B :♭| Type) (a :♭| Br A .) (b :♭| Br B .) : Br (Br A .) . ≔ rel bfst A B (pair. a b)
   > def eq (A : Type) (a : A) : A → Type ≔ data [ rfl. : eq A a a ]
   > def red (A B :♭| Type) (a :♭| Br A .) (b :♭| Br B .) : eq (Br A .) (bfst A B (pair. a b)) a ≔ rfl.
-  > def apred (A B :♭| Type) (a :♭| Br A .) (b :♭| Br B .) : eq (Br (Br A .) .) (ap A B a b) (rel a) ≔ rfl.
+  > def apred (A B :♭| Type) (a :♭| Br A .) (b :♭| Br B .) : eq (Br (Br A .) .) (apb A B a b) (rel a) ≔ rfl.
   > EOF
 
   $ narya -v nullary.ny
@@ -248,7 +248,7 @@ In arity zero, there are no boundaries.
     : (A :♭| Type) (B :♭| Type) (u :♭| prod⁽ᵖ⁾ (Br A) (Br B) .) → Br A .
   
    ￫ info[I0000]
-   ￮ constant ap defined
+   ￮ constant apb defined
   
    ￫ info[I0000]
    ￮ constant eq defined

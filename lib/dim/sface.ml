@@ -6,10 +6,10 @@ open Singleton
 
 (* A strict face is an order-preserving partial map that is surjective and with an endpoint index assigned to each element not mapping to the codomain.  A generalized strict face allows alternative notions of "endpoint". *)
 
-module GSFace (E : Fam) = struct
+module GSFace (E : Fam2) = struct
   type (_, _) sface =
     | Zero : (D.zero, D.zero) sface
-    | End : ('m, 'n) sface * 'g D.G.t * 'l E.t -> ('m, ('n, 'g) D.suc) sface
+    | End : ('m, 'n) sface * 'g D.G.t * ('g, 'l) E.t -> ('m, ('n, 'g) D.suc) sface
     | Mid : ('m, 'n) sface * 'g D.G.t -> (('m, 'g) D.suc, ('n, 'g) D.suc) sface
 
   let rec id_sface : type n. n D.t -> (n, n) sface = function
@@ -36,7 +36,7 @@ module GSFace (E : Fam) = struct
   (* A "residual" of a strict face and an index picks out the image of that index and the strict face with that index and its image (if any) removed.  This is used to compose non-strict faces and operators.  The residual is indexed by the generator of the extracted element, so that callers can see at the type level that it matches the generator they removed from the codomain. *)
 
   type (_, _, _) sface_residual =
-    | Residual_End : ('m, 'n) sface * 'l E.t -> ('m, 'g, 'n) sface_residual
+    | Residual_End : ('m, 'n) sface * ('g, 'l) E.t -> ('m, 'g, 'n) sface_residual
     | Residual_Mid : ('m, 'n) sface * ('m, 'g, 'msuc) D.insert -> ('msuc, 'g, 'n) sface_residual
 
   let rec sface_residual : type m n g npred.
@@ -86,7 +86,7 @@ include GSFace (Endpoints)
 
 (* An optional sface allows "missing" endpoints. *)
 module OptEndpoints = struct
-  type 'l t = 'l Endpoints.t option
+  type ('g, 'l) t = ('g, 'l) Endpoints.t option
 end
 
 module Opt = GSFace (OptEndpoints)
@@ -176,7 +176,7 @@ let rec sface_of_plus : type ml n k nk.
 let rec vertex : type n. n D.t -> (D.zero, n) sface option = function
   | Word Zero -> Some Zero
   | Word (Suc (n, g)) -> (
-      let (Wrap l) = Endpoints.wrapped () in
+      let (Len l) = Endpoints.arity g in
       match Endpoints.len l with
       | N.Nat (Suc _) -> (
           match vertex (Word n) with
@@ -187,9 +187,8 @@ let rec vertex : type n. n D.t -> (D.zero, n) sface option = function
 (* A strict face of a singleton dimension is either the identity or an endpoint. *)
 
 let singleton_sface : type m n l.
-    (m, n) sface -> n is_singleton -> l Endpoints.len -> [ `End of l N.index | `Mid of (m, n) Eq.t ]
-    =
- fun s One l ->
+    (m, n) sface -> (n, l) singleton_len -> [ `End of l N.index | `Mid of (m, n) Eq.t ] =
+ fun s (Singleton_len l) ->
   match s with
   | End (Zero, _, (l', i)) ->
       let Eq = Endpoints.uniq l l' in
@@ -204,16 +203,35 @@ let rec string_of_sface : type n k. ?unicode:bool -> (n, k) sface -> string =
  fun ?(unicode = false) fa ->
   match fa with
   | Zero -> ""
-  | End (fa, _, e) -> Endpoints.to_string ~unicode (Some e) ^ string_of_sface ~unicode fa
-  | Mid (fa, _) -> Endpoints.to_string ~unicode None ^ string_of_sface ~unicode fa
+  | End (fa, _, e) -> Endpoints.to_string ~unicode e ^ string_of_sface ~unicode fa
+  | Mid (fa, g) -> Endpoints.mid_to_string ~unicode g ^ string_of_sface ~unicode fa
 
-let sface_of_string : string -> any_sface option =
+(* A face of a cube is written as a string of digits, one for each direction of the dimension of the cube, starting with its last direction.  Each digit is interpreted according to the arity of its direction (see Endpoints), so the string can only be interpreted once that dimension is known. *)
+let sface_of_string : type n. n D.t -> string -> n sface_of option =
+ fun n str ->
+  let len = String.length str in
+  let rec go : type n. n D.t -> int -> n sface_of option =
+   fun n i ->
+    match n with
+    | Word Zero -> if i = len then Some (SFace_of Zero) else None
+    | Word (Suc (n', g)) -> (
+        if i >= len then None
+        else
+          let (Len l) = Endpoints.arity g in
+          match (Endpoints.of_char l str.[i], go (Word n') (i + 1)) with
+          | Ok (Some e), Some (SFace_of fa) -> Some (SFace_of (End (fa, g, e)))
+          | Ok None, Some (SFace_of fa) -> Some (SFace_of (Mid (fa, g)))
+          | _ -> None) in
+  go n 0
+
+(* Whether a string could denote a face of a cube of some dimension: all its characters are digits that are at most the arity of some direction. *)
+let is_face_string : string -> bool =
  fun str ->
-  let (Wrap l) = Endpoints.wrapped () in
-  String.fold_right
-    (fun x fa ->
-      match (fa, Endpoints.of_char l x) with
-      | None, _ | _, Error _ -> None
-      | Some (Any_sface fa), Ok (Some e) -> Some (Any_sface (End (fa, D.deg, e)))
-      | Some (Any_sface fa), Ok None -> Some (Any_sface (Mid (fa, D.deg))))
-    str (Some (Any_sface Zero))
+  let max_arity =
+    List.fold_left
+      (fun m (Dir.Wrap g) ->
+        let (Len l) = Endpoints.arity g in
+        max m (N.to_int (Endpoints.len l)))
+      (-1) (Dir.all ()) in
+  String.length str > 0
+  && String.for_all (fun c -> c >= '0' && c <= '9' && Char.code c - Char.code '0' <= max_arity) str

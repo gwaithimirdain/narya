@@ -376,10 +376,10 @@ module Ordered = struct
             let (SFace_of fa) =
               match snd k with
               | None -> SFace_of (id_sface dim)
-              | Some (Any_sface fa) -> (
-                  match D.compare (cod_sface fa) dim with
-                  | Neq -> fatal (Invalid_variable_face (dim, fa))
-                  | Eq -> SFace_of fa) in
+              | Some str -> (
+                  match sface_of_string dim str with
+                  | None -> fatal (Invalid_variable_face (dim, str))
+                  | Some fa -> fa) in
             let (Plus kl) = D.plus (dom_sface fb) in
             Found_face (sface_plus_sface fa plusdim kl fb))
     | Left j -> Not_found (j, snd k)
@@ -891,13 +891,20 @@ type (_, _, _) maybe_locked =
       * ('mode, 'm, 'mode Modality.id, 'mode) Modalcell.t
       -> ('mode, 'a, 'b) maybe_locked
 
-let maybe_lock : type mode a b x y.
-    (mode, a, b) t -> mode Modalcell.parametric_locker -> (x, y) deg -> (mode, a, b) maybe_locked =
- fun ctx (Modalcell.Locker (locker, counit)) fa ->
-  if locking fa then
+(* Lock the context, if a degeneracy degenerating some directions is locking. *)
+let maybe_lock_dims : type mode a b d.
+    (mode, a, b) t -> mode Modalcell.parametric_locker -> d D.t -> (mode, a, b) maybe_locked =
+ fun ctx (Modalcell.Locker (locker, counit)) d ->
+  if locking_dims d then
     let (Locked (plus_lock, ctx)) = lock ctx locker in
     Maybe_locked (ctx, plus_lock, counit)
   else Maybe_locked (ctx, plus_no_lock (mode ctx), Modalcell.id2 (mode ctx))
+
+let maybe_lock : type mode a b x y.
+    (mode, a, b) t -> mode Modalcell.parametric_locker -> (x, y) deg -> (mode, a, b) maybe_locked =
+ fun ctx locker fa ->
+  let (Wrap d) = degenerated_dims fa in
+  maybe_lock_dims ctx locker d
 
 let empty mode = Permute { perm = N.perm_id N.zero; level = 0; ctx = Ordered.empty mode }
 

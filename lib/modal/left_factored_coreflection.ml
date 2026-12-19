@@ -12,26 +12,17 @@ open Dim
 
 module DomGen = struct
   let name = "DomType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module CodGen = struct
   let name = "CodType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module DiscGen = struct
   let name = "Disc"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module BoxGen
@@ -47,10 +38,7 @@ struct
 
   (* □ is a right adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -66,10 +54,7 @@ struct
 
   (* △ is not by itself a left adjoint, only the composite ○△ is; and since the transparency of a composite is the minimum of those of its factors, ○△ gets only the transparency of a bare functor. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module CircleGen
@@ -85,10 +70,7 @@ struct
 
   (* ○ is not by itself a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module LeftFactoredCoreflectionCells

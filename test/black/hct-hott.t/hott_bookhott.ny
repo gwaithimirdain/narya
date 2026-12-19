@@ -22,14 +22,14 @@ def Id_eqv (A0 : Type) (A1 : Type) (A2 : Br Type A0 A1) (B0 : Type)
   ≔
   let f0 ≔ e0 .to in
   let g0 ≔ e0 .fro in
-  let ap_g0 ≔ eq.ap B0 A0 g0 in
+  let ap_g0 ≔ eq.cong B0 A0 g0 in
   let fg0 : B0 → B0 ≔ x ↦ f0 (g0 x) in
   let gfg0 : B0 → A0 ≔ x ↦ g0 (f0 (g0 x)) in
   let ε0 ≔ e0 .to_fro in
   let η0 ≔ e0 .fro_to in
   let f1 ≔ e1 .to in
   let g1 ≔ e1 .fro in
-  let ap_g1 ≔ eq.ap B1 A1 g1 in
+  let ap_g1 ≔ eq.cong B1 A1 g1 in
   let fg1 : B1 → B1 ≔ x ↦ f1 (g1 x) in
   let gfg1 : B1 → A1 ≔ x ↦ g1 (f1 (g1 x)) in
   let ε1 ≔ e1 .to_fro in

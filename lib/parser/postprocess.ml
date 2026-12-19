@@ -71,8 +71,8 @@ let process_ident ctx loc parts =
           return (Synth (Var (n, None)))
       | [ x; face ] ->
           let* _, v = Bwv.find_opt (fun y -> y = Some x) ctx in
-          let* fa = sface_of_string face in
-          return (Synth (Var (v, Some fa)))
+          (* The face is interpreted when we know the dimension of the variable. *)
+          if is_face_string face then return (Synth (Var (v, Some face))) else None
       | _ -> None
     with
     | Some tm -> { value = tm; loc }
@@ -86,7 +86,7 @@ let process_ident ctx loc parts =
         | None -> (
             match parts with
             | [ str ] when Option.is_some (deg_of_name str) ->
-                fatal (Missing_argument_of_degeneracy str)
+                fatal (Missing_argument_of_degeneracy (`None, str))
             | _ -> fatal (Unbound_variable (String.concat "." parts, []))))
 
 (* If an identifier doesn't resolve, we check whether the user might have meant to project one or more fields from a shorter identifier, and give them a hint that field projections require spaces. *)
@@ -136,8 +136,8 @@ let rec process : type n lt ls rt rs.
       (* A key operation can only be applied postfix to a synthesizing term, never appear in head position. *)
       fatal (Parse_error "invalid location for key operation")
   | Superscript (Some x, str, _) -> (
-      match deg_of_string str.value with
-      | Some (Any_deg s) ->
+      match deg_spec_of_string str.value with
+      | Some s ->
           let body =
             match x.value with
             | Placeholder _ -> None
@@ -231,7 +231,7 @@ and process_apps_head : type n lt ls rt rs.
     n check located =
  fun ctx tm args ->
   match process_head ctx tm with
-  | `Deg (str, Any_deg s) -> (
+  | `Deg (str, s) -> (
       match args with
       | (Wrap arg, loc) :: args ->
           let arg =
@@ -262,7 +262,7 @@ and process_apps_head : type n lt ls rt rs.
 and process_head : type n lt ls rt rs.
     (string option, n) Bwv.t ->
     (lt, ls, rt, rs) parse located ->
-    [ `Deg of string located * any_deg | `Constr of Constr.t | `Fn of n check located ] =
+    [ `Deg of string located * deg_spec | `Constr of Constr.t | `Fn of n check located ] =
  fun ctx tm ->
   match tm.value with
   | Constr (ident, _) -> `Constr (Constr.intern ident)

@@ -11,36 +11,28 @@ open Dim
    Every composite modality is isomorphic to exactly one normal form: an identity, one of the three generators, or one of the composites △□ or ∇□ (both Type → Type).  This is because the only nontrivial reductions are the two isomorphisms □∇ ≅ id_Disc and □△ ≅ id_Disc, which cancel a □ immediately following (in application order) by a ∇ or a △.  The remaining nonidentity 2-cells between normal forms are the counit △□ ⇒ id, the unit id ⇒ ∇□, their composite △□ ⇒ ∇□, and an induced 2-cell △ ⇒ ∇ (either composite △ ≅ △□∇ ⇒ ∇ or △ ⇒ ∇□△ ≅ ∇). *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val nabla_tangible : bool
   val tri_pellucid : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "local"
   let nabla_tangible = true
   let tri_pellucid = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete local"
   let nabla_tangible = false
   let tri_pellucid = true
 end
 
-module Inconsistent = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Inconsistent () = struct
+  let nonparametric = discrete_dims ()
   let name = "inconsistent local"
   let nabla_tangible = true
   let tri_pellucid = true
@@ -48,18 +40,12 @@ end
 
 module DiscGen (V : Variant) = struct
   let name = "Disc"
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
 module TypeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -76,9 +62,6 @@ struct
 
   (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
   let transparency = if V.tri_pellucid then `Any else `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
@@ -96,9 +79,6 @@ struct
 
   (* □ is a left adjoint. *)
   let transparency = `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
@@ -116,9 +96,6 @@ struct
 
   (* ∇ is a right adjoint, and in the discrete case it isn't even tangible. *)
   let transparency = if V.nabla_tangible then `Singleton else `None
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 

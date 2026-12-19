@@ -9,7 +9,8 @@
 open Dim
 
 let () =
-  Endpoints.set ~arity:2 ~refl_char:'e' ~refl_names:[ "refl"; "Id" ] ~internal:true ~hott:false
+  Dir.set ~hott:`Off
+    [ ({ letter = 'e'; names = [ "refl"; "Id" ]; internal = true; discrete = false }, 2) ]
 
 let dim : int -> D.wrapped =
  fun n ->
@@ -17,7 +18,8 @@ let dim : int -> D.wrapped =
     if n <= 0 then D.Wrap D.zero
     else
       let (D.Wrap m) = go (n - 1) in
-      let (D.Plus p) = D.plus D.one in
+      let (Any one) = Option.get (dim_of_string "e") in
+      let (D.Plus p) = D.plus one in
       D.Wrap (D.plus_out m p) in
   go n
 
