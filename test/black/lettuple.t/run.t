@@ -258,6 +258,11 @@ A component with an invalid label is bound to a failed value, but doesn't take a
    1 | def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, fst ≔ b) ≔ u in a
      ^ record field 'fst' appears more than once in tuple
   
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, fst ≔ b) ≔ u in a
+     ^ record field 'snd' missing in tuple pattern
+  
   [1]
 
   $ narya lettuple.ny -e 'def e (A : Type) (u : A) : A ≔ let (a, b) ≔ u in a'

@@ -223,3 +223,13 @@ must be defined with glue.
      ^ unimplemented: general higher-dimensional types in HOTT: use glue
   
   [1]
+
+Two higher methods can't share a name, even if they lie in different directions.
+
+  $ narya errors.ny -e 'def T : Type ≔ codata [ x .f.e : A | x .f.p : A ]'
+   ￫ error[E1502]
+   ￭ command-line exec string
+   1 | def T : Type ≔ codata [ x .f.e : A | x .f.p : A ]
+     ^ duplicate method in codatatype: f
+  
+  [1]

@@ -360,12 +360,12 @@ and process_vars : type n.
           let pty = process ctx ty in
           let (Processed_tel (tel, ctx, ws)) =
             process_vars (Bwv.snoc ctx name) names None parameters in
-          Processed_tel (Ext (name, modality, pty, tel), ctx, w :: ws)
+          Processed_tel (Ext (locate_opt None name, modality, pty, tel), ctx, w :: ws)
       | None ->
           (* The remaining variables that share the type of the previous one. *)
           let (Processed_tel (tel, ctx, ws)) =
             process_vars (Bwv.snoc ctx name) names None parameters in
-          Processed_tel (Same (name, tel), ctx, w :: ws))
+          Processed_tel (Same (locate_opt None name, tel), ctx, w :: ws))
 
 let get_pattern : type lt1 ls1 rt1 rs1. (lt1, ls1, rt1, rs1) parse located -> Matchpattern.t =
  fun pat ->
