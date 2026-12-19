@@ -2,6 +2,7 @@
 
    Generators are identified by their index, in the order they were generated within each kind, and their identity doesn't depend on their names.  A mode theory gives each generator a default name, and specifies which of them the user can rename, and in what order the renamings are listed (see [slots]).  A [Gennames.t] is a complete assignment of names to the generators: the defaults, overridden by some renamings.  Different sources can use different ones, so the one in force is supplied by the caller through [set_provider]; until a provider is set, or if it has none, the defaults are used. *)
 
+open Bwd
 open Util
 module StringMap = Map.Make (String)
 
@@ -44,9 +45,10 @@ let index_of names =
 let indices_of names =
   let map = ref StringMap.empty in
   Array.iteri
-    (fun i n -> map := StringMap.update n (fun is -> Some (i :: Option.value is ~default:[])) !map)
+    (fun i n ->
+      map := StringMap.update n (fun is -> Some (Snoc (Option.value is ~default:Emp, i))) !map)
     names;
-  StringMap.map List.rev !map
+  StringMap.map Bwd.to_list !map
 
 let is_exactly_one_utf8_char s =
   let len = String.length s in
@@ -68,12 +70,12 @@ let rename_kind kind defaults slots renamings =
 (* The names, among the keys of an index of generators of some kind, that it gives to two generators that couldn't be told apart when resolving a name.  A name is resolved knowing some of the modes at the boundary of the generator, such as its source or its target; each of [modes] gives one of these, as the index of that mode, for a generator by index.  Two generators with the same name conflict if any of these are the same for both. *)
 let conflicting (index : int list StringMap.t) (modes : (int -> int) list) : string list =
   let has_duplicates xs = List.compare_lengths (List.sort_uniq Int.compare xs) xs <> 0 in
-  List.rev
+  Bwd.to_list
     (StringMap.fold
        (fun name is acc ->
-         if List.exists (fun mode -> has_duplicates (List.map mode is)) modes then name :: acc
+         if List.exists (fun mode -> has_duplicates (List.map mode is)) modes then Snoc (acc, name)
          else acc)
-       index [])
+       index Emp)
 
 let build modes modalities cells one_char =
   {
