@@ -541,6 +541,9 @@ These mode theories all have only one mode ``Type``.  We do not list all the gen
    "``reflector``", "``♯ : Type → Type``", "| ``♯♯ ≅ ♯``, ``1 ⇒ ♯``", "yes"
    "``comonad``", "``♭ : Type → Type``", "| ``ε : ♭ ⇒ 1``, ``δ : ♭ ⇒ ♭♭``", "no"
    "``monad``", "``♯ : Type → Type``", "| ``η : 1 ⇒ ♯``, ``μ : ♯♯ ⇒ ♯``", "no"
+   "``comonad with coreflector``", "| ``♭ : Type → Type``
+   | ``□ : Type → Type``", "| ``ε□ : □ ⇒ 1``, ``δ□ : □ ⇒ □□``,
+   | ``♭♭ ≅ ♭``, ``♭ ⇒ 1``", "no"
    "``spatial``", "| ``♭ : Type → Type``
    | ``♯ : Type → Type``", "| ``♭♭ ≅ ♭``, ``♭ ⇒ 1``,
    | ``♯♯ ≅ ♯``, ``1 ⇒ ♯``,
@@ -559,6 +562,7 @@ On the names for these theories that may not be self-explanatory:
 * ``spatial`` type theory was so-called in the paper `Brouwer's fixed-point theorem in real-cohesive homotopy type theory <https://arxiv.org/abs/1509.07584>`_ because its intended models were toposes of spaces, with ``♭`` assigning the discrete topology and ``♯`` the codiscrete one, and ``♭ ⊣ ♯``.
 * ``cospatial`` is the dual of ``spatial``, with ``ʃ ⊣ ♭`` instead.
 * ``crisp`` type theory was so-called in the paper `Internal Universes in Models of Homotopy Type Theory <https://arxiv.org/abs/1801.07664>`_ because its ``♭``-annotated variables (see below) were called "crisp" variables (taken from the previous paper).
+* ``comonad with coreflector`` has both a coreflector ``♭`` and a non-idempotent comonad ``□``, with no relation between them.  Each cell is determined by what it does to the ``□`` strands, so only the cells of ``□`` can be renamed.
 * ``ambiflector`` is a single functor that is both a reflector and a coreflector, adjoint to itself, as used in the paper `Synthetic Spectra via a Monadic and Comonadic Modality <https://arxiv.org/abs/2102.04099>`_.
 
 
