@@ -2,7 +2,7 @@ The coreflector functor mode theory has two modes, each with a coreflector named
 
   $ narya -v cf.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflector functor
+   ￮ options set: modal ≔ coreflector functor
   
    ￫ info[I0000]
    ￮ constant εD defined
@@ -82,7 +82,7 @@ The counits and comultiplications at the two modes also share their names, ε an
 
   $ narya -v keys.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflector functor
+   ￮ options set: modal ≔ coreflector functor
   
    ￫ info[I0000]
    ￮ constant ○ defined
@@ -158,7 +158,7 @@ In a left factored coreflection, all three generators have different sources and
 
   $ narya -v lfcx.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ left factored coreflection (modalities ≔ x x ○)
+   ￮ options set: modal ≔ left factored coreflection (modalities ≔ x x ○)
   
    ￫ info[I0000]
    ￮ constant counit defined

@@ -4,10 +4,7 @@ open Dim
 
 module TestmodeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 (* We don't need to generate any modalities; the identity automatically exists. *)

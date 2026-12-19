@@ -24,35 +24,26 @@ open Dim
    such cell) respectively. *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "comonad"
   let locker = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete comonad"
   let locker = true
 end
 
 module TestmodeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -65,9 +56,6 @@ module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := Testmod
 
   (* ♭ is a right adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 

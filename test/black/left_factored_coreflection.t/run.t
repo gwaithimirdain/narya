@@ -3,7 +3,7 @@ normalization, and the negative □ operator using the sinister modality ○△.
 
   $ narya -v lfc.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ left factored coreflection
+   ￮ options set: modal ≔ left factored coreflection
   
    ￫ info[I0000]
    ￮ constant counit defined
@@ -112,16 +112,13 @@ The modes and modalities can be renamed.
 
   $ narya -v cost.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ left factored coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
+   ￮ options set: modal ≔ left factored coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
   
    ￫ info[I0000]
    ￮ constant D.prod defined
   
    ￫ info[I0002]
    ￮ notation «_ × _» defined
-  
-   ￫ info[I0000]
-   ￮ constant eq defined
   
    ￫ info[I0000]
    ￮ constant funext defined
@@ -150,61 +147,57 @@ The modes and modalities can be renamed.
    ￫ info[I0000]
    ￮ constant U defined
   
-   ￫ hint[H0403]
-   ￭ $TESTCASE_ROOT/cost.ny
-   54 | | □. g, x ↦ □. [ ϕ. c ↦ g (ϕ. (c, △. x)) ]]
-      ^ match encountered outside case tree, wrapping in implicit let-binding
-  
    ￫ info[I0000]
    ￮ constant conj defined
   
    ￫ info[I0000]
-   ￮ constant □apply defined
-  
-   ￫ hint[H0403]
-   ￭ $TESTCASE_ROOT/cost.ny
-   62 |   ≔ f ↦ □. [ ϕ. (c, △. x) ↦ □apply (ϕ ℂ) (ϕ A) (f x) (ϕ. c) ]
-      ^ match encountered outside case tree, wrapping in implicit let-binding
-  
-   ￫ info[I0000]
    ￮ constant coconj defined
-  
-   ￫ hint[H0403]
-   ￭ $TESTCASE_ROOT/cost.ny
-   68 |   ≔ match f [ □. g ↦ □. (u ⤇ match u.0 [ ϕ. (_, △. _) ↦ ap g u.2 ]) ]
-      ^ match encountered outside case tree, wrapping in implicit let-binding
   
    ￫ info[I0000]
    ￮ constant conj_of_coconj defined
   
    ￫ hint[H0403]
    ￭ $TESTCASE_ROOT/cost.ny
-   77 |        match f x
-   78 |            return fx ↦
-   79 |                   eq (U A) fx (f x)
-   80 |                   → Id (U A) (conj X A (coconj X A f) x) fx [
-   81 |        | □. u ↦ p ↦
-   82 |            □.
-   83 |              (c ⤇
-   84 |               match c.0 [
-   85 |               | ϕ. c0 ↦
-   86 |                 {` Now we resolve the equality convoy, substituting [□. u] for [f x] on the other side as well. `}
-   87 |                 match (p :ϕ△| _)
-   88 |                     return r r2 ↦
-   89 |                            Id (ϕ A) (□apply (ϕ ℂ) (ϕ A) r (ϕ. c0)) (u c.1) [
-   90 |                 | rfl. ↦ ap u c.2]])] rfl.)
+   62 |       (x ↦ (□ ≔ u ⤇ match u.0 [ ϕ. c0 ↦ ap ((f x :ϕ△| _) .□) u.2 ]))
       ^ match encountered outside case tree, wrapping in implicit let-binding
   
-   ￫ hint[H0403]
-   ￭ $TESTCASE_ROOT/cost.ny
-   84 |               match c.0 [
-   85 |               | ϕ. c0 ↦
-   86 |                 {` Now we resolve the equality convoy, substituting [□. u] for [f x] on the other side as well. `}
-   87 |                 match (p :ϕ△| _)
-   88 |                     return r r2 ↦
-   89 |                            Id (ϕ A) (□apply (ϕ ℂ) (ϕ A) r (ϕ. c0)) (u c.1) [
-   90 |                 | rfl. ↦ ap u c.2]])] rfl.)
-      ^ match encountered outside case tree, wrapping in implicit let-binding
+   ￫ info[I0000]
+   ￮ constant coconj_of_conj defined
+  
+
+  $ narya -v cost2.ny
+   ￫ info[I0100]
+   ￮ options set: modal ≔ left factored coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
+  
+   ￫ info[I0000]
+   ￮ constant funext defined
+  
+   ￫ info[I0000]
+   ￮ constant ϕ defined
+  
+   ￫ info[I0001]
+   ￮ axiom ℂ assumed
+  
+   ￫ info[I0000]
+   ￮ constant lollipop defined
+  
+   ￫ info[I0002]
+   ￮ notation «_ ⊸ _» defined
+  
+   ￫ info[I0000]
+   ￮ constant F defined
+  
+   ￫ info[I0000]
+   ￮ constant U defined
+  
+   ￫ info[I0000]
+   ￮ constant conj defined
+  
+   ￫ info[I0000]
+   ￮ constant coconj defined
+  
+   ￫ info[I0000]
+   ￮ constant conj_of_coconj defined
   
    ￫ info[I0000]
    ￮ constant coconj_of_conj defined

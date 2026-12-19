@@ -5,10 +5,7 @@ open Dim
 
 module TestmodeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module ReflectorGen (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -21,10 +18,7 @@ module ReflectorGen (Testmode : Mode.Generated with module G := TestmodeGen) = s
 
   (* ♯ is a right adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 (* Dual to CoreflectorCells: ♯ is an idempotent monad (a reflector) rather than an idempotent comonad, so it has a unit id ⇒ ♯ and a multiplication ♯∘♯ ⇒ ♯, rather than a counit ♯ ⇒ id and a comultiplication ♯ ⇒ ♯∘♯.  Consequently a 2-cell m ⇒ n exists between two words in ♯ exactly when n is "at least as long as" m: from nothing you can only reach a nonempty word (via the unit, never the reverse), while between any two nonempty words there is always a (unique, since ♯ is idempotent) cell in either direction. *)

@@ -1,6 +1,6 @@
   $ narya -v gwpt.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ gwpt
+   ￮ options set: modal ≔ gwpt
   
    ￫ info[I0000]
    ￮ constant counit defined

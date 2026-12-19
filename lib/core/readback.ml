@@ -715,6 +715,21 @@ and readback_at_type : type mode a z s.
                 (pktm, ptm, pty, fun res -> Term.Act (energy, res, deg_of_perm p, (`Other, `Other)))
           in
           let m = cod_left_ins ins in
+          (* The names of the fields that come after a field that disappears at this dimension.  An unlabeled component for one of them is read back as labeled, since the display omits the disappeared field, so the component couldn't be assigned to its field by position. *)
+          let after_disappeared =
+            snd
+              (Bwd.fold_left
+                 (fun (seen, acc)
+                      (CodatafieldAbwd.Entry
+                         (type i)
+                         ((fld, Codatafield (_, Adjunction { left; _ }, _, _)) :
+                           i Field.t * (i, mode * a * D.zero * n * _) Codatafield.t)) ->
+                   let acc = if seen then Field.to_string fld :: acc else acc in
+                   let (Has_filter left_filter) = Modality.filter left m in
+                   (seen || Option.is_none (Modality.filter_is_trivial m left_filter), acc))
+                 (false, []) codata_fields) in
+          let relabel fld l =
+            if List.mem (Field.to_string fld) after_disappeared then `Labeled else l in
           let codata_fields =
             Bwd.filter
               (fun (CodatafieldAbwd.Entry
@@ -755,7 +770,7 @@ and readback_at_type : type mode a z s.
                             (tyof_field left xu tyu fld (ins_zero evaldim)) in
                         let l =
                           match sf with
-                          | Lower (_, _, l) -> l
+                          | Lower (_, _, l) -> relabel fld l
                           | _ -> `Labeled in
                         Entry (fld, Lower (adj, plus_lock, rtm, l))
                     (* Higher field *)
@@ -850,7 +865,7 @@ and readback_at_type : type mode a z s.
                               readback_eval status lctx (field left sxu fld fldins)
                                 (tyof_field left xu tyu fld fldins) in
                             Term.StructfieldAbwd.Entry
-                              (fld, Term.Structfield.Lower (adj, plus_lock, rtm, l)))
+                              (fld, Term.Structfield.Lower (adj, plus_lock, rtm, relabel fld l)))
                           codata_fields in
                       wrap (Struct { eta = Eta; dim; fields; energy })
                   (* If the term is not a struct and the record type is not transparent/translucent, we pass off to synthesizing readback. *)
@@ -1352,7 +1367,7 @@ and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a
     = function
   | Emp mode -> Emp mode
   | Snoc (rest, ({ bindings; modality = _; vis; vars } as entry), af) -> (
-      (* The top binding is only needed for field variables and display hints, and might be missing (see Value.Binding). *)
+      (* The top binding is only needed for field variables, and might be missing (see Value.Binding). *)
       let top = lazy (Binding.value (CubeOf.find_top bindings)) in
       let (Readback_entry (plus_lock, lctx, bindings)) = readback_entry rest entry af in
       let rest = readback_ordered_ctx rest in
@@ -1370,12 +1385,10 @@ and readback_ordered_ctx : type mode a b. (mode, a, b) Ctx.Ordered.t -> (mode, a
               fields in
           let vis = Vis { dim; plusdim; names; hasfields; fields; fplus } in
           Ext (rest, { plus_lock; bindings; vis; vars }, af)
-      | Invis ->
-          (* Invisible variables are anonymous, but we can still record display hints from their types, since after readback the types are terms and the hints can no longer be computed on demand.  Since this only affects display, if anything goes wrong computing the type we just skip the hints (though internal errors are still reported). *)
-          let hints =
-            Reporter.discard_errors ~fallback:(fun () -> no_hints) @@ fun () ->
-            View.hints_of_ty (Lazy.force (Lazy.force top).ty) in
-          Ext (rest, { plus_lock; bindings; vis = Invis { hints }; vars }, af))
+      | Invis { name } ->
+          (* Invisible variables are anonymous unless named, but we can still record display hints from their types, since after readback the types are terms and the hints can no longer be computed on demand (see Ctx.invis_hints).  Their top face might be missing, as in the cube of new variables that a split binds for the boundary of its discriminee (see Check.split_boundary_ctx). *)
+          let hints = Ctx.invis_hints name entry.bindings in
+          Ext (rest, { plus_lock; bindings; vis = Invis { hints; name }; vars }, af))
   | Lock (ctx, lock) -> Lock (readback_ordered_ctx ctx, lock)
   | Weaken (ctx, code) -> Weaken (readback_ordered_ctx ctx, code)
 

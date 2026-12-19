@@ -92,7 +92,7 @@
    ￮ constant inv defined
   
    ￫ info[I0000]
-   ￮ constant ap defined
+   ￮ constant cong defined
   
    ￫ info[I0000]
    ￮ constant ap_ap defined
@@ -149,7 +149,7 @@
    ￮ constant nat_toid defined
   
    ￫ info[I0000]
-   ￮ constant ap defined
+   ￮ constant cong defined
   
    ￫ info[I0000]
    ￮ constant act02 defined
@@ -352,7 +352,7 @@
    ￭ $TESTCASE_ROOT/fibrant_types.ny
    278 |       ([ zero. ⤇ rfl.
    279 |        | suc. m ⤇
-   280 |            eq.ap (Br ℕ m.0 m.1) (Br ℕ (suc. m.0) (suc. m.1)) (x ↦ suc. x)
+   280 |            eq.cong (Br ℕ m.0 m.1) (Br ℕ (suc. m.0) (suc. m.1)) (x ↦ suc. x)
    281 |              (id_ℕ_iso m.0 m.1 .to (id_ℕ_iso m.0 m.1 .fro m.2)) m.2
    282 |              (id_ℕ_iso m.0 m.1 .to_fro m.2)])
        ^ match encountered outside case tree, wrapping in implicit let-binding
@@ -538,7 +538,7 @@
    ￮ constant is11_Id defined
   
    ￫ info[I0000]
-   ￮ constant isBisim defined
+   ￮ constant isBisim𝕗 defined
   
    ￫ info[I0000]
    ￮ constant bisim_of_11 defined

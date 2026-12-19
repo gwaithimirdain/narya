@@ -267,7 +267,7 @@ Now in the hole we have ``x :▱○| X``, annotated by the composite modality ``
    def lax (X :▱○| AType) (u : ▱ (○ X)) : ▱○ X ≔ match u [
    | par. y ↦ match (y :▱| _) [ circ. x ↦ parcirc. x ]]
 
-In general, the correct window modality for a match cannot be deduced automatically, and must be supplied by the user with an annotation of this sort.  However, there is one case in which a window modality is inferred automatically: if the term being matched against is a free variable with a modal annotation on it, then it obviously needs *some* window modality, and the obvious choice is the same one as its annotation.  This is the case in the example of ``lax`` above, so we actually *can* also write
+In general, the correct window modality for a match cannot be deduced automatically, and must be supplied by the user with an annotation of this sort.  However, there is one case in which a window modality is inferred automatically: if the term being matched against is a free variable with a modal annotation on it, and no window modality is supplied explicitly, then the window defaults to the variable's annotation modality.  This is the case in the example of ``lax`` above, so we actually *can* also write
 
 .. code-block:: none
 
@@ -370,13 +370,21 @@ Similarly, when defining an element of a modal codatatype by comatching, the val
    def box (A :□| Type) (a :□| A) : □ A ≔ [
    | .unbox ↦ a ]
 
-When *projecting* a modal field from an element of a modal datatype, however, the element is typechecked in a context locked by the *left* adjoint.  Unfortunately, Narya can't infer this modality from the field name, because the same field name could be used by many different codatatypes with different modal annotations: the only way to find the correct codatatype is to synthesize a type for the element being projected, but that can't be done until we already have the modality to lock the context to synthesize it in!  Therefore, the element being projected must be explicitly annotated with that left adjoint modality, mirroring the self variable in the codata definition.
+When *projecting* a modal field from an element of a modal datatype, however, the element is typechecked in a context locked by the *left* adjoint.  Unfortunately, Narya can't infer this modality from the field name, because the same field name could be used by many different codatatypes with different modal annotations: the only way to find the correct codatatype is to synthesize a type for the element being projected, but that can't be done until we already have the modality to lock the context to synthesize it in!  Therefore, in general the element being projected must be explicitly annotated with that left adjoint modality, mirroring the self variable in the codata definition.
 
 .. code-block:: none
 
    def unbox (A :△□| Type) (u :△| □ A) : A ≔ (u :△| _) .unbox
 
 Once again, you can also write ``(u :△| □ A) .unbox`` if desired.
+
+However, if the element being projected is a variable or a constant (possibly with keys applied), Narya can find its type without synthesizing it under a lock, so in this case the annotation can be omitted and is inferred from the field:
+
+.. code-block:: none
+
+   def unbox (A :△□| Type) (u :△| □ A) : A ≔ u .unbox
+
+The inferred annotation is used exactly as if you had written it, so for instance the variable must still be usable behind a lock by the left adjoint (with a unique key, if necessary).
 
 A record with modal fields also admits :ref:`Matching against tuple patterns`.  In this case the new free variables in a tuple match corresponding to modal fields are annotated by the right adjoint of the field's adjunction, composed with any window modality.
 
@@ -434,7 +442,7 @@ Unlike in the non-modal case, the type ``A`` cannot be omitted entirely, because
 
 Recursive let-bindings can not currently be modal.
 
-However, :ref:`Let-binding tuple patterns` can have a modality.  If in addition the record type has :ref:`modal fields<Modal records and codata>`, the variable for such a field is bound, like the corresponding component of a tuple, behind a lock by the right adjoint of the field's adjunction: its modality is that of the let-binding composed with that right adjoint, and its value is the projection of ``M`` with the left adjoint, such as ``(M :♭| _) .fld``.  Also as for a tuple, a modal field that disappears at the dimension of ``M`` must be omitted from the pattern.
+However, :ref:`Let-binding tuple patterns` can have a modality.  If in addition the record type has :ref:`modal fields<Modal records and codata>`, the variable for such a field is bound, like the corresponding component of a tuple, behind a lock by the right adjoint of the field's adjunction: its modality is that of the let-binding composed with that right adjoint, and its value is the projection of ``M`` with the left adjoint, such as ``(M :♭| _) .fld``.
 
 
 Modal binding notations

@@ -1,6 +1,6 @@
   $ narya -v local.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ local
+   ￮ options set: modal ≔ local
   
    ￫ info[I0000]
    ￮ constant counit defined

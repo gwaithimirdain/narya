@@ -11,32 +11,23 @@ open Dim
    The discrete variant makes ♮ nonparametric.  There is no parametric locker (♮ does not become usable to strip external parametricity, unlike the discrete variants of some other mode theories), and -external is not allowed with it. *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "ambiflector"
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete ambiflector"
 end
 
 module TestmodeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module AmbGen (V : Variant) (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -49,9 +40,6 @@ module AmbGen (V : Variant) (Testmode : Mode.Generated with module G := Testmode
 
   (* ♮ is adjoint to itself, hence a left adjoint. *)
   let transparency = `Nonrecursive
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 

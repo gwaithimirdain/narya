@@ -59,11 +59,14 @@ let rec pbij_of_int_strings : type e.
           | None -> None)
       | Some _ -> .
       | None -> None)
-  | `Str str :: strs when str = Endpoints.refl_string () -> (
-      match pbij_of_int_strings e strs with
-      | Some (Pbij_of (Pbij (ins, shuf))) -> Some (Pbij_of (Pbij (ins, Left (D.deg, shuf))))
+  | `Str str :: strs -> (
+      (* A letter denotes a remaining dimension of the direction it names. *)
+      match if String.length str = 1 then Dir.of_letter str.[0] else None with
+      | Some (Wrap g) -> (
+          match pbij_of_int_strings e strs with
+          | Some (Pbij_of (Pbij (ins, shuf))) -> Some (Pbij_of (Pbij (ins, Left (g, shuf))))
+          | None -> None)
       | None -> None)
-  | `Str _ :: _ -> None
 
 let pbij_of_strings : type e. e D.t -> string list -> e pbij_of option =
  fun e strs ->
@@ -79,7 +82,7 @@ let rec int_strings_of_pbij : type n i r. (n, i, r) pbij -> [ `Int of int | `Str
  fun (Pbij (ins, shuf)) ->
   match shuf with
   | Zero -> []
-  | Left (_, shuf) -> `Str (Endpoints.refl_string ()) :: int_strings_of_pbij (Pbij (ins, shuf))
+  | Left (g, shuf) -> `Str (String.make 1 (Dir.letter g)) :: int_strings_of_pbij (Pbij (ins, shuf))
   | Right (_, shuf) ->
       let (Suc (ins, _, ix)) = ins in
       let x = D.int_of_insert ix + 1 in
@@ -115,7 +118,7 @@ type (_, _, _) singleton_pbij =
   | Right : ('a, 'apred, 'i) insertion -> ('a, 'i, D.zero) singleton_pbij
 
 let singleton_pbij : type a i r. (a, i, r) pbij -> i is_singleton -> (a, i, r) singleton_pbij =
- fun p One ->
+ fun p (One _) ->
   match p with
   | Pbij (_, Left (_, Zero)) -> Left
   | Pbij (ins, Right (_, Zero)) -> Right ins

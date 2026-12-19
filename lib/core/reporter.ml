@@ -66,6 +66,14 @@ let string_of_dim0 dim =
   let str = string_of_dim dim in
   if str = "" then "0" else str
 
+let pp_needed_dim got ppf = function
+  | Needed_dim needed ->
+      Format.fprintf ppf "%s does not factor through %s" (string_of_dim0 got)
+        (string_of_dim0 needed)
+  | Needed_count n ->
+      Format.fprintf ppf "%s has fewer than %d direction%s" (string_of_dim0 got) n
+        (if n = 1 then "" else "s")
+
 let record_or_codata : type s et. (s, et) eta -> string = function
   | Eta -> "record"
   | Noeta -> "codata"
@@ -144,7 +152,7 @@ module Code = struct
     | Invalid_field_in_tuple : t
     | Duplicate_field_in_tuple : string -> t
     | Tuple_pattern_at_nonrecord : printable -> t
-    | Missing_field_in_tuple_pattern : string * string list -> t
+    | Missing_field_in_tuple_pattern : string -> t
     | Extra_field_in_tuple_pattern : string option -> t
     | Duplicate_method_in_codata : 'i Field.t -> t
     | Lower_and_higher_methods_in_codata : string -> t
@@ -200,9 +208,15 @@ module Code = struct
     | Undefined_constant : printable -> t
     | Undefined_metavariable : printable -> t
     | Nonsynthesizing : string -> t
-    | Low_dimensional_argument_of_degeneracy : { name : string; needed : 'a D.t; got : 'b D.t } -> t
-    | Low_dimensional_type_of_degeneracy : { name : string; needed : 'a D.t; got : 'b D.t } -> t
-    | Missing_argument_of_degeneracy : string -> t
+    | Low_dimensional_argument_of_degeneracy : {
+        name : string;
+        needed : needed_dim;
+        got : 'b D.t;
+      }
+        -> t
+    | Low_dimensional_type_of_degeneracy : { name : string; needed : needed_dim; got : 'b D.t } -> t
+    (* Either there is no argument at all, or it is a placeholder that can't be determined from the type being checked against. *)
+    | Missing_argument_of_degeneracy : [ `None | `Placeholder ] * string -> t
     | Applying_nonfunction_nontype : printable * printable -> t
     | Unexpected_implicitness : [ `Implicit | `Explicit ] * string * string -> t
     | Insufficient_dimension : { needed : 'a D.t; got : 'b D.t; which : string } -> t
@@ -250,7 +264,7 @@ module Code = struct
     | Non_mode_synthesizing : string -> t
     | Invalid_mode_theory : string -> t
     | Nonparametric_mode_degeneracy : string * 'a Mode.t -> t
-    | Invalid_variable_face : 'a D.t * ('n, 'm) sface -> t
+    | Invalid_variable_face : 'a D.t * string -> t
     | Anomaly : string -> t
     | No_such_level : printable -> t
     (* Raised by Names.lookup when an anonymous self-variable of a record being displayed with field-variable syntax is used directly rather than through a field; caught by the unparser to fall back to self-variable syntax.  A Bug because it should always be caught. *)
@@ -303,8 +317,12 @@ module Code = struct
         -> t
     (* A modal field whose modality is nonparametric "disappears" at a dimension it filters nontrivially: it cannot be projected there, nor supplied in a tuple/comatch at that dimension. *)
     | Modal_field_filtered_away : string * ('dom, 'mu, 'cod) Modality.t -> t
-    | Extra_filtered_field_in_tuple : 'i Field.t * ('dom, 'mu, 'cod) Modality.t -> t
-    | Missing_face_of_filtered_field : string * string * ('dom, 'mu, 'cod) Modality.t -> t
+    (* A component supplied for a field that is filtered away, either labeled with its name or unlabeled and assigned to it by position (in which case it should have been a dot "."). *)
+    | Extra_filtered_field_in_tuple :
+        [ `Labeled | `Unlabeled ] * 'i Field.t * ('dom, 'mu, 'cod) Modality.t
+        -> t
+    (* A dot "." component of a tuple, comatch, or tuple pattern assigned to a field that is not filtered away. *)
+    | Dot_for_existing_field : string -> t
     | Hole : string * printable -> t
     | No_open_holes : t
     | Open_holes : int -> t
@@ -341,7 +359,8 @@ module Code = struct
     | Option_not_at_start : t
     | Options_fixed_by_undone : string list -> t
     | Option_clause_conflict : t
-    | Discrete_direction : char * char option -> t
+    | Discrete_direction : char * [ `Hott | `Undeclared ] -> t
+    | Flags_require_parametric : string list -> t
     | No_such_hole : int -> t
     | Invalid_split : [ `Term | `Goal ] * string -> t
     | Forbidden_interactive_command : string -> t
@@ -508,7 +527,7 @@ module Code = struct
     | Wrong_locking_modality _ -> Error
     | Modal_field_filtered_away _ -> Error
     | Extra_filtered_field_in_tuple _ -> Error
-    | Missing_face_of_filtered_field _ -> Error
+    | Dot_for_existing_field _ -> Error
     | Hole _ -> Info
     | No_open_holes -> Info
     | Open_holes _ -> Warning
@@ -545,6 +564,7 @@ module Code = struct
     | Options_fixed_by_undone _ -> Error
     | Option_clause_conflict -> Error
     | Discrete_direction _ -> Error
+    | Flags_require_parametric _ -> Error
     | No_such_hole _ -> Error
     | Invalid_split _ -> Error
     | Hole_solved _ -> Info
@@ -719,7 +739,7 @@ module Code = struct
     | Wrong_locking_modality _ -> "E1712"
     | Modal_field_filtered_away _ -> "E1713"
     | Extra_filtered_field_in_tuple _ -> "E1714"
-    | Missing_face_of_filtered_field _ -> "E1717"
+    | Dot_for_existing_field _ -> "E1718"
     | Invalid_mode_theory _ -> "E1710"
     | Intangible_modality _ -> "E1709"
     | Nontransparent_window_modality _ -> "E1715"
@@ -761,6 +781,7 @@ module Code = struct
     | Discrete_direction _ -> "E2325"
     | Inherited_options _ -> "E2326"
     | Options_fixed_by_undone _ -> "E2327"
+    | Flags_require_parametric _ -> "E2328"
     (* chdir *)
     | Directory_changed _ -> "I2310"
     (* echo *)
@@ -802,19 +823,20 @@ module Code = struct
 
   let debug_printing = true
 
-  (* Describe a complete set of type theory options in the syntax of an "option" command, except that higher observational type theory, which is specified by the absence of a "parametric" setting, is named explicitly.  The mode theory is always shown, even when it's the default trivial one. *)
+  (* Describe a complete set of type theory options in the syntax of an "option" command.  The mode theory is always shown, even when it's the default trivial one. *)
   let show_options (opts : Options.t) =
     let paren_list xs = if xs = [] then "" else " (" ^ String.concat ", " xs ^ ")" in
     let parametric =
-      if opts.hott then "higher observational type theory"
-      else
-        Printf.sprintf "parametric %c%s ≔ %d%s" opts.refl_char (paren_list opts.refl_names)
-          opts.arity
-          (if opts.internal then "" else " (external)") in
+      List.map
+        (fun (d : Options.direction) ->
+          Printf.sprintf "parametric %c%s ≔ %d%s" d.letter (paren_list d.names) d.arity
+            (if d.internal then "" else " (external)"))
+        opts.directions in
     (* A discrete variant of a mode theory is selected by a "discrete" clause on its base theory. *)
+    let letters cs = String.concat " " (List.map (String.make 1) cs) in
     let theory, discrete =
       match Option.bind (Theories.find opts.theory) (fun e -> e.discrete_of) with
-      | Some base -> (base, [ Printf.sprintf "discrete ≔ %c" opts.refl_char ])
+      | Some base -> (base, [ Printf.sprintf "discrete ≔ %s" (letters opts.discrete) ])
       | None -> (opts.theory, []) in
     let names label xs = if xs = [] then [] else [ label ^ " ≔ " ^ String.concat " " xs ] in
     let clauses =
@@ -825,7 +847,9 @@ module Code = struct
       @ List.map
           (fun (m, t) -> Printf.sprintf "transparent %s ≔ %s" m (Modality.string_of_transparency t))
           opts.transparencies in
-    Printf.sprintf "%s, modal ≔ %s%s" parametric (Theories.to_string theory) (paren_list clauses)
+    String.concat ", "
+      (parametric
+      @ [ Printf.sprintf "modal ≔ %s%s" (Theories.to_string theory) (paren_list clauses) ])
 
   let rec default_text (err : t) : text =
     (* We notice printing errors that occur while formatting this message, and later report them as part of the message. *)
@@ -849,8 +873,7 @@ module Code = struct
       | Invalid_degeneracy str ->
           if str = "" then text "missing degeneracy" else textf "invalid degeneracy: %s" str
       | Invalid_variable_face (k, fa) ->
-          textf "invalid face: variable of dimension %s has no face '%s'" (string_of_dim0 k)
-            (string_of_sface fa)
+          textf "invalid face: variable of dimension %s has no face '%s'" (string_of_dim0 k) fa
       | No_relative_precedence (n1, n2) ->
           textf
             "notations \"%s\" and \"%s\" have no relative precedence or associativity; they can only be combined with parentheses"
@@ -921,14 +944,7 @@ module Code = struct
       | Tuple_pattern_at_nonrecord ty ->
           textf "@[<hv 0>matching tuple pattern against non-record type@;<1 2>%a@]" pp_printed
             (print ty)
-      | Missing_field_in_tuple_pattern (f, []) ->
-          textf "record field '%s' missing in tuple pattern" f
-      | Missing_field_in_tuple_pattern (f, filtered) ->
-          (* The record type has modally filtered fields, which disappear at the top face of a higher-dimensional tuple match but must still be included in its pattern. *)
-          textf
-            "@[<hv 0>record field '%s' missing in tuple pattern;@ a higher-dimensional tuple match must include all fields, even modally filtered ones (here %s)@]"
-            f
-            (String.concat ", " (List.map (fun g -> "'" ^ g ^ "'") filtered))
+      | Missing_field_in_tuple_pattern f -> textf "record field '%s' missing in tuple pattern" f
       | Extra_field_in_tuple_pattern f -> (
           match f with
           | Some f -> textf "field '%s' in tuple pattern doesn't occur in record type" f
@@ -1052,14 +1068,16 @@ module Code = struct
       | Undefined_metavariable v -> textf "undefined metavariable: %a" pp_printed (print v)
       | Nonsynthesizing pos -> textf "non-synthesizing term in synthesizing position (%s)" pos
       | Low_dimensional_argument_of_degeneracy { name; needed; got } ->
-          textf
-            "@[<hv 0>insufficient dimension for argument of degeneracy '%s':@  %s does not factor through %s@]"
-            name (string_of_dim0 got) (string_of_dim0 needed)
+          textf "@[<hv 0>insufficient dimension for argument of degeneracy '%s':@  %a@]" name
+            (pp_needed_dim got) needed
       | Low_dimensional_type_of_degeneracy { name; needed; got } ->
-          textf
-            "@[<hv 0>insufficient dimension for expected type of degeneracy '%s':@  %s does not factor through %s@]"
-            name (string_of_dim0 got) (string_of_dim0 needed)
-      | Missing_argument_of_degeneracy deg -> textf "missing argument for degeneracy %s" deg
+          textf "@[<hv 0>insufficient dimension for expected type of degeneracy '%s':@  %a@]" name
+            (pp_needed_dim got) needed
+      | Missing_argument_of_degeneracy (`None, deg) ->
+          textf "missing argument for degeneracy %s" deg
+      | Missing_argument_of_degeneracy (`Placeholder, deg) ->
+          textf "argument of degeneracy %s can't be omitted: it can't be determined from the type"
+            deg
       | Applying_nonfunction_nontype (tm, ty) ->
           textf
             "@[<hv 0>attempt to apply/instantiate@;<1 2>%a@ of type@;<1 2>%a@ which is not a function-type or universe@]"
@@ -1201,7 +1219,7 @@ module Code = struct
                 field (Modality.to_string expected) (Modality.to_string got)
           | Some expected, None ->
               textf
-                "field %s is modal with left adjoint %s, so projecting it requires a locking annotation such as (_ : %s | _) .%s"
+                "field %s is modal with left adjoint %s, so projecting it from a term other than a variable or constant requires a locking annotation such as (_ : %s | _) .%s"
                 field (Modality.to_string expected) (Modality.to_string expected) field
           | None, Some got ->
               textf "field %s is not modal, but was projected with locking modality %s" field
@@ -1210,13 +1228,16 @@ module Code = struct
       | Modal_field_filtered_away (field, m) ->
           textf "field %s does not exist at this dimension: its modality %s is discrete there" field
             (Modality.to_string m)
-      | Missing_face_of_filtered_field (face, field, m) ->
+      | Extra_filtered_field_in_tuple (`Labeled, field, m) ->
           textf
-            "variable %s does not exist: field %s does not exist at its dimension, since its modality %s is discrete there"
-            face field (Modality.to_string m)
-      | Extra_filtered_field_in_tuple (field, m) ->
-          textf "field %s must be omitted at this dimension: its modality %s is discrete there"
+            "field %s must be omitted or given as '.' at this dimension: its modality %s is discrete there"
             (Field.to_string field) (Modality.to_string m)
+      | Extra_filtered_field_in_tuple (`Unlabeled, field, m) ->
+          textf
+            "unlabeled component assigned to field %s, which doesn't exist at this dimension since its modality %s is discrete there: write '.' in its place, or label the following components"
+            (Field.to_string field) (Modality.to_string m)
+      | Dot_for_existing_field field ->
+          textf "'.' given for field %s, which is not modally filtered away at this dimension" field
       | Anomaly str -> textf "anomaly: %s" str
       | Self_used -> text "uncaught use of self-variable in a field-variable record display"
       | No_such_level i -> textf "@[<hov 2>no level variable@ %a@ in context@]" pp_printed (print i)
@@ -1412,11 +1433,18 @@ module Code = struct
             "the type theory was fixed by commands that have since been undone or that failed,@ and can only be changed by restarting Narya:@ %s"
             (String.concat ", " diffs)
       | Option_clause_conflict -> textf "'option' clause conflict"
-      | Discrete_direction (named, Some declared) ->
-          textf "'discrete' clause names direction %c, but the direction of parametricity is %c"
-            named declared
-      | Discrete_direction (named, None) ->
-          textf "'discrete' clause names direction %c, but there is no 'parametric' setting" named
+      | Discrete_direction (named, `Hott) ->
+          textf
+            "'discrete' clause names direction %c, which is that of higher observational type theory and can't be discrete"
+            named
+      | Discrete_direction (named, `Undeclared) ->
+          textf "'discrete' clause names direction %c, but there is no 'parametric' setting for it"
+            named
+      | Flags_require_parametric [] ->
+          text "-parametric requires -direction, to name the direction of parametricity it adds"
+      | Flags_require_parametric flags ->
+          textf "%s require%s -parametric" (String.concat ", " flags)
+            (if List.length flags = 1 then "s" else "")
       | No_such_hole i -> textf "no open hole numbered %d" i
       | Invalid_split (which, str) ->
           textf "invalid split: %s belongs to a %s"
@@ -1535,10 +1563,18 @@ let struct_at_nonrecord : type s et. (s, et) eta -> printable -> Code.t =
 type dim_err = { make : 'a 'b. needed:'a D.t -> got:'b D.t -> Code.t }
 
 let low_dim_arg_err (name : string) : dim_err =
-  { make = (fun ~needed ~got -> Low_dimensional_argument_of_degeneracy { name; needed; got }) }
+  {
+    make =
+      (fun ~needed ~got ->
+        Low_dimensional_argument_of_degeneracy { name; needed = Needed_dim needed; got });
+  }
 
 let low_dim_ty_err (name : string) : dim_err =
-  { make = (fun ~needed ~got -> Low_dimensional_type_of_degeneracy { name; needed; got }) }
+  {
+    make =
+      (fun ~needed ~got ->
+        Low_dimensional_type_of_degeneracy { name; needed = Needed_dim needed; got });
+  }
 
 let anomaly_dim_err str : dim_err =
   {

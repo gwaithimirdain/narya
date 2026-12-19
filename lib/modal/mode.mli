@@ -20,6 +20,9 @@ val nonparametric : 'a t -> D.wrapped
 (* Whether a degeneracy is allowed to act at a given mode: none of the directions it degenerates may lie in the mode's nonparametric directions. *)
 val allows_deg : 'a t -> ('m, 'n) deg -> bool
 
+(* The same, given the directions degenerated. *)
+val allows_dims : 'a t -> 'd D.t -> bool
+
 module Mode : sig
   type nonrec 'a t = 'a t
 end
@@ -31,9 +34,7 @@ module type Generator = sig
   val name : string
 
   (* Which directions this mode forbids parametricity in *)
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
 end
 
 module type Generated = sig

@@ -27,10 +27,7 @@ open Dim
 
 module TestmodeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module SharpGen (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -43,10 +40,7 @@ module SharpGen (Testmode : Mode.Generated with module G := TestmodeGen) = struc
 
   (* ♯ is a right adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module MonadCells

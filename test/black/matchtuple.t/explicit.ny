@@ -30,7 +30,7 @@ def higher (A B : Type) (P : prod A B → Type)
   (u2 : Id (prod A B) u0 u1)
   : Id P u2 (ind0 A B P f u0) (ind0 A B P f u1)
   ≔ match u2 return v ↦ Id P v (ind0 A B P f u0) (ind0 A B P f u1) [
-| (a, b) ⤇ refl f a.2 b.2]
+| (a, b) ↦ refl f a b]
 
 def higher_tuple (A B : Type) (P : prod A B → Type)
   (f : (a : A) (b : B) → P (a, b)) (a0 a1 : A) (a2 : Id A a0 a1)
@@ -46,7 +46,7 @@ def higher_app (A B : Type) (P : prod A B → Type)
   : Id P (g2 (refl t)) (ind0 A B P f (g0 t)) (ind0 A B P f (g1 t))
   ≔ match g2 (refl t)
         return v ↦ Id P v (ind0 A B P f (g0 t)) (ind0 A B P f (g1 t)) [
-| (a, b) ⤇ refl f a.2 b.2]
+| (a, b) ↦ refl f a b]
 
 {` A square. `}
 def swp (A B : Type) : prod A B → prod B A ≔ u ↦ (u .snd, u .fst)
@@ -59,7 +59,7 @@ def sqswap (A B : Type)
           return _ ↦
                  Id (Id (prod B A)) (refl (swp A B) u.02)
                    (refl (swp A B) u.12) (refl (swp A B) u.20)
-                   (refl (swp A B) u.21) [ (a, b) ⤇ (b.22, a.22) ]
+                   (refl (swp A B) u.21) [ (a, b) ↦ (b, a) ]
 
 def sqswap_eta (A B : Type)
   : Id

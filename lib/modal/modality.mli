@@ -24,9 +24,8 @@ module type Generator = sig
   (* The default transparency of this generator.  It may depend on other options, such as whether parametricity is internal, so a mode theory should only compute it once those are set, i.e. when the theory is installed. *)
   val transparency : transparency
 
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  (* Which directions this generator forbids parametricity in *)
+  val nonparametric : D.wrapped
 end
 
 module type Generated = sig

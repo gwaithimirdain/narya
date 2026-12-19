@@ -12,18 +12,12 @@ open Dim
 
 module DomGen = struct
   let name = "DomType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module CodGen = struct
   let name = "CodType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 (* The coreflector at a mode. *)
@@ -42,10 +36,7 @@ struct
 
   (* ♭ is a coreflector, hence a right adjoint, so it preserves no more than the structure of a single-constructor datatype. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module CircleGen
@@ -61,10 +52,7 @@ struct
 
   (* ○ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module CoreflectorFunctorCells

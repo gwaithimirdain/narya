@@ -117,7 +117,7 @@ Modal let-binding of tuple patterns
 
   $ narya -v modal.ny -e 'about swap'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -131,7 +131,7 @@ Modal let-binding of tuple patterns
 
   $ narya -v modalholes.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -258,6 +258,11 @@ A component with an invalid label is bound to a failed value, but doesn't take a
    1 | def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, fst ≔ b) ≔ u in a
      ^ record field 'fst' appears more than once in tuple
   
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, fst ≔ b) ≔ u in a
+     ^ record field 'snd' missing in tuple pattern
+  
   [1]
 
   $ narya lettuple.ny -e 'def e (A : Type) (u : A) : A ≔ let (a, b) ≔ u in a'
@@ -303,7 +308,7 @@ Modal fields
 
   $ narya -v modalfields.ny -e 'about first' -e 'about join'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -341,7 +346,7 @@ Modal fields
 
   $ narya -v modalfieldholes.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -392,22 +397,62 @@ A modal field that disappears at the dimension of the value must be omitted
    ￫ error[E1714]
    ￭ command-line exec string
    1 | def t : Br N (r0 .snd) (r1 .snd) ≔ let (fst ≔ p, q) ≔ r2 in q
-     ^ field fst must be omitted at this dimension: its modality ♭ is discrete there
+     ^ field fst must be omitted or given as '.' at this dimension: its modality ♭ is discrete there
   
   [1]
 
-Unlabeled components skip such a field, and naming it explicitly makes only that component fail.
+Unlabeled components don't skip such a field: one assigned to it by position must be a dot, which can also label it.  A later unlabeled component is displayed with its label.
 
-  $ narya discretefields.ny -e 'def t : Br N (r0 .snd) (r1 .snd) ≔ let (_ ≔ q) ≔ r2 in q' -e 'echo t'
+  $ narya discretefields.ny -e 'def t : Br N (r0 .snd) (r1 .snd) ≔ let (., q) ≔ r2 in q' -e 'echo t' -e 'def t2 : Br N (r0 .snd) (r1 .snd) ≔ let (fst ≔ ., q) ≔ r2 in q' -e 'echo t2' -e 'def t3 (u : Br R r0 r1) : Br N (r0 .snd) (r1 .snd) ≔ let (., q) ≔ u in q' -e 'about t3'
   r2 .snd
     : N⁽ᵖ⁾ (r0 .snd) (r1 .snd)
   
+  r2 .snd
+    : N⁽ᵖ⁾ (r0 .snd) (r1 .snd)
+  
+  u ↦ let (snd ≔ q) ≔ u in q
+    : (u : R⁽ᵖ⁾ r0 r1) → N⁽ᵖ⁾ (r0 .snd) (r1 .snd)
+  
+
+  $ narya discretefields.ny -e 'def t : Br N (r0 .snd) (r1 .snd) ≔ let (_ ≔ q) ≔ r2 in q'
+   ￫ error[E1714]
+   ￭ command-line exec string
+   1 | def t : Br N (r0 .snd) (r1 .snd) ≔ let (_ ≔ q) ≔ r2 in q
+     ^ unlabeled component assigned to field fst, which doesn't exist at this dimension since its modality ♭ is discrete there: write '.' in its place, or label the following components
+  
+  [1]
+A dot can't be given for a field that doesn't disappear, or for a nonexistent field.
+
+  $ narya discretefields.ny -e 'def t : Br N (r0 .snd) (r1 .snd) ≔ let (., .) ≔ r2 in r2 .snd'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def t : Br N (r0 .snd) (r1 .snd) ≔ let (., .) ≔ r2 in r2 .snd
+     ^ '.' given for field snd, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya discretefields.ny -e 'def t : N ≔ let (., q) ≔ r0 in q'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def t : N ≔ let (., q) ≔ r0 in q
+     ^ '.' given for field fst, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya discretefields.ny -e 'def t : Br N (r0 .snd) (r1 .snd) ≔ let (., q, .) ≔ r2 in q'
+   ￫ error[E0908]
+   ￭ command-line exec string
+   1 | def t : Br N (r0 .snd) (r1 .snd) ≔ let (., q, .) ≔ r2 in q
+     ^ too many un-labeled fields in tuple pattern
+  
+  [1]
+
 
   $ narya discretefields.ny -e 'def t : N ≔ let (fst ≔ p, q) ≔ r2 in q'
    ￫ error[E1714]
    ￭ command-line exec string
    1 | def t : N ≔ let (fst ≔ p, q) ≔ r2 in q
-     ^ field fst must be omitted at this dimension: its modality ♭ is discrete there
+     ^ field fst must be omitted or given as '.' at this dimension: its modality ♭ is discrete there
   
    ￫ error[E0401]
    ￭ command-line exec string
