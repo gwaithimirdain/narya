@@ -110,28 +110,28 @@ def abliftl
 echo sym G₂ g₀ g₁ .trr
 def ggtrr
   : Id (B₂ b₀ b₁) (sym G₂ g₀ g₁ .trr a₂)
-      (Rb₂ .id a₀ b₀ r₀ a₁ b₁ r₁ .trr a₂)
+      (Rb₂ .ide a₀ b₀ r₀ a₁ b₁ r₁ .trr a₂)
   ≔ refl _
 
 echo sym G₂ g₀ g₁ .trl
 def ggtrl
   : Id (A₂ a₀ a₁) (sym G₂ g₀ g₁ .trl b₂)
-      (Rb₂ .id a₀ b₀ r₀ a₁ b₁ r₁ .trl b₂)
+      (Rb₂ .ide a₀ b₀ r₀ a₁ b₁ r₁ .trl b₂)
   ≔ refl _
 
 echo sym G₂ g₀ g₁ .liftr
 def ggliftr
   : Id
       (sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ a₂
-         (Rb₂ .id a₀ b₀ r₀ a₁ b₁ r₁ .trr a₂)) (sym G₂ g₀ g₁ .liftr a₂)
-      (sym (_ ≔ Rb₂ .id a₀ b₀ r₀ a₁ b₁ r₁ .liftr a₂))
+         (Rb₂ .ide a₀ b₀ r₀ a₁ b₁ r₁ .trr a₂)) (sym G₂ g₀ g₁ .liftr a₂)
+      (sym (_ ≔ Rb₂ .ide a₀ b₀ r₀ a₁ b₁ r₁ .liftr a₂))
   ≔ refl _
 
 echo sym G₂ g₀ g₁ .liftl
 def ggliftl
   : Id
-      (sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ (Rb₂ .id a₀ b₀ r₀ a₁ b₁ r₁ .trl b₂)
+      (sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ (Rb₂ .ide a₀ b₀ r₀ a₁ b₁ r₁ .trl b₂)
          b₂) (sym G₂ g₀ g₁ .liftl b₂)
-      (sym (_ ≔ Rb₂ .id a₀ b₀ r₀ a₁ b₁ r₁ .liftl b₂))
+      (sym (_ ≔ Rb₂ .ide a₀ b₀ r₀ a₁ b₁ r₁ .liftl b₂))
   ≔ refl _
 

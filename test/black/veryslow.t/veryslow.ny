@@ -379,7 +379,7 @@ section is11 ≔
   | .liftr ↦ a ↦ re .contrr a .center .snd
   | .trl ↦ b ↦ re .contrl b .center .fst
   | .liftl ↦ b ↦ re .contrl b .center .snd
-  | .id.e ↦ a0 b0 r0 a1 b1 r1 ↦
+  | .ide.e ↦ a0 b0 r0 a1 b1 r1 ↦
       ⇨bisim (A.2 a0 a1) (B.2 b0 b1) (a2 b2 ↦ (R.2 a2 b2 r0 r1))
         (of_Id A.0 A.1 A.2 B.0 B.1 B.2 R.0 re.0 R.1 re.1 R.2 re.2 a0 a1 b0
            b1 r0 r1)]

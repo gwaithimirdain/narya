@@ -43,6 +43,7 @@ type _ is_suc = Is_suc : 'n D.t * ('n, 'one, 'm) D.plus * 'one is_singleton -> '
 
 val suc_pos : 'n D.pos -> 'n is_suc
 val zero_nonsingleton : D.zero is_singleton -> 'c
+val singleton_dir : 'k is_singleton -> Dir.wrapped
 val discrete_dims : unit -> D.wrapped
 
 type any_dim = Any : 'n D.t -> any_dim
