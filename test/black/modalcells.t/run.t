@@ -56,15 +56,23 @@ and no name may be an invalid identifier.
   
   [1]
 
-No two modalities, and no two modal cells, may share a name.
+Two modal cells can only share a name if they have different horizontal sources.  The counit and comultiplication of a comonad are both at Type.
 
-  $ narya -e 'option modal ≔ adjunction (modalcells ≔ A A) def foo : Type ≔ Type'
+  $ narya -e 'option modal ≔ comonad (modalcells ≔ A A) def foo : Type ≔ Type'
    ￫ error[E2322]
    ￭ command-line exec string
-   1 | option modal ≔ adjunction (modalcells ≔ A A) def foo : Type ≔ Type
-     ^ invalid type theory options: duplicate modal cell name 'A'
+   1 | option modal ≔ comonad (modalcells ≔ A A) def foo : Type ≔ Type
+     ^ invalid type theory options:
+       modal cells named 'A' share a horizontal source
   
   [1]
+
+But the unit and counit of an adjunction are at Disc and Type respectively, so a key is resolved by its mode.
+
+  $ narya -e 'option modal ≔ adjunction (modalcells ≔ A A)' -e 'def □△ (A : Disc) : Disc ≔ data [ □△. (_ :□△| A) ]' -e 'def □△□△ (A : Disc) : Disc ≔ data [ □△□△. (_ :□△□△| A) ]' -e 'def needs_key (A : Disc) (x :□△| A) : □△□△ A ≔ □△□△. (x #A)' -e 'echo needs_key'
+  needs_key
+    : (A : Disc) (x :□△| A) → □△□△ A
+  
 
 A modal cell may not share a name with a modality, since modalities and cells
 are mixed in the parsing of keys.

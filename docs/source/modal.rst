@@ -59,6 +59,8 @@ Each generating modality has a name, which must be a valid identifier but belong
 
    option modal ≔ adjunction (modes ≔ Set Space, modalities ≔ disc pts)
 
+Two generating modalities can have the same name, as long as they have different sources *and* different targets.  For instance, in the ``coreflector functor`` mode theory there are two modes, each of which has a coreflector named ``♭``.  This works because a modality name is always resolved knowing either its source or its target (for instance, in ``(x :♭| A)`` its target is the mode of the surrounding term, while its source is the mode of ``A``), and so a name can always be resolved one generator at a time.  Modes must still have distinct names.
+
 Renaming modes, modalities, and cells only changes how they are written, so it is local to a file or interactive session.  In particular, one file can import another as long as both use the same mode theory with the same transparency overrides (see :ref:`Windowed matches`), even if they give different names to its modes, modalities, and cells.
 
 Composite modalities are named by a space-separated sequence of generators, in "applicative order": if ``μ`` is a modality from mode ``p`` to mode ``q``, and ``ν`` is a modality from mode ``q`` to mode ``r``, then ``ν μ`` is the composite modality from mode ``p`` to mode ``r``.  In addition, if *all* the modalities in a mode theory have single-unicode-character names (as is the case for the default names of most mode theories), then they can be written without spaces in between, for instance ``△□`` in the coreflection theory.
@@ -87,7 +89,7 @@ Modal cells
 
 The 2-cells in the mode theory are also specified by generators.  For instance, in the ``adjunction`` mode theory there are generating cells ``η : 1 ⇒ □△`` and ``ε : △□ ⇒ 1``.  "Horizontal" composites of these 2-cells (that is, composites along 0-cells, i.e. along modes), in applicative order (same order as modality composition) are named by combining them with a dot ``.``, so for instance ``η.η : 1 ⇒ □△□△``.  Horizontal composites with identity cells, a.k.a. "whiskering", are notated by combining generating cells with modality names, so for instance ``□△.η : □△ ⇒ □△□△``.
 
-Accordingly, cell names inhabit the same domain as modality names, and cannot conflict with them; and if all modalities are single characters, cell names cannot be concatenations of modality names.  Each mode theory gives names to all its generators; those that are "important" and can be renamed appear in the :ref:`List of mode theories`, and can be renamed with a ``modalcells`` clause in the ``option modal`` command.
+Accordingly, cell names inhabit the same domain as modality names, and cannot conflict with them; and if all modalities are single characters, cell names cannot be concatenations of modality names.  Two generating cells can have the same name if they have different horizontal sources, since a key is resolved starting from its horizontal source (the mode of the term it is applied to): for instance, in the ``coreflector functor`` mode theory the counits of both coreflectors are named ``ε``.  Each mode theory gives names to all its generators; those that are "important" and can be renamed appear in the :ref:`List of mode theories`, and can be renamed with a ``modalcells`` clause in the ``option modal`` command.
 
 There is no syntax for notating "vertical" composites (composites along 1-cells, i.e. along modalities), because the only place that 2-cell names appear in code is as *key* operations on terms, and keying by a vertical composite is the same as keying by each cell individually.  See :ref:`Keys`.
 
@@ -302,7 +304,7 @@ makes the modality ``○`` in the ``functor`` mode theory preserve non-recursive
 
    option modal ≔ adjunction (transparent △ ≔ any, transparent □ ≔ nonrecursive)
 
-If you also rename the modalities, the ``transparent`` clauses must use the new names.  It is up to you to ensure that the transparencies you choose are justified by the semantics you have in mind.
+If you also rename the modalities, the ``transparent`` clauses must use the new names.  If several generating modalities have the same name, a ``transparent`` clause for that name applies to all of them; to give them different transparencies, rename them to have different names.  It is up to you to ensure that the transparencies you choose are justified by the semantics you have in mind.
 
 The transparency of a composite modality is the smallest transparency of its factors, after first simplifying it according to the isomorphisms in the mode theory.  For instance, in ``spatial`` we have ``♭♯ ≅ ♭``, so ``♭♯`` has the same transparency as ``♭``.  The identity modality can always be a window for any match.
 
@@ -585,6 +587,11 @@ These mode theories have more than one mode, so we list the modes, as well as th
    | ``△ : Disc → DomType``,
    | ``○ : DomType → CodType``", "| ``○△□ ⇒ 1``, ``□○△ ≅ 1``
    | ``○△ ⊣ □``", "yes"
+   "``coreflector functor``", "| ``DomType``,
+   | ``CodType``", "| ``♭ : DomType → DomType``,
+   | ``♭ : CodType → CodType``,
+   | ``○ : DomType → CodType``", "| ``♭♭ ≅ ♭``, ``♭ ⇒ 1`` (at each mode),
+   | ``♭○ ≅ ○♭``", "yes"
    "``local``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``
    | ``∇ : Disc → Type``", "| ``△ ⊣ □ ⊣ ∇``,

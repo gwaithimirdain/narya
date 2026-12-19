@@ -164,20 +164,30 @@ let names_of ?loc (opts : Options.t) =
   | Ok names -> names
   | Error errs -> Reporter.fatal ?loc (Invalid_options errs)
 
-(* A specification of the type theory with the names that it gives to the generators of the mode theory forgotten, these being specific to each source rather than part of the theory, and its transparencies keyed by the names [into] (by default, the default names) of their modalities, so that it can be compared with others whatever names they use.  It must be given the names that the specification gives, as computed by [names_of]. *)
+(* The transparencies given by a specification, keyed by the indices of the generating modalities, given the names that the specification gives.  A transparency given for a name applies to all the generating modalities with that name. *)
+let transparencies_by_index (names : Modal.Gennames.t) (opts : Options.t) :
+    (int * Modal.Modality.transparency) list =
+  List.concat_map
+    (fun (m, t) ->
+      match Modal.Modality.gen_indices names m with
+      (* [names_of] has checked that every modality with a transparency exists. *)
+      | [] -> fatal (Anomaly "transparency of nonexistent modality")
+      | is -> List.map (fun i -> (i, t)) is)
+    opts.transparencies
+
+(* A specification of the type theory with the names that it gives to the generators of the mode theory forgotten, these being specific to each source rather than part of the theory, and its transparencies keyed by the names [into] (by default, the default names) of their modalities, so that it can be compared with others whatever names they use.  Since [into] might give the same name to generating modalities that the specification names differently, each transparency is given separately for each generating modality it applies to, qualified by its modes if [into] gives its name to others.  It must be given the names that the specification gives, as computed by [names_of]. *)
 let canonical ?(into = Modal.Gennames.default ()) (names : Modal.Gennames.t) (opts : Options.t) :
     Options.t =
-  let rename m =
-    match Modal.Modality.gen_index names m with
-    | Some i -> into.modalities.(i)
-    (* [names_of] has checked that every modality with a transparency exists. *)
-    | None -> fatal (Anomaly "transparency of nonexistent modality") in
   {
     opts with
     modes = [];
     modalities = [];
     modalcells = [];
-    transparencies = List.sort compare (List.map (fun (m, t) -> (rename m, t)) opts.transparencies);
+    transparencies =
+      List.sort_uniq compare
+        (List.map
+           (fun (i, t) -> (Modal.Modality.qualified_gen_name into i, t))
+           (transparencies_by_index names opts));
   }
 
 (* Actually install a complete set of type theory options, fixing the theory for the rest of the run, and return the names that they give to the generators of the mode theory.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations, the names of the bootstrap, and the names of the generators of the mode theory -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory.  If [check] is given, it is called with the names once they are known, and can reject the options. *)
@@ -206,12 +216,7 @@ let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
         (Invalid_options [ "unknown mode theory '" ^ Options.Theories.to_string opts.theory ^ "'" ]));
   let names = names_of ?loc opts in
   check names;
-  let { transparencies; _ } : Options.t = canonical names opts in
-  Modal.Modality.override_transparencies
-    (List.filter_map
-       (fun (m, t) ->
-         Option.map (fun i -> (i, t)) (Modal.Modality.gen_index (Modal.Gennames.default ()) m))
-       transparencies);
+  Modal.Modality.override_transparencies (transparencies_by_index names opts);
   installed_names := Some names;
   Options.set_installed opts;
   Scope.set_theory_names (install_hott ());

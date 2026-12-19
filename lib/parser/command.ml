@@ -544,10 +544,17 @@ module Parse = struct
   let pattern_typed =
     let* b = parameter (Else "typed binder") in
     (* We record which generators its modality is composed of, under the names in force here. *)
+    let m = process_modality b.modality in
     let slots =
-      match Modality.gen_slots_of_names (process_modality b.modality).value with
+      match Modality.gen_slots_of_names m.value with
       | Ok slots -> slots
-      | Error m -> fatal ?loc:m.loc (Unknown_modality m.value) in
+      | Error (`Not_found m) -> fatal ?loc:m.loc (Unknown_modality m.value)
+      | Error `Noncomposing ->
+          fatal ?loc:m.loc
+            (Noncomposing_modality
+               (String.concat
+                  (if Modality.one_char () then "" else " ")
+                  (List.map (fun (x : string Asai.Range.located) -> x.value) m.value))) in
     (* As for an ordinary variable, we hard code a `Break space after a typed binder. *)
     return (`Var (User.Pattern.Typed (b, slots), `Break))
 
@@ -1526,7 +1533,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
               if List.assoc ty uses <> `Arg then
                 fatal (Invalid_notation_binder (`Typed_type_bound ty)))
         (User.Pattern.slots pattern);
-      (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype. *)
+      (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype.  This also tells us the actual modality of each typed binder, which its name might not determine since several generating modalities can share a name; we collect these in [binder_slots]. *)
+      let binder_slots = ref [] in
       (match key with
       | `Constant c when List.exists User.is_abs val_args ->
           let (Definition { ty; mode; _ }) = Global.find_const c in
@@ -1536,8 +1544,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
             if n >= k then `Enough (Bwd.to_list modalities)
             else
               match shape with
-              | Arg_pi { modality; cod; _ } ->
-                  arity k (n + 1) (Snoc (modalities, modality)) (cod ())
+              | Arg_pi { modality; slots; cod; _ } ->
+                  arity k (n + 1) (Snoc (modalities, (modality, slots))) (cod ())
               | Arg_none -> `Only n
               | Arg_higher -> `Higher in
           (* The modality of each typed binder, which must be that of the corresponding argument. *)
@@ -1565,18 +1573,28 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                     match arity k 0 Emp (dom ()) with
                     | `Enough modalities ->
                         List.iter2
-                          (fun x m ->
+                          (fun x (m, slots) ->
                             match List.assoc_opt x typed_modalities with
                             | Some tm when not (Modality.equal_names_unloc tm m) ->
                                 fatal
                                   (Invalid_notation_binder
                                      (`Arg_modality (x, tm, xs, body, PConstant c, m)))
-                            | _ -> ())
+                            | Some _ -> binder_slots := (x, slots) :: !binder_slots
+                            | None -> ())
                           xs modalities
                     | (`Only _ | `Higher) as found -> fail found));
                 go (cod ()) args in
           go (arg_shape_of_ty ctx (Norm.eval_term (Ctx.env ctx) ty)) val_args
       | _ -> ());
+      let pattern =
+        User.Pattern.map_slots
+          (function
+            | Typed (({ names = Else (var, _); _ } as b), _) as slot -> (
+                match List.assoc_opt var !binder_slots with
+                | Some slots -> Typed (b, [ slots ])
+                | None -> slot)
+            | slot -> slot)
+          pattern in
       let user = User { id = User.Id.make (); name; fixity; pattern; key; val_args } in
       let shadow = Scope.define_notation user ?loc notation_name in
       List.iter

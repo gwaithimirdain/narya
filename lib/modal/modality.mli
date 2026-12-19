@@ -58,7 +58,9 @@ val tangible : ('a, 'm, 'b) t -> bool
 val string_of_transparency : transparency -> string
 val transparency_of_string : string -> transparency option
 val override_transparencies : (int * transparency) list -> unit
-val gen_index : Gennames.t -> string -> int option
+val gen_indices : Gennames.t -> string -> int list
+val qualified_gen_name : Gennames.t -> int -> string
+val conflicting_names : Gennames.t -> string list
 val transparency : ('a, 'm, 'b) t -> transparency
 
 module Cube : (F : Signatures.Fam3) -> sig
@@ -82,25 +84,29 @@ val one_char : unit -> bool
 
 (* *)
 val name : ('a, 'm, 'b) t -> string list
+val gen_slots : ('a, 'm, 'b) t -> int list
 
 val of_name_tgt :
   'a Mode.t ->
   string located list ->
   ( 'a src_wrapped,
-    [ `Not_found of string located | `Wrong_tgt of Mode.wrapped * string located * Mode.wrapped ]
-  )
+    [ `Not_found of string located
+    | `Wrong_tgt of Mode.wrapped list * string located * Mode.wrapped ] )
   result
 
 val of_name_src :
   string located list ->
   'a Mode.t ->
   ( 'a tgt_wrapped,
-    [ `Not_found of string located | `Wrong_src of Mode.wrapped * string located * Mode.wrapped ]
-  )
+    [ `Not_found of string located
+    | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
   result
 
 val to_string : ('a, 'm, 'b) t -> string
-val gen_slots_of_names : string located list -> (int list, string located) result
+
+val gen_slots_of_names :
+  string located list -> (int list list, [ `Not_found of string located | `Noncomposing ]) result
+
 val names_of_gen_slots : int list -> string list
 val split_names : string located list -> string located list
 val split_names_unloc : string list -> string list
@@ -113,7 +119,7 @@ val compare_name :
   ( unit,
     [ `Unequal of 'y src_wrapped
     | `Not_found of string located
-    | `Wrong_tgt of Mode.wrapped * string located * Mode.wrapped ] )
+    | `Wrong_tgt of Mode.wrapped list * string located * Mode.wrapped ] )
   result
 
 type ('x, 'm, 'y, 'a, 'b) filter_dim

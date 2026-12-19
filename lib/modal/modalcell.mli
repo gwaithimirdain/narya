@@ -163,9 +163,10 @@ val of_name :
   'mode Mode.t ->
   string list located ->
   ( 'mode cod2_wrapped,
-    [ `Not_found of string located | `Wrong_src of Mode.wrapped * string located * Mode.wrapped ]
-  )
+    [ `Not_found of string located
+    | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
   Result.t
 
+val conflicting_names : Gennames.t -> string list
 val to_string : ('a, 'm, 'n, 'b) t -> string
 val name : ('a, 'm, 'n, 'b) t -> string list list
