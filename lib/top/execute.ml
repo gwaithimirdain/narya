@@ -32,6 +32,7 @@ let source_digest file =
 
 (* Sets of filenames, used to add each file only once to the transitive imports of a file. *)
 module Filenames = Set.Make (String)
+module Filename_map = Map.Make (String)
 
 (* Normalize a file path, relative to a given directory, to a reduced absolute one, so we can use it as a hashtable key.  Symlinks are not resolved: a file loaded through a symlink is identified by the path of the symlink, has its compiled version stored next to the symlink, and resolves its imports relative to the symlink's directory.  Consistently with this, ".." is reduced lexically, so that "a/c/../b.ny" is the same file as "a/b.ny" even if "a/c" is a symlink. *)
 let normalize_filename cwd filename =
@@ -125,19 +126,23 @@ module Loaded = struct
     | Get_file : FilePath.filename -> (data * Digest.t option) option Effect.t
     | Add_to_scope : Scope.trie -> unit Effect.t
     | Get_scope : Scope.trie Effect.t
+    | Save_files : (unit -> unit) Effect.t
 
   open Effect.Deep
 
   let run f =
     (* All the files that have been loaded so far in this run of the program, along with their export namespaces, file identifiers, files that *they* import transitively, digest of the source that was loaded, and whether they were explicitly invoked on the command line. *)
-    let loaded_files : (FilePath.filename, data * Digest.t option) Hashtbl.t = Hashtbl.create 20 in
+    let loaded_files : (data * Digest.t option) Filename_map.t ref = ref Filename_map.empty in
     (* The complete merged namespace of all the files explicitly given on the command line so far.  Imported into -e and -i.  We compute it lazily because if there is no -e or -i we don't need it.  (And also so that we won't try to read the flags before they're set.)  It starts as the "current" namespace, which should be the top-level one. *)
     let loaded_contents : Scope.trie Lazy.t ref = ref (Lazy.from_val (Scope.get_visible ())) in
     try f () with
     | effect Add_to_files (file, data, digest), k ->
-        Hashtbl.add loaded_files file (data, digest);
+        loaded_files := Filename_map.add file (data, digest) !loaded_files;
         continue k ()
-    | effect Get_file file, k -> continue k (Hashtbl.find_opt loaded_files file)
+    | effect Get_file file, k -> continue k (Filename_map.find_opt file !loaded_files)
+    | effect Save_files, k ->
+        let saved = !loaded_files in
+        continue k (fun () -> loaded_files := saved)
     | effect Add_to_scope trie, k ->
         let old = !loaded_contents in
         loaded_contents := lazy (Scope.Mod.union ~prefix:Emp (Lazy.force old) trie);
@@ -148,6 +153,15 @@ module Loaded = struct
   let add_to_scope trie = Effect.perform (Add_to_scope trie)
   let get_scope () = Effect.perform Get_scope
   let get_file file = Effect.perform (Get_file file)
+
+  (* Run a callback, and if it raises an exception, forget all the files that were loaded during it. *)
+  let forgetting_on_failure f =
+    let restore = Effect.perform Save_files in
+    try f ()
+    with e ->
+      let bt = Printexc.get_raw_backtrace () in
+      restore ();
+      Printexc.raise_with_backtrace e bt
 
   let add_to_files filename trie globals file old_imports explicit digest =
     Effect.perform (Add_to_files (filename, { trie; globals; file; old_imports; explicit }, digest))
@@ -680,9 +694,14 @@ and execute_command cmd =
   if (not (Parser.Command.precedes_theory cmd)) && Versioned.get Options.state = `Open then
     end_option_block None;
   let before = Origin.current () in
-  let result =
+  let execute () =
     try Parser.Command.execute ~action_taken ~get_file ~declare_option cmd
     with Failure str -> fatal (Anomaly ("failure: " ^ str)) in
+  let result =
+    match before with
+    (* An interactive command that fails is undone, so we also forget any files it loaded.  Otherwise, if an "import" failed because of errors in the file, repeating it would find the file already loaded and silently succeed, whereas it should load the file again, reporting any errors that the user hasn't fixed in the meantime.  In a file or string, by contrast, we go on after a failed import with whatever names it did define, so a file with errors stays loaded, and its errors are reported only once however many times it's imported. *)
+    | Instant _ -> Loaded.forgetting_on_failure execute
+    | Top | File _ -> execute () in
   (* A query that succeeds at the instant where a command closed the option block marks it as closed by a query, since ProofGeneral won't tell us if the query is retracted (see Options.state).  We recognize a query by its staying at the same instant. *)
   (match Origin.current () with
   | Instant _ as now
