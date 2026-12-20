@@ -506,3 +506,149 @@ Importing after creating a hole
    ￮ file importhole.ny contains open holes
   
   [1]
+
+If a file has errors, then importing it interactively fails, and importing it again reports the errors again.  The same goes for a file that imports it.
+
+  $ cat >failing.ny <<EOF
+  > axiom A : Type
+  > def f : A := Type
+  > EOF
+  $ cat >imports-failing.ny <<EOF
+  > import "failing"
+  > axiom B : Type
+  > EOF
+  $ cat >retry.ny <<EOF
+  > import "failing"
+  > import "failing"
+  > import "imports-failing"
+  > import "imports-failing"
+  > echo A
+  > EOF
+  $ narya -fake-interact retry.ny
+   ￫ info[I0003]
+   ￮ loading file: $TESTCASE_ROOT/failing.ny
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/failing.ny
+   2 | def f : A := Type
+     ^ term synthesized type
+         Type
+       but is being checked against type
+         A
+       unequal head terms:
+         Type
+       does not equal
+         A
+  
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/failing.ny (source)
+  
+   ￫ info[I0003]
+   ￮ loading file: $TESTCASE_ROOT/failing.ny
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/failing.ny
+   2 | def f : A := Type
+     ^ term synthesized type
+         Type
+       but is being checked against type
+         A
+       unequal head terms:
+         Type
+       does not equal
+         A
+  
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/failing.ny (source)
+  
+   ￫ info[I0003]
+   ￮ loading file: $TESTCASE_ROOT/imports-failing.ny
+  
+   ￫ info[I0003]
+   ￮ loading file: $TESTCASE_ROOT/failing.ny
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/failing.ny
+   2 | def f : A := Type
+     ^ term synthesized type
+         Type
+       but is being checked against type
+         A
+       unequal head terms:
+         Type
+       does not equal
+         A
+  
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/failing.ny (source)
+  
+   ￫ info[I0001]
+   ￮ axiom B assumed
+  
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/imports-failing.ny (source)
+  
+   ￫ info[I0003]
+   ￮ loading file: $TESTCASE_ROOT/imports-failing.ny
+  
+   ￫ info[I0003]
+   ￮ loading file: $TESTCASE_ROOT/failing.ny
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/failing.ny
+   2 | def f : A := Type
+     ^ term synthesized type
+         Type
+       but is being checked against type
+         A
+       unequal head terms:
+         Type
+       does not equal
+         A
+  
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/failing.ny (source)
+  
+   ￫ info[I0001]
+   ￮ axiom B assumed
+  
+   ￫ info[I0004]
+   ￮ file loaded: $TESTCASE_ROOT/imports-failing.ny (source)
+  
+   ￫ error[E0300]
+   ￭ retry.ny
+   5 | echo A
+     ^ unbound variable: A
+  
+
+But in a file, which goes on after a failed import, the errors are only reported once.
+
+  $ narya retry.ny
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/failing.ny
+   2 | def f : A := Type
+     ^ term synthesized type
+         Type
+       but is being checked against type
+         A
+       unequal head terms:
+         Type
+       does not equal
+         A
+  
+  A
+    : Type
+  
+  [1]
