@@ -688,3 +688,33 @@ whitespace before it, and in parentheses if necessary."
     (should (equal (narya-parenthesize-term "f ` c\na") "(f ` c\na)"))))
 
 ;;; narya-pg-tests.el ends here
+
+;;; Highlighting errors
+
+(defun narya-pg-test-highlighted ()
+  "Return the highlighted parts of the buffer, as (START . TEXT), in order."
+  (sort (mapcar (lambda (ovl)
+                  (cons (overlay-start ovl)
+                        (buffer-substring-no-properties
+                         (overlay-start ovl) (overlay-end ovl))))
+                (seq-filter #'overlay-buffer narya-error-overlays))
+        (lambda (x y) (< (car x) (car y)))))
+
+(ert-deftest narya-pg-highlight-error ()
+  "An error in a command is highlighted where it occurs."
+  (narya-pg-test-with-buffer
+      "axiom A : Type\n\naxiom a : B\n\naxiom b : A\n"
+    (narya-pg-test-process)
+    (should (equal (narya-pg-test-highlighted) '((27 . "B"))))))
+
+(ert-deftest narya-pg-highlight-import-error ()
+  "Errors in an imported file highlight only the \"import\" command.
+They used to highlight whatever was in the current buffer at the same
+distance after that command as the error was from the start of its file."
+  (narya-pg-test-with-buffer
+      "axiom A : Type\n\nimport \"lib\"\n\naxiom b : A\n\naxiom c : A\n\naxiom d : A\n"
+    (with-temp-file (expand-file-name "lib.ny" default-directory)
+      (insert "axiom X : Type\n\naxiom x : Y\n\naxiom z : Z\n"))
+    (narya-pg-test-process)
+    (should (string-match-p "unbound variable: Y" (narya-pg-test-response)))
+    (should (equal (narya-pg-test-highlighted) '((17 . "import \"lib\""))))))
