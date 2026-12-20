@@ -43,14 +43,20 @@ let variables = ref None
 let set_option f =
   cmdline_options := Some (f (Option.value ~default:Options.defaults !cmdline_options))
 
-let set_arity n = set_option (fun o -> { o with arity = n })
-let set_hott b = set_option (fun o -> { o with hott = b })
-let set_internal b = set_option (fun o -> { o with internal = b })
 let set_theory name = set_option (fun o -> { o with theory = name })
 
 let set_names f str =
   let xs = List.filter (fun x -> x <> "") (String.split_on_char ',' str) in
   set_option (fun o -> f o xs)
+
+(* The deprecated command-line flags -parametric, -arity, -direction, -internal, and -external together specify one direction of parametricity, which is added to the options once all the flags have been read (see [cmdline_direction]). *)
+let parametric_flag = ref false
+let arity_flag : int option ref = ref None
+let direction_flag : (char * string list) option ref = ref None
+let internal_flag : bool option ref = ref None
+let set_parametric () = parametric_flag := true
+let set_arity n = arity_flag := Some n
+let set_internal b = internal_flag := Some b
 
 (* Given a string like "r,refl,Id" as in a command-line "-direction" argument, set the direction character and the reflexivity names. *)
 let set_refls str =
@@ -58,7 +64,34 @@ let set_refls str =
   | [] -> raise (Failure "Empty direction names")
   | c :: _ when String.length c <> 1 || c.[0] < 'a' || c.[0] > 'z' ->
       raise (Failure "Direction name must be a single lowercase letter")
-  | c :: names -> set_option (fun o -> { o with refl_char = c.[0]; refl_names = names })
+  | c :: names -> direction_flag := Some (c.[0], names)
+
+(* Add the direction specified by those flags, if any, to the command-line options. *)
+let cmdline_direction () =
+  (* Without -parametric, the flags can only describe the direction of higher observational type theory, as they did when it was the default. *)
+  let flags =
+    List.filter_map
+      (fun (flag, ok) -> if ok then None else Some flag)
+      [
+        ("-arity", Option.fold ~none:true ~some:(fun n -> n = 2) !arity_flag);
+        ( "-direction",
+          Option.fold ~none:true
+            ~some:(fun (c, names) -> c = Options.hott_letter && names = Options.hott_names)
+            !direction_flag );
+        ("-external", Option.value ~default:true !internal_flag);
+      ] in
+  match (!parametric_flag, !direction_flag) with
+  | false, _ -> if flags <> [] then fatal (Flags_require_parametric flags)
+  | true, None -> fatal (Flags_require_parametric [])
+  | true, Some (letter, names) ->
+      set_option (fun o ->
+          Options.add_direction o
+            {
+              letter;
+              names;
+              arity = Option.value ~default:2 !arity_flag;
+              internal = Option.value ~default:true !internal_flag;
+            })
 
 (* This exception is raised when a fatal error occurs in loading the non-interactive inputs.  The caller should catch it and perform an appropriate kind of "exit".  *)
 exception Exit
@@ -123,6 +156,8 @@ let run_top ?use_ansi ?onechar_ops ?digit_vars ?ascii_symbols ?(interactive = tr
           (Deprecated
              (Printf.sprintf "type theory command line flags (%s); use 'option' commands"
                 (String.concat " " (Bwd.to_list flags)))));
+    cmdline_direction ();
+    cmdline_options := Option.map Options.complete !cmdline_options;
     (* The argument of -variables must be a nonempty comma-separated list of valid variable names. *)
     match !variables with
     | Some str ->

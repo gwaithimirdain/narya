@@ -10,8 +10,9 @@ Here is a listing of the files in this directory, as of May 5, 2024, with brief 
 
 ## Basic properties of dimensions
 
-* [D](d.ml): Repackage type-level naturals as dimensions.
-* [Endpoints](endpoints.ml): Dynamically control the arity of cubes.
+* [Dir](dir.ml): The directions of parametricity, which generate the dimensions: the static one of higher observational type theory, and those declared by the user, each with its own arity and other data.
+* [D](d.ml): Dimensions, as words in the directions.
+* [Endpoints](endpoints.ml): The endpoints of each direction, according to its arity.
 * [Arith](arith.ml): Arithmetic properties of dimensions like factorization and cancellation.
 
 ## Cubical operators

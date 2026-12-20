@@ -4,7 +4,7 @@ open Sface
 
 type (_, _) fwsface =
   | Zero : (nil, nil) fwsface
-  | End : 'g D.G.t * 'l Endpoints.t * ('m, 'n) fwsface -> ('m, ('g, 'n) cons) fwsface
+  | End : 'g D.G.t * ('g, 'l) Endpoints.t * ('m, 'n) fwsface -> ('m, ('g, 'n) cons) fwsface
   | Mid : 'g D.G.t * ('m, 'n) fwsface -> (('g, 'm) cons, ('g, 'n) cons) fwsface
 
 (* The domain and codomain of a forwards face, as forwards words. *)

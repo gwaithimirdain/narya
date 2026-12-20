@@ -434,7 +434,7 @@ Modal variables and window modalities
 
   $ narya -v modal.ny -e 'about swap' -e "about swap'" -e 'about deep'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant bool defined
@@ -471,7 +471,7 @@ Modal variables and window modalities
 
   $ narya -v modalholes.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -534,7 +534,7 @@ Modal fields
 
   $ narya -v modalfields.ny -e 'about swap' -e 'about join'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -572,7 +572,7 @@ Modal fields
 
   $ narya -v modalfieldholes.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -1281,7 +1281,7 @@ Higher-dimensional splits with window modalities and modal fields
 
   $ narya -v cubemodal.ny -e 'about swap' -e 'about idM' -e 'def holes (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ match u2 [ (a, b) ↦ ? ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant bool defined
@@ -1341,7 +1341,7 @@ Higher-dimensional splits with window modalities and modal fields
 
   $ narya -v cubemodal.ny -e 'def mholes (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (p, q) ↦ ? ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant bool defined
@@ -1390,7 +1390,7 @@ Higher-dimensional splits with window modalities and modal fields
   [1]
   $ narya -v cubemodal.ny -e 'def sw (A B :♭| Type) : (u :♭| prod A B) → prod B A ≔ u ↦ (u .snd, u .fst)' -e 'def flat (A B :♭| Type) : Id ((u :♭| prod A B) → prod B A) (sw A B) (sw A B) ≔ u ⤇ match u.2 [ (a, b) ↦ ? ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant bool defined

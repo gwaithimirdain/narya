@@ -1,40 +1,28 @@
 open Dim
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "functor"
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete functor"
 end
 
 module DomGen (V : Variant) = struct
   let name = "DomType"
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 
 module CodGen = struct
   let name = "CodType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module FunctorGen
@@ -51,9 +39,6 @@ struct
 
   (* ○ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = V.nonparametric
-
   let nonparametric = V.nonparametric
 end
 

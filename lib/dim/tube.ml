@@ -17,7 +17,7 @@ module Tube (F : Fam2) = struct
     | Leaf : 'n D.t -> ('n, D.zero, 'n, 'w, 'b) gt
     | Branch :
         'g D.G.t
-        * 'l Endpoints.len
+        * ('g, 'l) Endpoints.len
         * (('mk, 'w, 'b) C.gt, 'l) Bwv.t
         * ('m, 'k, 'mk, ('g, 'w) cons, 'b) gt
         -> ('m, ('k, 'g) D.suc, ('mk, 'g) D.suc, 'w, 'b) gt
@@ -113,20 +113,15 @@ module Tube (F : Fam2) = struct
 
   (* A tube that instantiates exactly one dimension is equivalently a Bwv of cubes. *)
   let of_cube_bwv : type n k nk b l.
-      n D.t ->
-      k is_singleton ->
-      (n, k, nk) D.plus ->
-      l Endpoints.len ->
-      ((n, b) C.t, l) Bwv.t ->
-      (n, k, nk, b) t =
-   fun n k nk l cubes ->
-    let One, Suc (Zero, g) = (k, nk) in
+      n D.t -> (k, l) singleton_len -> (n, k, nk) D.plus -> ((n, b) C.t, l) Bwv.t -> (n, k, nk, b) t
+      =
+   fun n (Singleton_len l) nk cubes ->
+    let (Suc (Zero, g)) = nk in
     Branch (g, l, cubes, Leaf n)
 
   let to_cube_bwv : type n k nk b l.
-      k is_singleton -> l Endpoints.len -> (n, k, nk, b) t -> ((n, b) C.t, l) Bwv.t =
-   fun k l tube ->
-    let One = k in
+      (k, l) singleton_len -> (n, k, nk, b) t -> ((n, b) C.t, l) Bwv.t =
+   fun (Singleton_len l) tube ->
     let (Branch (_, l', cubes, Leaf _)) = tube in
     let Eq = Endpoints.uniq l l' in
     cubes
@@ -141,10 +136,10 @@ module Tube (F : Fam2) = struct
           ('m, 'k, 'mk, 'w, 'x) gt * ('m, 'k, 'mk, 'w, 'xs) hgt
           -> ('m, 'k, 'mk, 'w, ('x, 'xs) cons) hgt
 
-    type (_, _, _) ends =
+    type (_, _, _, _) ends =
       | Ends :
-          'l Endpoints.len * ('mk, 'w, 'bs, 'hs) C.Heter.hgts * ('hs, 'l) Bwv.Heter.ht
-          -> ('mk, 'w, 'bs) ends
+          ('g, 'l) Endpoints.len * ('mk, 'w, 'bs, 'hs) C.Heter.hgts * ('hs, 'l) Bwv.Heter.ht
+          -> ('g, 'mk, 'w, 'bs) ends
 
     (* We can convert an hgt of (full, uninstantiated) tubes of constant lengths to a vector. *)
     let rec vec_of_hgt : type b k n bs.
@@ -159,12 +154,13 @@ module Tube (F : Fam2) = struct
           x :: xs
 
     let rec ends : type m k mk g w bs.
-        (m, (k, g) D.suc, (mk, g) D.suc, w, bs) hgt -> (mk, w, bs) ends = function
+        g D.G.t -> (m, (k, g) D.suc, (mk, g) D.suc, w, bs) hgt -> (g, mk, w, bs) ends =
+     fun g -> function
       | [] ->
-          let (Wrap l) = Endpoints.wrapped () in
+          let (Len l) = Endpoints.arity g in
           Ends (l, Nil, [])
       | Branch (_, l1, es, _) :: xs ->
-          let (Ends (l2, hs, ess)) = ends xs in
+          let (Ends (l2, hs, ess)) = ends g xs in
           let Eq = Endpoints.uniq l1 l2 in
           Ends (l2, Cons hs, es :: ess)
 
@@ -181,7 +177,7 @@ module Tube (F : Fam2) = struct
 
     let rec branch : type m k mk g w bs hs l.
         g D.G.t ->
-        l Endpoints.len ->
+        (g, l) Endpoints.len ->
         (mk, w, bs, hs) C.Heter.hgts ->
         (hs, l) Bwv.Heter.ht ->
         (m, k, mk, (g, w) cons, bs) hgt ->
@@ -214,7 +210,7 @@ module Tube (F : Fam2) = struct
     match (nk1, trs) with
     | Zero, Leaf n :: _ -> Heter.leaf n cst
     | Suc (nk1', g0), Branch (_, _, _, _) :: _ ->
-        let (Ends (l, hs, ends)) = Heter.ends trs in
+        let (Ends (l, hs, ends)) = Heter.ends g0 trs in
         let mid = Heter.mid trs in
         let (Hgts newhs) = C.Heter.hgts_of_tlist cst in
         let newends =
@@ -299,7 +295,7 @@ module Tube (F : Fam2) = struct
     match nk1 with
     | Zero -> Heter.leaf n bs
     | Suc (nk1', g0) ->
-        let (Wrap l) = Endpoints.wrapped () in
+        let (Len l) = Endpoints.arity g0 in
         let (Hgts newhs) = C.Heter.hgts_of_tlist bs in
         let newends =
           Bwv.pmap

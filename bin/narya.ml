@@ -97,13 +97,13 @@ let speclist =
         (fun n ->
           note_deprecated_flag "-arity";
           set_arity n),
-      "Arity of parametricity (default = 2)" );
+      "Arity of the direction of parametricity added by -parametric (default = 2)" );
     ( "-direction",
       Arg.String
         (fun str ->
           note_deprecated_flag "-direction";
           set_refls str),
-      "Names for parametricity direction and reflexivity (default = e,refl,Id)" );
+      "Letter and reflexivity names of the direction of parametricity added by -parametric" );
     ( "-internal",
       Arg.Unit
         (fun () ->
@@ -120,8 +120,8 @@ let speclist =
       Arg.Unit
         (fun () ->
           note_deprecated_flag "-parametric";
-          set_hott false),
-      "Switch from higher observational type theory (fibrancy) to parametricity" );
+          set_parametric ()),
+      "Add a direction of parametricity, named by -direction" );
     ("-hott", Arg.Set hott_deprecated, "");
     ("-deprecated-discreteness", Arg.Set old_discreteness, "");
     ("-discreteness", Arg.Set old_discreteness, "");
@@ -133,7 +133,7 @@ let speclist =
       Arg.Unit
         (fun () ->
           note_deprecated_flag "-dtt";
-          set_hott false;
+          set_parametric ();
           set_arity 1;
           set_refls "d";
           set_internal false;

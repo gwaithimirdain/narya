@@ -37,11 +37,10 @@ Type theory flags (deprecated)
 
 Narya's type theory admits a number of variations, which are selected with the :ref:`option command<Option>`.  These variations used to be selected with the following command-line flags, which are now deprecated.  They should be changed to use ``option`` commands as follows:
 
-- ``-parametric``: use ``option parametric``.
-- ``-direction X,Y,Z`` and ``-arity N``: use ``option parametric X (Y,Z) ≔ N``.
+- ``-parametric -direction X,Y,Z -arity N``: use ``option parametric X (Y,Z) ≔ N``.  (``-parametric`` requires ``-direction``, while ``-direction``, ``-arity``, and ``-external`` require ``-parametric`` unless they describe the direction ``e`` of :ref:`Higher Observational Type Theory`.)
 - ``-internal`` and ``-external``: suffix ``(internal)`` or ``(external)`` to ``option parametric``.
 - individual mode theory flags such as ``-adjunction``: use ``option modal ≔ adjunction``, etc.
-- discrete mode theory flags such as ``-discrete-adjunction``: use ``option modal ≔ adjunction (discrete ≔ X)`` where ``X`` is the parametricity letter.
+- discrete mode theory flags such as ``-discrete-adjunction``: use ``option modal ≔ adjunction (discrete ≔ X)`` where ``X`` is the letter of a direction of parametricity.
 - ``-modes X,Y,Z``, ``-modalities X,Y,Z``, and ``-modalcells X,Y,Z``: use the ``modes ≔ X,Y,Z``, ``modalities ≔ X,Y,Z``, and ``modalcells ≔ X,Y,Z`` parameters of ``option modal``.
 - ``-dtt``: use ``option dtt``.
 
@@ -69,7 +68,7 @@ Option
    and SETTING
    …
 
-where each ``SETTING`` is one of
+where each ``SETTING`` is one of the following, of which there can be any number of ``parametric`` settings with different letters, but at most one ``modal`` or ``dtt`` setting:
 
 .. code-block:: none
 
@@ -84,7 +83,7 @@ Choose the type theory that Narya implements.  For details, see :ref:`Parametric
    option parametric p (rel, Br) ≔ 2
    and modal ≔ adjunction (discrete ≔ p)
 
-Not all combinations of options are compatible.  The absence of a ``parametric`` setting indicates :ref:`Higher Observational Type Theory`, while the absence of a ``modal`` setting indicates the trivial mode theory.
+Not all combinations of options are compatible.  :ref:`Higher Observational Type Theory`, with its direction ``e`` and the names ``refl``, ``Id``, and ``ap``, is always present, and each ``parametric`` setting adds another direction of parametricity to it (see :ref:`Several directions of parametricity`).  The absence of a ``modal`` setting indicates the trivial mode theory.  The order of the ``parametric`` settings doesn't matter.
 
 There can be only one type theory in a single run of Narya; to change the type theory you must restart it.  Thus, there can be only one option command, which must come at the beginning of a file, before any other commands (although it can be preceded by comments), and :ref:`imported <File imports>` files must contain the same option command.  Currently options are inherited by imported files, but this is deprecated; please update all files to specify their own options explicitly.  (In the future, it may be possible to translate between theories, for instance to import a file from the trivial mode theory to a nontrivial one.)
 

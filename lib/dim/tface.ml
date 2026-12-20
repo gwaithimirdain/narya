@@ -6,7 +6,7 @@ open Sface
 
 type (_, _, _, _) tface =
   | End :
-      ('m, 'nk) sface * ('n, 'k, 'nk) D.plus * 'g D.G.t * 'l Endpoints.t
+      ('m, 'nk) sface * ('n, 'k, 'nk) D.plus * 'g D.G.t * ('g, 'l) Endpoints.t
       -> ('m, 'n, ('k, 'g) D.suc, ('nk, 'g) D.suc) tface
   | Mid :
       ('m, 'n, 'k, 'nk) tface * 'g D.G.t
@@ -92,7 +92,7 @@ let sface_bplus : type m n k nk b mb kb nkb g l.
     (m, nk) sface ->
     (n, k, nk) D.plus ->
     g D.G.t ->
-    l Endpoints.t ->
+    (g, l) Endpoints.t ->
     b D.fwd ->
     (mb, n, kb, nkb) tface =
  fun mb kb nkb f nk g l b -> tface_bplus mb kb nkb (End (f, nk, g, l)) b
@@ -115,7 +115,7 @@ let rec pface_of_sface : type m n. (m, n) sface -> [ `Proper of (m, n) pface | `
 
 let pface_vertex : type n. n D.pos -> (D.zero, n) pface option = function
   | Pos (n, g) -> (
-      let (Wrap l) = Endpoints.wrapped () in
+      let (Len l) = Endpoints.arity g in
       match Endpoints.len l with
       | N.Nat (Suc _) -> (
           match vertex n with
@@ -218,9 +218,8 @@ let pface_of_plus : type m n k nk. (m, n, k, nk) tface -> (m, n, k) pface_of_plu
 (* A tube face with exactly one instantiated dimension can be decomposed into an endpoint and a strict face. *)
 
 let singleton_tface : type m n k nk l.
-    (m, n, k, nk) tface -> k is_singleton -> l Endpoints.len -> (m, n) sface * l N.index =
- fun d k l ->
-  let One = k in
+    (m, n, k, nk) tface -> (k, l) singleton_len -> (m, n) sface * l N.index =
+ fun d (Singleton_len l) ->
   match d with
   | End (s, n0, _, (l', i)) ->
       let Zero = n0 in

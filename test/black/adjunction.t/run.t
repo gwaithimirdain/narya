@@ -1,6 +1,6 @@
   $ narya -v adjunction.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ adjunction
+   ￮ options set: modal ≔ adjunction
   
    ￫ info[I0000]
    ￮ constant counit defined
