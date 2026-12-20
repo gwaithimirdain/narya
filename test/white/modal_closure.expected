@@ -18,6 +18,8 @@ coreflection: 78 cells enumerated
 coreflection: 18 words up to length 8, 78 cells, 0 violations
 left-factored-coreflection: 73 cells enumerated
 left-factored-coreflection: 27 words up to length 8, 73 cells, 0 violations
+coreflector-functor: 1407 cells enumerated
+coreflector-functor: 54 words up to length 8, 1407 cells, 0 violations
 spatial: 48642 cells enumerated
 spatial: 255 words up to length 7, 48642 cells, 0 violations
 cospatial: 48642 cells enumerated

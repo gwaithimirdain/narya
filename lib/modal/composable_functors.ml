@@ -4,26 +4,17 @@ open Dim
 
 module AGen = struct
   let name = "AType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module BGen = struct
   let name = "BType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module CGen = struct
   let name = "CType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module FGen
@@ -39,10 +30,7 @@ struct
 
   (* ○ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module GGen
@@ -58,10 +46,7 @@ struct
 
   (* ▱ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module Composedcell : Modalcell.Theory = struct

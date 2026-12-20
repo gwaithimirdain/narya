@@ -16,6 +16,7 @@ let install = function
   | "coreflector" -> Coreflector.install (module Coreflector.Ordinary : Coreflector.Variant) ()
   | "coreflection" -> Coreflection.install (module Coreflection.Ordinary : Coreflection.Variant) ()
   | "left-factored-coreflection" -> Left_factored_coreflection.install ()
+  | "coreflector-functor" -> Coreflector_functor.install ()
   | "guarded" -> Guarded.install ()
   | "local" -> Local.install (module Local.Ordinary : Local.Variant) ()
   | "tconn" -> Tconn.install (module Tconn.Ordinary : Tconn.Variant) ()
@@ -39,7 +40,7 @@ let () =
   let theory = Sys.argv.(1) in
   let maxlen = int_of_string Sys.argv.(2) in
   (* Some mode theories consult this when they are installed, to decide the transparencies of their modalities.  That doesn't affect their 2-cells. *)
-  Dim.Endpoints.set ~arity:2 ~refl_char:'e' ~refl_names:[] ~internal:true ~hott:false;
+  Dim.Dir.set ~hott:`Off [ ({ letter = 'e'; names = []; internal = true; discrete = false }, 2) ];
   install theory;
   let modes = Mode.all () in
   let gens =
@@ -50,7 +51,8 @@ let () =
             match Modality.of_name_src [ loc g ] m with
             | Ok (Wrap t) -> Some (W t)
             | Error _ -> None)
-          (Array.to_list (Gennames.current ()).modalities))
+          (* Several generators can share a name, but at most one of them has a given source. *)
+          (List.sort_uniq String.compare (Array.to_list (Gennames.current ()).modalities)))
       modes in
   (* All words up to the maximum length, level by level. *)
   let compose (W x) (W g) =

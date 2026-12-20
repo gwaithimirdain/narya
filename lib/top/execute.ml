@@ -164,20 +164,30 @@ let names_of ?loc (opts : Options.t) =
   | Ok names -> names
   | Error errs -> Reporter.fatal ?loc (Invalid_options errs)
 
-(* A specification of the type theory with the names that it gives to the generators of the mode theory forgotten, these being specific to each source rather than part of the theory, and its transparencies keyed by the names [into] (by default, the default names) of their modalities, so that it can be compared with others whatever names they use.  It must be given the names that the specification gives, as computed by [names_of]. *)
+(* The transparencies given by a specification, keyed by the generating modalities, given the names that the specification gives.  A transparency given for a name applies to all the generating modalities with that name. *)
+let gen_transparencies (names : Modal.Gennames.t) (opts : Options.t) :
+    (Modal.Modality.Gen.all_wrapped * Modal.Modality.transparency) list =
+  List.concat_map
+    (fun (m, t) ->
+      match Modal.Modality.Gen.with_name names m with
+      (* [names_of] has checked that every modality with a transparency exists. *)
+      | [] -> fatal (Anomaly "transparency of nonexistent modality")
+      | gs -> List.map (fun g -> (g, t)) gs)
+    opts.transparencies
+
+(* A specification of the type theory with the names that it gives to the generators of the mode theory forgotten, these being specific to each source rather than part of the theory, and its transparencies keyed by the names [into] (by default, the default names) of their modalities, so that it can be compared with others whatever names they use.  Since [into] might give the same name to generating modalities that the specification names differently, each transparency is given separately for each generating modality it applies to, qualified by its modes if [into] gives its name to others.  It must be given the names that the specification gives, as computed by [names_of]. *)
 let canonical ?(into = Modal.Gennames.default ()) (names : Modal.Gennames.t) (opts : Options.t) :
     Options.t =
-  let rename m =
-    match Modal.Modality.gen_index names m with
-    | Some i -> into.modalities.(i)
-    (* [names_of] has checked that every modality with a transparency exists. *)
-    | None -> fatal (Anomaly "transparency of nonexistent modality") in
   {
     opts with
     modes = [];
     modalities = [];
     modalcells = [];
-    transparencies = List.sort compare (List.map (fun (m, t) -> (rename m, t)) opts.transparencies);
+    transparencies =
+      List.sort_uniq compare
+        (List.map
+           (fun (g, t) -> (Modal.Modality.qualified_gen_name into g, t))
+           (gen_transparencies names opts));
   }
 
 (* Actually install a complete set of type theory options, fixing the theory for the rest of the run, and return the names that they give to the generators of the mode theory.  This is called by Execute.fix_source_options, when the first source to end its option block does so.  Everything here is global mutable state rather than an effect handler, precisely because by this point we are already deep inside the handlers that would otherwise have had to wrap it.  The parts of the type theory that a source sees in its scope -- the universe notations, the names of the bootstrap, and the names of the generators of the mode theory -- are instead added to the scope of each source separately, by enter_theory, since sources don't inherit scope from the one that happened to install the theory.  If [check] is given, it is called with the names once they are known, and can reject the options. *)
@@ -185,8 +195,20 @@ let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
   (* Installation can fail with a user error after changing some of the global state, for instance when the user's renamings are invalid, which can only be checked once the mode theory has been generated.  So we undo whatever it changed when it fails, so that in interactive mode the user can correct the options and try again. *)
   Util.Rollback.protect @@ fun () ->
   (* This comes first because installing a mode theory can consult it: whether some of that theory's modalities preserve enough structure to be matched against depends on whether parametricity is internal or external. *)
-  Dim.Endpoints.set ~arity:opts.arity ~refl_char:opts.refl_char ~refl_names:opts.refl_names
-    ~internal:opts.internal ~hott:opts.hott;
+  if !Dim.Dir.bootstrapping then Dim.Dir.set ~hott:`Bootstrap []
+  else
+    Dim.Dir.set ~hott:`On
+      (List.map
+         (fun (d : Options.direction) ->
+           ( ({
+                letter = d.letter;
+                names = d.names;
+                internal = d.internal;
+                discrete = List.mem d.letter opts.discrete;
+              }
+               : Dim.Dir.data),
+             d.arity ))
+         opts.directions);
   (match Options.Theories.find opts.theory with
   | Some e -> e.install ()
   | None ->
@@ -194,15 +216,10 @@ let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
         (Invalid_options [ "unknown mode theory '" ^ Options.Theories.to_string opts.theory ^ "'" ]));
   let names = names_of ?loc opts in
   check names;
-  let { transparencies; _ } : Options.t = canonical names opts in
-  Modal.Modality.override_transparencies
-    (List.filter_map
-       (fun (m, t) ->
-         Option.map (fun i -> (i, t)) (Modal.Modality.gen_index (Modal.Gennames.default ()) m))
-       transparencies);
+  Modal.Modality.override_transparencies (gen_transparencies names opts);
   installed_names := Some names;
   Options.set_installed opts;
-  if opts.hott then Scope.set_theory_names (install_hott ()) else Check.gel_ok := true;
+  Scope.set_theory_names (install_hott ());
   names
 
 (* The options in force, in canonical form, for recording in compiled files. *)

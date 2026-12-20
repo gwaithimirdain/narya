@@ -1,6 +1,6 @@
   $ narya -v ambiflection.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ ambiflection
+   ￮ options set: modal ≔ ambiflection
   
    ￫ info[I0000]
    ￮ constant □△ defined
@@ -113,7 +113,7 @@ The nonparametric ambiflection mode theory currently requires -parametric.
    ￫ error[E2325]
    ￭ command-line exec string
    1 | option modal ≔ ambiflection (discrete ≔ p) echo 1
-     ^ 'discrete' clause names direction p, but there is no 'parametric' setting
+     ^ 'discrete' clause names direction p, but there is no 'parametric' setting for it
   
   [1]
 

@@ -218,7 +218,7 @@ Hole contexts
   
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/holes.ny
-   22 |   match v [ (a, b) ↦ ? ]
+   22 |   match v [ (b, a) ↦ ? ]
       ^ match will not refine the goal or context (discriminee is let-bound);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
@@ -231,9 +231,24 @@ Hole contexts
      A : Type
      B : Type
      u : prod A B
-     v ≔ u : prod A B
+     v ≔ (u .snd, u .fst) : prod B A
+     b : B
+     a : A
+     ----------------------------------------------------------------------
+     A
+  
+   ￫ info[I0000]
+   ￮ constant letvar defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?5:
+     
+     A : Type
+     B : Type
      a : A
      b : B
+     u ≔ (a, b) : prod A B
+     v ≔ (a, b) : prod A B
      ----------------------------------------------------------------------
      B
   
@@ -241,7 +256,7 @@ Hole contexts
    ￮ constant reordered defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?5:
+   ￮ hole ?6:
      
      A : Type
      B : Type
@@ -419,7 +434,7 @@ Modal variables and window modalities
 
   $ narya -v modal.ny -e 'about swap' -e "about swap'" -e 'about deep'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant bool defined
@@ -456,7 +471,7 @@ Modal variables and window modalities
 
   $ narya -v modalholes.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -519,7 +534,7 @@ Modal fields
 
   $ narya -v modalfields.ny -e 'about swap' -e 'about join'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -557,7 +572,7 @@ Modal fields
 
   $ narya -v modalfieldholes.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -627,29 +642,29 @@ Higher-dimensional record types
   
   [1]
 
-A higher-dimensional match against a tuple pattern must use ⤇, since a tuple has no place for the boundary variables that a higher-dimensional ↦ match must name
+A higher-dimensional match against a tuple pattern binds ordinary variables, so it can't use ⤇
 
-  $ narya matchtuple.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id A (u0 .fst) (u1 .fst) ≔ match u2 [ (a2, b2) ↦ a2 ]'
-   ￫ error[E0510]
+  $ narya matchtuple.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ⤇ a ]'
+   ￫ error[E0508]
    ￭ command-line exec string
-   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id A (u0 .fst) (u1 .fst) ≔ match u2 [ (a2, b2) ↦ a2 ]
-     ^ e-dimensional match requires cube abstraction
+   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ⤇ a ]
+     ^ cube abstraction not allowed for zero-dimensional match
   
   [1]
 
-  $ narya matchtuple.ny -e 'def e (A B : Type) : Id ((u : prod A B) → A) (u ↦ u .fst) (u ↦ u .fst) ≔ u ⤇ match u.2 [ (a, b) ↦ a ]'
-   ￫ error[E0510]
+  $ narya matchtuple.ny -e 'def e (A B : Type) : Id ((u : prod A B) → A) (u ↦ u .fst) (u ↦ u .fst) ≔ u ⤇ match u.2 [ (a, b) ⤇ a ]'
+   ￫ error[E0508]
    ￭ command-line exec string
-   1 | def e (A B : Type) : Id ((u : prod A B) → A) (u ↦ u .fst) (u ↦ u .fst) ≔ u ⤇ match u.2 [ (a, b) ↦ a ]
-     ^ e-dimensional match requires cube abstraction
+   1 | def e (A B : Type) : Id ((u : prod A B) → A) (u ↦ u .fst) (u ↦ u .fst) ≔ u ⤇ match u.2 [ (a, b) ⤇ a ]
+     ^ cube abstraction not allowed for zero-dimensional match
   
   [1]
 
-  $ narya matchtuple.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) ≔ match u2 return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a2, b2) ↦ a2 ]'
-   ￫ error[E0510]
+  $ narya matchtuple.ny -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) ≔ match u2 return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a, b) ⤇ a ]'
+   ￫ error[E0508]
    ￭ command-line exec string
-   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) ≔ match u2 return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a2, b2) ↦ a2 ]
-     ^ e-dimensional match requires cube abstraction
+   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) ≔ match u2 return _ ↦ Id A (u0 .fst) (u1 .fst) [ (a, b) ⤇ a ]
+     ^ cube abstraction not allowed for zero-dimensional match
   
   [1]
 
@@ -712,7 +727,7 @@ Explicit motives
   
   A B P f u0 u1 u2 ↦
   match u2 return v ↦ Id P v (ind0 A B P f u0) (ind0 A B P f u1) [
-  | (a, b) ⤇ ap f a.2 b.2]
+  | (a, b) ↦ ap f a b]
     : (A : Type) (B : Type) (P : prod A B → Type)
       (f : (a : A) (b : B) → P (a, b)) (u0 : prod A B) (u1 : prod A B)
       (u2 : prod⁽ᵉ⁾ (Id A) (Id B) u0 u1)
@@ -721,7 +736,7 @@ Explicit motives
   A B P f g0 g1 g2 t ↦
   match g2 (refl t)
       return v ↦ Id P v (ind0 A B P f (g0 t)) (ind0 A B P f (g1 t)) [
-  | (a, b) ⤇ ap f a.2 b.2]
+  | (a, b) ↦ ap f a b]
     : (A : Type) (B : Type) (P : prod A B → Type)
       (f : (a : A) (b : B) → P (a, b)) (g0 : bool → prod A B)
       (g1 : bool → prod A B)
@@ -735,8 +750,7 @@ Explicit motives
   match u.22
       return 𝑥 ↦
              (prod B A)⁽ᵉ⁾⁽ᵉ⁾ (ap (swp A B) u.02) (ap (swp A B) u.12)
-               (ap (swp A B) u.20) (ap (swp A B) u.21) [
-  | (a, b) ⤇ (b.22, a.22)]
+               (ap (swp A B) u.20) (ap (swp A B) u.21) [ (a, b) ↦ (b, a) ]
     : (A : Type) (B : Type)
       → {𝑥₀₀ : prod A B} {𝑥₀₁ : prod A B}
         {𝑥₀₂ : prod⁽ᵉ⁾ (Id A) (Id B) 𝑥₀₀ 𝑥₀₁} {𝑥₁₀ : prod A B}
@@ -753,7 +767,7 @@ Explicit motives
   
   A B P f u0 u1 u2 ↦
   match u2 return v ↦ Id P {u0} {u1} v (ind0 A B P f u0) (ind0 A B P f u1) [
-  | (a, b) ⤇ ap f {u0 .fst} {u1 .fst} a.2 {u0 .snd} {u1 .snd} b.2]
+  | (a, b) ↦ ap f {u0 .fst} {u1 .fst} a {u0 .snd} {u1 .snd} b]
     : (A : Type) (B : Type) (P : prod A B → Type)
       (f : (a : A) (b : B) → P (a, b)) (u0 : prod A B) (u1 : prod A B)
       (u2 : prod⁽ᵉ⁾ {A} {A} (Id A) {B} {B} (Id B) u0 u1)
@@ -762,7 +776,7 @@ Explicit motives
 
 Higher-dimensional splits
 
-  $ narya -v cube.ny -e 'about swap' -e 'about swapcube' -e 'about second' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom v0 : prod A B' -e 'axiom v1 : prod A B' -e 'axiom v2 : Id (prod A B) v0 v1' -e 'echo refl (swap A B) (refl v0) (refl v1) (refl v2) .fst'
+  $ narya -v cube.ny -e 'about swap' -e 'about swapcube' -e 'about second' -e 'about deep' -e 'about deep_cube' -e 'axiom A : Type' -e 'axiom B : Type' -e 'axiom v0 : prod A B' -e 'axiom v1 : prod A B' -e 'axiom v2 : Id (prod A B) v0 v1' -e 'echo refl (swap A B) (refl v0) (refl v1) (refl v2) .fst'
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -790,9 +804,24 @@ Higher-dimensional splits
    ￫ info[I0000]
    ￮ constant second defined
   
+   ￫ info[I0000]
+   ￮ constant swapfaces defined
+  
+   ￫ info[I0000]
+   ￮ constant D defined
+  
+   ￫ info[I0000]
+   ￮ constant sndD defined
+  
+   ￫ info[I0000]
+   ￮ constant deep defined
+  
+   ￫ info[I0000]
+   ￮ constant deep_cube defined
+  
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cube.ny
-   42 |   ≔ match u2 [ (a, b) ⤇ f a.0 a.1 ]
+   65 |   ≔ match u2 [ (a, b) ↦ refl f a a ]
       ^ match will not refine the goal or context (match in synthesizing position);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
@@ -802,21 +831,37 @@ Higher-dimensional splits
    ￫ info[I0000]
    ￮ constant synth_cube_test defined
   
-  A B u0 u1 u2 ↦ match u2 [ (a, b) ⤇ (b.2, a.2) ]
+  A B u0 u1 u2 ↦ match u2 [ (a, b) ↦ (b, a) ]
     : (A : Type) (B : Type) (u0 : prod A B) (u1 : prod A B)
       (u2 : prod⁽ᵉ⁾ (Id A) (Id B) u0 u1)
       → prod⁽ᵉ⁾ (Id B) (Id A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst)
   
-  A B ↦ u ⤇ match u.2 [ (a, b) ⤇ (b.2, a.2) ]
+  A B ↦ u ⤇ match u.2 [ (a, b) ↦ (b, a) ]
     : (A : Type) (B : Type)
       → {u₀ : prod A B} {u₁ : prod A B} (u₂ : prod⁽ᵉ⁾ (Id A) (Id B) u₀ u₁)
         →⁽ᵉ⁾ prod⁽ᵉ⁾ (Id B) (Id A) (u₀ .snd, u₀ .fst) (u₁ .snd, u₁ .fst)
   
   u0 u1 u2 ↦
-  match u2 [ (fst, b) ⤇ match fst.2 [ false. ⤇ b.2 | true. ⤇ b.2 ] ]
+  match u0 [
+  | (fst, snd) ↦ match u1 [
+    | (fst′, snd′) ↦ match u2 [
+      | (fst″, b) ↦ match fst″ [ false. ⤇ b | true. ⤇ b ]]]]
     : (u0 : prod bool bool) (u1 : prod bool bool)
       (u2 : prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ u0 u1)
       → bool⁽ᵉ⁾ (u0 .snd) (u1 .snd)
+  
+  A B d0 d1 d2 ↦
+  match d2 [
+  | c. {𝑥} {𝑦} 𝑧 ↦ match 𝑥 [
+    | (a0, b0) ↦ match 𝑦 [ (a1, b1) ↦ match 𝑧 [ (a, b) ↦ b ] ]]]
+    : (A : Type) (B : Type) (d0 : D A B) (d1 : D A B)
+      (d2 : D⁽ᵉ⁾ (Id A) (Id B) d0 d1)
+      → Id B (sndD A B d0) (sndD A B d1)
+  
+  A B d0 d1 d2 ↦ match d2 [ c. 𝑥 ⤇ match 𝑥.2 [ (a, b) ↦ b ] ]
+    : (A : Type) (B : Type) (d0 : D A B) (d1 : D A B)
+      (d2 : D⁽ᵉ⁾ (Id A) (Id B) d0 d1)
+      → Id B (sndD A B d0) (sndD A B d1)
   
    ￫ info[I0001]
    ￮ axiom A assumed
@@ -855,18 +900,14 @@ Higher-dimensional splits
      
      A : Type
      B : Type
+     u0 : prod A B
+     u1 : prod A B
      Q : (v0 : prod A B) (v1 : prod A B) → prod⁽ᵉ⁾ (Id A) (Id B) v0 v1 → Type
-     a.0 : A
-     a.1 : A
-     a.2 : Id A a.0 a.1
-     b.0 : B
-     b.1 : B
-     b.2 : Id B b.0 b.1
-     u0 ≔ (a.0, b.0) : prod A B
-     u1 ≔ (a.1, b.1) : prod A B
-     u2 ≔ (a.2, b.2) : prod⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) (a.1, b.1)
+     a : Id A (u0 .fst) (u1 .fst)
+     b : Id B (u0 .snd) (u1 .snd)
+     u2 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) u0 u1
      ----------------------------------------------------------------------
-     Q (a.0, b.0) (a.1, b.1) (a.2, b.2)
+     Q u0 u1 (a, b)
   
    ￫ info[I0000]
    ￮ constant cube defined, containing 1 hole
@@ -876,17 +917,19 @@ Higher-dimensional splits
      
      A : Type
      B : A → Type
-     a.0 : A
-     a.1 : A
-     a.2 : Id A a.0 a.1
-     b.0 : B a.0
-     b.1 : B a.1
-     b.2 : Id B a.2 b.0 b.1
-     u.0 ≔ (a.0, b.0) : Σ A B
-     u.1 ≔ (a.1, b.1) : Σ A B
-     u.2 ≔ (a.2, b.2) : Σ⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) (a.1, b.1)
+     u.0 : Σ A B
+     u.1 : Σ A B
+     a : Id A (u.0 .fst) (u.1 .fst)
+     b : Id B a (u.0 .snd) (u.1 .snd)
+     u.2 ≔ (a, b) : Σ⁽ᵉ⁾ (Id A) (Id B) u.0 u.1
      ----------------------------------------------------------------------
-     Σ⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) (a.1, b.1)
+     Σ⁽ᵉ⁾ (Id A) (Id B) u.0 u.1
+  
+   ￫ hint[E1101]
+   ￭ $TESTCASE_ROOT/cubeholes.ny
+   21 |   ≔ match u2 [ (true., b) ↦ ? | (false., b) ↦ ? ]
+      ^ match will not refine the goal or context (index is not a free variable):
+          u0 .fst
   
    ￫ info[I0000]
    ￮ constant nested defined, containing 2 holes
@@ -894,123 +937,124 @@ Higher-dimensional splits
    ￫ info[I3003]
    ￮ hole ?2:
      
+     u0 : prod bool bool
+     u1 : prod bool bool
      Q : (v0 : prod bool bool) (v1 : prod bool bool) →
          prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ v0 v1
          → Type
-     𝑥.0 ≔ true. : bool (not in scope)
-     𝑥.1 ≔ true. : bool (not in scope)
-     𝑥.2 ≔ true. : bool⁽ᵉ⁾ true. true. (not in scope)
-     b.0 : bool
-     b.1 : bool
-     b.2 : bool⁽ᵉ⁾ b.0 b.1
-     u0 ≔ (true., b.0) : prod bool bool
-     u1 ≔ (true., b.1) : prod bool bool
-     u2 ≔ (true., b.2) : prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ (true., b.0) (true., b.1)
+     𝑥 : bool⁽ᵉ⁾ (u0 .fst) (u1 .fst) (not in scope)
+     b : bool⁽ᵉ⁾ (u0 .snd) (u1 .snd)
+     u2 ≔ (𝑥, b) : prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ u0 u1
      ----------------------------------------------------------------------
-     Q (true., b.0) (true., b.1) (true., b.2)
+     Q u0 u1 (𝑥, b)
   
    ￫ info[I3003]
    ￮ hole ?3:
      
+     u0 : prod bool bool
+     u1 : prod bool bool
      Q : (v0 : prod bool bool) (v1 : prod bool bool) →
          prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ v0 v1
          → Type
-     𝑥.0 ≔ false. : bool (not in scope)
-     𝑥.1 ≔ false. : bool (not in scope)
-     𝑥.2 ≔ false. : bool⁽ᵉ⁾ false. false. (not in scope)
-     b.0 : bool
-     b.1 : bool
-     b.2 : bool⁽ᵉ⁾ b.0 b.1
-     u0 ≔ (false., b.0) : prod bool bool
-     u1 ≔ (false., b.1) : prod bool bool
-     u2 ≔ (false., b.2) : prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ (false., b.0) (false., b.1)
+     𝑥 : bool⁽ᵉ⁾ (u0 .fst) (u1 .fst) (not in scope)
+     b : bool⁽ᵉ⁾ (u0 .snd) (u1 .snd)
+     u2 ≔ (𝑥, b) : prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ u0 u1
      ----------------------------------------------------------------------
-     Q (false., b.0) (false., b.1) (false., b.2)
+     Q u0 u1 (𝑥, b)
+  
+   ￫ info[I0000]
+   ￮ constant nested_boundary defined, containing 2 holes
+  
+   ￫ info[I3003]
+   ￮ hole ?4:
+     
+     Q : (v0 : prod bool bool) (v1 : prod bool bool) →
+         prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ v0 v1
+         → Type
+     𝑧 ≔ true. : bool (not in scope)
+     b0 : bool
+     u0 ≔ (true., b0) : prod bool bool
+     𝑦 ≔ true. : bool (not in scope)
+     b1 : bool
+     u1 ≔ (true., b1) : prod bool bool
+     𝑥 ≔ true. : bool⁽ᵉ⁾ true. true. (not in scope)
+     b : bool⁽ᵉ⁾ b0 b1
+     u2 ≔ (true., b) : prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ (true., b0) (true., b1)
+     ----------------------------------------------------------------------
+     Q (true., b0) (true., b1) (true., b)
+  
+   ￫ info[I3003]
+   ￮ hole ?5:
+     
+     Q : (v0 : prod bool bool) (v1 : prod bool bool) →
+         prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ v0 v1
+         → Type
+     𝑧 ≔ false. : bool (not in scope)
+     b0 : bool
+     u0 ≔ (false., b0) : prod bool bool
+     𝑦 ≔ false. : bool (not in scope)
+     b1 : bool
+     u1 ≔ (false., b1) : prod bool bool
+     𝑥 ≔ false. : bool⁽ᵉ⁾ false. false. (not in scope)
+     b : bool⁽ᵉ⁾ b0 b1
+     u2 ≔ (false., b) : prod⁽ᵉ⁾ bool⁽ᵉ⁾ bool⁽ᵉ⁾ (false., b0) (false., b1)
+     ----------------------------------------------------------------------
+     Q (false., b0) (false., b1) (false., b)
   
    ￫ info[I0000]
    ￮ constant boundary defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?4:
+   ￮ hole ?6:
      
      A : Type
      B : Type
      f : bool → prod A B
-     a.0 ≔ f true. .fst : A
-     a.1 : A
-     a.2 : Id A (f true. .fst) a.1
-     b.0 ≔ f true. .snd : B
-     b.1 : B
-     b.2 : Id B (f true. .snd) b.1
-     u1 ≔ (a.1, b.1) : prod A B
-     u2 ≔ (a.2, b.2) : prod⁽ᵉ⁾ (Id A) (Id B) (f true.) (a.1, b.1)
-     Q : prod⁽ᵉ⁾ (Id A) (Id B) (f true.) (a.1, b.1) → Type
+     u1 : prod A B
+     Q : prod⁽ᵉ⁾ (Id A) (Id B) (f true.) u1 → Type
+     a : Id A (f true. .fst) (u1 .fst)
+     b : Id B (f true. .snd) (u1 .snd)
+     u2 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) (f true.) u1
      ----------------------------------------------------------------------
-     Q (a.2, b.2)
-  
-   ￫ hint[E1103]
-   ￭ $TESTCASE_ROOT/cubeholes.ny
-   31 |   ≔ match u2 [ (a, b) ⤇ ? ]
-      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
-        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+     Q (a, b)
   
    ￫ info[I0000]
    ￮ constant cycle defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?5:
+   ￮ hole ?7:
      
      A : Type
      B : Type
      f : prod A B → prod A B
      u0 : prod A B
-     u2 : prod⁽ᵉ⁾ (Id A) (Id B) u0 (f u0)
      Q : prod⁽ᵉ⁾ (Id A) (Id B) u0 (f u0) → Type
-     a.0 ≔ u0 .fst : A
-     a.1 ≔ f u0 .fst : A
-     a.2 : Id A (u0 .fst) (f u0 .fst)
-     b.0 ≔ u0 .snd : B
-     b.1 ≔ f u0 .snd : B
-     b.2 : Id B (u0 .snd) (f u0 .snd)
+     a : Id A (u0 .fst) (f u0 .fst)
+     b : Id B (u0 .snd) (f u0 .snd)
+     u2 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) u0 (f u0)
      ----------------------------------------------------------------------
-     Q u2
-  
-   ￫ hint[E1103]
-   ￭ $TESTCASE_ROOT/cubeholes.ny
-   36 |   ≔ match u2 [ (a, b) ⤇ ? ]
-      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
-        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+     Q (a, b)
   
    ￫ info[I0000]
    ￮ constant swap defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?6:
+   ￮ hole ?8:
      
      A : Type
      u0 : prod A A
-     u2 : prod⁽ᵉ⁾ (Id A) (Id A) u0 (u0 .snd, u0 .fst)
      Q : prod⁽ᵉ⁾ (Id A) (Id A) u0 (u0 .snd, u0 .fst) → Type
-     a.0 ≔ u0 .fst : A
-     a.1 ≔ u0 .snd : A
-     a.2 : Id A (u0 .fst) (u0 .snd)
-     b.0 ≔ u0 .snd : A
-     b.1 ≔ u0 .fst : A
-     b.2 : Id A (u0 .snd) (u0 .fst)
+     a : Id A (u0 .fst) (u0 .snd)
+     b : Id A (u0 .snd) (u0 .fst)
+     u2 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id A) u0 (u0 .snd, u0 .fst)
      ----------------------------------------------------------------------
-     Q u2
-  
-   ￫ hint[E1103]
-   ￭ $TESTCASE_ROOT/cubeholes.ny
-   43 |   ≔ match u2 [ (a, b) ⤇ ? ]
-      ^ match will not refine the goal or context (no context permutation: maybe a non-variable face depends on a variable face);
-        to bind the pattern variables to the fields of the discriminee, use 'let' instead
+     Q (a, b)
   
    ￫ info[I0000]
    ￮ constant indirect defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?7:
+   ￮ hole ?9:
      
      A : Type
      B : Type
@@ -1018,20 +1062,16 @@ Higher-dimensional splits
      h : (v : prod A B) → P v → prod A B
      u0 : prod A B
      g : P u0
-     u2 : prod⁽ᵉ⁾ (Id A) (Id B) u0 (h u0 g)
      Q : prod⁽ᵉ⁾ (Id A) (Id B) u0 (h u0 g) → Type
-     a.0 ≔ u0 .fst : A
-     a.1 ≔ h u0 g .fst : A
-     a.2 : Id A (u0 .fst) (h u0 g .fst)
-     b.0 ≔ u0 .snd : B
-     b.1 ≔ h u0 g .snd : B
-     b.2 : Id B (u0 .snd) (h u0 g .snd)
+     a : Id A (u0 .fst) (h u0 g .fst)
+     b : Id B (u0 .snd) (h u0 g .snd)
+     u2 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) u0 (h u0 g)
      ----------------------------------------------------------------------
-     Q u2
+     Q (a, b)
   
    ￫ hint[E1103]
    ￭ $TESTCASE_ROOT/cubeholes.ny
-   49 |   ≔ match g true. [ (a, b) ⤇ ? ]
+   61 |   ≔ match g true. [ (a, b) ↦ ? ]
       ^ match will not refine the goal or context (discriminee is not a variable);
         to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
@@ -1039,7 +1079,7 @@ Higher-dimensional splits
    ￮ constant term defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?8:
+   ￮ hole ?10:
      
      A : Type
      B : Type
@@ -1047,12 +1087,8 @@ Higher-dimensional splits
      u1 : prod A B
      g : bool → prod⁽ᵉ⁾ (Id A) (Id B) u0 u1
      Q : (v0 : prod A B) (v1 : prod A B) → prod⁽ᵉ⁾ (Id A) (Id B) v0 v1 → Type
-     a.0 ≔ u0 .fst : A
-     a.1 ≔ u1 .fst : A
-     a.2 : Id A (u0 .fst) (u1 .fst)
-     b.0 ≔ u0 .snd : B
-     b.1 ≔ u1 .snd : B
-     b.2 : Id B (u0 .snd) (u1 .snd)
+     a : Id A (u0 .fst) (u1 .fst)
+     b : Id B (u0 .snd) (u1 .snd)
      ----------------------------------------------------------------------
      Q u0 u1 (g true.)
   
@@ -1063,89 +1099,140 @@ Higher-dimensional splits
    ￮ constant subcube defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?9:
+   ￮ hole ?11:
      
      A : Type
      B : Type
-     a.0 : A
-     a.1 : A
-     a.2 : Id A a.0 a.1
-     b.0 : B
-     b.1 : B
-     b.2 : Id B b.0 b.1
-     u.00 ≔ (a.0, b.0) : prod A B
-     u.01 ≔ (a.1, b.1) : prod A B
-     u.02 ≔ (a.2, b.2) : prod⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) (a.1, b.1)
+     u.00 : prod A B
+     u.01 : prod A B
+     a : Id A (u.00 .fst) (u.01 .fst)
+     b : Id B (u.00 .snd) (u.01 .snd)
+     u.02 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) u.00 u.01
      u.10 : prod A B
      u.11 : prod A B
      u.12 : prod⁽ᵉ⁾ (Id A) (Id B) u.10 u.11
-     u.20 : prod⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) u.10
-     u.21 : prod⁽ᵉ⁾ (Id A) (Id B) (a.1, b.1) u.11
-     u.22 : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {(a.0, b.0)} {(a.1, b.1)} (a.2, b.2) u.12 u.20
-              u.21
+     u.20 : prod⁽ᵉ⁾ (Id A) (Id B) u.00 u.10
+     u.21 : prod⁽ᵉ⁾ (Id A) (Id B) u.01 u.11
+     u.22 : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {u.00} {u.01} (a, b) u.12 u.20 u.21
      ----------------------------------------------------------------------
-     prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {(a.0, b.0)} {(a.1, b.1)} (a.2, b.2) u.12 u.20 u.21
+     prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {u.00} {u.01} (a, b) u.12 u.20 u.21
   
    ￫ info[I0000]
    ￮ constant square defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?10:
+   ￮ hole ?12:
      
      A : Type
      B : Type
-     a.00 : A
-     a.01 : A
-     a.02 : Id A a.00 a.01
-     a.10 : A
-     a.11 : A
-     a.12 : Id A a.10 a.11
-     a.20 : Id A a.00 a.10
-     a.21 : Id A a.01 a.11
-     a.22 : A⁽ᵉᵉ⁾ a.02 a.12 a.20 a.21
-     b.00 : B
-     b.01 : B
-     b.02 : Id B b.00 b.01
-     b.10 : B
-     b.11 : B
-     b.12 : Id B b.10 b.11
-     b.20 : Id B b.00 b.10
-     b.21 : Id B b.01 b.11
-     b.22 : B⁽ᵉᵉ⁾ b.02 b.12 b.20 b.21
-     u.00 ≔ (a.00, b.00) : prod A B
-     u.01 ≔ (a.01, b.01) : prod A B
-     u.02 ≔ (a.02, b.02) : prod⁽ᵉ⁾ (Id A) (Id B) (a.00, b.00) (a.01, b.01)
-     u.10 ≔ (a.10, b.10) : prod A B
-     u.11 ≔ (a.11, b.11) : prod A B
-     u.12 ≔ (a.12, b.12) : prod⁽ᵉ⁾ (Id A) (Id B) (a.10, b.10) (a.11, b.11)
-     u.20 ≔ (a.20, b.20) : prod⁽ᵉ⁾ (Id A) (Id B) (a.00, b.00) (a.10, b.10)
-     u.21 ≔ (a.21, b.21) : prod⁽ᵉ⁾ (Id A) (Id B) (a.01, b.01) (a.11, b.11)
-     u.22 ≔ (a.22, b.22)
-       : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {(a.00, b.00)} {(a.01, b.01)} (a.02, b.02)
-           {(a.10, b.10)} {(a.11, b.11)} (a.12, b.12) (a.20, b.20) (a.21, b.21)
+     u.00 : prod A B
+     u.01 : prod A B
+     u.02 : prod⁽ᵉ⁾ (Id A) (Id B) u.00 u.01
+     u.10 : prod A B
+     u.11 : prod A B
+     u.12 : prod⁽ᵉ⁾ (Id A) (Id B) u.10 u.11
+     u.20 : prod⁽ᵉ⁾ (Id A) (Id B) u.00 u.10
+     u.21 : prod⁽ᵉ⁾ (Id A) (Id B) u.01 u.11
+     a : A⁽ᵉᵉ⁾ (u.02 .fst) (u.12 .fst) (u.20 .fst) (u.21 .fst)
+     b : B⁽ᵉᵉ⁾ (u.02 .snd) (u.12 .snd) (u.20 .snd) (u.21 .snd)
+     u.22 ≔ (a, b) : prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ u.02 u.12 u.20 u.21
      ----------------------------------------------------------------------
-     prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ {(a.00, b.00)} {(a.01, b.01)} (a.02, b.02) {(a.10, b.10)}
-       {(a.11, b.11)} (a.12, b.12) (a.20, b.20) (a.21, b.21)
+     prod⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ B⁽ᵉᵉ⁾ u.02 u.12 u.20 u.21
+  
+   ￫ info[I0000]
+   ￮ constant faces defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?13:
+     
+     A : Type
+     B : Type
+     a0 : A
+     b0 : B
+     a1 : A
+     b1 : B
+     a2 : Id A a0 a1
+     b2 : Id B b0 b1
+     u.0 ≔ (a0, b0) : prod A B
+     u.1 ≔ (a1, b1) : prod A B
+     u.2 ≔ (a2, b2) : prod⁽ᵉ⁾ (Id A) (Id B) (a0, b0) (a1, b1)
+     ----------------------------------------------------------------------
+     prod⁽ᵉ⁾ (Id A) (Id B) (a0, b0) (a1, b1)
+  
+   ￫ info[I0000]
+   ￮ constant faces′ defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?14:
+     
+     A : Type
+     B : Type
+     a0 : A
+     b0 : B
+     a1 : A
+     b1 : B
+     a2 : Id A a0 a1
+     b2 : Id B b0 b1
+     u.0 ≔ (a0, b0) : prod A B
+     u.1 ≔ (a1, b1) : prod A B
+     u.2 ≔ (a2, b2) : prod⁽ᵉ⁾ (Id A) (Id B) (a0, b0) (a1, b1)
+     ----------------------------------------------------------------------
+     prod⁽ᵉ⁾ (Id A) (Id B) (a0, b0) (a1, b1)
   
    ￫ info[I0000]
    ￮ constant motive defined, containing 1 hole
   
    ￫ info[I3003]
-   ￮ hole ?11:
+   ￮ hole ?15:
      
      A : Type
      B : Type
      u0 : prod A B
      u1 : prod A B
      g : bool → prod⁽ᵉ⁾ (Id A) (Id B) u0 u1
-     a.0 ≔ u0 .fst : A
-     a.1 ≔ u1 .fst : A
-     a.2 : Id A (u0 .fst) (u1 .fst)
-     b.0 ≔ u0 .snd : B
-     b.1 ≔ u1 .snd : B
-     b.2 : Id B (u0 .snd) (u1 .snd)
+     a : Id A (u0 .fst) (u1 .fst)
+     b : Id B (u0 .snd) (u1 .snd)
      ----------------------------------------------------------------------
      Id A (u0 .fst) (u1 .fst)
+  
+   ￫ info[I0000]
+   ￮ constant alias defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?16:
+     
+     A : Type
+     B : Type
+     u.0 : prod A B
+     u.1 : prod A B
+     a : Id A (u.0 .fst) (u.1 .fst)
+     b : Id B (u.0 .snd) (u.1 .snd)
+     u.2 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) u.0 u.1
+     v ≔ u.0 : prod A B
+     ----------------------------------------------------------------------
+     prod⁽ᵉ⁾ (Id B) (Id A) (u.0 .snd, u.0 .fst) (u.1 .snd, u.1 .fst)
+  
+   ￫ info[I0000]
+   ￮ constant unit defined
+  
+   ￫ info[I0000]
+   ￮ constant letrec_alias defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?17:
+     
+     A : Type
+     B : Type
+     x.0 : prod A B
+     x.1 : prod A B
+     x.2 : prod⁽ᵉ⁾ (Id A) (Id B) x.0 x.1
+     w.1 : unit
+     w.0 ≔ () : unit
+     w.2 ≔ () : unit⁽ᵉ⁾ () w.1
+     g ≔ letrec_alias._g : prod A B
+     v ≔ x.0 : prod A B
+     ----------------------------------------------------------------------
+     prod A B
   
    ￫ error[E3002]
    ￮ file cubeholes.ny contains open holes
@@ -1160,17 +1247,31 @@ Higher-dimensional splits
   
   [1]
 
-As for a datatype, a higher-dimensional split of a let-bound variable doesn't refine, even if its value is a free variable; but its boundary is let-bound to projections, so this still typechecks
+  $ narya -v cube.ny -e 'def e (A B : Type) (d0 d1 : D A B) (d2 : Id (D A B) d0 d1) : Id B (sndD A B d0) (sndD A B d1) ≔ match d2 [ c. (a, b) ⤇ ? ]' 2>&1 | grep -v '^$' | tail -n 18
+   ￮ constant e defined, containing 1 hole
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A : Type
+     B : Type
+     𝑥.0 : prod A B (not in scope)
+     𝑥.1 : prod A B (not in scope)
+     a : Id A (𝑥.0 .fst) (𝑥.1 .fst)
+     b : Id B (𝑥.0 .snd) (𝑥.1 .snd)
+     𝑥.2 ≔ (a, b) : prod⁽ᵉ⁾ (Id A) (Id B) 𝑥.0 𝑥.1 (not in scope)
+     d0 ≔ c. 𝑥.0 : D A B
+     d1 ≔ c. 𝑥.1 : D A B
+     d2 ≔ c. (a, b) : D⁽ᵉ⁾ (Id A) (Id B) (c. 𝑥.0) (c. 𝑥.1)
+     ----------------------------------------------------------------------
+     Id B (𝑥.0 .snd) (𝑥.1 .snd)
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
 
-  $ narya -v -e 'def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )' -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ let v ≔ u2 in match v [ (a, b) ⤇ (b.2, a.2) ]'
+As for a datatype, a higher-dimensional split of a variable let-bound to a free variable splits that variable
+
+  $ narya -v -e 'def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )' -e 'def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ let v ≔ u2 in match v [ (a, b) ↦ (b, a) ]'
    ￫ info[I0000]
    ￮ constant prod defined
-  
-   ￫ hint[E1103]
-   ￭ command-line exec string
-   1 | def e (A B : Type) (u0 u1 : prod A B) (u2 : Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ let v ≔ u2 in match v [ (a, b) ⤇ (b.2, a.2) ]
-     ^ match will not refine the goal or context (discriminee is let-bound);
-       to bind the pattern variables to the fields of the discriminee, use 'let' instead
   
    ￫ info[I0000]
    ￮ constant e defined
@@ -1178,9 +1279,9 @@ As for a datatype, a higher-dimensional split of a let-bound variable doesn't re
 
 Higher-dimensional splits with window modalities and modal fields
 
-  $ narya -v cubemodal.ny -e 'about swap' -e 'about idM' -e 'def holes (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ match u2 [ (a, b) ⤇ ? ]'
+  $ narya -v cubemodal.ny -e 'about swap' -e 'about idM' -e 'def holes (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Id (prod A B) u0 u1) : Id (prod B A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst) ≔ match u2 [ (a, b) ↦ ? ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant bool defined
@@ -1209,12 +1310,12 @@ Higher-dimensional splits with window modalities and modal fields
    ￫ info[I0000]
    ￮ constant second defined
   
-  A B u0 u1 u2 ↦ match (u2 :♭| _) [ (a, b) ⤇ (b.2, a.2) ]
+  A B u0 u1 u2 ↦ match (u2 :♭| _) [ (a, b) ↦ (b, a) ]
     : (A :♭| Type) (B :♭| Type) (u0 :♭| prod A B) (u1 :♭| prod A B)
       (u2 :♭| prod⁽ᵉ⁾ (Id A) (Id B) u0 u1)
       → prod⁽ᵉ⁾ (Id B) (Id A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst)
   
-  u0 u1 u2 ↦ match u2 [ (p, q) ⤇ (p.2, q.2) ]
+  u0 u1 u2 ↦ match u2 [ (p, q) ↦ (p, q) ]
     : (u0 : M) (u1 : M) (u2 : M⁽ᵉ⁾ u0 u1) → M⁽ᵉ⁾ u0 u1
   
    ￫ info[I0000]
@@ -1225,26 +1326,22 @@ Higher-dimensional splits with window modalities and modal fields
      
      A :♭| Type
      B :♭| Type
-     a.0 :♭| A
-     a.1 :♭| A
-     a.2 :♭| Id A a.0 a.1
-     b.0 :♭| B
-     b.1 :♭| B
-     b.2 :♭| Id B b.0 b.1
-     u0 ≔ (a.0, b.0) :♭| prod A B
-     u1 ≔ (a.1, b.1) :♭| prod A B
-     u2 ≔ (a.2, b.2) :♭| prod⁽ᵉ⁾ (Id A) (Id B) (a.0, b.0) (a.1, b.1)
+     u0 :♭| prod A B
+     u1 :♭| prod A B
+     a :♭| Id A (u0 .fst) (u1 .fst)
+     b :♭| Id B (u0 .snd) (u1 .snd)
+     u2 ≔ (a, b) :♭| prod⁽ᵉ⁾ (Id A) (Id B) u0 u1
      ----------------------------------------------------------------------
-     prod⁽ᵉ⁾ (Id B) (Id A) (b.0, a.0) (b.1, a.1)
+     prod⁽ᵉ⁾ (Id B) (Id A) (u0 .snd, u0 .fst) (u1 .snd, u1 .fst)
   
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
   
   [1]
 
-  $ narya -v cubemodal.ny -e 'def mholes (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (p, q) ⤇ ? ]'
+  $ narya -v cubemodal.ny -e 'def mholes (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ match u2 [ (p, q) ↦ ? ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant bool defined
@@ -1279,24 +1376,94 @@ Higher-dimensional splits with window modalities and modal fields
    ￫ info[I3003]
    ￮ hole ?0:
      
-     p.0 :♯| bool
-     p.1 :♯| bool
-     p.2 :♯| bool⁽ᵉ⁾ p.0 p.1
-     q.0 : bool
-     q.1 : bool
-     q.2 : bool⁽ᵉ⁾ q.0 q.1
-     u0 ≔ (p.0, q.0) : M
-     u1 ≔ (p.1, q.1) : M
-     u2 ≔ (p.2, q.2) : M⁽ᵉ⁾ (p.0, q.0) (p.1, q.1)
+     u0 : M
+     u1 : M
+     p :♯| bool⁽ᵉ⁾ ((u0 :♭| _) .a) ((u1 :♭| _) .a)
+     q : bool⁽ᵉ⁾ (u0 .b) (u1 .b)
+     u2 ≔ (p, q) : M⁽ᵉ⁾ u0 u1
      ----------------------------------------------------------------------
-     M⁽ᵉ⁾ (p.0, q.0) (p.1, q.1)
+     M⁽ᵉ⁾ u0 u1
+  
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+  
+  [1]
+  $ narya -v cubemodal.ny -e 'def sw (A B :♭| Type) : (u :♭| prod A B) → prod B A ≔ u ↦ (u .snd, u .fst)' -e 'def flat (A B :♭| Type) : Id ((u :♭| prod A B) → prod B A) (sw A B) (sw A B) ≔ u ⤇ match u.2 [ (a, b) ↦ ? ]'
+   ￫ info[I0100]
+   ￮ options set: modal ≔ spatial
+  
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant prod defined
+  
+   ￫ info[I0000]
+   ￮ constant swap defined
+  
+   ￫ info[I0000]
+   ￮ constant swap' defined
+  
+   ￫ info[I0000]
+   ￮ constant swap_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant M defined
+  
+   ￫ info[I0000]
+   ￮ constant idM defined
+  
+   ￫ info[I0000]
+   ￮ constant idM_eta defined
+  
+   ￫ info[I0000]
+   ￮ constant second defined
+  
+   ￫ info[I0000]
+   ￮ constant sw defined
+  
+   ￫ info[I0000]
+   ￮ constant flat defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     A :♭| Type
+     B :♭| Type
+     u.0 :♭| prod A B
+     u.1 :♭| prod A B
+     a :♭| Id A (u.0 .fst) (u.1 .fst)
+     b :♭| Id B (u.0 .snd) (u.1 .snd)
+     u.2 ≔ (a, b) :♭| prod⁽ᵉ⁾ (Id A) (Id B) u.0 u.1
+     ----------------------------------------------------------------------
+     prod⁽ᵉ⁾ (Id B) (Id A) (sw A B u.0) (sw A B u.1)
   
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
   
   [1]
 
-A nonparametric window modality doesn't filter the dimension of the new variables
+A modal face is let-bound to a face of the rebinding cube through a key, and a let-binding inside the bound term of a let rec comes after the alias of the let rec's variable, which mustn't shift the level of the variable that it is bound to.
+
+  $ narya -v cubemodal.ny -e 'def unit : Type ≔ sig ()' -e 'def t (A B :♭| Type) : Id ((x :♭| prod A B) → (w :♭| unit) → prod A B) (x w ↦ x) (x w ↦ x) ≔ x ⤇ w ⤇ match w.2 [ () ↦ match w.0 [ () ↦ let rec g : prod A B ≔ (let v :♭| prod A B ≔ x.0 in ?) in x.2 ] ]' 2>&1 | grep -v '^ *$' | tail -n 16
+   ￫ info[I3003]
+   ￮ hole ?0:
+     A :♭| Type
+     B :♭| Type
+     x.0 :♭| prod A B
+     x.1 :♭| prod A B
+     x.2 :♭| prod⁽ᵉ⁾ (Id A) (Id B) x.0 x.1
+     w.1 :♭| unit
+     w.0 ≔ () :♭| unit
+     w.2 ≔ () :♭| unit⁽ᵉ⁾ () w.1
+     g ≔ t._g : prod A B
+     v ≔ x.0 :♭| prod A B
+     ----------------------------------------------------------------------
+     prod A B
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
+
+A higher-dimensional split under a nonparametric window modality
 
   $ narya -v discretewindow.ny
    ￫ info[I0100]
@@ -1311,7 +1478,7 @@ A nonparametric window modality doesn't filter the dimension of the new variable
    ￫ info[I0000]
    ￮ constant f defined
   
-  A B u0 u1 u2 ↦ match (u2 :♭| _) [ (a, b) ⤇ a.2 ]
+  A B u0 u1 u2 ↦ match (u2 :♭| _) [ (a, b) ↦ a ]
     : (A :♭| Type) (B :♭| Type) (u0 :♭| prod A B) (u1 :♭| prod A B)
       (u2 :♭| prod⁽ᵖ⁾ (Br A) (Br B) u0 u1)
       → Br A (u0 .fst) (u1 .fst)
@@ -1326,22 +1493,18 @@ A nonparametric window modality doesn't filter the dimension of the new variable
    ￮ constant motive defined
   
 
-  $ narya -v discretewindow.ny -e 'def hole (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : Br A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ⤇ ? ]' 2>&1 | sed -n '/hole ?0/,/^$/p'
+  $ narya -v discretewindow.ny -e 'def hole (A B :♭| Type) (u0 u1 :♭| prod A B) (u2 :♭| Br (prod A B) u0 u1) : Br A (u0 .fst) (u1 .fst) ≔ match u2 [ (a, b) ↦ ? ]' 2>&1 | sed -n '/hole ?0/,/^$/p'
    ￮ hole ?0:
      
      A :♭| Type
      B :♭| Type
-     a.0 :♭| A
-     a.1 :♭| A
-     a.2 :♭| Br A a.0 a.1
-     b.0 :♭| B
-     b.1 :♭| B
-     b.2 :♭| Br B b.0 b.1
-     u0 ≔ (a.0, b.0) :♭| prod A B
-     u1 ≔ (a.1, b.1) :♭| prod A B
-     u2 ≔ (a.2, b.2) :♭| prod⁽ᵖ⁾ (Br A) (Br B) (a.0, b.0) (a.1, b.1)
+     u0 :♭| prod A B
+     u1 :♭| prod A B
+     a :♭| Br A (u0 .fst) (u1 .fst)
+     b :♭| Br B (u0 .snd) (u1 .snd)
+     u2 ≔ (a, b) :♭| prod⁽ᵖ⁾ (Br A) (Br B) u0 u1
      ----------------------------------------------------------------------
-     Br A a.0 a.1
+     Br A (u0 .fst) (u1 .fst)
   
 
   $ narya -v discretewindow0.ny
@@ -1357,7 +1520,7 @@ A nonparametric window modality doesn't filter the dimension of the new variable
    ￫ info[I0000]
    ￮ constant f defined
   
-  A B u ↦ match (u :♭| _) [ (a, b) ⤇ a.0 ]
+  A B u ↦ match (u :♭| _) [ (a, b) ↦ a ]
     : (A :♭| Type) (B :♭| Type) (u :♭| prod⁽ᵖ⁾ (Br A) (Br B) .) → Br A .
   
    ￫ info[I0000]
@@ -1367,70 +1530,70 @@ A nonparametric window modality doesn't filter the dimension of the new variable
    ￮ constant rel_f defined
   
 
-Nor does a nonparametric right adjoint of the modality of a field, although the left adjoint can still make it disappear
+A field whose modality has a nonparametric right adjoint, which its left adjoint makes disappear at positive dimensions
 
   $ for th in ambiflector:♮ ambiflection:△□ tconn:△◇ gwpt:△◇; do
   >   sed "s/MODALITY/${th#*:}/;s/THEORY/${th%:*}/" rightadjoint.in >rightadjoint.ny
   >   echo "== ${th%:*}"
   >   narya rightadjoint.ny && echo OK
-  >   narya -v rightadjoint.ny -e 'def holes (u0 : M) (u1 : Br M u0) : Br M u0 ≔ match u1 [ (p, q) ⤇ ? ]' 2>&1 | grep -v '^$' | tail -n 11
+  >   narya -v rightadjoint.ny -e 'def holes (u0 : M) (u1 : Br M u0) : Br M u0 ≔ match u0 [ (p, q) ↦ match u1 [ (., q1) ↦ ? ] ]' 2>&1 | grep -v '^$' | tail -n 11
   > done
   == ambiflector
   OK
    ￮ hole ?0:
      
-     p.0 :♮| bool
-     q.0 : bool
-     q.1 : bool⁽ᵖ⁾ q.0
-     u0 ≔ (p.0, q.0) : M
-     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     p :♮| bool
+     q : bool
+     u0 ≔ (p, q) : M
+     q1 : bool⁽ᵖ⁾ q
+     u1 ≔ (b ≔ q1) : M⁽ᵖ⁾ (p, q)
      ----------------------------------------------------------------------
-     M⁽ᵖ⁾ (p.0, q.0)
+     M⁽ᵖ⁾ (p, q)
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
   == ambiflection
   OK
    ￮ hole ?0:
      
-     p.0 :△□| bool
-     q.0 : bool
-     q.1 : bool⁽ᵖ⁾ q.0
-     u0 ≔ (p.0, q.0) : M
-     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     p :△□| bool
+     q : bool
+     u0 ≔ (p, q) : M
+     q1 : bool⁽ᵖ⁾ q
+     u1 ≔ (b ≔ q1) : M⁽ᵖ⁾ (p, q)
      ----------------------------------------------------------------------
-     M⁽ᵖ⁾ (p.0, q.0)
+     M⁽ᵖ⁾ (p, q)
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
   == tconn
   OK
    ￮ hole ?0:
      
-     p.0 :△□| bool
-     q.0 : bool
-     q.1 : bool⁽ᵖ⁾ q.0
-     u0 ≔ (p.0, q.0) : M
-     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     p :△□| bool
+     q : bool
+     u0 ≔ (p, q) : M
+     q1 : bool⁽ᵖ⁾ q
+     u1 ≔ (b ≔ q1) : M⁽ᵖ⁾ (p, q)
      ----------------------------------------------------------------------
-     M⁽ᵖ⁾ (p.0, q.0)
+     M⁽ᵖ⁾ (p, q)
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
   == gwpt
   OK
    ￮ hole ?0:
      
-     p.0 :∇□| bool
-     q.0 : bool
-     q.1 : bool⁽ᵖ⁾ q.0
-     u0 ≔ (p.0, q.0) : M
-     u1 ≔ (_ ≔ q.1) : M⁽ᵖ⁾ (p.0, q.0)
+     p :∇□| bool
+     q : bool
+     u0 ≔ (p, q) : M
+     q1 : bool⁽ᵖ⁾ q
+     u1 ≔ (b ≔ q1) : M⁽ᵖ⁾ (p, q)
      ----------------------------------------------------------------------
-     M⁽ᵖ⁾ (p.0, q.0)
+     M⁽ᵖ⁾ (p, q)
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
 
-A modal field that disappears at the dimension of a split has a cube of new variables with missing faces
+A modal field that disappears at the dimension of a split must be omitted from its pattern or given as a dot, as for a tuple
 
-  $ narya -v cubediscrete.ny -e 'def holes (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (p, q) ⤇ ? ]'
+  $ narya -v cubediscrete.ny -e 'def holes (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (., q) ↦ ? ]'
    ￫ info[I0100]
    ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ spatial (discrete ≔ p)
   
@@ -1476,62 +1639,48 @@ A modal field that disappears at the dimension of a split has a cube of new vari
    ￫ info[I3003]
    ￮ hole ?0:
      
-     p.0 :♯| bool
-     p.1 :♯| bool
-     q.0 : bool
-     q.1 : bool
-     q.2 : bool⁽ᵖ⁾ q.0 q.1
-     u0 ≔ (p.0, q.0) : M
-     u1 ≔ (p.1, q.1) : M
-     u2 ≔ (_ ≔ q.2) : M⁽ᵖ⁾ (p.0, q.0) (p.1, q.1)
+     u0 : M
+     u1 : M
+     q : bool⁽ᵖ⁾ (u0 .b) (u1 .b)
+     u2 ≔ (b ≔ q) : M⁽ᵖ⁾ u0 u1
      ----------------------------------------------------------------------
-     M⁽ᵖ⁾ (p.0, q.0) (p.1, q.1)
+     M⁽ᵖ⁾ u0 u1
   
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
   
   [1]
 
-  $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ⤇ p.2 ]'
-   ￫ error[E1717]
+  $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ↦ q ]'
+   ￫ error[E1714]
    ￭ command-line exec string
-   1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ⤇ p.2 ]
-     ^ variable p.2 does not exist: field a does not exist at its dimension, since its modality ♭ is discrete there
+   1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br bool (u0 .b) (u1 .b) ≔ match u2 [ (p, q) ↦ q ]
+     ^ unlabeled component assigned to field a, which doesn't exist at this dimension since its modality ♭ is discrete there: write '.' in its place, or label the following components
   
   [1]
 
-  $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]'
-   ￫ error[E0907]
+  $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (a ≔ p, b ≔ q) ↦ (b ≔ q) ]'
+   ￫ error[E1714]
    ￭ command-line exec string
-   1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (b ≔ q) ⤇ (b ≔ q.2) ]
-     ^ record field 'a' missing in tuple pattern;
-       a higher-dimensional tuple match must include all fields, even modally filtered ones (here 'a')
-  
-  [1]
-
-  $ narya cubediscrete.ny -e 'def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (q,) ⤇ (b ≔ q.2) ]'
-   ￫ error[E0907]
-   ￭ command-line exec string
-   1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (q,) ⤇ (b ≔ q.2) ]
-     ^ record field 'b' missing in tuple pattern;
-       a higher-dimensional tuple match must include all fields, even modally filtered ones (here 'a')
+   1 | def e (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [ (a ≔ p, b ≔ q) ↦ (b ≔ q) ]
+     ^ field a must be omitted or given as '.' at this dimension: its modality ♭ is discrete there
   
   [1]
 
   $ narya cubediscrete.ny -e 'about idM' -e 'echo rel (idM w0 w1 w2)' -e 'echo rel ((true., true.) : M)'
-  u0 u1 u2 ↦ match u2 [ (p, q) ⤇ (b ≔ q.2) ]
+  u0 u1 u2 ↦ match u2 [ (b ≔ q) ↦ (b ≔ q) ]
     : (u0 : M) (u1 : M) (u2 : M⁽ᵖ⁾ u0 u1) → M⁽ᵖ⁾ u0 u1
   
   rel idM (rel w0) (rel w1) (rel w2)
     : M⁽ᵖᵖ⁾ (rel w0) (rel w1) (idM w0 w1 w2) (idM w0 w1 w2)
   
-  (_ ≔ true.)
+  (b ≔ true.)
     : M⁽ᵖ⁾ (true., true.) (true., true.)
   
 
 Higher-dimensional splits of Gel-like record types
 
-  $ narya -v cubegel.ny -e 'about ungel' -e 'def holes (A B : Type) (R : A → B → Type) (a0 a1 : A) (a2 : Br A a0 a1) (b0 b1 : B) (b2 : Br B b0 b1) (g0 : Gel A B R a0 b0) (g1 : Gel A B R a1 b1) (g2 : rel (Gel A B R) a2 b2 g0 g1) : rel R a2 b2 (g0 .ungel) (g1 .ungel) ≔ match g2 [ (r,) ⤇ ? ]'
+  $ narya -v cubegel.ny -e 'about ungel' -e 'def holes (A B : Type) (R : A → B → Type) (a0 a1 : A) (a2 : Br A a0 a1) (b0 b1 : B) (b2 : Br B b0 b1) (g0 : Gel A B R a0 b0) (g1 : Gel A B R a1 b1) (g2 : rel (Gel A B R) a2 b2 g0 g1) : rel R a2 b2 (g0 .ungel) (g1 .ungel) ≔ match g2 [ (r,) ↦ ? ]'
    ￫ info[I0100]
    ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
   
@@ -1550,7 +1699,7 @@ Higher-dimensional splits of Gel-like record types
    ￫ info[I0000]
    ￮ constant ungel_motive_eta defined
   
-  A B R a0 a1 a2 b0 b1 b2 g0 g1 g2 ↦ match g2 [ (_ ≔ r) ⤇ r.2 ]
+  A B R a0 a1 a2 b0 b1 b2 g0 g1 g2 ↦ match g2 [ (_ ≔ r) ↦ r ]
     : (A : Type) (B : Type) (R : A → B → Type) (a0 : A) (a1 : A)
       (a2 : Br A a0 a1) (b0 : B) (b1 : B) (b2 : Br B b0 b1)
       (g0 : Gel A B R a0 b0) (g1 : Gel A B R a1 b1)
@@ -1572,21 +1721,224 @@ Higher-dimensional splits of Gel-like record types
      b0 : B
      b1 : B
      b2 : Br B b0 b1
-     r.0 : R a0 b0
-     r.1 : R a1 b1
-     r.2 : Br R a2 b2 r.0 r.1
-     g0 ≔ (_ ≔ r.0) : Gel A B R a0 b0
-     g1 ≔ (_ ≔ r.1) : Gel A B R a1 b1
-     g2 ≔ (_ ≔ r.2) : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) a2 b2 (_ ≔ r.0) (_ ≔ r.1)
+     g0 : Gel A B R a0 b0
+     g1 : Gel A B R a1 b1
+     r : Br R a2 b2 (g0 .ungel) (g1 .ungel)
+     g2 ≔ (_ ≔ r) : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) a2 b2 g0 g1
      ----------------------------------------------------------------------
-     Br R a2 b2 r.0 r.1
+     Br R a2 b2 (g0 .ungel) (g1 .ungel)
   
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
   
   [1]
 
-A zero-dimensional element of a Gel-like record type is split with ↦
+Splitting a face of a cube variable rebinds the faces of its boundary in the same cube
+
+  $ narya -v cubegelcube.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
+   ￫ info[I0000]
+   ￮ constant Gel defined
+  
+   ￫ info[I0001]
+   ￮ axiom P assumed
+  
+   ￫ info[I0000]
+   ￮ constant T defined
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+   ￫ info[I0001]
+   ￮ axiom B assumed
+  
+   ￫ info[I0001]
+   ￮ axiom R assumed
+  
+   ￫ info[I0001]
+   ￮ axiom f0 assumed
+  
+   ￫ info[I0001]
+   ￮ axiom f1 assumed
+  
+   ￫ info[I0000]
+   ￮ constant hole defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     x.0 : A
+     x.1 : B
+     r : R x.0 x.1
+     x.2 ≔ (ungel ≔ r) : Gel A B R x.0 x.1
+     ----------------------------------------------------------------------
+     Br P (Gel A B R) {x.0} {x.1} (ungel ≔ r) (f0 x.0) (f1 x.1)
+  
+   ￫ info[I0001]
+   ￮ axiom h assumed
+  
+   ￫ info[I0000]
+   ￮ constant cube defined
+  
+   ￫ info[I0001]
+   ￮ axiom a assumed
+  
+   ￫ info[I0001]
+   ￮ axiom b assumed
+  
+   ￫ info[I0001]
+   ￮ axiom r assumed
+  
+  h a b r
+    : Br P (Gel A B R) {a} {b} (ungel ≔ r) (f0 a) (f1 b)
+  
+   ￫ info[I0000]
+   ￮ constant square defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?1:
+     
+     g : {x₀ : A} {x₁ : B} (x₂ : Gel A B R x₀ x₁)
+         →⁽ᵖ⁾ Br P (Gel A B R) x₂ (f0 x₀) (f1 x₁)
+     x.00 : A
+     x.01 : A
+     x.02 : Br A x.00 x.01
+     x.10 : B
+     x.11 : B
+     x.12 : Br B x.10 x.11
+     x.20 : Gel A B R x.00 x.10
+     x.21 : Gel A B R x.01 x.11
+     r : Br R x.02 x.12 (x.20 .ungel) (x.21 .ungel)
+     x.22 ≔ (_ ≔ r) : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x.02 x.12 x.20 x.21
+     ----------------------------------------------------------------------
+     P⁽ᵖᵖ⁾ (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) {x.00} {x.01} {x.02} {x.10} {x.11} {x.12}
+       {x.20} {x.21} (_ ≔ r) (rel f0 x.02) (rel f1 x.12) (g x.20) (g x.21)
+  
+   ￫ info[I0000]
+   ￮ constant edge defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?2:
+     
+     g : {x₀ : A} {x₁ : B} (x₂ : Gel A B R x₀ x₁)
+         →⁽ᵖ⁾ Br P (Gel A B R) x₂ (f0 x₀) (f1 x₁)
+     x.00 : A
+     x.10 : B
+     r : R x.00 x.10
+     x.01 : A
+     x.02 : Br A x.00 x.01
+     x.11 : B
+     x.12 : Br B x.10 x.11
+     x.20 ≔ (_ ≔ r) : Gel A B R x.00 x.10
+     x.21 : Gel A B R x.01 x.11
+     x.22 : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x.02 x.12 (_ ≔ r) x.21
+     ----------------------------------------------------------------------
+     P⁽ᵖᵖ⁾ (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) x.22 (rel f0 x.02) (rel f1 x.12)
+       (g {x.00} {x.10} (_ ≔ r)) (g x.21)
+  
+   ￫ info[I0000]
+   ￮ constant edges defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?3:
+     
+     g : {x₀ : A} {x₁ : B} (x₂ : Gel A B R x₀ x₁)
+         →⁽ᵖ⁾ Br P (Gel A B R) x₂ (f0 x₀) (f1 x₁)
+     x.00 : A
+     x.10 : B
+     r0 : R x.00 x.10
+     x.01 : A
+     x.11 : B
+     r1 : R x.01 x.11
+     x.02 : Br A x.00 x.01
+     x.12 : Br B x.10 x.11
+     r2 : Br R x.02 x.12 r0 r1
+     x.20 ≔ (_ ≔ r0) : Gel A B R x.00 x.10
+     x.21 ≔ (_ ≔ r1) : Gel A B R x.01 x.11
+     x.22 ≔ (_ ≔ r2) : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x.02 x.12 (_ ≔ r0) (_ ≔ r1)
+     ----------------------------------------------------------------------
+     P⁽ᵖᵖ⁾ (Gel⁽ᵖ⁾ (Br A) (Br B) (Br R)) {x.00} {x.01} {x.02} {x.10} {x.11} {x.12}
+       {(_ ≔ r0)} {(_ ≔ r1)} (_ ≔ r2) (rel f0 x.02) (rel f1 x.12)
+       (g {x.00} {x.10} (_ ≔ r0)) (g {x.01} {x.11} (_ ≔ r1))
+  
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant U defined
+  
+   ￫ info[I0000]
+   ￮ constant later defined, containing 2 holes
+  
+   ￫ info[I3003]
+   ￮ hole ?4:
+     
+     R : bool → bool → Type
+     x.1 : bool
+     s : R true. x.1
+     x.0 ≔ true. : bool
+     x.2 ≔ (ungel ≔ s) : Gel bool bool R true. x.1
+     ----------------------------------------------------------------------
+     Gel bool bool R true. x.1
+  
+   ￫ info[I3003]
+   ￮ hole ?5:
+     
+     R : bool → bool → Type
+     x.1 : bool
+     s : R false. x.1
+     x.0 ≔ false. : bool
+     x.2 ≔ (ungel ≔ s) : Gel bool bool R false. x.1
+     ----------------------------------------------------------------------
+     Gel bool bool R false. x.1
+  
+   ￫ info[I0000]
+   ￮ constant shadowed defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?6:
+     
+     x′.0 : A (not in scope)
+     x′.1 : B (not in scope)
+     r : R x′.0 x′.1
+     x′.2 ≔ (ungel ≔ r) : Gel A B R x′.0 x′.1 (not in scope)
+     x ≔ A : Type
+     ----------------------------------------------------------------------
+     Br P (Gel A B R) {x′.0} {x′.1} (ungel ≔ r) (f0 x′.0) (f1 x′.1)
+  
+   ￫ info[I0000]
+   ￮ constant degenerated defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?7:
+     
+     x.00 : A
+     x.01 : A
+     x.02 : Br A x.00 x.01
+     x.10 : B
+     x.11 : B
+     x.12 : Br B x.10 x.11
+     r.0 : R x.00 x.10
+     r.1 : R x.01 x.11
+     r.2 : Br R x.02 x.12 r.0 r.1
+     x.20 ≔ (ungel ≔ r.0) : Gel A B R x.00 x.10
+     x.21 ≔ (ungel ≔ r.1) : Gel A B R x.01 x.11
+     x.22 ≔ (ungel ≔ r.2)
+       : Gel⁽ᵖ⁾ (Br A) (Br B) (Br R) x.02 x.12 (ungel ≔ r.0) (ungel ≔ r.1)
+     y.0 : let only ⋯ in degenerated._C
+     y.1 : let only ⋯ in degenerated._C
+     y.2 : (let⁽ᵖ⁾ only ⋯ in degenerated._C) y.0 y.1
+     ----------------------------------------------------------------------
+     Type
+  
+   ￫ error[E3002]
+   ￮ file cubegelcube.ny contains open holes
+  
+  [1]
+
+Nor can a zero-dimensional element of a Gel-like record type be split with ⤇
 
   $ narya cubegel.ny -e 'def e (A B : Type) (R : A → B → Type) (a : A) (b : B) (g : Gel A B R a b) : R a b ≔ match g [ (r,) ⤇ r ]'
    ￫ error[E0508]

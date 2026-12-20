@@ -6,22 +6,24 @@ def bool : Type ≔ data [ true. | false. ]
 {` The ♭-modal field a disappears at positive dimensions, since ♭ is nonparametric, but not at the vertices. `}
 def M : Type ≔ sig ( (x :♭| _) .a : bool, y .b : bool )
 
-{` So a higher-dimensional split must include it, and the cube of new variables for it has no top face: here there are only p.0 and p.1. `}
+{` So, as for a tuple, a higher-dimensional split must omit it or give it as a dot. `}
 def idM (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [
-| (p, q) ⤇ (b ≔ q.2)]
+| (b ≔ q) ↦ (b ≔ q)]
 
 def idM_eta (u0 u1 : M) (u2 : Br M u0 u1)
   : Br (Br M u0 u1) (idM u0 u1 u2) u2
   ≔ rel u2
 
-{` Further matches can refine the context containing the missing face. `}
-def nested (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u2 [
-| (p, q) ⤇ match q.2 [ true. ⤇ (b ≔ true.⁽ᵖ⁾) | false. ⤇ (b ≔ false.⁽ᵖ⁾) ]]
+{` But the vertices, which have both fields, can be split too, and then further matches can refine. `}
+def nested (u0 u1 : M) (u2 : Br M u0 u1) : Br M u0 u1 ≔ match u0, u1, u2 [
+| (_, _), (_, _), (., q) ↦ match q [
+  | true. ⤇ (b ≔ true.⁽ᵖ⁾)
+  | false. ⤇ (b ≔ false.⁽ᵖ⁾)]]
 
 def nested_eta (u0 u1 : M) (u2 : Br M u0 u1)
   : Br (Br M u0 u1) (nested u0 u1 u2) u2
-  ≔ match u2 [
-| (p, q) ⤇ match q.2 [
+  ≔ match u0, u1, u2 [
+| (_, _), (_, _), (b ≔ q) ↦ match q [
   | true. ⤇ rel (b ≔ true.⁽ᵖ⁾)
   | false. ⤇ rel (b ≔ false.⁽ᵖ⁾)]]
 

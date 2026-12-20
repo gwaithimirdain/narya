@@ -1,6 +1,6 @@
   $ narya -v cc.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ comonad with coreflector
+   ￮ options set: modal ≔ comonad with coreflector
   
    ￫ info[I0000]
    ￮ constant ♭ defined
@@ -109,7 +109,7 @@ The coreflector cells can't be renamed, but the comonad ones can.
 
   $ narya -v -e "option modal ≔ comonad with coreflector (modalcells ≔ e d)" -e "axiom A : Type" -e "def □ (A :□| Type) : Type ≔ data [ □. (_ :□| A) ]" -e "def first (x :□□| A) : □ A ≔ □. (x #e.□)"
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ comonad with coreflector (modalcells ≔ e d)
+   ￮ options set: modal ≔ comonad with coreflector (modalcells ≔ e d)
   
    ￫ info[I0001]
    ￮ axiom A assumed

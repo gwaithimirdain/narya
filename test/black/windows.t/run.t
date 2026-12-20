@@ -2,7 +2,7 @@ Composition of modal operators is preserved up to isomorphism:
 
   $ narya -v compose.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ composable functors
+   ￮ options set: modal ≔ composable functors
   
    ￫ info[I0000]
    ￮ constant ○ defined
@@ -51,7 +51,7 @@ With a unique key, it works:
 
   $ narya -v -e 'option modal ≔ spatial' -e 'def wrap (A : Type) : Type ≔ data [ w. (a : A) ]' -e 'def e (A :♭| Type) (x :♭| wrap A) (g : (y :♯| A) → A) : A ≔ match (x :♯| _) [ w. a ↦ g a ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant wrap defined
@@ -71,7 +71,7 @@ unions up to isomorphism:
 
   $ narya -v preserve.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ nonrecursive)
+   ￮ options set: modal ≔ functor (transparent ○ ≔ nonrecursive)
   
    ￫ info[I0000]
    ￮ constant ○ defined
@@ -388,7 +388,7 @@ Declaring ○ 'nonrecursive' is still not enough for a recursive datatype; 'any'
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ any) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ any)
+   ￮ options set: modal ≔ functor (transparent ○ ≔ any)
   
    ￫ info[I0000]
    ￮ constant ○ defined
@@ -407,7 +407,7 @@ whole B-indexed family of predecessors, is not.
 
   $ narya -v -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ circle. (_ :○| A) ] def ℕ : DomType ≔ data [ zero. | suc. (_ : ℕ) ] def f (u : ○ ℕ) : ○ ℕ ≔ match u [ circle. w ↦ match (w :○| _) [ zero. ↦ circle. (zero.) | suc. n ↦ circle. n ] ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ functor (transparent ○ ≔ finitary)
+   ￮ options set: modal ≔ functor (transparent ○ ≔ finitary)
   
    ￫ info[I0000]
    ￮ constant ○ defined
@@ -454,7 +454,7 @@ The modality is named as the user writes it, so a renaming applies to the clause
 
   $ narya -v -e 'option modal ≔ functor (modalities ≔ c, transparent c ≔ any) axiom A : DomType'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ functor (modalities ≔ c, transparent c ≔ any)
+   ￮ options set: modal ≔ functor (modalities ≔ c, transparent c ≔ any)
   
    ￫ info[I0001]
    ￮ axiom A assumed

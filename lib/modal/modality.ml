@@ -81,9 +81,13 @@ module Gen = struct
   (* All the generators, by index. *)
   let all : all_wrapped Dynarray.t = Rollback.dynarray (Dynarray.create ())
 
-  (* The generator with a given name, among the names in force. *)
-  let of_name (name : string) : all_wrapped option =
-    Option.map (Dynarray.get all) (StringMap.find_opt name (Gennames.current ()).modality_index)
+  (* The generators with a given name, among some names, in order of generation.  There may be several, but no two of them share a source or a target. *)
+  let with_name (names : Gennames.t) (name : string) : all_wrapped list =
+    List.map (Dynarray.get all)
+      (Option.value ~default:[] (StringMap.find_opt name names.modality_index))
+
+  (* The same, among the names in force. *)
+  let of_name (name : string) : all_wrapped list = with_name (Gennames.current ()) name
 
   module Gen = struct
     type nonrec ('a, 'm, 'b) t = ('a, 'm, 'b) t
@@ -232,9 +236,7 @@ module type Generator = sig
   val transparency : transparency
 
   (* Which directions this generator forbids parametricity in *)
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
 end
 
 module type Generated = sig
@@ -252,7 +254,7 @@ module Generate (G : Generator) = struct
 
   let () =
     Dynarray.add_last Gennames.Defaults.modalities G.name;
-    Dynarray.add_last Gen.nonparametric (Wrap G.nonparametric);
+    Dynarray.add_last Gen.nonparametric G.nonparametric;
     Dynarray.add_last Gen.transparencies G.transparency;
     Dynarray.add_last Gen.all (Wrap modality : Gen.all_wrapped)
 end
@@ -264,6 +266,14 @@ type ('src, 'tgt) gen_wrapped = Wrap : ('src, 'morphism, 'tgt) Gen.t -> ('src, '
 module Modality = Path.Make (Gen)
 include Modality
 module Map = Path.Map (Gen) (Mode.Map) (Gen.Map)
+
+(* A modality with any source and target. *)
+type any = Any : ('a, 'm, 'b) t -> any
+
+let equal_any (Any m : any) (Any n : any) : bool =
+  match compare m n with
+  | Eq -> true
+  | Neq -> false
 
 (* The ways of writing a modality as a prefix (applied first) followed by a rest, with the evidence that they compose to it, from the empty prefix to the whole modality. *)
 type (_, _, _) split =
@@ -306,13 +316,32 @@ let tangible m =
   let module T = (val !theory) in
   T.tangible m
 
-(* Apply the user's overrides, from an "option modal" command, of the default transparencies of the installed mode theory's generating modalities.  They are keyed by the index of the generator (see [Gen.slot]); the caller translates the names that the user writes. *)
-let override_transparencies (overrides : (int * transparency) list) : unit =
-  List.iter (fun (i, t) -> Dynarray.set Gen.transparencies i t) overrides
+(* Apply the user's overrides, from an "option modal" command, of the default transparencies of the installed mode theory's generating modalities.  The caller translates the names that the user writes into generators. *)
+let override_transparencies (overrides : (Gen.all_wrapped * transparency) list) : unit =
+  List.iter (fun (Gen.Wrap g, t) -> Dynarray.set Gen.transparencies (Gen.slot g) t) overrides
 
-(* The index of the generating modality with a given name, among some names. *)
-let gen_index (names : Gennames.t) (name : string) : int option =
-  StringMap.find_opt name names.modality_index
+(* The names that some names give to two generating modalities sharing a source or a target, which couldn't then be told apart when resolving a modality name, which is done knowing either its source or its target (see [of_name_tgt] and [of_name_src]). *)
+let conflicting_names (names : Gennames.t) : string list =
+  let gen i = Dynarray.get Gen.all i in
+  Gennames.conflicting names.modality_index
+    [
+      (fun i ->
+        let (Gen.Wrap g) = gen i in
+        Mode.slot (Gen.src g));
+      (fun i ->
+        let (Gen.Wrap g) = gen i in
+        Mode.slot (Gen.tgt g));
+    ]
+
+(* The name of a generating modality, among some names, qualified by its source and target modes if those names give the same name to another generating modality. *)
+let qualified_gen_name (names : Gennames.t) (Wrap g : Gen.all_wrapped) : string =
+  let name = names.modalities.(Gen.slot g) in
+  match Gen.with_name names name with
+  | [ _ ] -> name
+  | _ ->
+      Printf.sprintf "(%s : %s → %s)" name
+        names.modes.(Mode.slot (Gen.src g))
+        names.modes.(Mode.slot (Gen.tgt g))
 
 (* The transparency of a composite modality is the minimum of those of its generating factors, taken after normalizing it. *)
 let rec transparency_of_normal : type a m b. (a, m, b) t -> transparency = function
@@ -362,8 +391,6 @@ let split_names cs =
     List.flatten (List.map (fun x -> List.map (locate_opt x.loc) (Unicode.split_utf8 x.value)) cs)
   else cs
 
-let split_names_unloc cs = if one_char () then List.flatten (List.map Unicode.split_utf8 cs) else cs
-
 (* Whether two modality names are the same, once split into generators. *)
 let equal_names (m1 : string located list) (m2 : string located list) : bool =
   try
@@ -372,74 +399,102 @@ let equal_names (m1 : string located list) (m2 : string located list) : bool =
       (split_names m1) (split_names m2)
   with Invalid_argument _ -> false
 
-let equal_names_unloc (m1 : string list) (m2 : string list) : bool =
-  try List.for_all2 (fun x y -> x = y) (split_names_unloc m1) (split_names_unloc m2)
-  with Invalid_argument _ -> false
-
+(* A modality name is resolved knowing its target, generator by generator starting from the target side, or knowing its source, starting from the source side.  Either way, at each step we know the mode that the next generator must start or end at, which picks out at most one of the generators with its name.  If none of them does, we report the modes that they do start or end at. *)
 let of_name_tgt : type a.
     a Mode.t ->
     string located list ->
     ( a src_wrapped,
-      [ `Not_found of string located | `Wrong_tgt of Mode.wrapped * string located * Mode.wrapped ]
-    )
+      [ `Not_found of string located
+      | `Wrong_tgt of Mode.wrapped list * string located * Mode.wrapped ] )
     result =
  fun mode cs ->
   let rec go (m : a src_wrapped) = function
     | [] -> Ok m
     | c :: cs -> (
+        let (Wrap m) = m in
+        let rec find : Gen.all_wrapped list -> a src_wrapped option = function
+          | [] -> None
+          | Wrap n :: ns -> (
+              match Mode.compare (Gen.tgt n) (src m) with
+              | Eq -> Some (Wrap (suc m n))
+              | Neq -> find ns) in
         match Gen.of_name c.value with
-        | None -> Error (`Not_found c)
-        | Some (Wrap n) -> (
-            let (Wrap m) = m in
-            match Mode.compare (Gen.tgt n) (src m) with
-            | Eq -> go (Wrap (suc m n)) cs
-            | Neq -> Error (`Wrong_tgt (Mode.Wrap (Gen.tgt n), c, Mode.Wrap (src m))))) in
+        | [] -> Error (`Not_found c)
+        | ns -> (
+            match find ns with
+            | Some m -> go m cs
+            | None ->
+                Error
+                  (`Wrong_tgt
+                     (List.map (fun (Gen.Wrap n) -> Mode.Wrap (Gen.tgt n)) ns, c, Mode.Wrap (src m)))
+            )) in
   go (Wrap (id mode)) (split_names cs)
 
 let rec of_name_src_bwd : type a.
     string located Bwd.t ->
     a Mode.t ->
     ( a tgt_wrapped,
-      [ `Not_found of string located | `Wrong_src of Mode.wrapped * string located * Mode.wrapped ]
-    )
+      [ `Not_found of string located
+      | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
     result =
  fun cs mode ->
   match cs with
   | Emp -> Ok (Wrap (id mode))
   | Snoc (cs, c) -> (
+      let rec find :
+          Gen.all_wrapped list ->
+          ( a tgt_wrapped,
+            [ `Not_found of string located
+            | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
+          result
+          option = function
+        | [] -> None
+        | Wrap n :: ns -> (
+            match Mode.compare (Gen.src n) mode with
+            | Eq -> (
+                match of_name_src_bwd cs (Gen.tgt n) with
+                | Ok (Wrap m) -> Some (Ok (Wrap (suc m n) : a tgt_wrapped))
+                | Error e -> Some (Error e))
+            | Neq -> find ns) in
       match Gen.of_name c.value with
-      | None -> Error (`Not_found c)
-      | Some (Wrap n) -> (
-          match Mode.compare (Gen.src n) mode with
-          | Eq -> (
-              match of_name_src_bwd cs (Gen.tgt n) with
-              | Ok (Wrap m) -> Ok (Wrap (suc m n) : a tgt_wrapped)
-              | Error e -> Error e)
-          | Neq -> Error (`Wrong_src (Wrap (Gen.src n), c, Wrap mode))))
+      | [] -> Error (`Not_found c)
+      | ns -> (
+          match find ns with
+          | Some res -> res
+          | None ->
+              Error
+                (`Wrong_src (List.map (fun (Gen.Wrap n) -> Mode.Wrap (Gen.src n)) ns, c, Wrap mode))
+          ))
 
 let of_name_src : type a.
     string located list ->
     a Mode.t ->
     ( a tgt_wrapped,
-      [ `Not_found of string located | `Wrong_src of Mode.wrapped * string located * Mode.wrapped ]
-    )
+      [ `Not_found of string located
+      | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
     result =
  fun cs mode -> of_name_src_bwd (Bwd.of_list (split_names cs)) mode
 
-(* The generators named by a modality name, by index (see [gen_slot]), without checking that they compose.  This identifies a modality independently of the names in force, so that a name written in one source can be recognized in another source that names the generators differently. *)
-let gen_slots_of_names (cs : string located list) : (int list, string located) result =
-  let rec go acc = function
-    | [] -> Ok (Bwd.to_list acc)
-    | (c : string located) :: cs -> (
-        match Gen.of_name c.value with
-        | Some (Wrap g) -> go (Snoc (acc, Gen.slot g)) cs
-        | None -> Error c) in
-  go Emp (split_names cs)
-
-(* The names in force of the generators with given indices. *)
-let names_of_gen_slots (slots : int list) : string list =
-  let names = (Gennames.current ()).modalities in
-  List.map (fun i -> names.(i)) slots
+(* The modalities that a modality name could denote, when neither its source nor its target is known.  There may be several, since several generators can have the same name, but at most one with any given source or target; and if the name has no generators, it denotes the identity modality of every mode.  Comparing the resulting modalities, rather than their names, recognizes a name written in one source in another source that names the generators differently.  If there aren't any, we report a generator that doesn't exist, or that the generators named don't compose. *)
+let of_name_any (cs : string located list) :
+    (any list, [ `Not_found of string located | `Noncomposing ]) result =
+  let found, errors =
+    List.partition_map
+      (fun (_, Mode.Wrap tgt) ->
+        match of_name_tgt tgt cs with
+        | Ok (Wrap m) -> Left (Any m)
+        | Error e -> Right e)
+      (Mode.all ()) in
+  match found with
+  | _ :: _ -> Ok found
+  | [] ->
+      Error
+        (Option.value ~default:`Noncomposing
+           (List.find_map
+              (function
+                | `Not_found c -> Some (`Not_found c)
+                | `Wrong_tgt _ -> None)
+              errors))
 
 let to_string : type a m b. (a, m, b) t -> string =
  fun m ->
@@ -453,7 +508,7 @@ let compare_name : type x m y.
     ( unit,
       [ `Unequal of y src_wrapped
       | `Not_found of string located
-      | `Wrong_tgt of Mode.wrapped * string located * Mode.wrapped ] )
+      | `Wrong_tgt of Mode.wrapped list * string located * Mode.wrapped ] )
     result =
  fun name m ->
   match of_name_tgt (tgt m) name with

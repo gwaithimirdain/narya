@@ -42,7 +42,7 @@
    ￮ constant true≠false defined
   
    ￫ info[I0000]
-   ￮ constant ap defined
+   ￮ constant cong defined
   
    ￫ info[I0000]
    ￮ constant ∇true defined
@@ -132,7 +132,7 @@ theory, we check the same development under it by deriving a copy that declares 
    ￮ constant true≠false defined
   
    ￫ info[I0000]
-   ￮ constant ap defined
+   ￮ constant cong defined
   
    ￫ error[E1709]
    ￮ modality ∇ is not tangible

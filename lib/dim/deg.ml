@@ -227,10 +227,15 @@ type any_deg = Any_deg : ('m, 'n) deg -> any_deg
 
 (* A degeneracy is represented by a list of positive integers and strings.  The integers give a permutation of the codomain, and the strings are endpoint-denoting characters indicating where degeneracies are inserted in the domain.  Thus the length of the list is equal to the length of the domain. *)
 
+(* The letters of the directions in a dimension, listed from the innermost (last) one, which is the order in which positions are counted by insertions. *)
+let rec letters_of_dim : type a. a D.t -> string list = function
+  | Word Zero -> []
+  | Word (Suc (a, g)) -> String.make 1 (Dir.letter g) :: letters_of_dim (Word a)
+
 let rec strings_of_deg : type a b. int -> (a, b) deg -> string list =
  fun i s ->
   match D.compare_zero (cod_deg s) with
-  | Zero -> List.init (D.length (dom_deg s)) (fun _ -> Endpoints.refl_string ())
+  | Zero -> letters_of_dim (dom_deg s)
   | Pos (Pos _) ->
       let (Residual_index (s, k)) = deg_residual_index s in
       List_extra.insert k (string_of_int i) (strings_of_deg (i + 1) s)
@@ -240,67 +245,196 @@ let string_of_deg : type a b. (a, b) deg -> string =
 
 type _ deg_to = To : ('m, 'n) deg -> 'm deg_to
 
-(* The Bwv is the list of strings, and n is the dimension of its domain.  Their lengths must agree (both are the length of the input list); the caller is responsible for that.  We could parametrize the Bwv by the dimension, but Bwv is parametrized by N, not D, and after the wordunit refactor those are no longer the same type.  *)
-let rec deg_of_strings : type n a.
-    n D.t -> ([ `Int of int | `Str of string ], a) Bwv.t -> int -> n deg_to option =
+(* ********** Degeneracies as written by the user ********** *)
+
+(* A degeneracy is written as a list of positive integers and letters, one for each direction of its domain, starting with the last one.  The integers give a permutation of the codomain, numbering its directions from the last one, and the letters name the directions that are degenerated.  The directions of the numbered positions are those of the corresponding directions of the codomain, which are determined only when we know what the degeneracy is acting on, so we store the parsed list and interpret it later. *)
+
+type spec_entry = Num of int | Dirn of Dir.wrapped
+type deg_spec = spec_entry list
+
+(* The number of directions of the domain and the codomain of a degeneracy specification. *)
+let spec_dom_length (spec : deg_spec) = List.length spec
+
+let spec_cod_length (spec : deg_spec) =
+  List.length
+    (List.filter
+       (function
+         | Num _ -> true
+         | Dirn _ -> false)
+       spec)
+
+(* A specification with no numbers degenerates a zero-dimensional thing, and determines its domain. *)
+let spec_is_zero (spec : deg_spec) = spec_cod_length spec = 0
+
+(* A specification with no letters is a permutation. *)
+let spec_is_perm (spec : deg_spec) = spec_cod_length spec = spec_dom_length spec
+
+(* The degenerated directions of a specification. *)
+let spec_degenerated (spec : deg_spec) : D.wrapped =
+  List.fold_right
+    (fun x (D.Wrap w) ->
+      match x with
+      | Num _ -> D.Wrap w
+      | Dirn (Wrap g) -> D.Wrap (D.suc w g))
+    spec (D.Wrap D.zero)
+
+(* Whether a Bwv of entries consists of the letters of the directions of a dimension, in order. *)
+let rec dirs_match : type n a. n D.t -> (spec_entry, a) Bwv.t -> bool =
+ fun n xs ->
+  match (n, xs) with
+  | Word Zero, Emp -> true
+  | Word (Suc (n, g)), Snoc (xs, Dirn (Wrap h)) -> (
+      match Dir.compare g h with
+      | Eq -> dirs_match (Word n) xs
+      | Neq -> false)
+  | _ -> false
+
+(* Given the domain n of a degeneracy and its entries, construct it.  The Bwv and n must have the same length. *)
+let rec deg_of_entries : type n a. n D.t -> (spec_entry, a) Bwv.t -> int -> n deg_to option =
  fun n xs i ->
   let open Monad.Ops (Monad.Maybe) in
-  let finished () =
-    if Bwv.fold_right (fun x b -> x = `Str (Endpoints.refl_string ()) && b) xs true then
-      Some (To (deg_zero n))
-    else None in
-  (* We find where the expected number of the *codomain* occurs and remove it, remembering its index to supply to Suc.
-     If the list is empty, or if we otherwise don't find it, then we must have removed all the numbers and only refl strings are left. *)
+  (* If we have removed all the numbers, only letters are left, and they must name the remaining directions of the domain. *)
+  let finished () = if dirs_match n xs then Some (To (deg_zero n)) else None in
+  (* We find where the expected number of the *codomain* occurs and remove it, remembering its index to supply to Suc.  If we don't find it, then we must have removed all the numbers. *)
   match xs with
   | Emp -> finished ()
   | Snoc _ -> (
-      match Bwv.find_remove (`Int i) xs with
+      match Bwv.find_remove (Num i) xs with
       | None -> finished ()
-      | Some (xs, j) -> (
-          (* IF we do find it, then what's left we can recurse into with an incremented expectation. *)
-          match n with
-          | Word Zero -> None
-          | Word (Suc (n_pred, _)) -> (
-              let* (Into (g, j_idx)) = D.insert_of_int n (N.int_of_index j) in
-              let* (To s) = deg_of_strings (Word n_pred) xs (i + 1) in
-              (* Parsing user input requires a runtime check that the recursively-parsed degeneracy has the expected domain. *)
-              match D.compare (D.uninsert j_idx n) (dom_deg s) with
-              | Eq -> return (To (deg_suc s g j_idx))
-              | Neq -> None)))
+      | Some (xs, j) ->
+          (* The remaining entries describe the domain with that position removed, which may have its directions in a different order than the domain with its last direction removed. *)
+          let* (Into (g, j_idx)) = D.insert_of_int n (N.int_of_index j) in
+          let* (To s) = deg_of_entries (D.uninsert j_idx n) xs (i + 1) in
+          return (To (deg_suc s g j_idx)))
 
-(* We could write the next function monadically to include the errors as options, but it's simpler to just raise a local exception. *)
-exception Invalid_direction_name of string
+(* The entries as a Bwv whose top is the first entry, which corresponds to the last direction of the domain. *)
+let bwv_of_spec (spec : deg_spec) : spec_entry Bwv.wrapped =
+  List.fold_right (fun x (Bwv.Wrap l) -> Bwv.Wrap (Snoc (l, x))) spec (Wrap Emp)
 
-(* A list of positive integers and strings is represented by a single string that either concatenates them, if the integers are all <10 and the strings are all 1-character, or concatenates them with '-' between otherwise.  There is no confusion because if a degeneracy consists of a single number, that number can only be 1, so a multi-digit string must be concatenated.  *)
-let deg_of_string : string -> any_deg option =
+(* The prefix of a dimension of a given length, if it has that many directions. *)
+let prefix : type c. c D.t -> int -> D.wrapped option =
+ fun c k ->
+  let rec drop : type c. c D.t -> int -> D.wrapped =
+   fun c n ->
+    match c with
+    | Word (Suc (c, _)) when n > 0 -> drop (Word c) (n - 1)
+    | _ -> Wrap c in
+  let len = D.length c in
+  if len < k then None else Some (drop c (len - k))
+
+(* The i-th direction of a dimension, counting from 1 at the last one. *)
+let rec nth_last : type c. c D.t -> int -> Dir.wrapped option =
+ fun c i ->
+  match c with
+  | Word Zero -> None
+  | Word (Suc (c, g)) -> if i = 1 then Some (Wrap g) else nth_last (Word c) (i - 1)
+
+(* What a specification needs of a dimension that it can't be interpreted against: either a dimension that that one must factor through (if it is known), or a number of directions that it must have at least. *)
+type needed_dim = Needed_dim : 'a D.t -> needed_dim | Needed_count : int -> needed_dim
+type spec_result = Resolved of any_deg | Unsatisfied of needed_dim
+
+(* The domain of a specification, where the directions of its numbered positions are those of the same positions in a given dimension of the same length. *)
+let spec_dom_in : type d. deg_spec -> d D.t -> D.wrapped =
+ fun spec d ->
+  let rec go : type d. spec_entry list -> d D.t -> D.wrapped =
+   fun spec d ->
+    match (spec, d) with
+    | [], _ -> Wrap D.zero
+    | x :: xs, Word (Suc (d', h)) -> (
+        let (Wrap rest) = go xs (Word d') in
+        match x with
+        | Num _ -> Wrap (D.suc rest h)
+        | Dirn (Wrap g) -> Wrap (D.suc rest g))
+    | _ :: _, Word Zero -> Wrap D.zero in
+  go spec d
+
+(* Interpret a specification whose domain is the prefix of a given dimension, such as the dimension of a type it is being checked against. *)
+let deg_of_spec_dom : type d. deg_spec -> d D.t -> spec_result =
+ fun spec d ->
+  let len = spec_dom_length spec in
+  let unsatisfied (d : D.wrapped option) =
+    match (spec_degenerated spec, d) with
+    (* With no numbered positions, the domain is determined by the letters. *)
+    | Wrap needed, _ when spec_is_zero spec -> Unsatisfied (Needed_dim needed)
+    | _, Some (Wrap d) ->
+        let (Wrap needed) = spec_dom_in spec d in
+        Unsatisfied (Needed_dim needed)
+    | _, None -> Unsatisfied (Needed_count len) in
+  match prefix d len with
+  | None -> unsatisfied None
+  | Some (Wrap d) -> (
+      let (Wrap xs) = bwv_of_spec spec in
+      match deg_of_entries d xs 1 with
+      | Some (To s) -> Resolved (Any_deg s)
+      | None -> unsatisfied (Some (Wrap d)))
+
+(* Interpret a specification whose codomain is the prefix of a given dimension, such as the dimension of a term it acts on.  The directions of the numbered positions of its domain are those of the corresponding positions of the codomain. *)
+let deg_of_spec_cod : type c. deg_spec -> c D.t -> spec_result =
+ fun spec c ->
+  match prefix c (spec_cod_length spec) with
+  | None -> Unsatisfied (Needed_count (spec_cod_length spec))
+  | Some (Wrap c) -> (
+      let rec dom : spec_entry list -> D.wrapped option = function
+        | [] -> Some (Wrap D.zero)
+        | x :: xs -> (
+            match
+              ( dom xs,
+                match x with
+                | Num i -> nth_last c i
+                | Dirn g -> Some g )
+            with
+            | Some (Wrap d), Some (Wrap g) -> Some (Wrap (D.suc d g))
+            | _ -> None) in
+      match dom spec with
+      | Some (Wrap d) -> (
+          let (Wrap xs) = bwv_of_spec spec in
+          match deg_of_entries d xs 1 with
+          | Some (To s) -> Resolved (Any_deg s)
+          | None -> Unsatisfied (Needed_count (spec_cod_length spec)))
+      | None -> Unsatisfied (Needed_count (spec_cod_length spec)))
+
+(* Interpret a specification with no numbers on its own. *)
+let deg_of_spec : deg_spec -> any_deg option =
+ fun spec ->
+  if spec_is_zero spec then
+    match deg_of_spec_cod spec D.zero with
+    | Resolved s -> Some s
+    | Unsatisfied _ -> None
+  else None
+
+(* A list of positive integers and strings is represented by a single string that either concatenates them, if the integers are all <10 and the strings are all 1-character, or concatenates them with '-' between otherwise.  There is no confusion because if a degeneracy consists of a single number, that number can only be 1, so a multi-digit string must be concatenated.  The numbers must be exactly those from 1 to the length of the codomain, and the letters must name directions. *)
+let deg_spec_of_string : string -> deg_spec option =
  fun str ->
-  (* First we break our string into a list, as in the input to deg_of_strings, and simultaneously compute its maximum. *)
   let strs =
     if String.contains str '-' then String.split_on_char '-' str
     else String.fold_right (fun c s -> String.make 1 c :: s) str [] in
-  let parsestr x m =
+  let entry x =
     match int_of_string_opt x with
-    | Some i -> (`Int i, max i m)
-    | None -> if x = Endpoints.refl_string () then (`Str x, m) else raise (Invalid_direction_name x)
+    | Some i -> Some (Num i)
+    | None ->
+        if String.length x = 1 then Option.map (fun g -> Dirn g) (Dir.of_letter x.[0]) else None
   in
-  try
-    let Wrap strs, _i =
-      List.fold_right
-        (fun c (Bwv.Wrap l, i) ->
-          let x, i = parsestr c i in
-          (Wrap (Snoc (l, x)), i))
-        strs (Wrap Emp, 0) in
-    (* Build a D.t whose int length matches the Bwv strs.  deg_of_strings trusts these to agree at runtime. *)
-    let (D.Wrap n) = D.of_int (N.to_int (Bwv.length strs)) in
-    (* Finally we pass off to deg_of_strings. *)
-    match deg_of_strings n strs 1 with
-    | None -> None
-    | Some (To s) -> Some (Any_deg s)
-  with Invalid_direction_name _ -> None
+  let entries = List.filter_map entry strs in
+  if List.length entries <> List.length strs then None
+  else
+    let nums =
+      List.sort compare
+        (List.filter_map
+           (function
+             | Num i -> Some i
+             | Dirn _ -> None)
+           entries) in
+    if nums = List.init (List.length nums) (fun i -> i + 1) then Some entries else None
 
 (* A degeneracy is "locking" if it has degenerate external directions. *)
+let rec locking_dims : type d. d D.t -> bool = function
+  | Word Zero -> false
+  | Word (Suc (d, g)) -> (not (Dir.internal g)) || locking_dims (Word d)
+
 let locking : type a b. (a, b) deg -> bool =
- fun (Deg (s, _)) -> sdeg_is_degenerating s && not (Endpoints.internal ())
+ fun (Deg (s, _)) ->
+  let (Wrap d) = sdeg_degenerated s in
+  locking_dims d
 
 (* The word of dimensions degenerated by a degeneracy: those inserted into its domain that are not images of the codomain, i.e. the word at its base.  This is functorial: the degenerated word of a composite is the concatenation (up to permutation) of the degenerated words of the factors, and permutations degenerate nothing. *)
 let degenerated_dims : type a b. (a, b) deg -> D.wrapped = fun (Deg (s, _)) -> sdeg_degenerated s

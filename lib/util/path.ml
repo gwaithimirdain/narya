@@ -707,6 +707,13 @@ struct
         let Eq = C.tgt_uniq edge_fg edge_cev in
         let (Dom_uncomp (fn, fm_inner, dom_ev_rec)) = dom_uncomp cev_inner fmn_rest in
         Dom_uncomp (fn, Suc (fm_inner, Inject fg, Suc (Zero, F.cod fg)), Suc (dom_ev_rec, F.dom fg))
+
+  (* Forwards version *)
+  type (_, _, _, _, _, _) fwd_t =
+    | Zero : ('a, 'x) F.Obj.t -> ('a, 'a Dom.id, 'a, 'x, 'x Cod.id, 'x) fwd_t
+    | Suc :
+        ('a, 'g, 'a1, 'x1, 'n1, 'x) F.t * ('a1, 'm, 'b, 'x, 'n2, 'x1) fwd_t
+        -> ('a, ('g, 'm) cons, 'b, 'x, ('n1, 'n2) cons, 'y) fwd_t
 end
 
 (* (Parametrized) functoriality is the functor between two free categories induced by a map of their generating quivers, composed with the inclusion of generators into a free category. *)

@@ -76,6 +76,9 @@
   true.
     : bool
   
+   ￫ info[I0000]
+   ￮ constant letvar defined
+  
 
   $ narya -v multi.ny
    ￫ info[I0100]
@@ -225,6 +228,31 @@
    ￮ constant bazzz defined
   
 
+A variable pattern doesn't match anything, so it can't be a cube abstraction, even if the discriminee is higher-dimensional
+
+  $ narya -e 'def sum (A B : Type) : Type ≔ data [ left. (_ : A)| right. (_ : B) ]' -e 'def e (A B : Type) (u0 u1 : sum A B) (u2 : Id (sum A B) u0 u1) : Id (sum A B) u0 u1 ≔ match u2 [ q ⤇ q.2 ]'
+   ￫ error[E0508]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u0 u1 : sum A B) (u2 : Id (sum A B) u0 u1) : Id (sum A B) u0 u1 ≔ match u2 [ q ⤇ q.2 ]
+     ^ cube abstraction not allowed for zero-dimensional match
+  
+  [1]
+
+But a higher-dimensional match can follow a variable pattern in a multiple match or a matching lambda
+
+  $ narya -v -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def sum (A B : Type) : Type ≔ data [ left. (_ : A)| right. (_ : B) ]' -e 'def e (x : bool) (A : Type) (u0 u1 : sum A A) (u2 : Id (sum A A) u0 u1) : A ≔ match x, u2 [ y, left. u ⤇ u.0 | y, right. u ⤇ u.1 ]' -e 'def e2 (A : Type) (u0 u1 : sum A A) : bool → Id (sum A A) u0 u1 → A ≔ [ y, left. u ⤇ u.0 | y, right. u ⤇ u.1 ]'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant sum defined
+  
+   ￫ info[I0000]
+   ￮ constant e defined
+  
+   ￫ info[I0000]
+   ￮ constant e2 defined
+  
 
   $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def bool.and (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | true. , false. ↦ false. | _ , false. ↦ false. ]'
    ￫ error[E1307]

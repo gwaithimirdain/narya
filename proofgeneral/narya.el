@@ -655,7 +655,11 @@ handling in Proof General."
     ;; Optionally handle proof tree output
     (when proof-tree-external-display
       (proof-tree-handle-delayed-output proof-shell-old-proof-marker-position cmd flags span))
-    (run-hooks 'proof-shell-handle-delayed-output-hook)))
+    ;; Since we have set `proof-shell-last-output-kind', ProofGeneral
+    ;; doesn't set `proof-shell-delayed-output-flags', which the hooks
+    ;; consult, so we bind it to the flags of this command.
+    (let ((proof-shell-delayed-output-flags flags))
+      (run-hooks 'proof-shell-handle-delayed-output-hook))))
 
 (defun narya-delete-undone-holes ()
   "Delete overlays for holes that are (now) outside the processed region."
@@ -1321,9 +1325,14 @@ first hole of the command, if any."
                       (narya-insert-hole-numbers start end)
                       (buffer-substring-no-properties start end)))
                new-holes)
-          ;; Reformat the command
+          ;; Reformat the command.  We don't display its response or
+          ;; goals, which have nothing new (at most an "open holes"
+          ;; warning), so that they don't replace those of a command
+          ;; just processed, such as the hints and new goals of a
+          ;; "solve".  Errors are still displayed.
           (proof-shell-invisible-command
-           (format "fmt %d := %s" (overlay-get ovl 'instant) cmd) t)
+           (format "fmt %d := %s" (overlay-get ovl 'instant) cmd) t nil
+           'no-response-display 'no-goals-display)
           (if (eq proof-shell-last-output-kind 'error)
               (progn
                 (message "Reformatter failed!")

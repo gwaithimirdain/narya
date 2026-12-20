@@ -1,3 +1,4 @@
+open Bwd
 open Util
 open Dim
 open Modal
@@ -22,7 +23,7 @@ module rec Make : functor (I : Indices) -> sig
   module Patternvars : module type of Patternvars (I)
   include module type of Namevec.P
 
-  type 'a index = 'a I.index * any_sface option
+  type 'a index = 'a I.index * string option
 
   type _ synth =
     | Var : 'a index -> 'a synth
@@ -65,7 +66,7 @@ module rec Make : functor (I : Indices) -> sig
         -> 'a synth
     | Letrec : ('a, 'b, 'ab) tel * ('ab check located, 'b) Vec.t * 'ab check located -> 'a synth
     | Letonly : 'k D.t * ('a, 'e) letonly_clauses * 'e synth located -> 'a synth
-    | Act : string located * ('m, 'n) deg * 'a check located option -> 'a synth
+    | Act : string located * deg_spec * 'a check located option -> 'a synth
     | Match : {
         tm : 'a synth located;
         window : string located list located option;
@@ -78,9 +79,8 @@ module rec Make : functor (I : Indices) -> sig
     | Split : {
         tm : 'a synth located;
         window : string located list located option;
-        labels : string option located list;
+        labels : (string option located * [ `Var | `Dot ]) list;
         xs : ('a, 'b, 'ab) Patternvars.t located;
-        cube : [ `Normal of Asai.Range.t option | `Cube of bool ref located list ];
         body : 'ab check located;
         sort : [ `Implicit | `Nondep | `Explicit of 'a check located ];
         highers : bool ref located list;
@@ -109,19 +109,24 @@ module rec Make : functor (I : Indices) -> sig
         -> 'a check
     | Struct :
         ('s, 'et) eta
-        * ((string * string list) option, [ `Normal | `Cube ] located * 'a check located) Abwd.t
+        * ((string * string list) option located
+          * [ `Normal | `Cube ] located
+          * 'a check option located)
+          Bwd.t
         -> 'a check
     | Constr :
         Constr.t located * ('a check located * [ `Implicit | `Explicit ] located) list
         -> 'a check
     | Numeral : Q.t -> 'a check
     | Empty_co_match : 'a check
-    | Data : (Constr.t, 'a dataconstr located) Abwd.t * Variables.hints -> 'a check
-    | Codata : (Field.wrapped, 'a codatafield) Abwd.t * Variables.hints -> 'a check
+    | Data : (Constr.t located * 'a dataconstr located) Bwd.t * Variables.hints -> 'a check
+    | Codata : (Field.wrapped located * 'a codatafield) Bwd.t * Variables.hints -> 'a check
     | Record :
         ('a, 'c, 'ac) Namevec.t located * ('ac, 'd, 'acd) tel * opacity * Variables.hints
         -> 'a check
-    | SelfRecord : (Field.wrapped, 'a codatafield) Abwd.t * opacity * Variables.hints -> 'a check
+    | SelfRecord :
+        (Field.wrapped located * 'a codatafield) Bwd.t * opacity * Variables.hints
+        -> 'a check
     | Refute :
         ('a synth located * string located list located option) list * [ `Explicit | `Implicit ]
         -> 'a check
@@ -171,9 +176,9 @@ module rec Make : functor (I : Indices) -> sig
   and (_, _, _) tel =
     | Emp : ('a, Fwn.zero, 'a) tel
     | Ext :
-        I.name * string located list located * 'a check located * ('a I.suc, 'b, 'ab) tel
+        I.name located * string located list located * 'a check located * ('a I.suc, 'b, 'ab) tel
         -> ('a, 'b Fwn.suc, 'ab) tel
-    | Same : I.name * ('a I.suc, 'b, 'ab) tel -> ('a, 'b Fwn.suc, 'ab) tel
+    | Same : I.name located * ('a I.suc, 'b, 'ab) tel -> ('a, 'b Fwn.suc, 'ab) tel
 
   and (_, _) letonly_clauses =
     | No_clauses : ('a, I.emp) letonly_clauses
@@ -199,6 +204,9 @@ module rec Make : functor (I : Indices) -> sig
     | Tuple_component :
         string option located * ('a, 'b) let_pattern * ('b, 'c) tuple_pattern
         -> ('a, 'c) tuple_pattern
+    | Tuple_dot :
+        string option located * Asai.Range.t option * ('a, 'b) tuple_pattern
+        -> ('a, 'b) tuple_pattern
 
   val fwn_of_tel : ('a, 'b, 'c) tel -> 'b Fwn.t
   val mods_of_tel : ('a, 'b, 'c) tel -> string located list located list
@@ -211,8 +219,8 @@ functor
     module Patternvars = Patternvars (I)
     include Namevec.P
 
-    (* A raw De Bruijn index is a well-scoped (backwards) natural number (or, more generally, an element of I.index) together with a possible face.  During typechecking we will verify that the face, if given, is applicable to the variable as a "cube variable", and compile the combination into a more strongly well-scoped kind of index. *)
-    type 'a index = 'a I.index * any_sface option
+    (* A raw De Bruijn index is a well-scoped (backwards) natural number (or, more generally, an element of I.index) together with a possible face, as a string.  During typechecking we will interpret the face, if given, according to the dimension of the variable as a "cube variable", and compile the combination into a more strongly well-scoped kind of index. *)
+    type 'a index = 'a I.index * string option
 
     (* Synthesizable raw terms *)
     type _ synth =
@@ -268,8 +276,8 @@ functor
       | Letrec : ('a, 'b, 'ab) tel * ('ab check located, 'b) Vec.t * 'ab check located -> 'a synth
       (* Letonly has a dimension, a list of clauses, and a body in the context of only the variables bound by the clauses.  The bound terms form a substitution of that dimension into the context of the types.  The body must synthesize, since the type of the whole let-only is obtained by substituting the bound terms into its type. *)
       | Letonly : 'k D.t * ('a, 'e) letonly_clauses * 'e synth located -> 'a synth
-      (* An Act can also often check, but can also synthesizes if its body does.  *)
-      | Act : string located * ('m, 'n) deg * 'a check located option -> 'a synth
+      (* An Act can also often check, but can also synthesizes if its body does.  Its degeneracy is stored as the user wrote it, since the directions of its numbered positions are those of the dimension of its argument (or of the type it is checked against).  *)
+      | Act : string located * deg_spec * 'a check located option -> 'a synth
       (* A Match can also sometimes check, but synthesizes if it has an explicit return type or if it is nondependent and its first branch synthesizes. *)
       | Match : {
           tm : 'a synth located;
@@ -283,13 +291,12 @@ functor
           highers : bool ref located list;
         }
           -> 'a synth
-      (* A match against a tuple pattern, "match tm [ (x, y) ↦ body ]", which splits an element of a record type into its fields.  Since it has only one branch, we store the data of that branch directly (see branch): its pattern variables, one for each component of the tuple, which carries the label of that component if any, the cube flag, and the body.  (Deeper patterns in the components are compiled by the parser into further matches against those variables.) *)
+      (* A match against a tuple pattern, "match tm [ (x, y) ↦ body ]", which splits an element of a record type into its fields.  Since it has only one branch, we store the data of that branch directly (see branch): the components of the tuple, each with its label if any, which are either variables or dots "." for modally filtered fields (as in a tuple); its pattern variables, one for each variable component; and the body.  A split is always zero-dimensional, binding ordinary variables, so unlike a branch it has no cube flag: a ⤇ in its branch is only a toggle, like that of a zero-dimensional match, which is valid only if some other match in the same family is higher-dimensional (see highers).  (Deeper patterns in the components are compiled by the parser into further matches against those variables.) *)
       | Split : {
           tm : 'a synth located;
           window : string located list located option;
-          labels : string option located list;
+          labels : (string option located * [ `Var | `Dot ]) list;
           xs : ('a, 'b, 'ab) Patternvars.t located;
-          cube : [ `Normal of Asai.Range.t option | `Cube of bool ref located list ];
           body : 'ab check located;
           (* Whether to try to split a variable discriminee, refining the context, or to bind the projections of the discriminee non-dependently (to silence hints, as for a match), or to use an explicit motive, as for a match. *)
           sort : [ `Implicit | `Nondep | `Explicit of 'a check located ];
@@ -324,10 +331,13 @@ functor
           body : 'a I.suc check located;
         }
           -> 'a check
-      (* A "Struct" is our current name for both tuples and comatches, which share a lot of their implementation even though they are conceptually and syntactically distinct.  Those with eta=`Eta are tuples, those with eta=`Noeta are comatches.  We index them by an option so as to include any unlabeled fields, with their relative order to the labeled ones.  The field hasn't been interned to an intrinsic dimension yet (that depends on what it checks against), so it's just a string name, plus a list of strings to indicate a pbij for higher fields.  We also store whether they were defined with a ↦ or a ⤇. *)
+      (* A "Struct" is our current name for both tuples and comatches, which share a lot of their implementation even though they are conceptually and syntactically distinct.  Those with eta=`Eta are tuples, those with eta=`Noeta are comatches.  The label of each field is an option so as to include any unlabeled fields, with their relative order to the labeled ones.  The field hasn't been interned to an intrinsic dimension yet (that depends on what it checks against), so it's just a string name, plus a list of strings to indicate a pbij for higher fields.  We also store whether they were defined with a ↦ or a ⤇.  This is a list rather than an Abwd because a label could be duplicated, which is reported when typechecking.  A component written as a dot "." is None: it asserts that its field is modally filtered away at the dimension of the tuple or comatch, so that unlabeled components after it can be assigned to the later fields. *)
       | Struct :
           ('s, 'et) eta
-          * ((string * string list) option, [ `Normal | `Cube ] located * 'a check located) Abwd.t
+          * ((string * string list) option located
+            * [ `Normal | `Cube ] located
+            * 'a check option located)
+            Bwd.t
           -> 'a check
       (* The arguments of a constructor application.  In the higher-dimensional case the user may optionally supply the redundant boundary arguments of each argument's cube, as implicit arguments preceding the explicit top-dimensional one; they are then checked against the boundary extracted from the type being checked against. *)
       | Constr :
@@ -336,15 +346,18 @@ functor
       | Numeral : Q.t -> 'a check
       (* "[]", which could be either an empty pattern-matching lambda or an empty comatch *)
       | Empty_co_match : 'a check
-      | Data : (Constr.t, 'a dataconstr located) Abwd.t * Variables.hints -> 'a check
-      (* A codatatype binds one more "self" variable in the types of each of its fields.  For a higher-dimensional codatatype (like a codata version of Gel), this becomes a cube of variables.  The field also knows its dimension already. *)
-      | Codata : (Field.wrapped, 'a codatafield) Abwd.t * Variables.hints -> 'a check
+      (* As for a Struct, the constructor names might not be distinct.  The location of each constructor is that of its name together with its arguments. *)
+      | Data : (Constr.t located * 'a dataconstr located) Bwd.t * Variables.hints -> 'a check
+      (* A codatatype binds one more "self" variable in the types of each of its fields.  For a higher-dimensional codatatype (like a codata version of Gel), this becomes a cube of variables.  The field also knows its dimension already.  As for a Struct, the field names might not be distinct. *)
+      | Codata : (Field.wrapped located * 'a codatafield) Bwd.t * Variables.hints -> 'a check
       (* A record type binds its "self" variable namelessly, exposing it to the user by additional variables that are bound locally to its fields.  This can't be "cubeified" as easily, so we have the user specify a list of ordinary variables to be its boundary.  Thus, in practice below 'c must be a number of faces associated to a dimension, but the parser doesn't know the dimension, so it can't ensure that.  The unnamed internal variable is included as the last one. *)
       | Record :
           ('a, 'c, 'ac) Namevec.t located * ('ac, 'd, 'acd) tel * opacity * Variables.hints
           -> 'a check
       (* There's also a notation for record types that uses self variables like codata. *)
-      | SelfRecord : (Field.wrapped, 'a codatafield) Abwd.t * opacity * Variables.hints -> 'a check
+      | SelfRecord :
+          (Field.wrapped located * 'a codatafield) Bwd.t * opacity * Variables.hints
+          -> 'a check
       (* Empty match against the first one of the arguments belonging to an empty type.  Each argument carries an optional window modality. *)
       | Refute :
           ('a synth located * string located list located option) list * [ `Explicit | `Implicit ]
@@ -408,10 +421,10 @@ functor
     and (_, _, _) tel =
       | Emp : ('a, Fwn.zero, 'a) tel
       | Ext :
-          I.name * string located list located * 'a check located * ('a I.suc, 'b, 'ab) tel
+          I.name located * string located list located * 'a check located * ('a I.suc, 'b, 'ab) tel
           -> ('a, 'b Fwn.suc, 'ab) tel
       (* Another variable with the same modality and type as the previous entry, such as y in "(x y : A)".  The type is stored only once, in the scope outside all the variables that share it, so it is processed and typechecked only once.  This can only follow an Ext or another Same. *)
-      | Same : I.name * ('a I.suc, 'b, 'ab) tel -> ('a, 'b Fwn.suc, 'ab) tel
+      | Same : I.name located * ('a I.suc, 'b, 'ab) tel -> ('a, 'b Fwn.suc, 'ab) tel
 
     (* The clauses of a let-only in ambient context 'a, binding the variables of the body context 'e, as a backwards list.  An ordinary clause has a variable, a modality, a type in the body context so far, and a bound term in the ambient context.  A lock clause has a modality, by which the body context so far is locked; and a key clause has the name of a key, which acts on the bound terms so far.  When checking, we start from the right in the ambient context, peeling off its locks as we pass lock and key clauses. *)
     and (_, _) letonly_clauses =
@@ -440,6 +453,10 @@ functor
       | Tuple_component :
           string option located * ('a, 'b) let_pattern * ('b, 'c) tuple_pattern
           -> ('a, 'c) tuple_pattern
+      (* A dot "." component, which binds nothing, asserts that its field is modally filtered away at the dimension of the bound term, as in a tuple. *)
+      | Tuple_dot :
+          string option located * Asai.Range.t option * ('a, 'b) tuple_pattern
+          -> ('a, 'b) tuple_pattern
 
     (* The length of a telescope is a forwards nat. *)
     let rec fwn_of_tel : type a b c. (a, b, c) tel -> b Fwn.t = function
@@ -623,7 +640,7 @@ module Resolve (R : Resolver) = struct
           let branches = Abwd.map (branch ctx) branches in
           let refutables = Option.map (refutables ctx) r in
           Match { tm; window; sort; branches; refutables; highers }
-      | Split { tm; window; labels; xs; cube; body; sort; highers } ->
+      | Split { tm; window; labels; xs; body; sort; highers } ->
           let sort =
             match sort with
             | `Explicit motive -> `Explicit (check ctx motive)
@@ -635,7 +652,6 @@ module Resolve (R : Resolver) = struct
               window;
               labels;
               xs = locate_opt xs.loc xs2;
-              cube;
               body = check ctx2 body;
               sort;
               highers;
@@ -671,25 +687,36 @@ module Resolve (R : Resolver) = struct
               body = check (R.snoc ctx name.value) body;
             }
       | Struct (eta, fields) ->
-          Struct (eta, Abwd.map (fun (cube, tm) -> (cube, check ctx tm)) fields)
+          Struct
+            ( eta,
+              Bwd.map
+                (fun (lbl, cube, ({ value; loc } : _ located)) ->
+                  ( lbl,
+                    cube,
+                    locate_opt loc
+                      (Option.map (fun x -> (check ctx (locate_opt loc x)).value) value) ))
+                fields )
       | Constr (c, args) -> Constr (c, List.map (fun (tm, i) -> (check ctx tm, i)) args)
       | Numeral x -> Numeral x
       | Empty_co_match -> Empty_co_match
-      | Data (constrs, hints) -> Data (Abwd.map (locate_map (dataconstr ctx)) constrs, hints)
+      | Data (constrs, hints) ->
+          Data (Bwd.map (fun (c, dc) -> (c, locate_map (dataconstr ctx) dc)) constrs, hints)
       | Codata (fields, hints) ->
           Codata
-            ( Abwd.map
-                (fun (R.T1.Codatafield (x, lock, ty, fld)) ->
-                  R.T2.Codatafield
-                    (R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld))
+            ( Bwd.map
+                (fun (name, R.T1.Codatafield (x, lock, ty, fld)) ->
+                  ( name,
+                    R.T2.Codatafield
+                      (R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld) ))
                 fields,
               hints )
       | SelfRecord (fields, opaq, hints) ->
           SelfRecord
-            ( Abwd.map
-                (fun (R.T1.Codatafield (x, lock, ty, fld)) ->
-                  R.T2.Codatafield
-                    (R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld))
+            ( Bwd.map
+                (fun (name, R.T1.Codatafield (x, lock, ty, fld)) ->
+                  ( name,
+                    R.T2.Codatafield
+                      (R.rename ctx x, lock, Option.map (check ctx) ty, check (R.snoc ctx x) fld) ))
                 fields,
               opaq,
               hints )
@@ -786,6 +813,9 @@ module Resolve (R : Resolver) = struct
         let (Resolve_let_pattern (comp2, ctx2)) = let_pattern ctx comp in
         let (Resolve_tuple (rest2, ctx3)) = tuple_pattern ctx2 rest in
         Resolve_tuple (Tuple_component (lbl, comp2, rest2), ctx3)
+    | Tuple_dot (lbl, loc, rest) ->
+        let (Resolve_tuple (rest2, ctx2)) = tuple_pattern ctx rest in
+        Resolve_tuple (Tuple_dot (lbl, loc, rest2), ctx2)
 
   and let_pattern : type a1 a2 b1.
       (a1, a2) R.scope -> (a1, b1) R.T1.let_pattern -> (a2, b1) resolve_let_pattern =
@@ -808,15 +838,15 @@ module Resolve (R : Resolver) = struct
         let Eq = R.T2.bplus_zero ab in
         (Emp, ctx)
     | Ext (x, modality, ty, rest) ->
-        let ctx2 = R.snoc ctx x in
+        let ctx2 = R.snoc ctx x.value in
         let ab = R.T2.bplus_suc ab in
         let rest3, ctx3 = tel ctx2 rest ab in
-        (Ext (R.rename ctx x, modality, check ctx ty, rest3), ctx3)
+        (Ext (locate_map (R.rename ctx) x, modality, check ctx ty, rest3), ctx3)
     | Same (x, rest) ->
-        let ctx2 = R.snoc ctx x in
+        let ctx2 = R.snoc ctx x.value in
         let ab = R.T2.bplus_suc ab in
         let rest3, ctx3 = tel ctx2 rest ab in
-        (Same (R.rename ctx x, rest3), ctx3)
+        (Same (locate_map (R.rename ctx) x, rest3), ctx3)
 end
 
 (* Since the De Bruijn index version is the standard one, we include that here. *)

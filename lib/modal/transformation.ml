@@ -4,18 +4,12 @@ open Dim
 
 module DomGen = struct
   let name = "DomMode"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module CodGen = struct
   let name = "CodMode"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module CircGen
@@ -31,10 +25,7 @@ struct
 
   (* ○ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module BoxGen
@@ -50,10 +41,7 @@ struct
 
   (* ▱ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module Transformationcell

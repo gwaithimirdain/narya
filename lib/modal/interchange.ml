@@ -17,26 +17,17 @@ open Dim
 
 module AGen = struct
   let name = "AType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module BGen = struct
   let name = "BType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module CGen = struct
   let name = "CType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriGen
@@ -52,10 +43,7 @@ struct
 
   (* ▹ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module TldGen
@@ -71,10 +59,7 @@ struct
 
   (* ◃ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module RtGen
@@ -90,10 +75,7 @@ struct
 
   (* ▸ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module LfGen
@@ -109,10 +91,7 @@ struct
 
   (* ◂ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module InterchangeCell

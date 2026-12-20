@@ -1,7 +1,7 @@
 Higher Observational Type Theory
 ================================
 
-Although Narya can be used for various different higher type theories, its primary *raison d'être* is Higher Observational Type Theory (HOTT), a computational version of Homotopy Type Theory (HoTT) in which the identity types are defined "observationally".  Narya's HOTT mode is the default, while the command ``option parametric`` at the beginning of a file switches it into :ref:`Parametricity` mode.  (In the future, we plan to allow multiple "directions" of higher-dimensionality, so that internal parametricity can coexist with HOTT.)
+Although Narya can be used for various different higher type theories, its primary *raison d'être* is Higher Observational Type Theory (HOTT), a computational version of Homotopy Type Theory (HoTT) in which the identity types are defined "observationally".  HOTT is always present, and the command ``option parametric`` at the beginning of a file adds a direction of :ref:`Parametricity` to it, which coexists with that of HOTT (see :ref:`Several directions of parametricity`).
 
 Transport and lifting
 ^^^^^^^^^^^^^^^^^^^^^
@@ -80,7 +80,7 @@ In HOTT mode, elements of ``Id`` are equalities, hence in particular are not jus
      = w
          by ← r ∎
 
-To apply a reason backwards, write ``by ← r`` (or ``by <- r``).  Narya then checks ``r`` only against the reversed equality.  Since ``←`` is an identifier-constituent, it needs a space afterwards if ``r`` starts with an identifier.  With an unmarked reason ``by r``, Narya first tries the forward direction, then the reverse direction if the forward check fails; but a failed check can be expensive when the types are large.
+An unmarked reason ``by r`` is checked against the forward equality, from the previous term to the next one.  To apply a reason backwards, write ``by ← r`` (or ``by <- r``); Narya then checks ``r`` against the reversed equality.  Since ``←`` is an identifier-constituent, it needs a space afterwards if ``r`` starts with an identifier.
 
 Apply congruences explicitly, for example with ``refl``.  If two subsequent terms are definitionally equal, you can omit the ``by`` clause.
 

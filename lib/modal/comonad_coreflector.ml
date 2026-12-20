@@ -10,10 +10,7 @@ open Dim
 
 module TestmodeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module FlatGen (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -26,10 +23,7 @@ module FlatGen (Testmode : Mode.Generated with module G := TestmodeGen) = struct
 
   (* ♭ is a coreflector, hence a right adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module BoxGen (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -42,10 +36,7 @@ module BoxGen (Testmode : Mode.Generated with module G := TestmodeGen) = struct
 
   (* As in Comonad, □ is treated as a right adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module Cells

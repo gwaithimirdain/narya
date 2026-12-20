@@ -1,6 +1,6 @@
   $ narya -v box.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflector
+   ￮ options set: modal ≔ coreflector
   
    ￫ info[I0000]
    ￮ constant f defined
@@ -47,7 +47,7 @@
 
   $ narya -v functor.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ functor
+   ￮ options set: modal ≔ functor
   
    ￫ info[I0000]
    ￮ constant ○ defined
@@ -90,7 +90,7 @@
 
   $ narya -v reflector.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ reflector
+   ￮ options set: modal ≔ reflector
   
    ￫ info[I0000]
    ￮ constant ♯ defined
@@ -130,7 +130,7 @@ Unlike the coreflector, the reflector has no counit, so a ♯-locked variable ca
 
   $ narya -v spatial.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant f defined
@@ -214,7 +214,7 @@ counit of ♭, so the match falls back to a non-dependent one.
 
   $ narya -v -e 'option modal ≔ spatial def N : Type ≔ data [ zero. | suc. (_ : N) ]' -e 'def Vec (A : Type) : N → Type ≔ data [ nil. : Vec A zero. | cons. : (n : N) → A → Vec A n → Vec A (suc. n) ]' -e 'def len (n :♭| N) (v : Vec N n) : N ≔ match v [ nil. ↦ zero. | cons. k x w ↦ suc. k ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -260,7 +260,7 @@ But a ♯-annotated variable cannot be matched against, so it cannot refute a br
 
   $ narya -v -e 'option modal ≔ spatial def N : Type ≔ data [ zero. | suc. (_ : N) ]' -e 'def Empty : Type ≔ data [ ]' -e 'def D : Type ≔ data [ c0. | c1. (_ :♯| Empty) ]' -e 'def g (x : D) : N ≔ match x [ c0. ↦ zero. ]'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -289,7 +289,7 @@ the corresponding locks.
 
   $ narya -v modalfields.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -384,13 +384,90 @@ A stuck modal projection prints with its locking annotation.
     : N
   
 
-Projecting a modal field with no annotation is an error.
+When the term being projected is a variable or a constant (possibly keyed), the
+locking annotation can be omitted: it is inferred from the field in its type,
+and then used as if it had been written.
 
-  $ narya modalfields.ny -e "def bad : N ≔ c .fld"
+  $ narya modalfields.ny -e "def p2 : N ≔ c .fld" -e "def p2_test : Id N p2 (suc. zero.) ≔ refl (suc. zero.)" -e "def proj2 (z :♭| C) : N ≔ z .fld" -e "def proj2_test : Id N (proj2 c) (suc. zero.) ≔ refl (suc. zero.)" -e "def pos (z :♭| C) : N ≔ z .0" -e "def let_proj (z :♭| C) : N ≔ let w :♭| C ≔ z in w .fld" -e "def M_tuple2 (u0 u1 : M) (u2 : Id M u0 u1) : Id M u0 u1 ≔ (a ≔ u2 .a, b ≔ u2 .b)" -e "def C3_comatch2 (u0 u1 : C3) (u2 : Id C3 u0 u1) : Id C3 u0 u1 ≔ [ .a ↦ u2 .a | .b ↦ u2 .b ]" -e "def cube : Id ((z :♭| C) → N) (z ↦ z .fld) (z ↦ z .fld) ≔ z ⤇ z.2 .fld" -e "def cube_face : Id ((z :♭| C) → N) (z ↦ z .fld) (z ↦ z .fld) ≔ z ⤇ let w : Id N (z.0 .fld) (z.1 .fld) ≔ z.2 .fld in w" -e "echo proj2" -e "echo (z ↦ z .fld) : (z :♭| C) → N"
+  proj2
+    : (z :♭| C) → N
+  
+  z ↦ (z :♭| _) .fld
+    : (z :♭| C) → N
+  
+
+A variable that needs a unique key behind the inferred lock gets it as usual.
+
+  $ narya modalfields.ny -e "def ♯_mult2 (A :♯| Type) (x : ♯ (♯ A)) : ♯ A ≔ (♯ ≔ (x .♯ :♭| _) .♯)" -e "echo ♯_mult2"
+  ♯_mult2
+    : (A :♯| Type) (x : ♯ (♯ A)) → ♯ A
+  
+
+But the inferred lock still has to be justified by a key: projecting a modal
+field from a variable that can't be used behind its left adjoint is an error,
+the same one as with an explicit annotation.
+
+  $ narya modalfields.ny -e "def bad (z : C) : N ≔ z .fld"
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def bad (z : C) : N ≔ z .fld
+     ^ use of id variable behind ♭ lock requires a key
+  
+  [1]
+
+  $ narya modalfields.ny -e "def S : Type ≔ sig (a : C, b : Id N (a .fld) (a .fld))"
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def S : Type ≔ sig (a : C, b : Id N (a .fld) (a .fld))
+     ^ use of id variable behind ♭ lock requires a key
+  
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def S : Type ≔ sig (a : C, b : Id N (a .fld) (a .fld))
+     ^ use of id variable behind ♭ lock requires a key
+  
+  [1]
+
+  $ narya modalfields.ny -e "def ♯_counit (A :♯| Type) (x :♭| ♯ A) : A ≔ x .♯"
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def ♯_counit (A :♯| Type) (x :♭| ♯ A) : A ≔ x .♯
+     ^ use of ♯ variable behind ♭♯ lock requires a key
+  
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def ♯_counit (A :♯| Type) (x :♭| ♯ A) : A ≔ x .♯
+     ^ use of ♯ variable behind id lock requires a key
+  
+  [1]
+
+If the type of the variable has no such field, the projection is checked with
+the identity modality, giving the same errors as before.
+
+  $ narya modalfields.ny -e "def bad (n :♭| N) : N ≔ n .fld"
+   ￫ error[E0800]
+   ￭ command-line exec string
+   1 | def bad (n :♭| N) : N ≔ n .fld
+     ^ term n has no field named fld
+  
+  [1]
+
+  $ narya modalfields.ny -e "def bad (z :♭| D) : N ≔ z .fld"
+   ￫ error[E0800]
+   ￭ command-line exec string
+   1 | def bad (z :♭| D) : N ≔ z .fld
+     ^ codata type D has no field named fld
+  
+  [1]
+
+The annotation can't be inferred when the term being projected is anything
+other than a variable or constant, such as another projection.
+
+  $ narya modalfields.ny -e "def ♯_mult3 (A :♯| Type) (x : ♯ (♯ A)) : ♯ A ≔ (♯ ≔ (x .♯) .♯)"
    ￫ error[E1712]
    ￭ command-line exec string
-   1 | def bad : N ≔ c .fld
-     ^ field fld is modal with left adjoint ♭, so projecting it requires a locking annotation such as (_ : ♭ | _) .fld
+   1 | def ♯_mult3 (A :♯| Type) (x : ♯ (♯ A)) : ♯ A ≔ (♯ ≔ (x .♯) .♯)
+     ^ field ♯ is modal with left adjoint ♭, so projecting it from a term other than a variable or constant requires a locking annotation such as (_ : ♭ | _) .♯
   
   [1]
 
@@ -410,7 +487,7 @@ adjoint.
 
   $ narya -v -e "option modal ≔ spatial def C3 (A :♯| Type) : Type ≔ codata [ (x :♭| _) .fld : ? ]"
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant C3 defined, containing 1 hole
@@ -606,9 +683,274 @@ Supplying a disappeared field in a tuple/comatch is an error.
    ￫ error[E1714]
    ￭ command-line exec string
    1 | def bad : Br C c c ≔ [ .fld ↦ rel (suc. zero.) ]
-     ^ field fld must be omitted at this dimension: its modality ♭ is discrete there
+     ^ field fld must be omitted or given as '.' at this dimension: its modality ♭ is discrete there
   
   [1]
+
+Unlabeled components of a tuple are assigned by position to disappearing fields too, so such a field must be given as a dot "." when unlabeled components follow it (but can be omitted otherwise).  Comatches and tuple patterns can also give a dot.  Unlabeled components after a disappearing field are displayed with their labels.  Dots and the comments around them are preserved by reformatting.
+
+  $ cat dotfields.ny >dotfields2.ny
+
+  $ narya dotfields2.ny -e 'about s1' -e 'about s2' -e 'about s3' -e 'about s4' -e 'about t2' -e 'about k' -e 'about l1' -e 'about l2' -e 'about m1' -e 'about m2' -e 'about m3' -e 'about m5'
+  (a2, c ≔ c2)
+    : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+  
+  (a2, c ≔ c2)
+    : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+  
+  (a2, c ≔ c2)
+    : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+  
+  (c ≔ c2, a2)
+    : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+  
+  (_ ≔ a2)
+    : T⁽ᵖ⁾ (a0, b0) (a1, b1)
+  
+  [ .t ↦ qt ]
+    : Q⁽ᵖ⁾ q0 q1
+  
+  u ↦ let (x, c ≔ z) ≔ u in z
+    : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) → Br C c0 c1
+  
+  u ↦ let (x, c ≔ z) ≔ u in z
+    : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) → Br C c0 c1
+  
+  u ↦ match u [ (x, c ≔ z) ↦ z ]
+    : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) → Br C c0 c1
+  
+  u ↦ match u [ (x, c ≔ z) ↦ z ]
+    : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) → Br C c0 c1
+  
+  u n ↦ match u [ (x, c ≔ z) ↦ match n [ suc. 𝑥 ↦ z | zero. ↦ z ] ]
+    : (u : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)) (n : N) → Br C c0 c1
+  
+  v ↦ match v [ (_ ≔ x) ↦ x ]
+    : (v : T⁽ᵖ⁾ (a0, b0) (a1, b1)) → Br A a0 a1
+  
+
+  $ cat dotfields2.ny
+  option parametric p (rel, Br) ≔ 2
+  and modal ≔ spatial (discrete ≔ p)
+  
+  def N : Type ≔ data [ zero. | suc. (_ : N) ]
+  
+  axiom A : Type
+  
+  axiom B : Type
+  
+  axiom C : Type
+  
+  def S : Type ≔ sig ( x .a : A, (x :♭| S) .b : B, x .c : C )
+  
+  axiom a0 : A
+  
+  axiom a1 : A
+  
+  axiom a2 : Br A a0 a1
+  
+  axiom b0 : B
+  
+  axiom b1 : B
+  
+  axiom c0 : C
+  
+  axiom c1 : C
+  
+  axiom c2 : Br C c0 c1
+  
+  ` An unlabeled component after a disappearing field must be labeled, or the disappearing field must be given as a dot.
+  def s1 : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, c ≔ c2)
+  
+  def s2 : Br S (a0, b0, c0) (a1, b1, c1) ≔ (
+    a2, {` before `}
+    . {` after `} ,
+    c2)
+  
+  def s3 : Br S (a0, b0, c0) (a1, b1, c1) ≔ (
+    a2,
+    b
+    ≔ ` line
+    .,
+    c2)
+  
+  def s4 : Br S (a0, b0, c0) (a1, b1, c1) ≔ (c ≔ c2, a2)
+  
+  ` A trailing disappearing field can be omitted.
+  def T : Type ≔ sig ( x .a : A, (x :♭| T) .b : B )
+  
+  def t1 : Br T (a0, b0) (a1, b1) ≔ (a2,)
+  
+  def t2 : Br T (a0, b0) (a1, b1) ≔ (a2, .)
+  
+  ` Comatches can also give a dot for a disappearing method.
+  def Q : Type ≔ codata [ (x :♭| _) .h : B | x .t : C ]
+  
+  axiom q0 : Q
+  
+  axiom q1 : Q
+  
+  axiom qt : Br C (q0 .t) (q1 .t)
+  
+  def k : Br Q q0 q1 ≔ [ .h ↦ {` gone `} . | .t ↦ qt ]
+  
+  ` Tuple patterns work the same way.
+  def l1 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔
+    let (x,
+         . ` dot
+         ,
+         z)
+      ≔ u in
+    z
+  
+  def l2 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔
+    let (x, b ≔ {` dot `} ., z) ≔ u in
+    z
+  
+  ` So do tuple patterns in matches.
+  def m1 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [
+  | (x,
+     . ` dot
+     ,
+     z) ↦
+    z]
+  
+  def m2 (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [
+  | (x, b ≔ {` dot `} ., z) ↦ z]
+  
+  def m3 (u : Br S (a0, b0, c0) (a1, b1, c1)) (n : N) : Br C c0 c1
+    ≔ match u, n [ (x, ., z), zero. ↦ z | (x, ., z), suc. _ ↦ z ]
+  
+  def m4 (v : Br T (a0, b0) (a1, b1)) : Br A a0 a1 ≔ match v [ (x,) ↦ x ]
+  
+  def m5 (v : Br T (a0, b0) (a1, b1)) : Br A a0 a1 ≔ match v [ (x, .) ↦ x ]
+
+  $ cp dotfields2.ny dotfields3.ny
+
+  $ narya dotfields3.ny
+
+  $ diff dotfields2.ny dotfields3.ny
+
+An unlabeled component assigned to a disappearing field is an error.
+
+  $ narya dotfields.ny -e 'def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, c2)'
+   ￫ error[E1714]
+   ￭ command-line exec string
+   1 | def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, c2)
+     ^ unlabeled component assigned to field b, which doesn't exist at this dimension since its modality ♭ is discrete there: write '.' in its place, or label the following components
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ let (x, z) ≔ u in z'
+   ￫ error[E1714]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ let (x, z) ≔ u in z
+     ^ unlabeled component assigned to field b, which doesn't exist at this dimension since its modality ♭ is discrete there: write '.' in its place, or label the following components
+  
+  [1]
+
+So is a dot for a field that doesn't disappear, or that doesn't exist.
+
+  $ narya dotfields.ny -e 'def e : S ≔ (a0, ., c0)'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e : S ≔ (a0, ., c0)
+     ^ '.' given for field b, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, c ≔ .)'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, c ≔ .)
+     ^ '.' given for field c, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, ., c2, .)'
+   ￫ error[E0903]
+   ￭ command-line exec string
+   1 | def e : Br S (a0, b0, c0) (a1, b1, c1) ≔ (a2, ., c2, .)
+     ^ too many un-labeled fields in tuple
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e : Br Q q0 q1 ≔ [ .h ↦ . | .t ↦ . ]'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e : Br Q q0 q1 ≔ [ .h ↦ . | .t ↦ . ]
+     ^ '.' given for field t, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : S) : C ≔ let (x, ., z) ≔ u in z'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e (u : S) : C ≔ let (x, ., z) ≔ u in z
+     ^ '.' given for field b, which is not modally filtered away at this dimension
+  
+  [1]
+
+The same rules apply to tuple patterns in matches.
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, z) ↦ z ]'
+   ￫ error[E1714]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, z) ↦ z ]
+     ^ unlabeled component assigned to field b, which doesn't exist at this dimension since its modality ♭ is discrete there: write '.' in its place, or label the following components
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, b ≔ y, z) ↦ z ]'
+   ￫ error[E1714]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, b ≔ y, z) ↦ z ]
+     ^ field b must be omitted or given as '.' at this dimension: its modality ♭ is discrete there
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : S) : C ≔ match u [ (x, ., z) ↦ z ]'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e (u : S) : C ≔ match u [ (x, ., z) ↦ z ]
+     ^ '.' given for field b, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, c ≔ ., .) ↦ c2 ]'
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, c ≔ ., .) ↦ c2 ]
+     ^ '.' given for field c, which is not modally filtered away at this dimension
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, ., z, .) ↦ z ]'
+   ￫ error[E0908]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br C c0 c1 ≔ match u [ (x, ., z, .) ↦ z ]
+     ^ too many un-labeled fields in tuple pattern
+  
+  [1]
+
+  $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) (n : N) : Br C c0 c1 ≔ match u, n [ (x, ., z), zero. ↦ z | (x, _, z), suc. _ ↦ z ]'
+   ￫ error[E1306]
+   ￭ command-line exec string
+   1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) (n : N) : Br C c0 c1 ≔ match u, n [ (x, ., z), zero. ↦ z | (x, _, z), suc. _ ↦ z ]
+     ^ inconsistent patterns in match
+  
+  [1]
+
+  $ narya -v dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) : Br S (a0, b0, c0) (a1, b1, c1) ≔ match u [ (x, ., z) ↦ ? ]' 2>&1 | grep -v '^$' | tail -n 9
+   ￮ hole ?0:
+     
+     x : Br A a0 a1
+     z : Br C c0 c1
+     u ≔ (x, c ≔ z) : S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+     ----------------------------------------------------------------------
+     S⁽ᵖ⁾ (a0, b0, c0) (a1, b1, c1)
+   ￫ error[E3002]
+   ￮ command-line exec string contains open holes
 
 An ordinary (non-modal) field never disappears: it projects at any dimension.
 
@@ -620,22 +962,22 @@ An ordinary (non-modal) field never disappears: it projects at any dimension.
 Degenerating a tuple, or evaluating one at a higher dimension, drops a ♭-field, since it disappears there.
 
   $ narya discretefields.ny -e "echo rel_var (zero., zero.)" -e "echo rel ((zero., zero.) : M)" -e "echo rel (rel ((zero., zero.) : M))"
-  (_ ≔ rel 0)
+  (b ≔ rel 0)
     : M⁽ᵖ⁾ (0, 0) (0, 0)
   
-  (_ ≔ rel 0)
+  (b ≔ rel 0)
     : M⁽ᵖ⁾ (0, 0) (0, 0)
   
-  (_ ≔ 0⁽ᵖᵖ⁾)
-    : M⁽ᵖᵖ⁾ {(0, 0)} {(0, 0)} (_ ≔ rel 0) {(0, 0)} {(0, 0)} (_ ≔ rel 0)
-        (_ ≔ rel 0) (_ ≔ rel 0)
+  (b ≔ 0⁽ᵖᵖ⁾)
+    : M⁽ᵖᵖ⁾ {(0, 0)} {(0, 0)} (b ≔ rel 0) {(0, 0)} {(0, 0)} (b ≔ rel 0)
+        (b ≔ rel 0) (b ≔ rel 0)
   
 
 A match inside the component of a modal field, lower or higher.
 
   $ narya -v fieldmatch.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ coreflection
+   ￮ options set: modal ≔ coreflection
   
    ￫ info[I0000]
    ￮ constant W defined
@@ -674,7 +1016,7 @@ A match inside the component of a modal field, lower or higher.
 
   $ narya -v higherfieldmatch.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant W defined
@@ -747,7 +1089,7 @@ adjunction counit.
 
   $ narya -v higherfields.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0001]
    ￮ axiom A assumed
@@ -870,7 +1212,7 @@ suffix (or at a wrong dimension) is an error, as for ordinary higher fields.
    ￫ error[E1403]
    ￭ command-line exec string
    1 | def bad : √♭A ≔ [ .root ↦ a ]
-     ^ method 'root.' in comatch doesn't occur in codata type
+     ^ method 'root' in comatch doesn't occur in codata type
   
   [1]
 
@@ -880,7 +1222,7 @@ then extended by the self variable, annotated by the left adjoint.
 
   $ narya -v -e "option modal ≔ spatial def √♭ (B :♯| Type) : Type ≔ codata [ (x :♭| _) .root.e : ? ]"
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant √♭ defined, containing 1 hole
@@ -902,7 +1244,8 @@ then extended by the self variable, annotated by the left adjoint.
   
   [1]
 
-Projecting a modal higher field without the locking annotation is an error.
+The locking annotation of a modal higher field can also be omitted when
+projecting from a variable or constant.
 
   $ narya higherfields.ny -e "echo s2 .root.1"
   (s2 :♭| _) .root
@@ -920,12 +1263,9 @@ Projecting a modal higher field without the locking annotation is an error.
   a
     : A
   
-   ￫ error[E1712]
-   ￭ command-line exec string
-   1 | echo s2 .root.1
-     ^ field root is modal with left adjoint ♭, so projecting it requires a locking annotation such as (_ : ♭ | _) .root
+  (s2 :♭| _) .root
+    : A
   
-  [1]
 
 "about" on a modal *higher* codatatype displays the field's declaration
 instance ".root.e" with its locking annotation, as for a lower field, and a

@@ -306,7 +306,7 @@ module Ordered = struct
           bind_some_normal_cube ~level binder `Bindable ~oldctx ~newctx modality bindings
           (* A variable that has views of its fields can't be bound. *)
       | Vis _ -> bind_some_normal_cube ~level binder `Nonbindable ~oldctx ~newctx modality bindings
-      | Invis -> bind_some_normal_cube ~level binder `Bindable ~oldctx ~newctx modality bindings
+      | Invis _ -> bind_some_normal_cube ~level binder `Bindable ~oldctx ~newctx modality bindings
     in
     return ({ bindings; modality; vis; vars } : _ Ctx_entry.entry)
 

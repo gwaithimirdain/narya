@@ -33,6 +33,15 @@ let rec extract (x : 'k) (map : ('k, 'a) t) : ('k, 'a) t * 'a option =
       let map, xv = extract x map in
       (Snoc (map, yv), xv)
 
+(* Like extract, but delete and return the first matching value rather than the last. *)
+let rec extract_first (x : 'k) (map : ('k, 'a) t) : ('k, 'a) t * 'a option =
+  match map with
+  | Emp -> (Emp, None)
+  | Snoc (map, ((y, v) as yv)) -> (
+      match extract_first x map with
+      | map, Some w -> (Snoc (map, yv), Some w)
+      | map, None -> if x = y then (map, Some v) else (Snoc (map, yv), None))
+
 exception No_such_key
 
 (* This is like Map.update: the function is applied to (Some v) if (x,v) is in the map and to None otherwise, and if its return value is (Some w) that value replaces the existing one or becomes a new one while if its return value is None the value is deleted.  However, we make sure that in the case of None -> Some, the new element is added at the *end*. *)

@@ -1,6 +1,6 @@
   $ narya -v cospatial.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ cospatial
+   ￮ options set: modal ≔ cospatial
   
    ￫ info[I0000]
    ￮ constant counit defined

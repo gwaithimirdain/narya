@@ -145,6 +145,6 @@
    ￭ command-line exec string
    1 | echo (sym s)
      ^ insufficient dimension for argument of degeneracy 'sym':
-        0 does not factor through ee
+        0 has fewer than 2 directions
   
   [1]

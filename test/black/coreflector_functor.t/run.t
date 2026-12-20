@@ -1,0 +1,271 @@
+The coreflector functor mode theory has two modes, each with a coreflector named ♭, and a functor ○ between them that commutes with ♭.  Each ♭ is resolved by the mode it is used at.
+
+  $ narya -v cf.ny
+   ￫ info[I0100]
+   ￮ options set: modal ≔ coreflector functor
+  
+   ￫ info[I0000]
+   ￮ constant εD defined
+  
+   ￫ info[I0000]
+   ￮ constant εC defined
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant ○ε defined
+  
+   ￫ info[I0000]
+   ￮ constant ε○ defined
+  
+   ￫ info[I0000]
+   ￮ constant ♭○ defined
+  
+   ￫ info[I0000]
+   ￮ constant ○♭ defined
+  
+   ￫ info[I0000]
+   ￮ constant to defined
+  
+   ￫ info[I0000]
+   ￮ constant fro defined
+  
+   ￫ info[I0000]
+   ￮ constant n1 defined
+  
+   ￫ info[I0000]
+   ￮ constant n2 defined
+  
+   ￫ info[I0000]
+   ￮ constant n3 defined
+  
+  εD
+    : (A :♭| DomType) (x :♭| A) → A
+  
+  εC
+    : (A :♭| CodType) (x :♭| A) → A
+  
+  n1
+    : (A :○♭| DomType) (x :♭♭○♭♭| A) → ○♭ A
+  
+
+There is no cell ○ ⇒ ○♭, nor ○ ⇒ ♭○.
+
+  $ narya -e "option modal ≔ coreflector functor" -e "def ○♭ (A :○♭| DomType) : CodType ≔ data [ ○♭. (_ :○♭| A) ]" -e "def bad (A :○| DomType) (x :○| A) : ○♭ A ≔ ○♭. x"
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def bad (A :○| DomType) (x :○| A) : ○♭ A ≔ ○♭. x
+     ^ use of ○ variable behind ○♭ lock requires a key
+  
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def bad (A :○| DomType) (x :○| A) : ○♭ A ≔ ○♭. x
+     ^ use of ○ variable behind ○♭ lock requires a key
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor" -e "def ♭○ (A :♭○| DomType) : CodType ≔ data [ ♭○. (_ :♭○| A) ]" -e "def bad (A :○| DomType) (x :○| A) : ♭○ A ≔ ♭○. x"
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def bad (A :○| DomType) (x :○| A) : ♭○ A ≔ ♭○. x
+     ^ use of ○ variable behind ♭○ lock requires a key
+  
+   ￫ error[E1705]
+   ￭ command-line exec string
+   1 | def bad (A :○| DomType) (x :○| A) : ♭○ A ≔ ♭○. x
+     ^ use of ○ variable behind ♭○ lock requires a key
+  
+  [1]
+
+The counits and comultiplications at the two modes also share their names, ε and Δ, and are resolved in keys by the mode.  A key can whisker by modalities, each of which is resolved at the mode where the components to its right end.
+
+  $ narya -v keys.ny
+   ￫ info[I0100]
+   ￮ options set: modal ≔ coreflector functor
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant ♭○ defined
+  
+   ￫ info[I0000]
+   ￮ constant ♭D defined
+  
+   ￫ info[I0000]
+   ￮ constant ♭C defined
+  
+   ￫ info[I0000]
+   ￮ constant kD defined
+  
+   ￫ info[I0000]
+   ￮ constant kC defined
+  
+   ￫ info[I0000]
+   ￮ constant dD defined
+  
+   ￫ info[I0000]
+   ￮ constant k1 defined
+  
+   ￫ info[I0000]
+   ￮ constant k2 defined
+  
+
+  $ narya -show-unique-keys keys.ny -e "echo kD" -e "echo kC" -e "echo dD" -e "echo k2"
+  kD
+    : (A :♭♭| DomType) (x :♭♭| A) → ♭D (A #ε.♭)
+  
+  kC
+    : (A :♭♭| CodType) (x :♭♭| A) → ♭C (A #ε.♭)
+  
+  dD
+    : (A :♭| DomType) (x :♭| A) → ♭D (♭D (A #Δ))
+  
+  k2
+    : (A :♭○♭| DomType) (x :♭○♭| A) → ♭○ (A #α.♭ #ε.♭ #α⁻¹)
+  
+
+Modalities can share a name if they have different sources and different targets, whether they are named by default or by the user.
+
+  $ narya -e "option modal ≔ coreflector functor (modalities ≔ ♭ ♭ ♭)"
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (modalities ≔ ♭ ♭ ♭)
+     ^ invalid type theory options:
+       modalities named '♭' share a source or target
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (modalities ≔ a b a)"
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (modalities ≔ a b a)
+     ^ invalid type theory options:
+       modalities named 'a' share a source or target
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (modalities ≔ a a ○)" -e "axiom C : DomType" -e "axiom B : CodType" -e "echo (x :a| C) → C" -e "echo (x :a| B) → B"
+  (x :a| C) → C
+    : DomType
+  
+  (x :a| B) → B
+    : CodType
+  
+
+In a left factored coreflection, all three generators have different sources and targets, so □ and △ can have the same name.
+
+  $ narya -v lfcx.ny
+   ￫ info[I0100]
+   ￮ options set: modal ≔ left factored coreflection (modalities ≔ x x ○)
+  
+   ￫ info[I0000]
+   ￮ constant counit defined
+  
+   ￫ info[I0000]
+   ￮ constant ○ defined
+  
+   ￫ info[I0000]
+   ￮ constant counit○ defined
+  
+   ￫ info[I0000]
+   ￮ constant x○x defined
+  
+   ￫ info[I0000]
+   ￮ constant eta defined
+  
+   ￫ info[I0000]
+   ￮ constant eta_inv defined
+  
+   ￫ info[I0000]
+   ￮ constant norm defined
+  
+   ￫ info[I0000]
+   ￮ constant xx○ defined
+  
+   ￫ info[I0000]
+   ￮ constant norm2 defined
+  
+   ￫ info[I0000]
+   ￮ constant x defined
+  
+   ￫ info[I0000]
+   ￮ constant box defined
+  
+   ￫ info[I0000]
+   ￮ constant unbox defined
+  
+   ￫ info[I0000]
+   ￮ constant unbox_box defined
+  
+
+When none of the modalities with a name has the mode required, they are all listed.
+
+  $ narya -e "option modal ≔ left factored coreflection (modalities ≔ x x ○)" -e "def f (B : CodType) : CodType ≔ (y :x| B) → B"
+   ￫ error[E1718]
+   ￭ command-line exec string
+   1 | def f (B : CodType) : CodType ≔ (y :x| B) → B
+     ^ mode mismatch in synthesizing pi-type (no modality x has target CodType; theirs are Disc, DomType)
+  
+  [1]
+
+A binding notation declared with an overloaded modality accepts whichever one its head requires, which a source that names them differently can distinguish.
+
+  $ narya nuse.ny
+  (x :b| A) ⊗ A
+    : CodType
+  
+  (x :a| C) ⊠ C
+    : DomType
+  
+  (x :○a| C) ⊙ A
+    : CodType
+  
+  (x :b| A) ⊗ F x
+    : CodType
+  
+
+  $ narya nwrong.ny
+   ￫ error[E0200]
+   ￭ $TESTCASE_ROOT/nwrong.ny
+   7 | echo (x :a| A) ⊗ A
+     ^ parse error: modality a doesn't match binding notation's modality b
+  
+  [1]
+
+  $ narya nprelude.ny -e "notation(1) (x :○○| X) \"⊚\" Y … ≔ U X (x ↦ Y)"
+   ￫ error[E1719]
+   ￭ command-line exec string
+   1 | notation(1) (x :○○| X) "⊚" Y … ≔ U X (x ↦ Y)
+     ^ generators of modality ○○ don't compose
+  
+  [1]
+
+A transparency given for an overloaded name applies to all the modalities with that name.
+
+  $ narya -e "option modal ≔ coreflector functor (transparent ♭ ≔ nonrecursive)" -e "def BD : DomType ≔ data [ t. | f. ]" -e "def gD (x :♭| BD) : BD ≔ match x [ t. ↦ t. | f. ↦ f. ]" -e "def BC : CodType ≔ data [ t. | f. ]" -e "def gC (x :♭| BC) : BC ≔ match x [ t. ↦ t. | f. ↦ f. ]" -e "echo gC"
+  gC
+    : (x :♭| BC) → BC
+  
+
+  $ narya -e "option modal ≔ coreflector functor (modalities ≔ a b ○, transparent a ≔ nonrecursive)" -e "def BD : DomType ≔ data [ t. | f. ]" -e "def gD (x :a| BD) : BD ≔ match x [ t. ↦ t. | f. ↦ f. ]" -e "def BC : CodType ≔ data [ t. | f. ]" -e "def gC (x :b| BC) : BC ≔ match x [ t. ↦ t. | f. ↦ f. ]"
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | def gC (x :b| BC) : BC ≔ match x [ t. ↦ t. | f. ↦ f. ]
+     ^ window modality b has transparency 'singleton', but a datatype with more than one constructor requires at least 'nonrecursive'
+  
+  [1]
+
+So a source that gives a transparency to an overloaded name agrees with one that gives it to each of the modalities separately, but not to only one of them.
+
+  $ narya transparent2.ny
+
+  $ narya transparent3.ny
+   ￫ error[E2321]
+   ￭ $TESTCASE_ROOT/transparent.ny
+   1 | option modal ≔ coreflector functor (transparent ♭ ≔ any)
+     ^ conflicting type theory options between file 'transparent.ny' and the options already in force:
+       modality transparencies ((♭ : CodType → CodType)=any,(♭ : DomType → DomType)=any vs. (♭ : DomType → DomType)=any)
+  
+  [1]

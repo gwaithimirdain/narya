@@ -221,9 +221,15 @@ let interpret_option (o : Options.t) (args : option_setting located) : Options.t
     | None -> [] in
   match args with
   | Parametric { letter; names; arity; flags; _ } ->
-      (* The absence of an "option parametric" command asserts higher observational type theory, so its presence is what turns parametricity on.  The arity and the letter are both required by the syntax, with no defaults, because they are properties of a *direction* of parametricity rather than of the theory as a whole.  Once parametricity is multidirectional, an "option parametric" command will add a direction on top of the fibrant one rather than configuring the unique one, and each added direction will carry its own arity and letter; there would be nothing sensible for them to default to.  The reflexivity names, by contrast, may reasonably be left out, in which case the direction has none: there is no default set to fall back on, since names like refl/Id/ap belong to the fibrant direction rather than to an arbitrary added one. *)
+      (* Each "parametric" setting adds a direction of parametricity to higher observational type theory, which is always present.  The arity and the letter are both required by the syntax, with no defaults, because they are properties of the direction; there would be nothing sensible for them to default to.  The reflexivity names, by contrast, may reasonably be left out, in which case the direction has none: there is no default set to fall back on, since names like refl/Id/ap belong to the direction of higher observational type theory. *)
       if String.length letter.value <> 1 || letter.value.[0] < 'a' || letter.value.[0] > 'z' then
         invalid letter.loc "the letter of a direction must be a single lowercase letter";
+      let c = letter.value.[0] in
+      if c = Options.hott_letter then
+        invalid letter.loc
+          (Printf.sprintf "direction %c is that of higher observational type theory" c);
+      if List.exists (fun (d : Options.direction) -> d.letter = c) o.directions then
+        invalid letter.loc (Printf.sprintf "duplicate direction %c" c);
       let arity =
         match int_of_string_opt arity.value with
         | Some n -> n
@@ -236,9 +242,8 @@ let interpret_option (o : Options.t) (args : option_setting located) : Options.t
             | "external" -> false
             | _ -> invalid w.loc (Printf.sprintf "unknown flag '%s'" w.value))
           true (parens_words flags) in
-      let refl_char = letter.value.[0] in
-      let refl_names = List.map (fun (x : _ located) -> x.value) (parens_words names) in
-      { o with hott = false; arity; refl_char; refl_names; internal }
+      let names = List.map (fun (x : _ located) -> x.value) (parens_words names) in
+      Options.add_direction o { letter = c; names; arity; internal }
   | Modal { theory; fields; _ } ->
       (* The name of the mode theory comes first; the labeled clauses that may follow it say which directions of parametricity it is discrete for, and rename its modes, modalities, and cells. *)
       let modes = ref [] and modalities = ref [] and modalcells = ref [] in
@@ -286,45 +291,54 @@ let interpret_option (o : Options.t) (args : option_setting located) : Options.t
         | None ->
             invalid theory.loc
               (Printf.sprintf "unknown mode theory '%s'" (Options.Theories.to_string name)) in
-      (* Being discrete is a property a mode theory has *relative to a direction of parametricity*, so a "discrete" clause names the direction, as in "tconn (discrete ≔ p)".  Since there is only one direction so far, naming it here amounts to asserting what its letter is, which is what we record, to be checked against the "parametric" setting that declares the direction (see combine_settings).  When parametricity becomes multidirectional, this will instead have to record *which* of the declared directions the theory is discrete for. *)
-      let theory =
+      (* Being discrete is a property a mode theory has *relative to directions of parametricity*, so a "discrete" clause names the directions, as in "tconn (discrete ≔ p)", which must have been declared by "parametric" settings.  The direction of higher observational type theory can't be discrete. *)
+      let theory, discrete =
         match !discrete with
-        | None -> base.name
-        | Some (loc, [ letter ]) -> (
-            if String.length letter.value <> 1 || letter.value.[0] < 'a' || letter.value.[0] > 'z'
-            then invalid letter.loc "the letter of a direction must be a single lowercase letter";
+        | None -> (base.name, [])
+        | Some (loc, letters) -> (
             match Options.Theories.find_discrete base with
             | None ->
                 invalid loc
                   (Printf.sprintf "the %s mode theory has no discrete variant"
                      (Options.Theories.to_string base.name))
             | Some e ->
-                if o.hott then fatal ?loc:letter.loc (Discrete_direction (letter.value.[0], None))
-                else if o.refl_char <> letter.value.[0] then
-                  fatal ?loc:letter.loc (Discrete_direction (letter.value.[0], Some o.refl_char))
-                else e.name)
-        | Some (loc, _) ->
-            invalid loc "a 'discrete' clause must name exactly one direction of parametricity" in
-      {
-        o with
-        theory;
-        modes = List.map (fun (x : _ located) -> x.value) !modes;
-        modalities = List.map (fun (x : _ located) -> x.value) !modalities;
-        modalcells = List.map (fun (x : _ located) -> x.value) !modalcells;
-        (* The overrides are sorted by modality name, so that the same set of them compares equal however it was written. *)
-        transparencies = List.sort compare !transparencies;
-      }
+                if letters = [] then
+                  invalid loc
+                    "a 'discrete' clause must name at least one direction of parametricity";
+                let letters =
+                  List.map
+                    (fun (letter : _ located) ->
+                      if
+                        String.length letter.value <> 1
+                        || letter.value.[0] < 'a'
+                        || letter.value.[0] > 'z'
+                      then
+                        invalid letter.loc
+                          "the letter of a direction must be a single lowercase letter";
+                      let c = letter.value.[0] in
+                      if c = Options.hott_letter then
+                        fatal ?loc:letter.loc (Discrete_direction (c, `Hott))
+                      else if
+                        not (List.exists (fun (d : Options.direction) -> d.letter = c) o.directions)
+                      then fatal ?loc:letter.loc (Discrete_direction (c, `Undeclared));
+                      c)
+                    letters in
+                (e.name, List.sort_uniq compare letters)) in
+      Options.complete
+        {
+          o with
+          theory;
+          discrete;
+          modes = List.map (fun (x : _ located) -> x.value) !modes;
+          modalities = List.map (fun (x : _ located) -> x.value) !modalities;
+          modalcells = List.map (fun (x : _ located) -> x.value) !modalcells;
+          (* The overrides are sorted by modality name, so that the same set of them compares equal however it was written. *)
+          transparencies = List.sort compare !transparencies;
+        }
   (* Abbreviations, which expand to a combination of the above. *)
   | Dtt _ ->
-      {
-        o with
-        hott = false;
-        arity = 1;
-        refl_char = 'd';
-        refl_names = [];
-        internal = false;
-        theory = [ "discrete"; "tconn" ];
-      }
+      let o = Options.add_direction o { letter = 'd'; names = []; arity = 1; internal = false } in
+      { o with theory = [ "discrete"; "tconn" ]; discrete = [ 'd' ] }
 
 module Parse = struct
   open Parse
@@ -529,13 +543,20 @@ module Parse = struct
   (* A typed binder "(x : A)" or "(x :μ| A)" in a pattern. *)
   let pattern_typed =
     let* b = parameter (Else "typed binder") in
-    (* We record which generators its modality is composed of, under the names in force here. *)
-    let slots =
-      match Modality.gen_slots_of_names (process_modality b.modality).value with
-      | Ok slots -> slots
-      | Error m -> fatal ?loc:m.loc (Unknown_modality m.value) in
+    (* We record which modalities its modality could be, under the names in force here. *)
+    let m = process_modality b.modality in
+    let modalities =
+      match Modality.of_name_any m.value with
+      | Ok modalities -> modalities
+      | Error (`Not_found m) -> fatal ?loc:m.loc (Unknown_modality m.value)
+      | Error `Noncomposing ->
+          fatal ?loc:m.loc
+            (Noncomposing_modality
+               (String.concat
+                  (if Modality.one_char () then "" else " ")
+                  (List.map (fun (x : string Asai.Range.located) -> x.value) m.value))) in
     (* As for an ordinary variable, we hard code a `Break space after a typed binder. *)
-    return (`Var (User.Pattern.Typed (b, slots), `Break))
+    return (`Var (User.Pattern.Typed (b, modalities), `Break))
 
   let pattern_ellipsis =
     let* ws = token Ellipsis in
@@ -1512,7 +1533,8 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
               if List.assoc ty uses <> `Arg then
                 fatal (Invalid_notation_binder (`Typed_type_bound ty)))
         (User.Pattern.slots pattern);
-      (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype. *)
+      (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype.  This also tells us the actual modality of each typed binder, which its name might not determine since several generating modalities can share a name; we collect these in [binder_modalities]. *)
+      let binder_modalities = ref [] in
       (match key with
       | `Constant c when List.exists User.is_abs val_args ->
           let (Definition { ty; mode; _ }) = Global.find_const c in
@@ -1526,12 +1548,12 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                   arity k (n + 1) (Snoc (modalities, modality)) (cod ())
               | Arg_none -> `Only n
               | Arg_higher -> `Higher in
-          (* The modality of each typed binder, which must be that of the corresponding argument. *)
+          (* The modality of each typed binder, both as written and as the modalities that it could denote, one of which must be that of the corresponding argument. *)
           let typed_modalities =
             List.filter_map
               (function
-                | User.Pattern.Typed ({ names = Else (var, _); modality; _ }, _) ->
-                    Some (var, modality_strings modality.value)
+                | User.Pattern.Typed ({ names = Else (var, _); modality; _ }, modalities) ->
+                    Some (var, (modality_strings modality.value, modalities))
                 | Plain _ -> None)
               (User.Pattern.slots pattern) in
           let rec go shape args =
@@ -1551,18 +1573,29 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                     match arity k 0 Emp (dom ()) with
                     | `Enough modalities ->
                         List.iter2
-                          (fun x m ->
+                          (fun x (Modality.Any m as modality) ->
                             match List.assoc_opt x typed_modalities with
-                            | Some tm when not (Modality.equal_names_unloc tm m) ->
+                            | Some (tm, modalities)
+                              when not (List.exists (Modality.equal_any modality) modalities) ->
                                 fatal
                                   (Invalid_notation_binder
-                                     (`Arg_modality (x, tm, xs, body, PConstant c, m)))
-                            | _ -> ())
+                                     (`Arg_modality (x, tm, xs, body, PConstant c, Modality.name m)))
+                            | Some _ -> binder_modalities := (x, modality) :: !binder_modalities
+                            | None -> ())
                           xs modalities
                     | (`Only _ | `Higher) as found -> fail found));
                 go (cod ()) args in
           go (arg_shape_of_ty ctx (Norm.eval_term (Ctx.env ctx) ty)) val_args
       | _ -> ());
+      let pattern =
+        User.Pattern.map_slots
+          (function
+            | Typed (({ names = Else (var, _); _ } as b), _) as slot -> (
+                match List.assoc_opt var !binder_modalities with
+                | Some modality -> Typed (b, [ modality ])
+                | None -> slot)
+            | slot -> slot)
+          pattern in
       let user = User { id = User.Id.make (); name; fixity; pattern; key; val_args } in
       let shadow = Scope.define_notation user ?loc notation_name in
       List.iter
@@ -1862,17 +1895,23 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       (None, [])
   | Option { loc; first; rest; _ } ->
       (* This fixes the type theory, so it isn't undoable: the only way to change the type theory is to restart Narya. *)
-      (match first :: List.map snd rest with
-      | [] -> ()
-      | ([ _ ] | [ { value = Parametric _; _ }; { value = Modal _; _ } ]) as settings ->
-          declare_option (locate loc (List.fold_left interpret_option Options.defaults settings))
-      | [ ({ value = Modal _; _ } as m); ({ value = Parametric _; _ } as p) ] ->
-          (* Parametric must come first, to declare the letter for disceteness to refer to. *)
-          declare_option (locate loc (List.fold_left interpret_option Options.defaults [ p; m ]))
+      (* There can be any number of "parametric" settings, each adding a direction, and at most one "modal" or "dtt" setting.  The "parametric" settings are interpreted first, so that a "discrete" clause can refer to the directions they declare. *)
+      let settings = first :: List.map snd rest in
+      let parametrics, others =
+        List.partition
+          (fun (x : option_setting located) ->
+            match x.value with
+            | Parametric _ -> true
+            | Modal _ | Dtt _ -> false)
+          settings in
+      (match others with
       | { loc = loc1; _ } :: { loc = loc2; _ } :: _ ->
           fatal
             ~extra_remarks:[ locate_opt loc1 (Asai.Diagnostic.text "first clause") ]
-            ?loc:loc2 Option_clause_conflict);
+            ?loc:loc2 Option_clause_conflict
+      | _ -> ());
+      declare_option
+        (locate loc (List.fold_left interpret_option Options.defaults (parametrics @ others)));
       (None, [])
   | Undo { count; _ } -> (
       match Origin.undo ~count () with

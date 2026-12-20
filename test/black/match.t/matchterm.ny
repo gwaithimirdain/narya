@@ -29,3 +29,5 @@ def idvec_nil_or_cons (n:ℕ) (A:Type) (v : Vec A n) : nil_or_cons n A (idvec A 
 {` A non-dependent match against an element of an indexed type `}
 def vec_is_nil (A : Type) (n : ℕ) (v : Vec A n) : bool ≔ match v return _ [ nil. ↦ true. | cons. _ _ _ ↦ false. ]
 echo vec_is_nil ℕ 0 nil.
+{` A match against a variable let-bound to a free variable, even through several let-bindings, refines that variable `}
+def letvar (P : ℕ → Type) (z : P zero.) (s : (j : ℕ) → P (suc. j)) (n : ℕ) : P n ≔ let m ≔ n in let k ≔ m in match k [ zero. ↦ z | suc. j ↦ s j ]

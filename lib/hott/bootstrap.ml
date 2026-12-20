@@ -48,7 +48,8 @@ let get name =
 
 let () =
   (* Wrap everything in the standard effect handlers.  The trivial mode theory and the rest of the type theory are installed by run_top itself, once these options have been recorded. *)
-  Top.set_hott false;
+  (* We check the bootstrap files in the static direction of higher observational type theory, but without its fibrancy, which is what they define (see Dim.Dir.bootstrapping). *)
+  Dim.Dir.bootstrapping := true;
   Top.run_top ~interactive:false @@ fun () ->
   (* *)
 

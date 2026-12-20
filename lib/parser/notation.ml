@@ -192,8 +192,8 @@ module Matchpattern = struct
   type t =
     | Var : string option located -> t
     | Constr : Constr.t located * (arg, 'n) Vec.t -> t
-    (* A tuple pattern, whose components have optional labels. *)
-    | Tuple : (string option located * t) list located -> t
+    (* A tuple pattern, whose components have optional labels.  A component that is a dot "." (None) binds nothing, asserting that its field is modally filtered away at the dimension of the discriminee. *)
+    | Tuple : (string option located * t option) list located -> t
 
   and arg = { boundary : t list; pat : t }
 
