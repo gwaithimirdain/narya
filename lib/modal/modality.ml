@@ -81,10 +81,13 @@ module Gen = struct
   (* All the generators, by index. *)
   let all : all_wrapped Dynarray.t = Rollback.dynarray (Dynarray.create ())
 
-  (* The generators with a given name, among the names in force, in order of generation.  There may be several, but no two of them share a source or a target. *)
-  let of_name (name : string) : all_wrapped list =
+  (* The generators with a given name, among some names, in order of generation.  There may be several, but no two of them share a source or a target. *)
+  let with_name (names : Gennames.t) (name : string) : all_wrapped list =
     List.map (Dynarray.get all)
-      (Option.value ~default:[] (StringMap.find_opt name (Gennames.current ()).modality_index))
+      (Option.value ~default:[] (StringMap.find_opt name names.modality_index))
+
+  (* The same, among the names in force. *)
+  let of_name (name : string) : all_wrapped list = with_name (Gennames.current ()) name
 
   module Gen = struct
     type nonrec ('a, 'm, 'b) t = ('a, 'm, 'b) t
@@ -264,6 +267,14 @@ module Modality = Path.Make (Gen)
 include Modality
 module Map = Path.Map (Gen) (Mode.Map) (Gen.Map)
 
+(* A modality with any source and target. *)
+type any = Any : ('a, 'm, 'b) t -> any
+
+let equal_any (Any m : any) (Any n : any) : bool =
+  match compare m n with
+  | Eq -> true
+  | Neq -> false
+
 (* The ways of writing a modality as a prefix (applied first) followed by a rest, with the evidence that they compose to it, from the empty prefix to the whole modality. *)
 type (_, _, _) split =
   | Split : ('a, 'p, 'x) t * ('x, 'r, 'b) t * ('a, 'p, 'x, 'r, 'b, 'm) comp -> ('a, 'm, 'b) split
@@ -305,13 +316,9 @@ let tangible m =
   let module T = (val !theory) in
   T.tangible m
 
-(* Apply the user's overrides, from an "option modal" command, of the default transparencies of the installed mode theory's generating modalities.  They are keyed by the index of the generator (see [Gen.slot]); the caller translates the names that the user writes. *)
-let override_transparencies (overrides : (int * transparency) list) : unit =
-  List.iter (fun (i, t) -> Dynarray.set Gen.transparencies i t) overrides
-
-(* The indices of the generating modalities with a given name, among some names. *)
-let gen_indices (names : Gennames.t) (name : string) : int list =
-  Option.value ~default:[] (StringMap.find_opt name names.modality_index)
+(* Apply the user's overrides, from an "option modal" command, of the default transparencies of the installed mode theory's generating modalities.  The caller translates the names that the user writes into generators. *)
+let override_transparencies (overrides : (Gen.all_wrapped * transparency) list) : unit =
+  List.iter (fun (Gen.Wrap g, t) -> Dynarray.set Gen.transparencies (Gen.slot g) t) overrides
 
 (* The names that some names give to two generating modalities sharing a source or a target, which couldn't then be told apart when resolving a modality name, which is done knowing either its source or its target (see [of_name_tgt] and [of_name_src]). *)
 let conflicting_names (names : Gennames.t) : string list =
@@ -326,15 +333,15 @@ let conflicting_names (names : Gennames.t) : string list =
         Mode.slot (Gen.tgt g));
     ]
 
-(* The name of a generating modality, by index, among some names, qualified by its source and target modes if those names give the same name to another generating modality. *)
-let qualified_gen_name (names : Gennames.t) (i : int) : string =
-  let name = names.modalities.(i) in
-  match gen_indices names name with
+(* The name of a generating modality, among some names, qualified by its source and target modes if those names give the same name to another generating modality. *)
+let qualified_gen_name (names : Gennames.t) (Wrap g : Gen.all_wrapped) : string =
+  let name = names.modalities.(Gen.slot g) in
+  match Gen.with_name names name with
   | [ _ ] -> name
   | _ ->
-      let (Wrap g) = Dynarray.get Gen.all i in
-      let (PK (a, _, b)) = g in
-      Printf.sprintf "(%s : %s → %s)" name names.modes.(Mode.slot a) names.modes.(Mode.slot b)
+      Printf.sprintf "(%s : %s → %s)" name
+        names.modes.(Mode.slot (Gen.src g))
+        names.modes.(Mode.slot (Gen.tgt g))
 
 (* The transparency of a composite modality is the minimum of those of its generating factors, taken after normalizing it. *)
 let rec transparency_of_normal : type a m b. (a, m, b) t -> transparency = function
@@ -371,15 +378,6 @@ let rec name_bwd : type a m b. (a, m, b) t -> string Bwd.t = function
   | Path (Suc (Zero, g), _) -> Snoc (Emp, Gen.name g)
   | Path (Suc ((Suc (_, _) as gs), g), mode) -> Snoc (name_bwd (Path (gs, mode)), Gen.name g)
 
-(* The generators of a modality, by index (see [Gen.slot]), in the same order as their names. *)
-let gen_slots : type a m b. (a, m, b) t -> int list =
- fun m ->
-  let rec go : type a m b. int list -> (a, m, b) t -> int list =
-   fun acc -> function
-     | Path (Zero, _) -> acc
-     | Path (Suc (gs, g), mode) -> go (Gen.slot g :: acc) (Path (gs, mode)) in
-  go [] m
-
 let name : type a m b. (a, m, b) t -> string list =
  fun m ->
   let names = name_bwd m in
@@ -393,18 +391,12 @@ let split_names cs =
     List.flatten (List.map (fun x -> List.map (locate_opt x.loc) (Unicode.split_utf8 x.value)) cs)
   else cs
 
-let split_names_unloc cs = if one_char () then List.flatten (List.map Unicode.split_utf8 cs) else cs
-
 (* Whether two modality names are the same, once split into generators. *)
 let equal_names (m1 : string located list) (m2 : string located list) : bool =
   try
     List.for_all2
       (fun (x : _ located) (y : _ located) -> x.value = y.value)
       (split_names m1) (split_names m2)
-  with Invalid_argument _ -> false
-
-let equal_names_unloc (m1 : string list) (m2 : string list) : bool =
-  try List.for_all2 (fun x y -> x = y) (split_names_unloc m1) (split_names_unloc m2)
   with Invalid_argument _ -> false
 
 (* A modality name is resolved knowing its target, generator by generator starting from the target side, or knowing its source, starting from the source side.  Either way, at each step we know the mode that the next generator must start or end at, which picks out at most one of the generators with its name.  If none of them does, we report the modes that they do start or end at. *)
@@ -483,42 +475,26 @@ let of_name_src : type a.
     result =
  fun cs mode -> of_name_src_bwd (Bwd.of_list (split_names cs)) mode
 
-(* The modalities that a modality name could denote, when neither its source nor its target is known, as lists of their generators by index (see [gen_slot]).  This identifies a modality independently of the names in force, so that a name written in one source can be recognized in another source that names the generators differently.  Since several generators can have the same name, there may be several such modalities (but at most one with any given source or target); we return those whose generators compose, in order of their generators' generation.  If the name has no generators, it denotes an identity modality at every mode, which we represent by a single empty list. *)
-let gen_slots_of_names (cs : string located list) :
-    (int list list, [ `Not_found of string located | `Noncomposing ]) result =
-  (* We go from the target side, keeping each possible modality so far by its generators and the source of the last of them, which the next generator must end at. *)
-  let rec go (acc : (Mode.wrapped option * int Bwd.t) list) = function
-    | [] -> Ok (List.map (fun (_, slots) -> Bwd.to_list slots) acc)
-    | (c : string located) :: cs -> (
-        match Gen.of_name c.value with
-        | [] -> Error (`Not_found c)
-        | gs -> (
-            let composes src (Gen.Wrap g) =
-              match src with
-              | None -> true
-              | Some (Mode.Wrap a) -> (
-                  match Mode.compare a (Gen.tgt g) with
-                  | Eq -> true
-                  | Neq -> false) in
-            let acc =
-              List.concat_map
-                (fun (src, slots) ->
-                  List.filter_map
-                    (fun (Gen.Wrap g as wg) ->
-                      if composes src wg then
-                        Some (Some (Mode.Wrap (Gen.src g)), Snoc (slots, Gen.slot g))
-                      else None)
-                    gs)
-                acc in
-            match acc with
-            | [] -> Error `Noncomposing
-            | _ -> go acc cs)) in
-  go [ (None, Emp) ] (split_names cs)
-
-(* The names in force of the generators with given indices. *)
-let names_of_gen_slots (slots : int list) : string list =
-  let names = (Gennames.current ()).modalities in
-  List.map (fun i -> names.(i)) slots
+(* The modalities that a modality name could denote, when neither its source nor its target is known.  There may be several, since several generators can have the same name, but at most one with any given source or target; and if the name has no generators, it denotes the identity modality of every mode.  Comparing the resulting modalities, rather than their names, recognizes a name written in one source in another source that names the generators differently.  If there aren't any, we report a generator that doesn't exist, or that the generators named don't compose. *)
+let of_name_any (cs : string located list) :
+    (any list, [ `Not_found of string located | `Noncomposing ]) result =
+  let found, errors =
+    List.partition_map
+      (fun (_, Mode.Wrap tgt) ->
+        match of_name_tgt tgt cs with
+        | Ok (Wrap m) -> Left (Any m)
+        | Error e -> Right e)
+      (Mode.all ()) in
+  match found with
+  | _ :: _ -> Ok found
+  | [] ->
+      Error
+        (Option.value ~default:`Noncomposing
+           (List.find_map
+              (function
+                | `Not_found c -> Some (`Not_found c)
+                | `Wrong_tgt _ -> None)
+              errors))
 
 let to_string : type a m b. (a, m, b) t -> string =
  fun m ->

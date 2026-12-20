@@ -6,7 +6,14 @@ open Category
 
 type ('a, 'm, 'b) gen
 
-module Gen : Quiver with module Obj = Mode and type ('a, 'm, 'b) t = ('a, 'm, 'b) gen
+module Gen : sig
+  include Quiver with module Obj = Mode and type ('a, 'm, 'b) t = ('a, 'm, 'b) gen
+
+  type all_wrapped = Wrap : ('src, 'morphism, 'tgt) gen -> all_wrapped
+
+  (* The generators with a given name, among some names. *)
+  val with_name : Gennames.t -> string -> all_wrapped list
+end
 
 (* How transparent a modality is, i.e. what can be matched against inside a window annotated with it.  See modality.ml for the meanings of the values, which are linearly ordered.  Each generating modality has a default transparency given by its mode theory, as part of its [Generator], which the user's overrides can replace with [override_transparencies]; that of a composite is computed from those. *)
 type transparency = [ `None | `Singleton | `Nonrecursive | `Finitary | `Any ]
@@ -46,6 +53,11 @@ type ('src, 'tgt) gen_wrapped = Wrap : ('src, 'morphism, 'tgt) Gen.t -> ('src, '
 include module type of Path.Make (Gen)
 module Map : MAP3_MAKER with module Key := Path.Make(Gen)
 
+(* A modality with any source and target. *)
+type any = Any : ('a, 'm, 'b) t -> any
+
+val equal_any : any -> any -> bool
+
 module type Theory = sig
   val tangible : ('a, 'm, 'b) t -> bool
 
@@ -57,9 +69,8 @@ val choose_theory : (module Theory) -> unit
 val tangible : ('a, 'm, 'b) t -> bool
 val string_of_transparency : transparency -> string
 val transparency_of_string : string -> transparency option
-val override_transparencies : (int * transparency) list -> unit
-val gen_indices : Gennames.t -> string -> int list
-val qualified_gen_name : Gennames.t -> int -> string
+val override_transparencies : (Gen.all_wrapped * transparency) list -> unit
+val qualified_gen_name : Gennames.t -> Gen.all_wrapped -> string
 val conflicting_names : Gennames.t -> string list
 val transparency : ('a, 'm, 'b) t -> transparency
 
@@ -84,7 +95,6 @@ val one_char : unit -> bool
 
 (* *)
 val name : ('a, 'm, 'b) t -> string list
-val gen_slots : ('a, 'm, 'b) t -> int list
 
 val of_name_tgt :
   'a Mode.t ->
@@ -104,14 +114,11 @@ val of_name_src :
 
 val to_string : ('a, 'm, 'b) t -> string
 
-val gen_slots_of_names :
-  string located list -> (int list list, [ `Not_found of string located | `Noncomposing ]) result
+val of_name_any :
+  string located list -> (any list, [ `Not_found of string located | `Noncomposing ]) result
 
-val names_of_gen_slots : int list -> string list
 val split_names : string located list -> string located list
-val split_names_unloc : string list -> string list
 val equal_names : string located list -> string located list -> bool
-val equal_names_unloc : string list -> string list -> bool
 
 val compare_name :
   string located list ->

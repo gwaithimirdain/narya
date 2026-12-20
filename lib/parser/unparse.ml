@@ -87,14 +87,15 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
     match head with
     | `Term (Const _) -> true
     | _ -> false in
-  (* The modality declared for a variable bound by the notation, if it is the variable of a typed slot, split into generators so that it is displayed like the modality of an actual abstraction. *)
+  (* The modality declared for a variable bound by the notation, if it is the variable of a typed slot, displayed like the modality of an actual abstraction. *)
   let binder_hint x =
     let hint_modality =
       List.find_map
         (function
-          | User.Pattern.Typed ({ names = Else (y, _); _ }, slots) when y = x ->
+          | User.Pattern.Typed ({ names = Else (y, _); _ }, modalities) when y = x ->
               (* If the head is a constant, which it must be for us to eta-expand, the modality of a typed binder was determined from its type when the notation was declared, even if its name could denote several modalities.  Otherwise there can be several, but then we only use this hint for an actual abstraction, which displays its own modality instead. *)
-              Some (Modality.names_of_gen_slots (List.hd slots))
+              let (Any modality) = List.hd modalities in
+              Some (Modality.name modality)
           | _ -> None)
         pat_slots in
     { hint = x; hint_modality = Option.value hint_modality ~default:[] } in
