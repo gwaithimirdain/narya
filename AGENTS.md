@@ -1,12 +1,12 @@
-## Architecture
+## Agent conventions
 
-- **`lib/fparse/`** — Small parsing-combinator library (character and token layers, on-demand token stream), replacing fmlib-parse with the same observable behaviour; `README.md` records the semantics.
-- **`test/proofgeneral/`** — ERT tests of the ProofGeneral mode, run in batch Emacs (some start a real narya); disabled without Emacs, skipped without ProofGeneral or with `NARYA_SKIP_PG_TESTS` set. `nix develop .#proofgeneral` provides both.
+- AI agents can make commits and write commit messages, but pull requests should be made, written, reviewed, and merged by humans (perhaps including clearly labeled AI-generated text).
 
 ## Key Coding Conventions
 
-- **Backward lists** (`bwd` library) are used pervasively to maintain textual/left-to-right order while building structures by appending.  Should almost always be used instead of `List.rev`.
+- Do not use `List.rev`.  In nearly all cases, the correct pattern is to construct a backwards list (`bwd` library) to maintain textual/left-to-right order while building structures by appending, and then (if necessary) use `Bwd.to_list`.  If you really feel the need to use `List.rev`, ask the user first.
 - Single generic traversal functions specialized to maps, folds, and iterators.
+- The manual, in `docs/source`, should be readable in order, with minimal discussion of features that are not introduced until later (brief forwards references are okay).  In particular, modal features should not be discussed until the section on modal type theory.
 
 ## Type-Level Correctness
 
@@ -38,7 +38,9 @@ The codebase relies on GADTs and phantom types for compile-time guarantees. Don'
 
 ## Testing
 
-Tests are **cram tests**: each test directory under `test/black/` has `.ny` files (Narya source) and a `run.t` file containing the command and expected output. After making changes that affect output, run `dune test` then `dune promote` to update expected output, and review the diffs carefully.
+Most tests are **cram tests**: each test directory under `test/black/` has `.ny` files (Narya source) and a `run.t` file containing the command and expected output. After making changes that affect output, run `dune test` then `dune promote` to update expected output, and review the diffs carefully.
 
 - **Removing a feature that will be replaced.** Leave the now-failing tests in place: don't delete them and don't `dune promote` their degraded output (e.g. new parse errors). They are a checklist for the replacement. Only delete or promote them if told the feature is gone permanently.
 - **Run `narya` only on copies of tracked `.ny` files.** It reformats the source file in place and writes `.nyo` and `.ny.bak.N` files next to it. For benchmarks or experiments, copy inputs to a scratch directory (re-copy before each run), and check `git status` after any run inside the repository.
+
+ERT tests of the ProofGeneral mode are in `test/proofgeneral/`, run in batch Emacs (some start a real narya); disabled without Emacs, skipped without ProofGeneral or with `NARYA_SKIP_PG_TESTS` set. `nix develop .#proofgeneral` provides both.
