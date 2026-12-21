@@ -57,7 +57,7 @@ let pi : unit PiValuesMap.t ref = ref PiValuesMap.empty
 
 module GlueValues = struct
   type ('a, 'mode) t =
-('mode * (Hott.dim * 'mode glue_scope * potential * no_eta)) StructfieldAbwd.t
+    ('mode * (Hott.dim * 'mode glue_scope * potential * no_eta)) StructfieldAbwd.t
 end
 
 module GlueValuesMap = Mode.Map.Make (GlueValues)

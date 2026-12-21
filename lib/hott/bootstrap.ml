@@ -107,8 +107,9 @@ let () =
   (match Global.find_const glue with
   | Definition (type mode) ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
       let mark : type a.
-          (mode, a) Term.zero_params -> (mode, a, potential) Term.term -> (mode, a, potential) Term.term
-          =
+          (mode, a) Term.zero_params ->
+          (mode, a, potential) Term.term ->
+          (mode, a, potential) Term.term =
        fun params body ->
         match (Term.compare_zero_params params Term.glue_params, body) with
         | Eq, Canonical (Codata c) -> (
@@ -116,8 +117,7 @@ let () =
             | Eq, Eta -> Canonical (Codata { c with is_glue = Some Glue })
             | _ -> fatal (Anomaly "glue has wrong dimension"))
         | _ -> fatal (Anomaly "glue has wrong shape") in
-      Global.set glue mode
-        (under_zero_params "glue" glue_arity Zero_params tm { under = mark })
+      Global.set glue mode (under_zero_params "glue" glue_arity Zero_params tm { under = mark })
   | _ -> fatal (Anomaly "glue undefined"));
 
   (* Load the hidden isfibrant bootstrap file *)
@@ -567,43 +567,44 @@ let () =
     (match Global.find_const glue_rtr with
     | Definition (type mode) ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
         let realize : type a.
-            (mode, a) Term.zero_params -> (mode, a, potential) Term.term -> (mode, a, potential) Term.term
-            =
+            (mode, a) Term.zero_params ->
+            (mode, a, potential) Term.term ->
+            (mode, a, potential) Term.term =
          fun _ body ->
           match body with
           | Struct s ->
-            let fields =
-              Bwd.map
-                Term.StructfieldAbwd.(
-                  function
-                  | Entry
-                      ( fld,
-                        Lower
-                          ( adj,
-                            plst,
-                            Lam (r, rd, rm, Struct { dim; fields; eta = Eta; energy = Potential }),
-                            l ) ) ->
-                      let fields =
-                        Bwd.map
-                          Term.StructfieldAbwd.(
-                            function
-                            | Entry (stfld, Lower (stadj, stplst, Realize y, stl)) ->
-                                Entry (stfld, Lower (stadj, stplst, y, stl))
-                            | _ -> fatal (Anomaly "glue_rtr has wrong shape"))
-                          fields in
-                      Entry
+              let fields =
+                Bwd.map
+                  Term.StructfieldAbwd.(
+                    function
+                    | Entry
                         ( fld,
                           Lower
                             ( adj,
                               plst,
-                              Lam
-                                ( r,
-                                  rd,
-                                  rm,
-                                  Realize (Struct { dim; fields; eta = Eta; energy = Kinetic }) ),
-                              l ) )
-                  | x -> x)
-                s.fields in
+                              Lam (r, rd, rm, Struct { dim; fields; eta = Eta; energy = Potential }),
+                              l ) ) ->
+                        let fields =
+                          Bwd.map
+                            Term.StructfieldAbwd.(
+                              function
+                              | Entry (stfld, Lower (stadj, stplst, Realize y, stl)) ->
+                                  Entry (stfld, Lower (stadj, stplst, y, stl))
+                              | _ -> fatal (Anomaly "glue_rtr has wrong shape"))
+                            fields in
+                        Entry
+                          ( fld,
+                            Lower
+                              ( adj,
+                                plst,
+                                Lam
+                                  ( r,
+                                    rd,
+                                    rm,
+                                    Realize (Struct { dim; fields; eta = Eta; energy = Kinetic }) ),
+                                l ) )
+                    | x -> x)
+                  s.fields in
               Struct { s with fields }
           | _ -> fatal (Anomaly "glue_rtr has wrong shape") in
         Global.set glue_rtr mode
