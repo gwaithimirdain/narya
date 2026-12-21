@@ -52,7 +52,7 @@ The final change in HOTT mode is that gel types are replaced by glue types.  Spe
      (uliftl : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
      → Id Type A B
 
-That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as a higher-dimensional record type, but it also requires the given correspondence ``R`` to be *1-1*: for each ``a : A`` the type of pairs ``(b, r)`` with ``r : R a b`` must be contractible, and likewise for each ``b : B``.  The eight arguments after ``R`` are the components of this, written out as ordinary functions: ``(trr a, liftr a)`` is the center of contraction of the pairs over ``a``, and ``utrr`` and ``uliftr`` contract any other pair ``(b, r)`` onto it; and dually for ``trl``, ``liftl``, ``utrl`` and ``uliftl``.  If we define
+That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as a higher-dimensional record type, but it also requires the given correspondence ``R`` to be a *one-to-one-correspondence*: for each ``a : A`` the type of pairs ``(b, r)`` with ``r : R a b`` must be contractible, and likewise for each ``b : B``.  The eight arguments after ``R`` are the components of this, written out as ordinary functions: ``(trr a, liftr a)`` is the center of contraction of the pairs over ``a``, and ``utrr`` and ``uliftr`` contract any other pair ``(b, r)`` onto it; and dually for ``trl``, ``liftl``, ``utrl`` and ``uliftl``.  If we define
 
 .. code-block:: none
 
@@ -77,6 +77,8 @@ then a 1-1 correspondence can be glued as follows:
          (b ↦ re .contrl b .center .fst) (b ↦ re .contrl b .center .snd)
          (a b r ↦ re .contrl b .contract (a, r) .fst)
          (a b r ↦ re .contrl b .contract (a, r) .snd)
+
+The built-in ``glue`` simply takes all the components separately so that constants such as ``Σ`` and ``isContr`` don't need to also be built in.
 
 It is possible to prove that any equivalence gives rise to a 1-1 correspondence, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The arguments of ``glue`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational: for instance, ``glue A B R trr ⋯ .trr a`` computes to ``trr a``.  In higher dimensions, the operations on ``glue`` use the fact that a 1-1 correspondence induces 1-1 correspondences on identity types, which is where the uniqueness arguments ``utrr``, ``uliftr``, ``utrl`` and ``uliftl`` come in.
 

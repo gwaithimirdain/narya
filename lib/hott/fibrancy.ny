@@ -101,7 +101,7 @@ def fib_pi : (A : Type) (B : A → Type) → isFibrant ((x : A) → B x)
       (Id ((X Y ↦ (x : X) → Y x) : (X : Type) → (X → Type) → Type) A.2 B.2
          f0 f1) (id_pi_rtr A.0 A.1 A.2 B.0 B.1 B.2 f0 f1)]
 
-{` Bisimulations are used internally to compute the fibrancy of glue types.  But glue takes a 1-1 correspondence instead, which unlike a bisimulation doesn't depend on the directions of parametricity. `}
+{` Bisimulations are used internally to compute the fibrancy of glue types.  But glue takes a 1-1 correspondence instead, which unlike a bisimulation doesn't depend on the directions of parametricity, and is also known to be fibrant and hence exposable to the user with HOTT enabled (as it always is on the user's end) . `}
 def isBisim (A : Type) (B : Type) (R : A → B → Type) : Type ≔ codata [
 | x .trr : A → B
 | x .liftr : (a : A) → R a (x .trr a)
