@@ -76,8 +76,14 @@
   true.
     : bool
   
+   ￫ info[I0000]
+   ￮ constant letvar defined
+  
 
-  $ narya -v -parametric multi.ny
+  $ narya -v multi.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -152,7 +158,7 @@
   
    ￫ hint[H0403]
    ￭ $TESTCASE_ROOT/multi.ny
-   75 | def ⊤eq⊥ : Id Type ⊤ ⊥ ≔ Gel ⊤ ⊥ [ ]
+   77 | def ⊤eq⊥ : Br Type ⊤ ⊥ ≔ Gel ⊤ ⊥ [ ]
       ^ matching lambda encountered outside case tree, wrapping in implicit let-binding
   
    ￫ info[I0000]
@@ -222,6 +228,31 @@
    ￮ constant bazzz defined
   
 
+A variable pattern doesn't match anything, so it can't be a cube abstraction, even if the discriminee is higher-dimensional
+
+  $ narya -e 'def sum (A B : Type) : Type ≔ data [ left. (_ : A)| right. (_ : B) ]' -e 'def e (A B : Type) (u0 u1 : sum A B) (u2 : Id (sum A B) u0 u1) : Id (sum A B) u0 u1 ≔ match u2 [ q ⤇ q.2 ]'
+   ￫ error[E0508]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u0 u1 : sum A B) (u2 : Id (sum A B) u0 u1) : Id (sum A B) u0 u1 ≔ match u2 [ q ⤇ q.2 ]
+     ^ cube abstraction not allowed for zero-dimensional match
+  
+  [1]
+
+But a higher-dimensional match can follow a variable pattern in a multiple match or a matching lambda
+
+  $ narya -v -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def sum (A B : Type) : Type ≔ data [ left. (_ : A)| right. (_ : B) ]' -e 'def e (x : bool) (A : Type) (u0 u1 : sum A A) (u2 : Id (sum A A) u0 u1) : A ≔ match x, u2 [ y, left. u ⤇ u.0 | y, right. u ⤇ u.1 ]' -e 'def e2 (A : Type) (u0 u1 : sum A A) : bool → Id (sum A A) u0 u1 → A ≔ [ y, left. u ⤇ u.0 | y, right. u ⤇ u.1 ]'
+   ￫ info[I0000]
+   ￮ constant bool defined
+  
+   ￫ info[I0000]
+   ￮ constant sum defined
+  
+   ￫ info[I0000]
+   ￮ constant e defined
+  
+   ￫ info[I0000]
+   ￮ constant e2 defined
+  
 
   $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def bool.and (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | true. , false. ↦ false. | _ , false. ↦ false. ]'
    ￫ error[E1307]
@@ -367,7 +398,7 @@ A refutation only matches against a discriminee whose type is literally an empty
   
   [1]
 
-  $ narya -v -parametric -e 'def bool : Type ≔ data [ true. | false. ] def bool.not (x : bool) : bool ≔ match x [ true. ⤇ false. | false. ⤇ true.]'
+  $ narya -v -e 'def bool : Type ≔ data [ true. | false. ] def bool.not (x : bool) : bool ≔ match x [ true. ⤇ false. | false. ⤇ true.]'
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -383,7 +414,7 @@ A refutation only matches against a discriminee whose type is literally an empty
   
   [1]
 
-  $ narya -v -parametric -e 'def bool : Type ≔ data [ true. | false. ] def bool.and (x y : bool) : bool ≔ match x, y [ true., true. ⤇ true. | true., false. ⤇ false. | false., true. ⤇ false. | false., false. ⤇ false.]'
+  $ narya -v -e 'def bool : Type ≔ data [ true. | false. ] def bool.and (x y : bool) : bool ≔ match x, y [ true., true. ⤇ true. | true., false. ⤇ false. | false., true. ⤇ false. | false., false. ⤇ false.]'
    ￫ info[I0000]
    ￮ constant bool defined
   
@@ -409,7 +440,7 @@ A refutation only matches against a discriminee whose type is literally an empty
   
   [1]
 
-  $ narya -v -parametric -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bar (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : Type ≔ match y2 [ zero. ↦ ℕ | suc. n ↦ bar n.0 n.1 n.2 ]'
+  $ narya -v -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bar (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : Type ≔ match y2 [ zero. ↦ ℕ | suc. n ↦ bar n.0 n.1 n.2 ]'
    ￫ info[I0000]
    ￮ constant ℕ defined
   
@@ -420,7 +451,7 @@ A refutation only matches against a discriminee whose type is literally an empty
   
   [1]
 
-  $ narya -v -parametric -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bar (x : ℕ) (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : Type ≔ match x, y2 [ zero., zero. ↦ ℕ | zero., suc. n ↦ bar x n.0 n.1 n.2 | suc. _, zero. ↦ ℕ | suc. _, suc. n ↦ bar x n.0 n.1 n.2 ]'
+  $ narya -v -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bar (x : ℕ) (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : Type ≔ match x, y2 [ zero., zero. ↦ ℕ | zero., suc. n ↦ bar x n.0 n.1 n.2 | suc. _, zero. ↦ ℕ | suc. _, suc. n ↦ bar x n.0 n.1 n.2 ]'
    ￫ info[I0000]
    ￮ constant ℕ defined
   
@@ -438,7 +469,7 @@ A refutation only matches against a discriminee whose type is literally an empty
 
 The pattern variables of a higher-dimensional match can be given explicit boundaries, in braces, like the variables of a non-cube higher-dimensional abstraction.
 
-  $ narya -v -parametric pattern-boundary.ny
+  $ narya -v pattern-boundary.ny
    ￫ info[I0000]
    ￮ constant ℕ defined
   
@@ -593,7 +624,7 @@ The pattern variables of a higher-dimensional match can be given explicit bounda
 
 They must be exactly one for each face of the pattern variable's cube.
 
-  $ narya -parametric -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc.
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc.
   >   {m0}
   >   m2 ↦ m0 ]'
    ￫ error[E1311]
@@ -603,7 +634,7 @@ They must be exactly one for each face of the pattern variable's cube.
   
   [1]
 
-  $ narya -parametric -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc.
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc.
   >   {m0}
   >   {m1}
   >   {m2}
@@ -617,7 +648,7 @@ They must be exactly one for each face of the pattern variable's cube.
 
 In particular, a zero-dimensional match has no boundary variables to name.
 
-  $ narya -parametric -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (n : ℕ) : ℕ ≔ match n [ zero. ↦ 0 | suc.
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (n : ℕ) : ℕ ≔ match n [ zero. ↦ 0 | suc.
   >   {m0}
   >   m ↦ m0 ]'
    ￫ error[E1311]
@@ -629,7 +660,7 @@ In particular, a zero-dimensional match has no boundary variables to name.
 
 Boundary patterns must be followed by the pattern they belong to.
 
-  $ narya -parametric -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m0} {m1} ↦ 0 ]'
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m0} {m1} ↦ 0 ]'
    ￫ error[E0200]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m0} {m1} ↦ 0 ]
@@ -639,14 +670,14 @@ Boundary patterns must be followed by the pattern they belong to.
 
 An argument of a constructor that is modally filtered down to dimension zero has only one face, so in a higher-dimensional match with ↦ it is named by a single variable, which is not a cube variable.
 
-  $ narya -parametric -discrete-coreflector -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]' -e 'def D : Type ≔ data [ c. (x :♭| ℕ) (y : ℕ) ]' -e 'def h (d0 d1 : D) (d2 : Id D d0 d1) : ℕ ≔ match d2 [ c. x {y0} {y1} y2 ↦ x ]' -e 'about h'
+  $ narya -e 'option parametric p (rel, Br) ≔ 2 and modal ≔ coreflector (discrete ≔ p) def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]' -e 'def D : Type ≔ data [ c. (x :♭| ℕ) (y : ℕ) ]' -e 'def h (d0 d1 : D) (d2 : Br D d0 d1) : ℕ ≔ match d2 [ c. x {y0} {y1} y2 ↦ x ]' -e 'about h'
   d0 d1 d2 ↦ match d2 [ c. x {y0} {y1} y2 ↦ x ]
-    : (d0 : D) (d1 : D) (d2 : D⁽ᵉ⁾ d0 d1) → ℕ
+    : (d0 : D) (d1 : D) (d2 : D⁽ᵖ⁾ d0 d1) → ℕ
   
 
 Boundary patterns are patterns, so they have the same restrictions on variable names as other patterns.
 
-  $ narya -parametric -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m} {m} _ ↦ 0 ]'
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m} {m} _ ↦ 0 ]'
    ￫ error[E1304]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m} {m} _ ↦ 0 ]
@@ -654,7 +685,7 @@ Boundary patterns are patterns, so they have the same restrictions on variable n
   
   [1]
 
-  $ narya -parametric -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {x.y} {_} _ ↦ 0 ]'
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {x.y} {_} _ ↦ 0 ]'
    ￫ error[E0202]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {x.y} {_} _ ↦ 0 ]
@@ -664,7 +695,7 @@ Boundary patterns are patterns, so they have the same restrictions on variable n
 
 A branch that leaves any of its pattern variables as a cube still requires the cube abstraction.
 
-  $ narya -parametric -e 'def P : Type ≔ data [ pair. (x : P) (y : P) ] def bad (y0 y1 : P) (y2 : Id P y0 y1) : P ≔ match y2 [ pair. {a0} {a1} a2 b ↦ a0 ]'
+  $ narya -e 'def P : Type ≔ data [ pair. (x : P) (y : P) ] def bad (y0 y1 : P) (y2 : Id P y0 y1) : P ≔ match y2 [ pair. {a0} {a1} a2 b ↦ a0 ]'
    ￫ error[E0510]
    ￭ command-line exec string
    1 | def P : Type ≔ data [ pair. (x : P) (y : P) ] def bad (y0 y1 : P) (y2 : Id P y0 y1) : P ≔ match y2 [ pair. {a0} {a1} a2 b ↦ a0 ]
@@ -674,7 +705,7 @@ A branch that leaves any of its pattern variables as a cube still requires the c
 
 And all the branches for a single constructor must name the same number of variables, since they all extend the context in the same way.
 
-  $ narya -parametric -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m0} {m1} (zero.) ↦ m0 | suc. n ⤇ n.0 ]'
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m0} {m1} (zero.) ↦ m0 | suc. n ⤇ n.0 ]'
    ￫ error[E1306]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m0} {m1} (zero.) ↦ m0 | suc. n ⤇ n.0 ]
@@ -682,7 +713,7 @@ And all the branches for a single constructor must name the same number of varia
   
   [1]
 
-  $ narya -parametric -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {zero.} {_} _ ↦ 1 | suc. {suc. k} _ ↦ k ]'
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {zero.} {_} _ ↦ 1 | suc. {suc. k} _ ↦ k ]'
    ￫ error[E1306]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {zero.} {_} _ ↦ 1 | suc. {suc. k} _ ↦ k ]

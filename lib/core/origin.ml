@@ -18,6 +18,10 @@ module File = struct
     Dynarray.add_last names filename;
     counter
 
+  (* The hidden bootstrap files of higher observational type theory.  We create them here, before any other file, so that they have the same identifiers in every run: in the one that compiles the bootstrap and in every one that loads it, whenever that happens.  This matters because the fibrancy data loaded with the bootstrap refers to constants in these files by their identifiers without relinking them. *)
+  let isfibrant_bootstrap = make (`Other "isfibrant bootstrap")
+  let fibrancy_bootstrap = make (`Other "fibrancy bootstrap")
+
   (* Look up a file's identifier by name. *)
   let get filename = Hashtbl.find by_name filename
   let to_string file = Dynarray.get names file
@@ -34,9 +38,9 @@ module Instant = struct
     !counter
 
   (* We can also step backwards through time (undo), but not past zero. *)
-  let prev () =
-    if !counter > 0 then (
-      counter := !counter - 1;
+  let prev count =
+    if !counter >= count then (
+      counter := !counter - count;
       Some !counter)
     else None
 
@@ -123,14 +127,16 @@ module Origin = struct
         S.set (Present (Instant.next ()))
     | _ -> raise (Failure "Origin: time can only pass in the present")
 
-  (* Undo permanently to the previous instant. *)
-  let undo () =
+  (* Undo permanently to the previous instant, or by some other number of instants.  If there aren't that many, we don't undo anything, and in particular we must not shrink the Versioned Dynarrays. *)
+  let undo ?(count = 1) () =
     if !speculating > 0 then raise (Failure "Origin: can't undo while speculating");
     match S.get () with
     | Present _ -> (
-        List.iter (fun f -> f ()) !prevs;
-        match Instant.prev () with
+        match Instant.prev count with
         | Some i ->
+            for _ = 1 to count do
+              List.iter (fun f -> f ()) !prevs
+            done;
             S.set (Present i);
             `Ok
         | None -> `No_past)

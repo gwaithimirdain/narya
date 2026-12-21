@@ -63,11 +63,6 @@ let rec eq_of_except_nothing : type a b. (D.zero, a, b) except -> (a, b) Eq.t = 
       Eq
   | Except_occurs (_, _) -> .
 
-let rec except_idempotent : type e a b. (e, a, b) except -> (e, a, a) except = function
-  | Except_zero -> Except_zero
-  | Except_occurs (e, _) -> except_idempotent e
-  | Except_unoccurs (e, u) -> Except_unoccurs (except_idempotent e, u)
-
 let rec except_plus : type e a b c d ac bd.
     (a, c, ac) D.plus ->
     (b, d, bd) D.plus ->
@@ -262,18 +257,24 @@ let rec deg_of_except : type e a b. b D.t -> (e, a, b) except -> (b, a) deg =
       let (Word (Suc (b, g))) = b in
       deg_suc (deg_of_except (Word b) e) g Now
 
-(* In the unary case, the degeneracy deg_of_except has a section given by choosing the unique endpoint for each omitted direction.  This is convenient when formulating algorithms for pushing filtered dimensions through environments.  We therefore generalize it to other arities by using an "optional sface", trusting that the missing endpoints will be canceled out by a degeneracy at the other end.  Consistent mode/dimension theories will ensure this.  In particular, in the non-unary case there should not be any modal 2-cells from a less-nonparametric modality to a more non-parametric one.  *)
+(* In the unary case, the degeneracy deg_of_except has a section given by choosing the unique endpoint for each omitted direction.  (Each direction has its own arity, so this is decided per direction.)  This is convenient when formulating algorithms for pushing filtered dimensions through environments.  We therefore generalize it to other arities by using an "optional sface", trusting that the missing endpoints will be canceled out by a degeneracy at the other end.  Consistent mode/dimension theories will ensure this.  In particular, in the non-unary case there should not be any modal 2-cells from a less-nonparametric modality to a more non-parametric one.  *)
+let unary_endpoint : type g l. (g, l) Endpoints.len -> (g, l) Endpoints.t option =
+ fun l ->
+  match N.compare (Endpoints.len l) N.one with
+  | Eq -> Some (l, N.Top)
+  | Neq -> None
+
 let sface_of_except : type e a b. b D.t -> (e, a, b) except -> (a, b) opt_sface =
  fun b ex ->
-  let rec go : type l e a b. l Endpoints.t option -> b D.t -> (e, a, b) except -> (a, b) opt_sface =
-   fun endpt b ex ->
+  let rec go : type e a b. b D.t -> (e, a, b) except -> (a, b) opt_sface =
+   fun b ex ->
     match (ex, b) with
     | Except_zero, _ -> Zero
-    | Except_occurs (ex, _), Word (Suc (b, g)) -> End (go endpt (Word b) ex, g, endpt)
-    | Except_unoccurs (ex, _), Word (Suc (b, g)) -> Mid (go endpt (Word b) ex, g) in
-  match Endpoints.unary () with
-  | Some e -> go (Some (e, Top)) b ex
-  | None -> go None b ex
+    | Except_occurs (ex, _), Word (Suc (b, g)) ->
+        let (Len l) = Endpoints.arity g in
+        End (go (Word b) ex, g, unary_endpoint l)
+    | Except_unoccurs (ex, _), Word (Suc (b, g)) -> Mid (go (Word b) ex, g) in
+  go b ex
 
 let rec except_comp : type e1 e2 e12 a b c.
     (e1, e2, e12) D.plus -> (e2, a, b) except -> (e1, b, c) except -> (e12, a, c) except =

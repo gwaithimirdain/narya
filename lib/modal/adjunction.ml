@@ -13,46 +13,34 @@ open Pairing
    Concretely, listing the generators of each word in application order (first-applied first), the pairings arising from 2-cells m ⇒ n are exactly the following: some disjoint collection of *adjacent* pairs (□, △) in m are paired with each other (killed by counits), some disjoint collection of adjacent pairs (△, □) in n are paired with each other (created by units), and the remaining generators of m and n, which must form equal words, are paired with each other in order.  (Arcs connecting non-adjacent generators cannot occur: an arc can enclose no through-strands, by planarity, so the innermost arc under any arc would have to connect adjacent generators; but since the words alternate, the generators directly inside a domain arc (□, △) begin with △ and those directly inside a codomain arc (△, □) begin with □, so no arc can sit immediately inside another.  For the same reason, no closed loops can be created when composing pairings vertically: the source-most middle generator on such a loop would have to begin both a domain arc, as a □, and a codomain arc, as a △.) *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
   val tri_pellucid : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "adjunction"
   let locker = false
   let tri_pellucid = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete adjunction"
   let locker = true
   let tri_pellucid = true
 end
 
 module DiscGen (V : Variant) = struct
-  let name = ref "Disc"
-
-  type nonparametric = V.nonparametric
-
+  let name = "Disc"
   let nonparametric = V.nonparametric
 end
 
 module TypeGen = struct
-  let name = ref "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "Type"
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -65,10 +53,10 @@ struct
 
   let src = Disc.mode
   let tgt = Type.mode
-  let name = ref "△"
+  let name = "△"
 
-  type nonparametric = V.nonparametric
-
+  (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
+  let transparency = if V.tri_pellucid then `Any else `Nonrecursive
   let nonparametric = V.nonparametric
 end
 
@@ -82,10 +70,10 @@ struct
 
   let src = Type.mode
   let tgt = Disc.mode
-  let name = ref "□"
+  let name = "□"
 
-  type nonparametric = V.nonparametric
-
+  (* □ is a right adjoint. *)
+  let transparency = `Singleton
   let nonparametric = V.nonparametric
 end
 
@@ -286,62 +274,19 @@ struct
    fun c -> Pairing.to_string (Pairing.of_cell ~allow_loops:false { gen_pairs } c)
 end
 
-module AdjunctionModalities
-    (V : Variant)
-    (Disc : Mode.Generated with module G := DiscGen(V))
-    (Type : Mode.Generated with module G := TypeGen)
-    (Triangle : Modality.Generated with module G := TriangleGen(V)(Disc)(Type))
-    (Box : Modality.Generated with module G := BoxGen(V)(Disc)(Type)) : Modality.Theory = struct
-  let tangible _ = true
-
-  (* The left adjoints (the identities and △) are transparent. *)
-  let rec transparent : type a m b. (a, m, b) Modality.t -> bool = function
-    | Path (Zero, _) -> true
-    | Path (Suc (m, g), mode) -> (
-        match Modality.Gen.compare g Box.modality with
-        | Eq -> false
-        | Neq -> transparent (Path (m, mode)))
-
-  let translucent _ = true
-
-  (* In the discrete case, where we have a specific semantics in mind, △ is pellucid since it has a left adjoint, so is the inverse image of a locally connected geometric morphism. *)
-  let pellucid : type a m b. (a, m, b) Modality.t -> bool =
-   fun m ->
-    if V.tri_pellucid then
-      match Modality.compare m (Path (Suc (Zero, Triangle.modality), Type.mode)) with
-      | Eq -> true
-      | Neq -> false
-    else false
-end
-
-let install (module V : Variant) modes modalities modalcells =
+let install (module V : Variant) () =
   let module Disc = DiscGen (V) in
-  (match modes with
-  | [ disc; ty ] ->
-      Disc.name := disc;
-      TypeGen.name := ty
-  | [] -> ()
-  | _ -> failwith ("wrong number of mode names for " ^ V.name ^ " mode theory"));
   let module Disc = Mode.Generate (Disc) in
   let module Type = Mode.Generate (TypeGen) in
   let module Tri = TriangleGen (V) (Disc) (Type) in
   let module Bx = BoxGen (V) (Disc) (Type) in
-  (match modalities with
-  | [ tri; box ] ->
-      Tri.name := tri;
-      Bx.name := box
-  | [] -> ()
-  | _ -> failwith ("wrong number of modality names for " ^ V.name ^ " mode theory"));
-  Modality.set_one_char true modalities;
   let module Triangle = Modality.Generate (Tri) in
   let module Box = Modality.Generate (Bx) in
   let module Cells = AdjunctionCells (V) (Disc) (Type) (Triangle) (Box) in
-  (match modalcells with
-  | [] -> ()
-  | [ eta; eps ] ->
-      Modalcell.rename Cells.unit eta;
-      Modalcell.rename Cells.counit eps
-  | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory
-    (module AdjunctionModalities (V) (Disc) (Type) (Triangle) (Box) : Modality.Theory)
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Disc.mode; Mode.slot Type.mode ];
+      modality_slots = [ Modality.gen_slot Triangle.modality; Modality.gen_slot Box.modality ];
+      cell_slots = [ Modalcell.slot Cells.unit_gen; Modalcell.slot Cells.counit_gen ];
+    }

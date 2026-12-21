@@ -22,7 +22,7 @@ type printable +=
   | Env : ('mode, 'n, 'b) Value.env -> printable
   | DeepEnv : ('mode, 'n, 'b) Value.env * int -> printable
   | Check : 'a check -> printable
-  | Apps : ('hmode, 'mode, 'any, 'fail) apps -> printable
+  | Apps : ('hmode, 'mode, 'any, 'fail, kinetic) apps -> printable
   | Entry : ('dom, 'modality, 'mode, 'x, 'n, 'b, 'bb) Ctx.entry -> printable
   | OrderedCtx : ('mode, 'a, 'b) Ctx.Ordered.t -> printable
   | Ctx : ('mode, 'a, 'b) Ctx.t -> printable
@@ -153,7 +153,7 @@ module F = struct
     | Realize v -> fprintf ppf "Realize (%a)" (dvalue depth) v
     | Val v -> fprintf ppf "Val (%a)" (dvalue depth) v
 
-  and apps : type hmode mode any fail. formatter -> (hmode, mode, any, fail) apps -> unit =
+  and apps : type hmode mode any fail. formatter -> (hmode, mode, any, fail, kinetic) apps -> unit =
    fun ppf args ->
     match args with
     | Emp -> fprintf ppf "Emp"
@@ -289,11 +289,12 @@ module F = struct
     | Constr (c, _, _) -> fprintf ppf "Constr (%s, ?, ?)" (Constr.to_string c)
     | Act (_, tm, s, _) -> fprintf ppf "Act (%a, %s)" term tm (string_of_deg s)
     | Key { tm; cell; _ } -> fprintf ppf "Key (%a, %s)" term tm (Modalcell.to_string cell)
-    | Let (_, _, _) -> fprintf ppf "Let ?"
+    | Let _ -> fprintf ppf "Let ?"
     | Letonly { tm; ty; _ } -> fprintf ppf "Letonly (?, ?, %a, %a)" term tm term ty
     | Stuck_meta (_, tm) -> fprintf ppf "Stuck_meta (?, %a)" term tm
     | Struct _ -> fprintf ppf "Struct ?"
     | Match _ -> fprintf ppf "Match ?"
+    | Split _ -> fprintf ppf "Split ?"
     | Realize tm -> fprintf ppf "Realize (%a)" term tm
     | Canonical c -> fprintf ppf "Canonical (%a)" canonical c
     | Unshift (n, _, tm) -> fprintf ppf "Unshift (%s, %a)" (string_of_dim n) term tm
@@ -324,7 +325,7 @@ module F = struct
   and entry : type dom modality mode x n b bb.
       formatter -> (dom, modality, mode, x, n, b, bb) Ctx.entry -> unit =
    fun ppf -> function
-    | { bindings; filter; vis = Vis { dim; plusdim; hasfields = No_fields; names; _ }; _ } -> (
+    | { bindings; modality; vis = Vis { dim; plusdim; hasfields = No_fields; names; _ }; _ } -> (
         match (D.compare_zero dim, D.compare_zero (D.plus_right plusdim)) with
         | Zero, Zero ->
             let x =
@@ -332,7 +333,6 @@ module F = struct
               | `Named x -> x
               | `Anon _ -> "_" in
             let b = CubeOf.find_top bindings in
-            let modality = Modality.filter_modality filter in
             fprintf ppf "(%s%a : %a)" x
               (pp_print_option (fun ppf l ->
                    fprintf ppf "(%a)" (fun ppf lvl -> level ppf lvl (Modalcell.id modality)) l))
@@ -366,9 +366,12 @@ module F = struct
     | Struct (_, flds) ->
         fprintf ppf "Struct(";
         Mbwd.miter
-          (fun [ (f, (_, (x : a check Asai.Range.located))) ] ->
-            let f = Option.fold ~some:(fun (f, ps) -> String.concat "." (f :: ps)) ~none:"_" f in
-            fprintf ppf "%s ≔ %a, " f check x.value)
+          (fun [ ((f : _ Asai.Range.located), _, (x : a check option Asai.Range.located)) ] ->
+            let f =
+              Option.fold ~some:(fun (f, ps) -> String.concat "." (f :: ps)) ~none:"_" f.value in
+            match x.value with
+            | Some x -> fprintf ppf "%s ≔ %a, " f check x
+            | None -> fprintf ppf "%s ≔ ., " f)
           [ flds ];
         fprintf ppf ")"
     | Constr (c, args) ->
@@ -426,12 +429,13 @@ module F = struct
         fprintf ppf "AscLam(%s, %a, %a)"
           (Option.value ~default:"_" x.value)
           check dom.value synth body.value
-    | Let (_, _, _, _) -> fprintf ppf "Let(?)"
+    | Let _ -> fprintf ppf "Let(?)"
     | Letrec (_, _, _) -> fprintf ppf "LetRec(?)"
     | Letonly (_, _, _) -> fprintf ppf "LetOnly(?)"
     | Act (_, _, _) -> fprintf ppf "Act(?)"
     | Match { tm; window = _; sort = _; branches = br; refutables = _; highers = _ } ->
         fprintf ppf "Match (%a, (%a))" synth tm.value branches br
+    | Split { tm; _ } -> fprintf ppf "Split (%a, ?)" synth tm.value
     | UU mode -> fprintf ppf "%s" (Mode.name mode)
     | Fail _ -> fprintf ppf "Error"
     | ImplicitSApp (fn, _, arg) -> fprintf ppf "ImplicitSApp(%a, %a)" synth fn.value synth arg.value

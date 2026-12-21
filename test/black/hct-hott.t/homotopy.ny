@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-direction" "p,rel,Br") -*- `}
+option parametric p (rel, Br) ≔ 2
 
 import "isfibrant"
 import "fibrant_types"
@@ -107,7 +107,7 @@ def is11_Id (A0 A1 : Fib) (A2 : Br Fib A0 A1) (B0 B1 : Fib)
 {` Bisimulations `}
 
 {` A bisimulation between types is a bitotal relation that induces another bisimulation on identity types, higher-coinductively. `}
-def isBisim (A B : Fib) (R : A .t → B .t → Fib) : Type ≔ codata [
+def isBisim𝕗 (A B : Fib) (R : A .t → B .t → Fib) : Type ≔ codata [
 | x .trr : A .t → B .t
 | x .liftr : (a : A .t) → R a (x .trr a) .t
 | x .trl : B .t → A .t
@@ -115,13 +115,13 @@ def isBisim (A B : Fib) (R : A .t → B .t → Fib) : Type ≔ codata [
 | x .id.p
   : (a0 : A.0 .t) (b0 : B.0 .t) (r0 : R.0 a0 b0 .t) (a1 : A.1 .t)
     (b1 : B.1 .t) (r1 : R.1 a1 b1 .t)
-    → isBisim (A.2 .t a0 a1, A.2 .f .id a0 a1)
+    → isBisim𝕗 (A.2 .t a0 a1, A.2 .f .id a0 a1)
         (B.2 .t b0 b1, B.2 .f .id b0 b1)
         (a2 b2 ↦ (R.2 a2 b2 .t r0 r1, R.2 a2 b2 .f .id r0 r1)) ]
 
 {` Any 1-1 correspondence is a bisimulation, because 1-1 correspondences lift to identity types. `}
 def bisim_of_11 (A B : Fib) (R : A .t → B .t → Fib) (re : is11 A B R)
-  : isBisim A B R
+  : isBisim𝕗 A B R
   ≔ [
 | .trr ↦ a ↦ re .contrr a .center .fst
 | .liftr ↦ a ↦ re .contrr a .center .snd
@@ -136,8 +136,8 @@ def bisim_of_11 (A B : Fib) (R : A .t → B .t → Fib) (re : is11 A B R)
 
 {` Bisimulations transfer across Book HoTT equivalences. `}
 def isbisim_eqv (A B : Fib) (R S : A .t → B .t → Fib)
-  (e : (a : A .t) (b : B .t) → R a b .t ≅ S a b .t) (re : isBisim A B R)
-  : isBisim A B S
+  (e : (a : A .t) (b : B .t) → R a b .t ≅ S a b .t) (re : isBisim𝕗 A B R)
+  : isBisim𝕗 A B S
   ≔ [
 | .trr ↦ a ↦ re .trr a
 | .liftr ↦ a ↦ e a (re .trr a) .to (re .liftr a)
@@ -157,7 +157,7 @@ def isbisim_eqv (A B : Fib) (R S : A .t → B .t → Fib)
 
 {` The converse of univalence: any identification of fibrant types is a bisimulation. `}
 def bisim_of_Id (A0 A1 : Fib) (A2 : Br Fib A0 A1)
-  : isBisim A0 A1 (a0 a1 ↦ Idd𝕗 A0 A1 A2 a0 a1)
+  : isBisim𝕗 A0 A1 (a0 a1 ↦ Idd𝕗 A0 A1 A2 a0 a1)
   ≔ [
 | .trr ↦ A2 .f .trr
 | .liftr ↦ A2 .f .liftr

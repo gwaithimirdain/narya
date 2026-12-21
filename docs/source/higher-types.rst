@@ -147,9 +147,11 @@ In other words, ``Id √ℕ n₀ n₁`` behaves like a higher coinductive type i
 Displayed coinductive types
 ---------------------------
 
-In the *displayed coinductive types* of :ref:`Displayed type theory` (dTT), the *output* of a corecursive method is a higher-dimensional version of the codatatype.  One of the most basic examples is the definition of the type of semi-simplicial types from the `dTT paper <https://arxiv.org/abs/2311.18781>`_ (written here in Narya using ``-dtt``, meaning ``-parametric -arity 1 -direction d -external``):
+In the *displayed coinductive types* of :ref:`Displayed type theory` (dTT), the *output* of a corecursive method is a higher-dimensional version of the codatatype.  One of the most basic examples is the definition of the type of semi-simplicial types from the `dTT paper <https://arxiv.org/abs/2311.18781>`_ (written here in Narya using ``option dtt``):
 
 .. code-block:: none
+
+   option dtt
 
    def SST : Type ≔ codata [
    | X .z : Type

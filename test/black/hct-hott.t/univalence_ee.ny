@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-direction" "p,rel,Br") -*- `}
+option parametric p (rel, Br) ≔ 2
 
 import "isfibrant"
 import "bookhott"
@@ -20,12 +20,12 @@ def isBisim_ee (A00 A01 : Fib) (A02 : Br Fib A00 A01) (A10 A11 : Fib)
 | x .lr
   : (a00 : A00 .t) (a01 : A01 .t) (a02 : A02 .t a00 a01) (a10 : A10 .t)
     (a11 : A11 .t) (a12 : A12 .t a10 a11)
-    → isBisim (Idd𝕗 A00 A10 A20 a00 a10) (Idd𝕗 A01 A11 A21 a01 a11)
+    → isBisim𝕗 (Idd𝕗 A00 A10 A20 a00 a10) (Idd𝕗 A01 A11 A21 a01 a11)
         (a20 a21 ↦ A22 a00 a01 a02 a10 a11 a12 a20 a21)
 | x .tb
   : (a00 : A00 .t) (a01 : A01 .t) (a10 : A10 .t) (a11 : A11 .t)
     (a20 : A20 .t a00 a10) (a21 : A21 .t a01 a11)
-    → isBisim (Idd𝕗 A00 A01 A02 a00 a01) (Idd𝕗 A10 A11 A12 a10 a11)
+    → isBisim𝕗 (Idd𝕗 A00 A01 A02 a00 a01) (Idd𝕗 A10 A11 A12 a10 a11)
         (a02 a12 ↦ A22 a00 a01 a02 a10 a11 a12 a20 a21)
 | x .id.p
   : (a00 : A00.0 .t) (a01 : A01.0 .t) (a02 : A02.0 .t a00 a01)

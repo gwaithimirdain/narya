@@ -22,7 +22,7 @@ let interact_js : string -> string =
   @@ fun () ->
     match Command.parse_single cmd with
     | _, None -> ()
-    | _, Some cmd ->
+    | _, Some { value = cmd; _ } ->
         let _ = Execute.execute_command cmd in
         Global.notify_holes () );
   Out_channel.flush stdout;
@@ -34,12 +34,15 @@ let _ =
     object%js
       (* The 'start' method gets things started by setting up the configuration flags and calling the initializer function. *)
       method start ar dir intr startup =
-        arity := ar;
-        set_refls dir;
-        internal := intr;
+        (* Higher observational type theory, with its direction e, is always present; a different direction is added to it. *)
+        if not (String.length dir > 0 && dir.[0] = 'e') then (
+          set_parametric ();
+          set_arity ar;
+          set_refls dir;
+          set_internal intr);
         inputs := Snoc (Emp, `String (Js.to_string startup));
         try
-          let _ = Pauser.init ~use_ansi:true ~install_hott:(fun () -> ()) (fun () -> "") in
+          let _ = Pauser.init ~use_ansi:true (fun () -> "") in
           Js.null
         with Top.Exit ->
           (* If executing the extra startup code raises an error, we catch that error in the error buffer and return it. *)

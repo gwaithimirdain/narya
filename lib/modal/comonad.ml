@@ -24,35 +24,26 @@ open Dim
    such cell) respectively. *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "comonad"
   let locker = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete comonad"
   let locker = true
 end
 
 module TestmodeGen = struct
-  let name = ref "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "Type"
+  let nonparametric = D.Wrap D.zero
 end
 
 module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -61,10 +52,10 @@ module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := Testmod
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♭"
+  let name = "♭"
 
-  type nonparametric = V.nonparametric
-
+  (* ♭ is a right adjoint. *)
+  let transparency = `Singleton
   let nonparametric = V.nonparametric
 end
 
@@ -203,24 +194,15 @@ struct
    fun c -> "[" ^ String.concat "," (List.map string_of_int (signature c)) ^ "]"
 end
 
-let install (module V : Variant) modes modalities modalcells =
-  (match modes with
-  | [ ty ] -> TestmodeGen.name := ty
-  | [] -> ()
-  | _ -> failwith ("wrong number of mode names for " ^ V.name ^ " mode theory"));
+let install (module V : Variant) () =
   let module Testmode = Mode.Generate (TestmodeGen) in
   let module Flat = FlatGen (V) (Testmode) in
-  (match modalities with
-  | [ flat ] -> Flat.name := flat
-  | [] -> ()
-  | _ -> failwith ("wrong number of modality names for " ^ V.name ^ " mode theory"));
-  Modality.set_one_char true modalities;
   let module Flat = Modality.Generate (Flat) in
   let module Cells = ComonadCells (V) (Testmode) (Flat) in
-  (match modalcells with
-  | [] -> ()
-  | [ eps; delta ] ->
-      Modalcell.rename Cells.counit eps;
-      Modalcell.rename Cells.comult delta
-  | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
-  Modalcell.choose_theory (module Cells : Modalcell.Theory)
+  Modalcell.choose_theory (module Cells : Modalcell.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Testmode.mode ];
+      modality_slots = [ Modality.gen_slot Flat.modality ];
+      cell_slots = [ Modalcell.slot Cells.counit_gen; Modalcell.slot Cells.comult_gen ];
+    }

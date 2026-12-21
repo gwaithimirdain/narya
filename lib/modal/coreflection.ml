@@ -3,46 +3,34 @@ open Dim
 (* A coreflection, i.e. connected geometric morphism.  *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
   val tri_pellucid : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "coreflection"
   let locker = false
   let tri_pellucid = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete coreflection"
   let locker = true
   let tri_pellucid = true
 end
 
 module DiscGen (V : Variant) = struct
-  let name = ref "Disc"
-
-  type nonparametric = V.nonparametric
-
+  let name = "Disc"
   let nonparametric = V.nonparametric
 end
 
 module TypeGen = struct
-  let name = ref "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "Type"
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -55,10 +43,10 @@ struct
 
   let src = Disc.mode
   let tgt = Type.mode
-  let name = ref "△"
+  let name = "△"
 
-  type nonparametric = V.nonparametric
-
+  (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
+  let transparency = if V.tri_pellucid then `Any else `Nonrecursive
   let nonparametric = V.nonparametric
 end
 
@@ -72,10 +60,10 @@ struct
 
   let src = Type.mode
   let tgt = Disc.mode
-  let name = ref "□"
+  let name = "□"
 
-  type nonparametric = V.nonparametric
-
+  (* □ is a right adjoint. *)
+  let transparency = `Singleton
   let nonparametric = V.nonparametric
 end
 
@@ -227,58 +215,33 @@ struct
     ^ string_of_int (Modality.length (Modalcell.vtgt m))
 
   (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
+
+  (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
     let tangible _ = true
 
-    (* Every modality that normalizes to △ is transparent. *)
-    let transparent_normal : type a m b. (a, m, b) Modality.t -> bool = function
-      | Path (Zero, _) -> true
-      | Path (Suc (_, g), _) -> (
-          match Modality.Gen.compare g Triangle.modality with
-          | Eq -> true
-          | Neq -> false)
-
-    let transparent m =
-      let (Normalize (m, _, _)) = normalize m in
-      transparent_normal m
-
-    let translucent _ = true
-
-    (* In the discrete case, where we have a specific semantics in mind, △ is pellucid since it has a left adjoint, so is the inverse image of a locally connected geometric morphism. *)
-    let pellucid : type a m b. (a, m, b) Modality.t -> bool =
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
      fun m ->
-      if V.tri_pellucid then
-        match Modality.compare m tri with
-        | Eq -> true
-        | Neq -> false
-      else false
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
+let install (module V : Variant) () =
   let module Disc = DiscGen (V) in
-  (match modes with
-  | [ disc; ty ] ->
-      Disc.name := disc;
-      TypeGen.name := ty
-  | [] -> ()
-  | _ -> failwith ("wrong number of mode names for " ^ V.name ^ " mode theory"));
   let module Disc = Mode.Generate (Disc) in
   let module Type = Mode.Generate (TypeGen) in
   let module Triangle = TriangleGen (V) (Disc) (Type) in
   let module Box = BoxGen (V) (Disc) (Type) in
-  (match modalities with
-  | [ tri; box ] ->
-      Triangle.name := tri;
-      Box.name := box
-  | [] -> ()
-  | _ -> failwith ("wrong number of modality names for " ^ V.name ^ " mode theory"));
-  Modality.set_one_char true modalities;
   let module Triangle = Modality.Generate (Triangle) in
   let module Box = Modality.Generate (Box) in
   let module Cells = CoreflectionCells (V) (Disc) (Type) (Triangle) (Box) in
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory (module Cells.Modalities : Modality.Theory)
+  Modality.choose_theory (module Cells.Modalities : Modality.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Disc.mode; Mode.slot Type.mode ];
+      modality_slots = [ Modality.gen_slot Triangle.modality; Modality.gen_slot Box.modality ];
+      cell_slots = [];
+    }

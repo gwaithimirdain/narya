@@ -4,11 +4,8 @@ open Dim
 (* We define all the "generator" modules at top-level, but don't call the generation code until the "install" function, so that only one mode theory actually gets installed at runtime.  Thus, each generator module has to be parametrized over the results of generation of the previous ones. *)
 
 module TestmodeGen = struct
-  let name = ref "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "Type"
+  let nonparametric = D.Wrap D.zero
 end
 
 module ReflectorGen (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -17,11 +14,11 @@ module ReflectorGen (Testmode : Mode.Generated with module G := TestmodeGen) = s
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♯"
+  let name = "♯"
 
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  (* ♯ is a right adjoint. *)
+  let transparency = `Singleton
+  let nonparametric = D.Wrap D.zero
 end
 
 (* Dual to CoreflectorCells: ♯ is an idempotent monad (a reflector) rather than an idempotent comonad, so it has a unit id ⇒ ♯ and a multiplication ♯∘♯ ⇒ ♯, rather than a counit ♯ ⇒ id and a comultiplication ♯ ⇒ ♯∘♯.  Consequently a 2-cell m ⇒ n exists between two words in ♯ exactly when n is "at least as long as" m: from nothing you can only reach a nonempty word (via the unit, never the reverse), while between any two nonempty words there is always a (unique, since ♯ is idempotent) cell in either direction. *)
@@ -99,20 +96,14 @@ struct
     ^ string_of_int (Modality.length (Modalcell.vtgt m))
 end
 
-let install modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for reflector mode theory");
-  (match modes with
-  | [ ty ] -> TestmodeGen.name := ty
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for reflector mode theory");
+let install () =
   let module Testmode = Mode.Generate (TestmodeGen) in
   let module Sharp = ReflectorGen (Testmode) in
-  (match modalities with
-  | [ sharp ] -> Sharp.name := sharp
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for reflector mode theory");
-  Modality.set_one_char true modalities;
   let module Reflector = Modality.Generate (Sharp) in
-  Modalcell.choose_theory (module ReflectorCells (Testmode) (Reflector) : Modalcell.Theory)
+  Modalcell.choose_theory (module ReflectorCells (Testmode) (Reflector) : Modalcell.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Testmode.mode ];
+      modality_slots = [ Modality.gen_slot Reflector.modality ];
+      cell_slots = [];
+    }

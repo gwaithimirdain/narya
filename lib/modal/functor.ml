@@ -1,51 +1,28 @@
 open Dim
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
-  val transparent : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "functor"
-  let transparent = false
 end
 
-module Transparent = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
-  let name = "functor"
-  let transparent = true
-end
-
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete functor"
-  let transparent = false
 end
 
 module DomGen (V : Variant) = struct
-  let name = ref "DomType"
-
-  type nonparametric = V.nonparametric
-
+  let name = "DomType"
   let nonparametric = V.nonparametric
 end
 
 module CodGen = struct
-  let name = ref "CodType"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "CodType"
+  let nonparametric = D.Wrap D.zero
 end
 
 module FunctorGen
@@ -58,10 +35,10 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = ref "○"
+  let name = "○"
 
-  type nonparametric = V.nonparametric
-
+  (* ○ is not a left adjoint. *)
+  let transparency = `Singleton
   let nonparametric = V.nonparametric
 end
 
@@ -94,32 +71,16 @@ module Functorcell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-module FunctorModalities (V : Variant) : Modality.Theory = struct
-  let tangible _ = true
-  let pellucid _ = false
-  let transparent _ = V.transparent
-  let translucent _ = true
-end
-
-let install (module V : Variant) modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for functor mode theory");
+let install (module V : Variant) () =
   let module Dom = DomGen (V) in
-  (match modes with
-  | [ dom; cod ] ->
-      Dom.name := dom;
-      CodGen.name := cod
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for functor mode theory");
   let module DomMode = Mode.Generate (Dom) in
   let module CodMode = Mode.Generate (CodGen) in
   let module CircGen = FunctorGen (V) (DomMode) (CodMode) in
-  (match modalities with
-  | [ circ ] -> CircGen.name := circ
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for functor mode theory");
-  Modality.set_one_char true modalities;
   let module Functor = Modality.Generate (CircGen) in
   Modalcell.choose_theory (module Functorcell (V) (DomMode) (CodMode) (Functor) : Modalcell.Theory);
-  Modality.choose_theory (module FunctorModalities (V) : Modality.Theory)
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot DomMode.mode; Mode.slot CodMode.mode ];
+      modality_slots = [ Modality.gen_slot Functor.modality ];
+      cell_slots = [];
+    }

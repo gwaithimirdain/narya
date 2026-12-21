@@ -19,7 +19,7 @@ module Icube (S : Suc) (F : Fam3) = struct
         -> ('left, D.zero, 'w, 'b, 'left S.suc) gt
     | Branch :
         'g D.G.t
-        * 'l Endpoints.len
+        * ('g, 'l) Endpoints.len
         * ('left, 'l, 'm, 'w, 'b, 'middle) branches
         * ('middle, 'm, ('g, 'w) cons, 'b, 'right) gt
         -> ('left, ('m, 'g) D.suc, 'w, 'b, 'right) gt
@@ -69,7 +69,7 @@ module Icube (S : Suc) (F : Fam3) = struct
       (wf, cf) Fw.fwsface ->
       g0 D.G.t ->
       (n, b, cc) mapper ->
-      (len Endpoints.t, len') Bwv.t ->
+      ((g0, len) Endpoints.t, len') Bwv.t ->
       (left, len', m1, wf, b, right) branches ->
       (left, len', m1, wf, cc, right) branches =
    fun mc d g0 g ixs brs ->
@@ -121,7 +121,7 @@ module Icube (S : Suc) (F : Fam3) = struct
         (wf, cf) Fw.fwsface ->
         g0 D.G.t ->
         (n, b, cc) left_folder ->
-        (len Endpoints.t, len') Bwv.t ->
+        ((g0, len) Endpoints.t, len') Bwv.t ->
         left Acc.t ->
         (left, len', m1, wf, b, right) branches ->
         (left, len', m1, wf, cc, right) branches * right Acc.t =
@@ -174,7 +174,7 @@ module Icube (S : Suc) (F : Fam3) = struct
         (wf, cf) Fw.fwsface ->
         g0 D.G.t ->
         (n, b, cc) right_folder ->
-        (len Endpoints.t, len') Bwv.t ->
+        ((g0, len) Endpoints.t, len') Bwv.t ->
         (left, len', m1, wf, b, right) branches ->
         right Acc.t ->
         left Acc.t * (left, len', m1, wf, cc, right) branches =
@@ -226,7 +226,7 @@ module Icube (S : Suc) (F : Fam3) = struct
           let (Fwrap (x, acc)) = g.build (Fw.sface_of_fw dbp mc d) acc in
           Wrap (Leaf (dbp, x), acc)
       | Word (Suc (m1, g0)) ->
-          let (Wrap l) = Endpoints.wrapped () in
+          let (Len l) = Endpoints.arity g0 in
           let (Wrap_branches (ends, acc)) =
             gbuild_left_branches (Word m1) (Append_cons mc) d g0 g (Endpoints.indices l) acc in
           let (Wrap (mid, acc)) = gbuild_left (Word m1) (Append_cons mc) (Fw.Mid (g0, d)) g acc in
@@ -238,7 +238,7 @@ module Icube (S : Suc) (F : Fam3) = struct
         (wf, cf) Fw.fwsface ->
         g0 D.G.t ->
         (n, b) builder_leftM ->
-        (len Endpoints.t, len') Bwv.t ->
+        ((g0, len) Endpoints.t, len') Bwv.t ->
         left Acc.t ->
         (left, len', m1, wf, b) wrap_branches_left =
      fun m mc d g0 g ixs acc ->
@@ -346,7 +346,7 @@ module IcubeTraverse2 (S1 : Suc) (S2 : Suc) (F1 : Fam3) (F2 : Fam3) (Acc : Fam2)
       (wf, cf) Fw.fwsface ->
       g0 D.G.t ->
       (n, b, cc) left_folder ->
-      (len Endpoints.t, len') Bwv.t ->
+      ((g0, len) Endpoints.t, len') Bwv.t ->
       (left1, left2) Acc.t ->
       (left1, len', m1, wf, b, right1) C1.branches ->
       (left2, len', m1, wf, cc, right1) gfolded_branches =

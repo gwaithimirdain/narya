@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-direction" "p,rel,Br") -*- `}
+option parametric p (rel, Br) ≔ 2
 
 {` Basic facts from Book HoTT using the Martin-Lof identity type.  We are treating this as the outer layer of 2LTT used in Orton-Pitts style to build an inner HOTT layer. `}
 
@@ -21,15 +21,15 @@ section eq ≔
   def inv (A : Type) (a0 a1 : A) (a2 : eq A a0 a1) : eq A a1 a0
     ≔ match a2 [ rfl. ↦ rfl. ]
 
-  def ap (A B : Type) (f : A → B) (a0 a1 : A) (a2 : eq A a0 a1)
+  def cong (A B : Type) (f : A → B) (a0 a1 : A) (a2 : eq A a0 a1)
     : eq B (f a0) (f a1)
     ≔ match a2 [ rfl. ↦ rfl. ]
 
   def ap_ap (A B C : Type) (f : A → B) (g : B → C) (a0 a1 : A)
     (a2 : eq A a0 a1)
     : eq (eq C (g (f a0)) (g (f a1)))
-        (ap B C g (f a0) (f a1) (ap A B f a0 a1 a2))
-        (ap A C (x ↦ g (f x)) a0 a1 a2)
+        (cong B C g (f a0) (f a1) (cong A B f a0 a1 a2))
+        (cong A C (x ↦ g (f x)) a0 a1 a2)
     ≔ match a2 [ rfl. ↦ rfl. ]
 
   def trr (A : Type) (P : A → Type) (a0 a1 : A) (a2 : eq A a0 a1)
@@ -40,7 +40,7 @@ section eq ≔
   def trr_ap (A B : Type) (P : A → Type) (Q : B → Type) (f : A → B)
     (g : (x : A) → P x → Q (f x)) (a0 a1 : A) (a2 : eq A a0 a1) (p : P a0)
     : eq (Q (f a1)) (g a1 (trr A P a0 a1 a2 p))
-        (trr B Q (f a0) (f a1) (ap A B f a0 a1 a2) (g a0 p))
+        (trr B Q (f a0) (f a1) (cong A B f a0 a1 a2) (g a0 p))
     ≔ match a2 [ rfl. ↦ rfl. ]
 
   def trr2 (A : Type) (B : Type) (P : A → B → Type) (a0 a1 : A)
@@ -58,8 +58,8 @@ section eq ≔
     (h : (x : A) (y : B) → P x y → Q (f x) (g y)) (a0 a1 : A)
     (a2 : eq A a0 a1) (b0 b1 : B) (b2 : eq B b0 b1) (p : P a0 b0)
     : eq (Q (f a1) (g b1)) (h a1 b1 (trr2 A B P a0 a1 a2 b0 b1 b2 p))
-        (trr2 C D Q (f a0) (f a1) (ap A C f a0 a1 a2) (g b0) (g b1)
-           (ap B D g b0 b1 b2) (h a0 b0 p))
+        (trr2 C D Q (f a0) (f a1) (cong A C f a0 a1 a2) (g b0) (g b1)
+           (cong B D g b0 b1 b2) (h a0 b0 p))
     ≔ match a2, b2 [ rfl., rfl. ↦ rfl. ]
 
   def whiskerR (A : Type) (a0 a1 a2 : A) (a01 a01' : eq A a0 a1)
@@ -117,15 +117,15 @@ section sq ≔
 
   def nat_toid (A : Type) (f : A → A) (p : (x : A) → eq A (f x) x)
     (a0 a1 : A) (a2 : eq A a0 a1)
-    : sq A (f a0) (f a1) (eq.ap A A f a0 a1 a2) a0 a1 a2 (p a0) (p a1)
+    : sq A (f a0) (f a1) (eq.cong A A f a0 a1 a2) a0 a1 a2 (p a0) (p a1)
     ≔ match a2 [ rfl. ↦ hrfl A (f a0) a0 (p a0) ]
 
-  def ap (A B : Type) (f : A → B) (a00 a01 : A) (a02 : eq A a00 a01)
+  def cong (A B : Type) (f : A → B) (a00 a01 : A) (a02 : eq A a00 a01)
     (a10 a11 : A) (a12 : eq A a10 a11) (a20 : eq A a00 a10)
     (a21 : eq A a01 a11) (a22 : sq A a00 a01 a02 a10 a11 a12 a20 a21)
-    : sq B (f a00) (f a01) (eq.ap A B f a00 a01 a02) (f a10) (f a11)
-        (eq.ap A B f a10 a11 a12) (eq.ap A B f a00 a10 a20)
-        (eq.ap A B f a01 a11 a21)
+    : sq B (f a00) (f a01) (eq.cong A B f a00 a01 a02) (f a10) (f a11)
+        (eq.cong A B f a10 a11 a12) (eq.cong A B f a00 a10 a20)
+        (eq.cong A B f a01 a11 a21)
     ≔ match a22 [ rfl. ↦ rfl. ]
 
   def act02 (A : Type) (a00 a01 : A) (a02 : eq A a00 a01) (a10 a11 : A)
@@ -183,8 +183,8 @@ end
 def sq ≔ sq.sq
 
 def selfnat (A : Type) (f : A → A) (H : (x : A) → eq A (f x) x) (a : A)
-  : eq (eq A (f (f a)) (f a)) (eq.ap A A f (f a) a (H a)) (H (f a))
-  ≔ sq.cancel_12_eq_21 A (f (f a)) (f a) (eq.ap A A f (f a) a (H a)) a
+  : eq (eq A (f (f a)) (f a)) (eq.cong A A f (f a) a (H a)) (H (f a))
+  ≔ sq.cancel_12_eq_21 A (f (f a)) (f a) (eq.cong A A f (f a) a (H a)) a
       (H a) (H (f a)) (sq.nat_toid A f H (f a) a (H a))
 
 def eqv (A B : Type) : Type ≔ sig (
@@ -194,41 +194,41 @@ def eqv (A B : Type) : Type ≔ sig (
   to_fro : (b : B) → eq B (to (fro b)) b,
   to_fro_to : (a : A)
               → eq (eq B (to (fro (to a))) (to a))
-                  (eq.ap A B to (fro (to a)) a (fro_to a)) (to_fro (to a)) )
+                  (eq.cong A B to (fro (to a)) a (fro_to a)) (to_fro (to a)) )
 
 notation(1) A "≅" B ≔ eqv A B
 
 def fro_to_fro (A B : Type) (e : A ≅ B) (y : B)
   : eq (eq A (e .fro (e .to (e .fro y))) (e .fro y))
-      (eq.ap B A (e .fro) (e .to (e .fro y)) y (e .to_fro y))
+      (eq.cong B A (e .fro) (e .to (e .fro y)) y (e .to_fro y))
       (e .fro_to (e .fro y))
   ≔
   let f ≔ e .to in
   let g ≔ e .fro in
-  let ap_f ≔ eq.ap A B f in
-  let ap_g ≔ eq.ap B A g in
+  let ap_f ≔ eq.cong A B f in
+  let ap_g ≔ eq.cong B A g in
   let fg : B → B ≔ x ↦ e .to (e .fro x) in
-  let ap_fg ≔ eq.ap B B fg in
+  let ap_fg ≔ eq.cong B B fg in
   let gf : A → A ≔ x ↦ e .fro (e .to x) in
-  let ap_gf ≔ eq.ap A A gf in
+  let ap_gf ≔ eq.cong A A gf in
   let gfg : B → A ≔ x ↦ e .fro (e .to (e .fro x)) in
-  let ap_gfg ≔ eq.ap B A gfg in
+  let ap_gfg ≔ eq.cong B A gfg in
   let fgfg : B → B ≔ x ↦ e .to (e .fro (e .to (e .fro x))) in
   let gfgfg : B → A ≔ x ↦ e .fro (e .to (e .fro (e .to (e .fro x)))) in
   let η ≔ e .fro_to in
   let ε ≔ e .to_fro in
   sq.unact21 A (gfgfg y) (gfg y)
-    (eq.ap A A gf (gfg y) (g y) (ap_g (fg y) y (ε y))) (gfg y) (g y)
+    (eq.cong A A gf (gfg y) (g y) (ap_g (fg y) y (ε y))) (gfg y) (g y)
     (ap_g (fg y) y (ε y)) (η (gfg y)) (ap_g (fg y) y (ε y))
     (sq.act20 A (gfgfg y) (gfg y)
-       (eq.ap A A gf (gfg y) (g y) (ap_g (fg y) y (ε y))) (gfg y) (g y)
+       (eq.cong A A gf (gfg y) (g y) (ap_g (fg y) y (ε y))) (gfg y) (g y)
        (ap_g (fg y) y (ε y)) (ap_g (fgfg y) (fg y) (ε (fg y)))
        (ap_g (fg y) y (ε y))
        (sq.act02 A (gfgfg y) (gfg y)
           (ap_g (fgfg y) (fg y) (ap_fg (fg y) y (ε y))) (gfg y) (g y)
           (ap_g (fg y) y (ε y)) (ap_g (fgfg y) (fg y) (ε (fg y)))
           (ap_g (fg y) y (ε y))
-          (sq.ap B A g (fgfg y) (fg y) (ap_fg (fg y) y (ε y)) (fg y) y
+          (sq.cong B A g (fgfg y) (fg y) (ap_fg (fg y) y (ε y)) (fg y) y
              (ε y) (ε (fg y)) (ε y) (sq.nat_toid B fg ε (fg y) y (ε y)))
           (ap_gf (gfg y) (g y) (ap_g (fg y) y (ε y)))
           (eq.cat (eq A (gfgfg y) (gfg y))
@@ -242,11 +242,11 @@ def fro_to_fro (A B : Type) (e : A ≅ B) (y : B)
                 (eq.ap_ap B A A g gf (fg y) y (ε y))))) (η (gfg y))
        (eq.cat3 (eq A (gfgfg y) (gfg y)) (ap_g (fgfg y) (fg y) (ε (fg y)))
           (ap_g (fgfg y) (fg y) (ap_f (gfg y) (g y) (η (g y))))
-          (eq.ap A A gf (gfg y) (g y) (η (g y))) (η (gfg y))
+          (eq.cong A A gf (gfg y) (g y) (η (g y))) (η (gfg y))
           (eq.inv (eq A (gfgfg y) (gfg y))
              (ap_g (fgfg y) (fg y) (ap_f (gfg y) (g y) (η (g y))))
              (ap_g (fgfg y) (fg y) (ε (fg y)))
-             (eq.ap (eq B (fgfg y) (fg y)) (eq A (gfgfg y) (gfg y))
+             (eq.cong (eq B (fgfg y) (fg y)) (eq A (gfgfg y) (gfg y))
                 (ap_g (fgfg y) (fg y)) (ap_f (gfg y) (g y) (η (g y)))
                 (ε (fg y)) (e .to_fro_to (g y))))
           (eq.ap_ap A B A f g (gfg y) (g y) (η (g y)))
@@ -257,16 +257,16 @@ def adjointify (A B : Type) (f : A → B) (g : B → A)
   (η : (a : A) → eq A (g (f a)) a) (ε : (b : B) → eq B (f (g b)) b)
   : A ≅ B
   ≔
-  let ap_f ≔ eq.ap A B f in
-  let ap_g ≔ eq.ap B A g in
+  let ap_f ≔ eq.cong A B f in
+  let ap_g ≔ eq.cong B A g in
   let fg : B → B ≔ x ↦ f (g x) in
-  let ap_fg ≔ eq.ap B B fg in
+  let ap_fg ≔ eq.cong B B fg in
   let gf : A → A ≔ x ↦ g (f x) in
-  let ap_gf ≔ eq.ap A A gf in
+  let ap_gf ≔ eq.cong A A gf in
   let fgf : A → B ≔ x ↦ f (g (f x)) in
-  let ap_fgf ≔ eq.ap A B fgf in
+  let ap_fgf ≔ eq.cong A B fgf in
   let gfg : B → A ≔ x ↦ g (f (g x)) in
-  let ap_gfg ≔ eq.ap B A gfg in
+  let ap_gfg ≔ eq.cong B A gfg in
   let gfgf : A → A ≔ x ↦ g (f (g (f x))) in
   let fgfg : B → B ≔ x ↦ f (g (f (g x))) in
   let fgfgf : A → B ≔ x ↦ f (g (f (g (f x)))) in
@@ -296,6 +296,6 @@ def adjointify (A B : Type) (f : A → B) (g : B → A)
                 (ap_f (gfgf a) (gf a) (ap_gf (gf a) a (η a)))
                 (ap_fgf (gf a) a (η a))
                 (eq.ap_ap A A B gf f (gf a) a (η a)))
-             (eq.ap (eq A (gfgf a) (gf a)) (eq B (fgfgf a) (fgf a))
+             (eq.cong (eq A (gfgf a) (gf a)) (eq B (fgfgf a) (fgf a))
                 (ap_f (gfgf a) (gf a)) (ap_gf (gf a) a (η a)) (η (gf a))
                 (selfnat A gf η a)))))

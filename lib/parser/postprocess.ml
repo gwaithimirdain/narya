@@ -1,11 +1,13 @@
 open Bwd
 open Util
+open Perhaps
 open Dim
 open Core
 open Raw
 open Reporter
 open Asai.Range
 open Notation
+open Modalities
 open Monad.Ops (Monad.Maybe)
 module StringMap = Map.Make (String)
 
@@ -13,20 +15,14 @@ module StringMap = Map.Make (String)
 let notation_args = args
 
 (* Process a term into a list of strings, to be a multi-word attribute *)
-let strings_of_term : type ls lt rs rt.
-    (ls, lt, rs, rt) parse -> string list * Whitespace.t list list =
+let strings_of_term : type ls lt rs rt. (ls, lt, rs, rt) parse -> string list =
  fun tm ->
-  let rec go : type ls lt rs rt.
-      string list ->
-      Whitespace.t list list ->
-      (ls, lt, rs, rt) parse ->
-      string list * Whitespace.t list list =
-   fun strs wss -> function
-     | Ident ([ str ], ws) -> (str :: strs, ws :: wss)
-     | App { fn; arg = { value = Ident ([ str ], ws); _ }; _ } ->
-         go (str :: strs) (ws :: wss) fn.value
+  let rec go : type ls lt rs rt. string list -> (ls, lt, rs, rt) parse -> string list =
+   fun strs -> function
+     | Ident ([ str ], _) -> str :: strs
+     | App { fn; arg = { value = Ident ([ str ], _); _ }; _ } -> go (str :: strs) fn.value
      | _ -> fatal Unrecognized_attribute in
-  go [] [] tm
+  go [] tm
 
 (* We define these here so we can refer to them in parsing implicit and nullary applications and in getting patterns.  Note that parentheses are primarily parsed, processed, and printed along with tuples, since their notation overlaps; but are also used as sub-notations in many other notations.  *)
 
@@ -47,6 +43,16 @@ let dot : (closed, No.plus_omega, closed) notation = (Dot, Outfix)
 let omitted : (closed, No.plus_omega, closed) notation = (Omitted, Outfix)
 let ascvar : (closed, No.plus_omega, closed) notation = (AscVar, Outfix)
 
+(* Require the argument to be either a valid local variable name (to be bound, so faces of cubical variables are not allowed) or an underscore, and return a corresponding 'string option'. *)
+let get_var : type lt ls rt rs. (lt, ls, rt, rs) parse located -> string option =
+ fun { value; loc } ->
+  with_loc loc @@ fun () ->
+  match value with
+  | Ident ([ x ], _) when Lexer.valid_var x -> Some x
+  | Ident (xs, _) -> fatal (Invalid_variable xs)
+  | Placeholder _ -> None
+  | _ -> fatal (Parse_error "invalid variable")
+
 (* Process a bare identifier, resolving it into either a variable, a cube variable with face, a constant, a numeral, or a degeneracy name (the latter being an error since it isn't applied to anything). *)
 let process_ident ctx loc parts =
   let open Monad.Ops (Monad.Maybe) in
@@ -65,8 +71,8 @@ let process_ident ctx loc parts =
           return (Synth (Var (n, None)))
       | [ x; face ] ->
           let* _, v = Bwv.find_opt (fun y -> y = Some x) ctx in
-          let* fa = sface_of_string face in
-          return (Synth (Var (v, Some fa)))
+          (* The face is interpreted when we know the dimension of the variable. *)
+          if is_face_string face then return (Synth (Var (v, Some face))) else None
       | _ -> None
     with
     | Some tm -> { value = tm; loc }
@@ -80,7 +86,7 @@ let process_ident ctx loc parts =
         | None -> (
             match parts with
             | [ str ] when Option.is_some (deg_of_name str) ->
-                fatal (Missing_argument_of_degeneracy str)
+                fatal (Missing_argument_of_degeneracy (`None, str))
             | _ -> fatal (Unbound_variable (String.concat "." parts, []))))
 
 (* If an identifier doesn't resolve, we check whether the user might have meant to project one or more fields from a shorter identifier, and give them a hint that field projections require spaces. *)
@@ -130,8 +136,8 @@ let rec process : type n lt ls rt rs.
       (* A key operation can only be applied postfix to a synthesizing term, never appear in head position. *)
       fatal (Parse_error "invalid location for key operation")
   | Superscript (Some x, str, _) -> (
-      match deg_of_string str.value with
-      | Some (Any_deg s) ->
+      match deg_spec_of_string str.value with
+      | Some s ->
           let body =
             match x.value with
             | Placeholder _ -> None
@@ -139,9 +145,21 @@ let rec process : type n lt ls rt rs.
           { value = Synth (Act (str, s, body)); loc }
       | None -> fatal ?loc:str.loc (Invalid_degeneracy str.value))
   | Superscript (None, _, _) -> fatal (Anomaly "degeneracy is head")
-  | Hole { li; ri; num; _ } ->
+  | Hole { li; ri; stops; num; _ } ->
       let hloc = loc <|> Anomaly "missing location in Hole" in
-      { value = Hole { scope = ctx; loc = hloc; li = Interval li; ri = Interval ri; num }; loc }
+      {
+        value =
+          Hole
+            {
+              scope = ctx;
+              loc = hloc;
+              li = Interval li;
+              ri = Interval ri;
+              stops = Token.Stops stops;
+              num;
+            };
+        loc;
+      }
 
 and process_spine : type n lt ls rt rs.
     (string option, n) Bwv.t ->
@@ -202,24 +220,9 @@ and args_of_ascvar :
       Token (rdelim, _);
     ] -> (
       match (ldelim, rdelim) with
-      | LParen, RParen -> (Wrap x, modality_name modality, Wrap ty)
+      | LParen, RParen -> (Wrap x, get_modality fst modality, Wrap ty)
       | _ -> fatal ?loc (Parse_error "invalid braces"))
   | _ -> fatal ?loc (Anomaly "invalid notation arguments for ascvar")
-
-(* Extract a modality name (a sequence of identifiers) from its parse tree. *)
-and modality_name : type lt ls rt rs. (lt, ls, rt, rs) parse located -> string located list located
-    =
- fun m ->
-  let rec go : type lt ls rt rs. (lt, ls, rt, rs) parse located -> string located Bwd.t =
-   fun { value; loc } ->
-    match value with
-    | App { fn; arg; _ } -> (
-        match arg.value with
-        | Ident ([ x ], _) -> Snoc (go fn, locate_opt arg.loc x)
-        | _ -> fatal ?loc:arg.loc (Parse_error "invalid modality"))
-    | Ident ([ x ], _) -> Snoc (Emp, locate_opt loc x)
-    | _ -> fatal ?loc (Parse_error "invalid modality") in
-  locate_opt m.loc (Bwd.to_list (go m))
 
 and process_apps_head : type n lt ls rt rs.
     (string option, n) Bwv.t ->
@@ -228,7 +231,7 @@ and process_apps_head : type n lt ls rt rs.
     n check located =
  fun ctx tm args ->
   match process_head ctx tm with
-  | `Deg (str, Any_deg s) -> (
+  | `Deg (str, s) -> (
       match args with
       | (Wrap arg, loc) :: args ->
           let arg =
@@ -259,7 +262,7 @@ and process_apps_head : type n lt ls rt rs.
 and process_head : type n lt ls rt rs.
     (string option, n) Bwv.t ->
     (lt, ls, rt, rs) parse located ->
-    [ `Deg of string located * any_deg | `Constr of Constr.t | `Fn of n check located ] =
+    [ `Deg of string located * deg_spec | `Constr of Constr.t | `Fn of n check located ] =
  fun ctx tm ->
   match tm.value with
   | Constr (ident, _) -> `Constr (Constr.intern ident)
@@ -333,31 +336,19 @@ type _ processed_tel =
       ('n, 'k, 'nk) Raw.tel * (string option, 'nk) Bwv.t * (Whitespace.t list, 'k) Vec.t
       -> 'n processed_tel
 
-let locate_modality : 'a Asai.Range.located list -> 'a located list located =
- fun modality ->
-  let rec last = function
-    | [] -> None
-    | [ x ] -> Some x
-    | _ :: xs -> last xs in
-  match last modality with
-  | None -> locate_opt None []
-  | Some l -> locate_opt (Range.merge_opt (List.hd modality).loc l.loc) modality
-
-let rec process_tel : type n. (string option, n) Bwv.t -> Parameter.t list -> n processed_tel =
+let rec process_tel : type n. (string option, n) Bwv.t -> some Parameter.t list -> n processed_tel =
  fun ctx parameters ->
   match parameters with
   | [] -> Processed_tel (Emp, ctx, [])
-  | { names; modality; ty; _ } :: parameters ->
-      process_vars ctx names
-        (Some (locate_modality (List.map (fun x -> locate_opt x.loc (fst x.value)) modality), ty))
-        parameters
+  | { names = Some names; modality; ty = Some ty; _ } :: parameters ->
+      process_vars ctx names (Some (process_modality modality, ty)) parameters
 
 and process_vars : type n.
     (string option, n) Bwv.t ->
     (string option * Whitespace.t list) list ->
     (* We only carry the modality and type if we are at the first variable in the list. *)
     (string located list located * wrapped_parse) option ->
-    Parameter.t list ->
+    some Parameter.t list ->
     n processed_tel =
  fun ctx names argty parameters ->
   match names with
@@ -369,12 +360,12 @@ and process_vars : type n.
           let pty = process ctx ty in
           let (Processed_tel (tel, ctx, ws)) =
             process_vars (Bwv.snoc ctx name) names None parameters in
-          Processed_tel (Ext (name, modality, pty, tel), ctx, w :: ws)
+          Processed_tel (Ext (locate_opt None name, modality, pty, tel), ctx, w :: ws)
       | None ->
           (* The remaining variables that share the type of the previous one. *)
           let (Processed_tel (tel, ctx, ws)) =
             process_vars (Bwv.snoc ctx name) names None parameters in
-          Processed_tel (Same (name, tel), ctx, w :: ws))
+          Processed_tel (Same (locate_opt None name, tel), ctx, w :: ws))
 
 let get_pattern : type lt1 ls1 rt1 rs1. (lt1, ls1, rt1, rs1) parse located -> Matchpattern.t =
  fun pat ->
@@ -418,5 +409,21 @@ let get_pattern : type lt1 ls1 rt1 rs1. (lt1, ls1, rt1, rs1) parse located -> Ma
     | _ -> fatal ?loc:pat.loc (Parse_error "invalid pattern") in
   go pat (locate_opt pat.loc Vec.[])
 
+(* Interpret a term written at a binding position of a user notation: a variable or an underscore, possibly ascribed in parentheses to a type, with or without a modality.  Ascriptions of more than one variable, or in braces, are rejected, since a user notation's binder is a single explicit variable. *)
+let get_binder : type lt ls rt rs.
+    (lt, ls, rt, rs) parse located ->
+    string option * (string Asai.Range.located list Asai.Range.located * wrapped_parse) option =
+ fun x ->
+  match x.value with
+  | Notn ((AscVar, _), n) -> (
+      match notation_args n with
+      | Token (LBrace, _) :: _ -> fatal ?loc:x.loc (Parse_error "notation binder can't be implicit")
+      | obs ->
+          let Wrap v, modality, ty = args_of_ascvar ?loc:x.loc obs in
+          (get_var v, Some (modality, ty)))
+  | _ -> (get_var x, None)
+
 (* Now that we've defined these functions, we can pass them back to User. *)
-let () = User.global_processor := { process = (fun ctx x -> process ctx x); pattern = get_pattern }
+let () =
+  User.global_processor :=
+    { process = (fun ctx x -> process ctx x); pattern = get_pattern; binder = get_binder }

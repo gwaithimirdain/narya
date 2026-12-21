@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-dtt") -*- `}
+option dtt
 
 {` General displayed coinductives `}
 

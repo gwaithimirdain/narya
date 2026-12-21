@@ -167,6 +167,7 @@ and (_, _, _, _) parse =
   | Hole : {
       li : ('lt, 'ls) No.iinterval;
       ri : ('rt, 'rs) No.iinterval;
+      stops : Token.t list;
       num : int ref;
       ws : Whitespace.t list;
       contents : string option;
@@ -188,7 +189,12 @@ type wrapped_identity = Wrap : ('left, 'tight, 'right) identity -> wrapped_ident
 
 (* A match pattern is either a variable name or a constructor with some number of pattern arguments.  Each argument of a constructor can also be preceded by explicit patterns, in braces, for the faces of the boundary of a higher-dimensional pattern variable; the argument pattern itself is then the top face. *)
 module Matchpattern = struct
-  type t = Var : string option located -> t | Constr : Constr.t located * (arg, 'n) Vec.t -> t
+  type t =
+    | Var : string option located -> t
+    | Constr : Constr.t located * (arg, 'n) Vec.t -> t
+    (* A tuple pattern, whose components have optional labels.  A component that is a dot "." (None) binds nothing, asserting that its field is modally filtered away at the dimension of the discriminee. *)
+    | Tuple : (string option located * t option) list located -> t
+
   and arg = { boundary : t list; pat : t }
 
   let explicit (pat : t) : arg = { boundary = []; pat }
@@ -531,9 +537,9 @@ let rec split_ending_whitespace : type lt ls rt rs.
       | Superscript (x, s, ws) ->
           let first, rest = Whitespace.split ws in
           ({ value = Superscript (x, s, first); loc }, rest)
-      | Hole { li; ri; num; ws; contents } ->
+      | Hole { li; ri; stops; num; ws; contents } ->
           let first, rest = Whitespace.split ws in
-          ({ value = Hole { li; ri; num; ws = first; contents }; loc }, rest))
+          ({ value = Hole { li; ri; stops; num; ws = first; contents }; loc }, rest))
 
 (* Helper functions for constructing notation trees *)
 

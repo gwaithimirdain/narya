@@ -1,12 +1,12 @@
 (tests
- (names readback pbij library_modified)
- (modules readback pbij library_modified)
+ (names readback pbij library_modified retry_import)
+ (modules readback pbij library_modified retry_import)
  (libraries core parser testutil top unix zarith))
 
 (executable
  (name modal_closure)
  (modules modal_closure)
- (libraries modal asai))
+ (libraries dim modal asai))
 
 ; Check that the decision procedures of the locally posetal mode theories, and of the enumerating ones, are closed under the operations generating 2-cells (see modal_closure.ml).
 
@@ -23,6 +23,7 @@
    (run %{exe:modal_closure.exe} reflector 8)
    (run %{exe:modal_closure.exe} coreflector 8)
    (run %{exe:modal_closure.exe} coreflection 8)
+   (run %{exe:modal_closure.exe} left-factored-coreflection 8)
    (run %{exe:modal_closure.exe} spatial 7)
    (run %{exe:modal_closure.exe} cospatial 7)
    (run %{exe:modal_closure.exe} local 6)
@@ -39,7 +40,6 @@
  (alias runtest)
  (action
   (diff modal_closure.expected modal_closure.output)))
-
 
 (env
  (_

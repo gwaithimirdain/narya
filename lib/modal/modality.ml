@@ -7,6 +7,34 @@ module StringMap = Map.Make (String)
 
 type ('a, 'm, 'b) gen = PK : 'a Mode.t * int * 'b Mode.t -> ('a, unit, 'b) gen
 
+(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it.  [`Any] allows any datatype, [`Finitary] one whose recursive occurrences are all direct, so that each constructor has only a fixed number of recursive arguments, [`Nonrecursive] one with no recursive constructors at all, [`Singleton] one that in addition has only a single constructor, and [`None] nothing at all.  The values are thus linearly ordered, and the transparency of a composite modality is the minimum of those of its generating factors.  In particular the identity, being the empty composite, is [`Any], which is also what the typechecker special-cases it as. *)
+type transparency = [ `None | `Singleton | `Nonrecursive | `Finitary | `Any ]
+
+let string_of_transparency : transparency -> string = function
+  | `None -> "none"
+  | `Singleton -> "singleton"
+  | `Nonrecursive -> "nonrecursive"
+  | `Finitary -> "finitary"
+  | `Any -> "any"
+
+let transparency_of_string : string -> transparency option = function
+  | "none" -> Some `None
+  | "singleton" -> Some `Singleton
+  | "nonrecursive" -> Some `Nonrecursive
+  | "finitary" -> Some `Finitary
+  | "any" -> Some `Any
+  | _ -> None
+
+let transparency_rank : transparency -> int = function
+  | `None -> 0
+  | `Singleton -> 1
+  | `Nonrecursive -> 2
+  | `Finitary -> 3
+  | `Any -> 4
+
+let min_transparency (x : transparency) (y : transparency) : transparency =
+  if transparency_rank x <= transparency_rank y then x else y
+
 module Gen = struct
   module Obj = Mode
 
@@ -15,7 +43,6 @@ module Gen = struct
 
   let src : type src gen tgt. (src, gen, tgt) t -> src Obj.t = fun (PK (a, _, _)) -> a
   let tgt : type src gen tgt. (src, gen, tgt) t -> tgt Obj.t = fun (PK (_, _, b)) -> b
-  let names : string Dynarray.t = Dynarray.create ()
 
   let compare : type a1 m1 b1 a2 m2 b2.
       (a1, m1, b1) t -> (a2, m2, b2) t -> (a1 * m1 * b1, a2 * m2 * b2) Eq.compare =
@@ -25,9 +52,19 @@ module Gen = struct
     | _ -> Neq
 
   let name : type src gen tgt. (src, gen, tgt) t -> string =
-   fun (PK (_, i, _)) -> Dynarray.get names i
+   fun (PK (_, i, _)) -> (Gennames.current ()).modalities.(i)
 
-  let nonparametric : D.wrapped Dynarray.t = Dynarray.create ()
+  (* The index of a generator, for specifying it as renameable in Gennames.slots. *)
+  let slot : type src gen tgt. (src, gen, tgt) t -> int = fun (PK (_, i, _)) -> i
+
+  (* This and the other registries of generators are restored if installing a mode theory fails, forgetting the generators it generated.  Their default names are in Gennames.Defaults. *)
+  let nonparametric : D.wrapped Dynarray.t = Rollback.dynarray (Dynarray.create ())
+
+  (* The transparency of each generating modality: its generator's default, unless the user overrides it. *)
+  let transparencies : transparency Dynarray.t = Rollback.dynarray (Dynarray.create ())
+
+  let transparency : type src gen tgt. (src, gen, tgt) t -> transparency =
+   fun (PK (_, i, _)) -> Dynarray.get transparencies i
 
   let src_uniq : type a1 m b1 a2 b2. (a1, m, b1) t -> (a2, m, b2) t -> (a1, a2) Eq.t =
    fun m n ->
@@ -41,7 +78,12 @@ module Gen = struct
     | Eq -> Eq
     | Neq -> failwith "src_uniq"
 
-  let by_name : all_wrapped StringMap.t ref = ref StringMap.empty
+  (* All the generators, by index. *)
+  let all : all_wrapped Dynarray.t = Rollback.dynarray (Dynarray.create ())
+
+  (* The generator with a given name, among the names in force. *)
+  let of_name (name : string) : all_wrapped option =
+    Option.map (Dynarray.get all) (StringMap.find_opt name (Gennames.current ()).modality_index)
 
   module Gen = struct
     type nonrec ('a, 'm, 'b) t = ('a, 'm, 'b) t
@@ -182,12 +224,15 @@ module type Generator = sig
 
   val src : src Mode.t
   val tgt : tgt Mode.t
-  val name : string ref
+
+  (* The default name of the generator. *)
+  val name : string
+
+  (* The default transparency of this generator.  It may depend on other options, such as whether parametricity is internal, so a mode theory should only compute it once those are set, i.e. when the theory is installed. *)
+  val transparency : transparency
 
   (* Which directions this generator forbids parametricity in *)
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
 end
 
 module type Generated = sig
@@ -201,13 +246,16 @@ end
 module Generate (G : Generator) = struct
   type t = unit
 
-  let modality : (G.src, t, G.tgt) gen = PK (G.src, Dynarray.length Gen.names, G.tgt)
+  let modality : (G.src, t, G.tgt) gen = PK (G.src, Dynarray.length Gen.all, G.tgt)
 
   let () =
-    Dynarray.add_last Gen.names !G.name;
-    Dynarray.add_last Gen.nonparametric (Wrap G.nonparametric);
-    Gen.by_name := StringMap.add !G.name (Wrap modality : Gen.all_wrapped) !Gen.by_name
+    Dynarray.add_last Gennames.Defaults.modalities G.name;
+    Dynarray.add_last Gen.nonparametric G.nonparametric;
+    Dynarray.add_last Gen.transparencies G.transparency;
+    Dynarray.add_last Gen.all (Wrap modality : Gen.all_wrapped)
 end
+
+let gen_slot = Gen.slot
 
 type ('src, 'tgt) gen_wrapped = Wrap : ('src, 'morphism, 'tgt) Gen.t -> ('src, 'tgt) gen_wrapped
 
@@ -237,19 +285,17 @@ let compare_id : type x m y. (x, m, y) t -> (m * y, x id * x) Eq.compare =
 
 module type Theory = sig
   val tangible : ('a, 'm, 'b) t -> bool
-  val pellucid : ('a, 'm, 'b) t -> bool
-  val transparent : ('a, 'm, 'b) t -> bool
-  val translucent : ('a, 'm, 'b) t -> bool
+
+  (* Reduce a modality to an isomorphic normal form.  This is what transparency is computed from, so that a generating factor which the theory's isomorphisms cancel doesn't restrict what can be matched under the composite. *)
+  val normalize : ('a, 'm, 'b) t -> ('a, 'b) wrapped
 end
 
-(* By default, all modalities are tangible and translucent, but none (except identities, which are special-cased in the typechecker) are pellucid or transparent. *)
+(* By default, all modalities are tangible, and none of them reduce: a theory with nontrivial isomorphisms between composites overrides [normalize] with its own. *)
 let theory : (module Theory) ref =
-  ref
+  Rollback.ref
     (module struct
       let tangible _ = true
-      let pellucid _ = false
-      let transparent _ = false
-      let translucent _ = true
+      let normalize : type a m b. (a, m, b) t -> (a, b) wrapped = fun m -> Modality.Wrap m
     end : Theory)
 
 let choose_theory (t : (module Theory)) = theory := t
@@ -258,34 +304,28 @@ let tangible m =
   let module T = (val !theory) in
   T.tangible m
 
-let pellucid m =
+(* Apply the user's overrides, from an "option modal" command, of the default transparencies of the installed mode theory's generating modalities.  They are keyed by the index of the generator (see [Gen.slot]); the caller translates the names that the user writes. *)
+let override_transparencies (overrides : (int * transparency) list) : unit =
+  List.iter (fun (i, t) -> Dynarray.set Gen.transparencies i t) overrides
+
+(* The index of the generating modality with a given name, among some names. *)
+let gen_index (names : Gennames.t) (name : string) : int option =
+  StringMap.find_opt name names.modality_index
+
+(* The transparency of a composite modality is the minimum of those of its generating factors, taken after normalizing it. *)
+let rec transparency_of_normal : type a m b. (a, m, b) t -> transparency = function
+  | Path (Zero, _) -> `Any
+  | Path (Suc (ms, g), mode) ->
+      min_transparency (Gen.transparency g) (transparency_of_normal (Path (ms, mode)))
+
+let transparency : type a m b. (a, m, b) t -> transparency =
+ fun m ->
   let module T = (val !theory) in
-  T.pellucid m
+  let (Modality.Wrap m) = T.normalize m in
+  transparency_of_normal m
 
-let transparent m =
-  let module T = (val !theory) in
-  T.transparent m
-
-let translucent m =
-  let module T = (val !theory) in
-  T.translucent m
-
-let one_char_ref = ref true
-let one_char () = !one_char_ref
-
-(* All the generating modality names currently in existence, i.e. those of the installed mode theory.  Used for command-line name sanity-checking. *)
-let all_names () = Dynarray.to_list Gen.names
-
-let is_exactly_one_utf8_char s =
-  let len = String.length s in
-  if len = 0 then false
-  else
-    let dec = String.get_utf_8_uchar s 0 in
-    Uchar.utf_decode_is_valid dec && Uchar.utf_decode_length dec = len
-
-let set_one_char default modalities =
-  one_char_ref :=
-    if List.is_empty modalities then default else List.for_all is_exactly_one_utf8_char modalities
+(* Whether the generating modality names in force are all single characters, so that composites are written with them run together. *)
+let one_char () = (Gennames.current ()).one_char
 
 module Cube (F : Fam3) = struct
   module Parent = struct
@@ -314,10 +354,25 @@ let name : type a m b. (a, m, b) t -> string list =
   | true, Snoc _ -> [ Bwd.fold_right (fun x y -> x ^ y) names "" ]
   | _ -> Bwd.to_list names
 
+(* Split a name into the names of its generators, which, if all generators are single characters, may have been run together. *)
 let split_names cs =
   if one_char () then
     List.flatten (List.map (fun x -> List.map (locate_opt x.loc) (Unicode.split_utf8 x.value)) cs)
   else cs
+
+let split_names_unloc cs = if one_char () then List.flatten (List.map Unicode.split_utf8 cs) else cs
+
+(* Whether two modality names are the same, once split into generators. *)
+let equal_names (m1 : string located list) (m2 : string located list) : bool =
+  try
+    List.for_all2
+      (fun (x : _ located) (y : _ located) -> x.value = y.value)
+      (split_names m1) (split_names m2)
+  with Invalid_argument _ -> false
+
+let equal_names_unloc (m1 : string list) (m2 : string list) : bool =
+  try List.for_all2 (fun x y -> x = y) (split_names_unloc m1) (split_names_unloc m2)
+  with Invalid_argument _ -> false
 
 let of_name_tgt : type a.
     a Mode.t ->
@@ -330,7 +385,7 @@ let of_name_tgt : type a.
   let rec go (m : a src_wrapped) = function
     | [] -> Ok m
     | c :: cs -> (
-        match StringMap.find_opt c.value !Gen.by_name with
+        match Gen.of_name c.value with
         | None -> Error (`Not_found c)
         | Some (Wrap n) -> (
             let (Wrap m) = m in
@@ -350,7 +405,7 @@ let rec of_name_src_bwd : type a.
   match cs with
   | Emp -> Ok (Wrap (id mode))
   | Snoc (cs, c) -> (
-      match StringMap.find_opt c.value !Gen.by_name with
+      match Gen.of_name c.value with
       | None -> Error (`Not_found c)
       | Some (Wrap n) -> (
           match Mode.compare (Gen.src n) mode with
@@ -368,6 +423,21 @@ let of_name_src : type a.
     )
     result =
  fun cs mode -> of_name_src_bwd (Bwd.of_list (split_names cs)) mode
+
+(* The generators named by a modality name, by index (see [gen_slot]), without checking that they compose.  This identifies a modality independently of the names in force, so that a name written in one source can be recognized in another source that names the generators differently. *)
+let gen_slots_of_names (cs : string located list) : (int list, string located) result =
+  let rec go acc = function
+    | [] -> Ok (Bwd.to_list acc)
+    | (c : string located) :: cs -> (
+        match Gen.of_name c.value with
+        | Some (Wrap g) -> go (Snoc (acc, Gen.slot g)) cs
+        | None -> Error c) in
+  go Emp (split_names cs)
+
+(* The names in force of the generators with given indices. *)
+let names_of_gen_slots (slots : int list) : string list =
+  let names = (Gennames.current ()).modalities in
+  List.map (fun i -> names.(i)) slots
 
 let to_string : type a m b. (a, m, b) t -> string =
  fun m ->
@@ -494,9 +564,6 @@ let eq_of_filter_id : type mode a b. (mode, mode id, mode, a, b) filter_dim -> (
   match D.compare_zero p with
   | Zero -> eq_of_except_nothing ex
   | Pos _ -> failwith "eq_of_filter_id"
-
-let filter_idempotent : type x m y a b. (x, m, y, a, b) filter_dim -> (x, m, y, a, a) filter_dim =
- fun (Filter (e, ex)) -> Filter (e, except_idempotent ex)
 
 let filter_zero : type x m y. (x, m, y) t -> (x, m, y, D.zero, D.zero) filter_dim =
  fun m ->

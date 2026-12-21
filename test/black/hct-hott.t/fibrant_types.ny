@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-direction" "p,rel,Br") -*- `}
+option parametric p (rel, Br) ≔ 2
 
 import "isfibrant"
 import "bookhott"
@@ -277,7 +277,7 @@ def id_ℕ_iso (n0 n1 : ℕ) : ℕ_code n0 n1 ≅ Br ℕ n0 n1
        | suc. n0, suc. n1 ↦ id_ℕ_iso n0 n1 .fro_to m2])
       ([ zero. ⤇ rfl.
        | suc. m ⤇
-           eq.ap (Br ℕ m.0 m.1) (Br ℕ (suc. m.0) (suc. m.1)) (x ↦ suc. x)
+           eq.cong (Br ℕ m.0 m.1) (Br ℕ (suc. m.0) (suc. m.1)) (x ↦ suc. x)
              (id_ℕ_iso m.0 m.1 .to (id_ℕ_iso m.0 m.1 .fro m.2)) m.2
              (id_ℕ_iso m.0 m.1 .to_fro m.2)])
 
@@ -311,7 +311,7 @@ def funext_refl (A0 A1 : Type) (A2 : Br Type A0 A1) (B0 : A0 → Type)
   (f22 : (a0 : A0) (a1 : A1) (a2 : A2 a0 a1)
          → eq.eq (B2 a2 (f0 a0) (f1 a1)) (f20 a2) (f21 a2))
   : eq (rel Π A2 B2 f0 f1) f20 f21
-  ≔ eq.ap ((a0 : A0) (a1 : A1) (a2 : A2 a0 a1) → B2 a2 (f0 a0) (f1 a1))
+  ≔ eq.cong ((a0 : A0) (a1 : A1) (a2 : A2 a0 a1) → B2 a2 (f0 a0) (f1 a1))
       (rel Π A2 {x ↦ B0 x} {x ↦ B1 x} (x ⤇ B2 x.2) f0 f1)
       (g ↦ x ⤇ g x.0 x.1 x.2) (x0 x1 x2 ↦ f20 x2) (x0 x1 x2 ↦ f21 x2)
       (funext A0 (a0 ↦ (a1 : A1) (a2 : A2 a0 a1) → B2 a2 (f0 a0) (f1 a1))
@@ -397,7 +397,7 @@ section Indexed_𝕎 ≔
         (𝕎_decode s (i0, i1, i2, x0, x1) (𝕎_encode s i0 i1 i2 x0 x1 x2)) x2
     ≔ match x2 [
   | sup. a f ⤇
-      eq.ap
+      eq.cong
         (rel Π (rel s .B a.2) {b ↦ 𝕎 s (s .j a.0 b)} {b ↦ 𝕎 s (s .j a.1 b)}
            (b ⤇ rel 𝕎 (rel s) (rel s .j a.2 b.2)) f.0 f.1)
         (rel 𝕎 (rel s) (rel s .k a.2) (sup. a.0 f.0) (sup. a.1 f.1))
@@ -430,7 +430,7 @@ section Indexed_𝕎 ≔
            (𝕎_decode s y y2)) y2
     ≔ match y2 [
   | sup. a f ↦
-      eq.ap ((b : code_spec s .B a) → 𝕎 (code_spec s) (code_spec s .j a b))
+      eq.cong ((b : code_spec s .B a) → 𝕎 (code_spec s) (code_spec s .j a b))
         (𝕎 (code_spec s) (code_spec s .k a)) (g ↦ sup. a g)
         (b ↦
          𝕎_encode s (s .j (a .a0) (b .b0)) (s .j (a .a1) (b .b1))
@@ -512,7 +512,7 @@ def 𝕎_decode_encode (A0 A1 : Type) (A2 : Br Type A0 A1) (B0 : A0 → Type)
          (𝕎_encode A0 A1 A2 B0 B1 B2 x0 x1 x2)) x2
   ≔ match x2 [
 | sup. a f ⤇
-    eq.ap
+    eq.cong
       (rel Π (B2 a.2) {_ ↦ 𝕎 A0 B0} {_ ↦ 𝕎 A1 B1} (_ ⤇ rel 𝕎 A2 B2) f.0 f.1)
       (rel 𝕎 A2 B2 (sup. a.0 f.0) (sup. a.1 f.1)) (g ↦ sup. a.2 g)
       (b ⤇
@@ -534,7 +534,7 @@ def 𝕎_encode_decode (A0 A1 : Type) (A2 : Br Type A0 A1) (B0 : A0 → Type)
          (𝕎_decode A0 A1 A2 B0 B1 B2 x0 x1 y2)) y2
   ≔ match x0, x1 [
 | sup. a0 f0, sup. a1 f1 ↦
-    eq.ap
+    eq.cong
       ((b0 : B0 a0) (b1 : B1 a1) (b2 : B2 (y2 .fst) b0 b1)
        → 𝕎_code A0 A1 A2 B0 B1 B2 (f0 b0) (f1 b1))
       (Σ (A2 a0 a1)
@@ -742,7 +742,7 @@ section Parametrized_W ≔
            (𝕎_encode s0 s1 s2 r0 r1 r2 x0 x1 x2)) x2
     ≔ match x2 [
   | sup. a f ⤇
-      eq.ap
+      eq.cong
         (rel Π (s2 .B r2 a.2 .t) {b0 ↦ 𝕎 s0 (s0 .k r0 a.0 b0)}
            {b1 ↦ 𝕎 s1 (s1 .k r1 a.1 b1)} (b ⤇ rel 𝕎 s2 (s2 .k r2 a.2 b.2))
            f.0 f.1) (Br 𝕎 s2 r2 (sup. a.0 f.0) (sup. a.1 f.1))
@@ -772,7 +772,7 @@ section Parametrized_W ≔
            (𝕎_decode s0 s1 s2 r0 r1 r2 x0 x1 y2)) y2
     ≔ match x0, x1, y2 [
   | sup. a0 f0, sup. a1 f1, sup. a2 f2 ↦
-      eq.ap
+      eq.cong
         ((b2
          : 𝕎_code_spec s0 s1 s2
          .B (r0, r1, r2, sup. a0 f0, sup. a1 f1) a2

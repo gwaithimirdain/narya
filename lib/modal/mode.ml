@@ -62,33 +62,42 @@ end
 module MapCheck : MAP_MAKER with module Key = Mode = Map
 
 module Data = struct
-  let names : string Dynarray.t = Dynarray.create ()
-  let nonparametric : D.wrapped Dynarray.t = Dynarray.create ()
-  let all : (string * wrapped) list ref = ref []
-  let unique : wrapped option ref = ref None
+  (* These are restored if installing a mode theory fails, forgetting the modes it generated.  The default names of the modes are in Gennames.Defaults. *)
+  let nonparametric : D.wrapped Dynarray.t = Rollback.dynarray (Dynarray.create ())
+  let unique : wrapped option ref = Rollback.ref None
 end
 
-let all () = !Data.all
+(* All the modes with the names in force. *)
+let all () =
+  let names = (Gennames.current ()).modes in
+  List.init (Array.length names) (fun i -> (names.(i), Wrap (PK i)))
+
 let unique () = !Data.unique
-let name : type m. m t -> string = fun (PK i) -> Dynarray.get Data.names i
+let name : type m. m t -> string = fun (PK i) -> (Gennames.current ()).modes.(i)
+
+(* The index of a mode, for specifying it as renameable in Gennames.slots. *)
+let slot : type m. m t -> int = fun (PK i) -> i
 let nonparametric : type m. m t -> D.wrapped = fun (PK i) -> Dynarray.get Data.nonparametric i
 
-let allows_deg : type m n a. a t -> (m, n) deg -> bool =
- fun mode s ->
-  let (Wrap d) = degenerated_dims s in
+let allows_dims : type d a. a t -> d D.t -> bool =
+ fun mode d ->
   let (Wrap np) = nonparametric mode in
   let (Except ex) = except_dirs np d in
   match D.compare (excepted ex d) d with
   | Eq -> true
   | Neq -> false
 
+let allows_deg : type m n a. a t -> (m, n) deg -> bool =
+ fun mode s ->
+  let (Wrap d) = degenerated_dims s in
+  allows_dims mode d
+
 module type Generator = sig
-  val name : string ref
+  (* The default name of the mode. *)
+  val name : string
 
   (* Which directions this mode forbids parametricity in *)
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
 end
 
 module type Generated = sig
@@ -102,11 +111,10 @@ end
 module Generate (G : Generator) = struct
   type t = dummy
 
-  let mode : t Mode.t = PK (Dynarray.length Data.names)
+  let mode : t Mode.t = PK (Dynarray.length Gennames.Defaults.modes)
 
   let () =
-    Dynarray.add_last Data.names !G.name;
-    Dynarray.add_last Data.nonparametric (Wrap G.nonparametric);
-    Data.all := (!G.name, Wrap mode) :: !Data.all;
-    Data.unique := if Dynarray.length Data.names = 1 then Some (Wrap mode) else None
+    Dynarray.add_last Gennames.Defaults.modes G.name;
+    Dynarray.add_last Data.nonparametric G.nonparametric;
+    Data.unique := if Dynarray.length Gennames.Defaults.modes = 1 then Some (Wrap mode) else None
 end

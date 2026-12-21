@@ -66,6 +66,14 @@ let string_of_dim0 dim =
   let str = string_of_dim dim in
   if str = "" then "0" else str
 
+let pp_needed_dim got ppf = function
+  | Needed_dim needed ->
+      Format.fprintf ppf "%s does not factor through %s" (string_of_dim0 got)
+        (string_of_dim0 needed)
+  | Needed_count n ->
+      Format.fprintf ppf "%s has fewer than %d direction%s" (string_of_dim0 got) n
+        (if n = 1 then "" else "s")
+
 let record_or_codata : type s et. (s, et) eta -> string = function
   | Eta -> "record"
   | Noeta -> "codata"
@@ -143,6 +151,9 @@ module Code = struct
     | Extra_method_in_comatch : (string * string list) -> t
     | Invalid_field_in_tuple : t
     | Duplicate_field_in_tuple : string -> t
+    | Tuple_pattern_at_nonrecord : printable -> t
+    | Missing_field_in_tuple_pattern : string -> t
+    | Extra_field_in_tuple_pattern : string option -> t
     | Duplicate_method_in_codata : 'i Field.t -> t
     | Lower_and_higher_methods_in_codata : string -> t
     | Duplicate_field_in_record : 'i Field.t -> t
@@ -197,9 +208,15 @@ module Code = struct
     | Undefined_constant : printable -> t
     | Undefined_metavariable : printable -> t
     | Nonsynthesizing : string -> t
-    | Low_dimensional_argument_of_degeneracy : { name : string; needed : 'a D.t; got : 'b D.t } -> t
-    | Low_dimensional_type_of_degeneracy : { name : string; needed : 'a D.t; got : 'b D.t } -> t
-    | Missing_argument_of_degeneracy : string -> t
+    | Low_dimensional_argument_of_degeneracy : {
+        name : string;
+        needed : needed_dim;
+        got : 'b D.t;
+      }
+        -> t
+    | Low_dimensional_type_of_degeneracy : { name : string; needed : needed_dim; got : 'b D.t } -> t
+    (* Either there is no argument at all, or it is a placeholder that can't be determined from the type being checked against. *)
+    | Missing_argument_of_degeneracy : [ `None | `Placeholder ] * string -> t
     | Applying_nonfunction_nontype : printable * printable -> t
     | Unexpected_implicitness : [ `Implicit | `Explicit ] * string * string -> t
     | Insufficient_dimension : { needed : 'a D.t; got : 'b D.t; which : string } -> t
@@ -214,6 +231,7 @@ module Code = struct
     | Duplicate_constructor_in_data : Constr.t -> t
     | Matching_on_nondatatype : printable -> t
     | Matching_wont_refine : string * printable option -> t
+    | Split_wont_refine : string -> t
     | Dimension_mismatch : string * 'a D.t * 'b D.t -> t
     | Mode_mismatch :
         [ `User | `Internal ]
@@ -232,19 +250,23 @@ module Code = struct
     | Modalcell_mismatch : string * ('a, 'm, 'n, 'b) Modalcell.t * ('c, 'r, 's, 'd) Modalcell.t -> t
     | Intangible_modality : ('a, 'm, 'b) Modality.t -> t
     | Nontransparent_window_modality :
-        ('a, 'm, 'b) Modality.t * bool * [ `Nonrecursive | `Recursive | `Unknown ]
+        ('a, 'm, 'b) Modality.t
+        * Modality.transparency
+        * bool
+        * [ `Nonrecursive | `Direct | `Recursive | `Unknown ]
         -> t
     (* A branch was omitted, and there is a pattern variable of empty type that would have refuted it, but its modal annotation is not one a match could use as a window. *)
     | Nonrefutable_modal_variable : ('a, 'm, 'b) Modality.t -> t
     | Non_mode_synthesizing : string -> t
     | Invalid_mode_theory : string -> t
     | Nonparametric_mode_degeneracy : string * 'a Mode.t -> t
-    | Invalid_variable_face : 'a D.t * ('n, 'm) sface -> t
+    | Invalid_variable_face : 'a D.t * string -> t
     | Anomaly : string -> t
     | No_such_level : printable -> t
     (* Raised by Names.lookup when an anonymous self-variable of a record being displayed with field-variable syntax is used directly rather than through a field; caught by the unparser to fall back to self-variable syntax.  A Bug because it should always be caught. *)
     | Self_used : t
     | Redefining_constant : string list -> t
+    | Redefining_theory_name : string list -> t
     | Invalid_constant_name : string list * string option -> t
     | Too_many_commands : t
     | Invalid_tightness : string -> t
@@ -257,8 +279,15 @@ module Code = struct
     | Notation_variable_used_twice : string -> t
     | Unbound_variable_in_notation : string list -> t
     | Head_already_has_notation : string -> t
-    | Constant_assumed : { name : printable; parametric : bool; holes : int } -> t
-    | Constant_defined : { names : printable list; parametric : bool; holes : int } -> t
+    | Invalid_notation_binder :
+        [ `Typed_var_not_bound of string
+        | `Typed_type_bound of string
+        | `Too_few_arguments of printable
+        | `Arg_arity of string list * string * printable * int * [ `Only of int | `Higher ]
+        | `Arg_modality of string * string list * string list * string * printable * string list ]
+        -> t
+    | Constant_assumed : { name : printable; holes : int } -> t
+    | Constant_defined : { names : printable list; holes : int } -> t
     | Hole_solved : int -> t
     | Split_term : PPrint.document -> t
     | Notation_defined : string -> t
@@ -273,10 +302,8 @@ module Code = struct
     | Invalid_self_variable_type : 'i Field.t * (string, Unequal.t) Either.t -> t
     | Missing_constructor_type : Constr.t -> t
     | Locked_variable : t
-    | Locked_constant : printable -> t
     | Hidden_variable : [ `Key | `Lock ] -> t
     | Missing_key : ('dom1, 'mu1, 'cod1) Modality.t * ('dom2, 'mu2, 'cod2) Modality.t -> t
-    | Axiom_in_parametric_definition : printable -> t
     | Modality_not_sinister : ('dom, 'mu, 'cod) Modality.t -> t
     | Wrong_locking_modality : {
         field : string;
@@ -286,7 +313,12 @@ module Code = struct
         -> t
     (* A modal field whose modality is nonparametric "disappears" at a dimension it filters nontrivially: it cannot be projected there, nor supplied in a tuple/comatch at that dimension. *)
     | Modal_field_filtered_away : string * ('dom, 'mu, 'cod) Modality.t -> t
-    | Extra_filtered_field_in_tuple : string * ('dom, 'mu, 'cod) Modality.t -> t
+    (* A component supplied for a field that is filtered away, either labeled with its name or unlabeled and assigned to it by position (in which case it should have been a dot "."). *)
+    | Extra_filtered_field_in_tuple :
+        [ `Labeled | `Unlabeled ] * 'i Field.t * ('dom, 'mu, 'cod) Modality.t
+        -> t
+    (* A dot "." component of a tuple, comatch, or tuple pattern assigned to a field that is not filtered away. *)
+    | Dot_for_existing_field : string -> t
     | Hole : string * printable -> t
     | No_open_holes : t
     | Open_holes : int -> t
@@ -314,8 +346,17 @@ module Code = struct
     | Invalid_filename : string -> t
     | No_such_file : string -> t
     | Cant_write_compiled_file : string -> t
-    | Incompatible_flags : string * string -> t
     | Actions_in_compiled_file : string -> t
+    (* Type theory options *)
+    | Invalid_option : string * string -> t
+    | Conflicting_options : string * string * string list -> t
+    | Invalid_options : string list -> t
+    | Inherited_options : string -> t
+    | Option_not_at_start : t
+    | Options_fixed_by_undone : string list -> t
+    | Option_clause_conflict : t
+    | Discrete_direction : char * [ `Hott | `Undeclared ] -> t
+    | Flags_require_parametric : string list -> t
     | No_such_hole : int -> t
     | Invalid_split : [ `Term | `Goal ] * string -> t
     | Forbidden_interactive_command : string -> t
@@ -326,7 +367,7 @@ module Code = struct
     | Invalid_section_name : string list -> t
     | No_such_section : t
     | Display_set : string * string -> t
-    | Option_set : string * string -> t
+    | Options_set : Options.t -> t
     | Break : t
     | Dependent : string -> t
     | Fatalize : string -> t
@@ -377,6 +418,9 @@ module Code = struct
     | Extra_method_in_comatch _ -> Error
     | Invalid_field_in_tuple -> Error
     | Duplicate_field_in_tuple _ -> Error
+    | Tuple_pattern_at_nonrecord _ -> Error
+    | Missing_field_in_tuple_pattern _ -> Error
+    | Extra_field_in_tuple_pattern _ -> Error
     | Duplicate_method_in_codata _ -> Error
     | Lower_and_higher_methods_in_codata _ -> Error
     | Duplicate_field_in_record _ -> Error
@@ -423,6 +467,7 @@ module Code = struct
     | Duplicate_constructor_in_data _ -> Error
     | Matching_on_nondatatype _ -> Error
     | Matching_wont_refine _ -> Hint
+    | Split_wont_refine _ -> Hint
     | Nonrefutable_modal_variable _ -> Hint
     | Dimension_mismatch _ -> Bug (* Sometimes Error? *)
     | Mode_mismatch (`Internal, _, _, _, _) -> Bug
@@ -444,6 +489,7 @@ module Code = struct
     | Evaluating_display_term _ -> Bug
     | Self_used -> Bug
     | Redefining_constant _ -> Warning
+    | Redefining_theory_name _ -> Error
     | Invalid_constant_name _ -> Error
     | Too_many_commands -> Error
     | Invalid_tightness _ -> Error
@@ -456,6 +502,7 @@ module Code = struct
     | Notation_variable_used_twice _ -> Error
     | Unbound_variable_in_notation _ -> Error
     | Head_already_has_notation _ -> Warning
+    | Invalid_notation_binder _ -> Error
     | Constant_assumed _ -> Info
     | Constant_defined _ -> Info
     | Notation_defined _ -> Info
@@ -468,14 +515,13 @@ module Code = struct
     | Invalid_self_variable_type _ -> Error
     | Missing_constructor_type _ -> Error
     | Locked_variable -> Error
-    | Locked_constant _ -> Error
     | Hidden_variable _ -> Error
     | Missing_key _ -> Error
-    | Axiom_in_parametric_definition _ -> Error
     | Modality_not_sinister _ -> Error
     | Wrong_locking_modality _ -> Error
     | Modal_field_filtered_away _ -> Error
     | Extra_filtered_field_in_tuple _ -> Error
+    | Dot_for_existing_field _ -> Error
     | Hole _ -> Info
     | No_open_holes -> Info
     | Open_holes _ -> Warning
@@ -503,8 +549,16 @@ module Code = struct
     | Invalid_filename _ -> Error
     | No_such_file _ -> Error
     | Cant_write_compiled_file _ -> Warning
-    | Incompatible_flags _ -> Warning
     | Actions_in_compiled_file _ -> Warning
+    | Invalid_option _ -> Error
+    | Conflicting_options _ -> Error
+    | Invalid_options _ -> Error
+    | Inherited_options _ -> Warning
+    | Option_not_at_start -> Error
+    | Options_fixed_by_undone _ -> Error
+    | Option_clause_conflict -> Error
+    | Discrete_direction _ -> Error
+    | Flags_require_parametric _ -> Error
     | No_such_hole _ -> Error
     | Invalid_split _ -> Error
     | Hole_solved _ -> Info
@@ -517,7 +571,7 @@ module Code = struct
     | Invalid_section_name _ -> Error
     | No_such_section -> Error
     | Display_set _ -> Info
-    | Option_set _ -> Info
+    | Options_set _ -> Info
     | Break -> Error
     | Dependent _ -> Error
     | Fatalize _ -> Error
@@ -563,9 +617,7 @@ module Code = struct
     | Undefined_constant _ -> "E0301"
     | Undefined_metavariable _ -> "E0302"
     | Locked_variable -> "E0303"
-    | Locked_constant _ -> "E0304"
-    | Axiom_in_parametric_definition _ -> "E0305"
-    | Hidden_variable _ -> "E0306"
+    | Hidden_variable _ -> "E0304"
     (* Bidirectional typechecking and case trees *)
     | Nonsynthesizing _ -> "E0400"
     | Unequal_synthesized_type _ -> "E0401"
@@ -611,6 +663,9 @@ module Code = struct
     | Extra_field_in_tuple _ -> "E0903"
     | Duplicate_field_in_tuple _ -> "E0904"
     | Invalid_field_in_tuple -> "E0905"
+    | Tuple_pattern_at_nonrecord _ -> "E0906"
+    | Missing_field_in_tuple_pattern _ -> "E0907"
+    | Extra_field_in_tuple_pattern _ -> "E0908"
     (* Datatype constructors *)
     | No_such_constructor _ -> "E1000"
     | Wrong_number_of_arguments_to_constructor _ -> "E1001"
@@ -621,6 +676,7 @@ module Code = struct
     (* - Match variable *)
     | Unnamed_variable_in_match -> "E1100"
     | Matching_wont_refine _ -> "E1101"
+    | Split_wont_refine _ -> "E1103"
     | Nonrefutable_modal_variable _ -> "E1102"
     (* - Match type *)
     | Matching_on_nondatatype _ -> "E1200"
@@ -679,6 +735,7 @@ module Code = struct
     | Extra_filtered_field_in_tuple _ -> "E1714"
     | Nontransparent_window_modality _ -> "E1715"
     | Letonly_lock_mismatch _ -> "E1716"
+    | Dot_for_existing_field _ -> "E1718"
     (* Commands *)
     | Too_many_commands -> "E2000"
     | Forbidden_interactive_command _ -> "E2001"
@@ -688,6 +745,7 @@ module Code = struct
     | Invalid_flags -> "E2005"
     (* def *)
     | Redefining_constant _ -> "E2100"
+    | Redefining_theory_name _ -> "E2102"
     | Invalid_constant_name _ -> "E2101"
     (* notation *)
     | Invalid_tightness _ -> "E2200"
@@ -700,14 +758,24 @@ module Code = struct
     | Notation_variable_used_twice _ -> "E2207"
     | Unbound_variable_in_notation _ -> "E2208"
     | Head_already_has_notation _ -> "E2209"
+    | Invalid_notation_binder _ -> "E2211"
     (* import *)
     | Circular_import _ -> "E2300"
     | Library_has_extension _ -> "W2301"
     | Invalid_filename _ -> "E2302"
-    | Incompatible_flags _ -> "W2303"
     | No_such_file _ -> "E2304"
     | Cant_write_compiled_file _ -> "W2305"
     | Library_modified _ -> "E2306"
+    (* option *)
+    | Invalid_option _ -> "E2320"
+    | Conflicting_options _ -> "E2321"
+    | Invalid_options _ -> "E2322"
+    | Option_not_at_start -> "E2323"
+    | Option_clause_conflict -> "E2324"
+    | Discrete_direction _ -> "E2325"
+    | Inherited_options _ -> "E2326"
+    | Options_fixed_by_undone _ -> "E2327"
+    | Flags_require_parametric _ -> "E2328"
     (* chdir *)
     | Directory_changed _ -> "I2310"
     (* echo *)
@@ -739,7 +807,7 @@ module Code = struct
     | Section_opened _ -> "I0007"
     | Section_closed _ -> "I0008"
     | Split_term _ -> "I0009"
-    | Option_set _ -> "I0100"
+    | Options_set _ -> "I0100"
     | Display_set _ -> "I0101"
     (* Control of execution *)
     | Quit _ -> "I0200"
@@ -747,6 +815,34 @@ module Code = struct
     | Show _ -> "I9999"
 
   let debug_printing = true
+
+  (* Describe a complete set of type theory options in the syntax of an "option" command.  The mode theory is always shown, even when it's the default trivial one. *)
+  let show_options (opts : Options.t) =
+    let paren_list xs = if xs = [] then "" else " (" ^ String.concat ", " xs ^ ")" in
+    let parametric =
+      List.map
+        (fun (d : Options.direction) ->
+          Printf.sprintf "parametric %c%s ≔ %d%s" d.letter (paren_list d.names) d.arity
+            (if d.internal then "" else " (external)"))
+        opts.directions in
+    (* A discrete variant of a mode theory is selected by a "discrete" clause on its base theory. *)
+    let letters cs = String.concat " " (List.map (String.make 1) cs) in
+    let theory, discrete =
+      match Option.bind (Theories.find opts.theory) (fun e -> e.discrete_of) with
+      | Some base -> (base, [ Printf.sprintf "discrete ≔ %s" (letters opts.discrete) ])
+      | None -> (opts.theory, []) in
+    let names label xs = if xs = [] then [] else [ label ^ " ≔ " ^ String.concat " " xs ] in
+    let clauses =
+      discrete
+      @ names "modes" opts.modes
+      @ names "modalities" opts.modalities
+      @ names "modalcells" opts.modalcells
+      @ List.map
+          (fun (m, t) -> Printf.sprintf "transparent %s ≔ %s" m (Modality.string_of_transparency t))
+          opts.transparencies in
+    String.concat ", "
+      (parametric
+      @ [ Printf.sprintf "modal ≔ %s%s" (Theories.to_string theory) (paren_list clauses) ])
 
   let rec default_text (err : t) : text =
     (* We notice printing errors that occur while formatting this message, and later report them as part of the message. *)
@@ -770,8 +866,7 @@ module Code = struct
       | Invalid_degeneracy str ->
           if str = "" then text "missing degeneracy" else textf "invalid degeneracy: %s" str
       | Invalid_variable_face (k, fa) ->
-          textf "invalid face: variable of dimension %s has no face '%s'" (string_of_dim0 k)
-            (string_of_sface fa)
+          textf "invalid face: variable of dimension %s has no face '%s'" (string_of_dim0 k) fa
       | No_relative_precedence (n1, n2) ->
           textf
             "notations \"%s\" and \"%s\" have no relative precedence or associativity; they can only be combined with parentheses"
@@ -839,6 +934,14 @@ module Code = struct
       | Invalid_field_in_tuple -> text "invalid field in tuple"
       | Invalid_method_in_comatch -> text "invalid method in comatch"
       | Duplicate_field_in_tuple f -> textf "record field '%s' appears more than once in tuple" f
+      | Tuple_pattern_at_nonrecord ty ->
+          textf "@[<hv 0>matching tuple pattern against non-record type@;<1 2>%a@]" pp_printed
+            (print ty)
+      | Missing_field_in_tuple_pattern f -> textf "record field '%s' missing in tuple pattern" f
+      | Extra_field_in_tuple_pattern f -> (
+          match f with
+          | Some f -> textf "field '%s' in tuple pattern doesn't occur in record type" f
+          | None -> text "too many un-labeled fields in tuple pattern")
       | Duplicate_method_in_comatch (f, p) ->
           textf "method '%s' appears more than once in comatch" (Field.strings_to_string f p)
       | Missing_constructor_in_match c ->
@@ -958,14 +1061,16 @@ module Code = struct
       | Undefined_metavariable v -> textf "undefined metavariable: %a" pp_printed (print v)
       | Nonsynthesizing pos -> textf "non-synthesizing term in synthesizing position (%s)" pos
       | Low_dimensional_argument_of_degeneracy { name; needed; got } ->
-          textf
-            "@[<hv 0>insufficient dimension for argument of degeneracy '%s':@  %s does not factor through %s@]"
-            name (string_of_dim0 got) (string_of_dim0 needed)
+          textf "@[<hv 0>insufficient dimension for argument of degeneracy '%s':@  %a@]" name
+            (pp_needed_dim got) needed
       | Low_dimensional_type_of_degeneracy { name; needed; got } ->
-          textf
-            "@[<hv 0>insufficient dimension for expected type of degeneracy '%s':@  %s does not factor through %s@]"
-            name (string_of_dim0 got) (string_of_dim0 needed)
-      | Missing_argument_of_degeneracy deg -> textf "missing argument for degeneracy %s" deg
+          textf "@[<hv 0>insufficient dimension for expected type of degeneracy '%s':@  %a@]" name
+            (pp_needed_dim got) needed
+      | Missing_argument_of_degeneracy (`None, deg) ->
+          textf "missing argument for degeneracy %s" deg
+      | Missing_argument_of_degeneracy (`Placeholder, deg) ->
+          textf "argument of degeneracy %s can't be omitted: it can't be determined from the type"
+            deg
       | Applying_nonfunction_nontype (tm, ty) ->
           textf
             "@[<hv 0>attempt to apply/instantiate@;<1 2>%a@ of type@;<1 2>%a@ which is not a function-type or universe@]"
@@ -1015,6 +1120,10 @@ module Code = struct
             (print d)
       | Matching_wont_refine (msg, None) ->
           textf "match will not refine the goal or context (%s)" msg
+      | Split_wont_refine msg ->
+          textf
+            "@[<hv 0>match will not refine the goal or context (%s);@ to bind the pattern variables to the fields of the discriminee, use 'let' instead@]"
+            msg
       | Dimension_mismatch (op, a, b) ->
           textf "dimension mismatch in %s (%s ≠ %s)" op (string_of_dim0 a) (string_of_dim0 b)
       | Mode_mismatch (_, op, a, why, b) ->
@@ -1049,21 +1158,36 @@ module Code = struct
           textf "let-only lock %s doesn't match any suffix of context locks %s"
             (Modality.to_string lock) (Modality.to_string ctx_lock)
       | Intangible_modality m -> textf "modality %s is not tangible" (Modality.to_string m)
-      | Nontransparent_window_modality (m, _, `Recursive) ->
-          textf "window modality %s must be pellucid since the datatype has recursive constructors"
-            (Modality.to_string m)
-      | Nontransparent_window_modality (m, _, `Unknown) ->
+      | Nontransparent_window_modality (m, t, _, `Recursive) ->
           textf
-            "window modality %s must be pellucid since the datatype might have recursive constructors"
+            "window modality %s has transparency '%s', but a datatype with indirectly recursive constructors requires at least 'any'"
             (Modality.to_string m)
-      | Nontransparent_window_modality (m, false, `Nonrecursive) ->
-          textf "window modality %s must be pellucid or transparent" (Modality.to_string m)
-      | Nontransparent_window_modality (m, true, `Nonrecursive) ->
-          textf "window modality %s must be pellucid, transparent, or translucent"
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, _, `Direct) ->
+          textf
+            "window modality %s has transparency '%s', but a datatype with recursive constructors requires at least 'finitary'"
             (Modality.to_string m)
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, _, `Unknown) ->
+          textf
+            "window modality %s has transparency '%s', but a datatype that might have recursive constructors requires at least 'any'"
+            (Modality.to_string m)
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, false, `Nonrecursive) ->
+          textf
+            "window modality %s has transparency '%s', but a datatype with more than one constructor requires at least 'nonrecursive'"
+            (Modality.to_string m)
+            (Modality.string_of_transparency t)
+      | Nontransparent_window_modality (m, t, true, `Nonrecursive) ->
+          textf
+            "window modality %s has transparency '%s', but matching against a datatype requires at least 'singleton'"
+            (Modality.to_string m)
+            (Modality.string_of_transparency t)
       | Nonrefutable_modal_variable m ->
-          textf "refutation window modality %s must be pellucid or transparent"
+          textf
+            "refutation window modality %s has transparency '%s', but at least 'nonrecursive' is required"
             (Modality.to_string m)
+            (Modality.string_of_transparency (Modality.transparency m))
       | Missing_key (vdom, vcod) ->
           textf "use of %a variable behind %a lock requires a key" pp_printed
             (print (PString (Modality.to_string vdom)))
@@ -1079,7 +1203,7 @@ module Code = struct
                 field (Modality.to_string expected) (Modality.to_string got)
           | Some expected, None ->
               textf
-                "field %s is modal with left adjoint %s, so projecting it requires a locking annotation such as (_ : %s | _) .%s"
+                "field %s is modal with left adjoint %s, so projecting it from a term other than a variable or constant requires a locking annotation such as (_ : %s | _) .%s"
                 field (Modality.to_string expected) (Modality.to_string expected) field
           | None, Some got ->
               textf "field %s is not modal, but was projected with locking modality %s" field
@@ -1088,14 +1212,24 @@ module Code = struct
       | Modal_field_filtered_away (field, m) ->
           textf "field %s does not exist at this dimension: its modality %s is discrete there" field
             (Modality.to_string m)
-      | Extra_filtered_field_in_tuple (field, m) ->
-          textf "field %s must be omitted at this dimension: its modality %s is discrete there"
-            field (Modality.to_string m)
+      | Extra_filtered_field_in_tuple (`Labeled, field, m) ->
+          textf
+            "field %s must be omitted or given as '.' at this dimension: its modality %s is discrete there"
+            (Field.to_string field) (Modality.to_string m)
+      | Extra_filtered_field_in_tuple (`Unlabeled, field, m) ->
+          textf
+            "unlabeled component assigned to field %s, which doesn't exist at this dimension since its modality %s is discrete there: write '.' in its place, or label the following components"
+            (Field.to_string field) (Modality.to_string m)
+      | Dot_for_existing_field field ->
+          textf "'.' given for field %s, which is not modally filtered away at this dimension" field
       | Anomaly str -> textf "anomaly: %s" str
       | Self_used -> text "uncaught use of self-variable in a field-variable record display"
       | No_such_level i -> textf "@[<hov 2>no level variable@ %a@ in context@]" pp_printed (print i)
       | Redefining_constant name ->
           textf "redefining constant: %a" pp_printed (print (PString (String.concat "." name)))
+      | Redefining_theory_name name ->
+          textf "can't redefine %a,@ which belongs to the type theory" pp_printed
+            (print (PString (String.concat "." name)))
       | Invalid_constant_name (name, why) ->
           textf "invalid constant name: %a%a" pp_printed
             (print (PString (String.concat "." name)))
@@ -1114,34 +1248,60 @@ module Code = struct
       | Notation_variable_used_twice x -> textf "notation variable '%s' used twice" x
       | Unbound_variable_in_notation xs ->
           textf "unbound variable(s) in notation definition: %s" (String.concat ", " xs)
+      | Invalid_notation_binder err -> (
+          let show_modality = function
+            | [] -> "no modality"
+            | m -> "modality " ^ String.concat " " m in
+          match err with
+          | `Typed_var_not_bound x ->
+              textf
+                "invalid binding in notation: variable '%s' of a typed binder must be bound by an abstraction"
+                x
+          | `Typed_type_bound ty ->
+              textf
+                "invalid binding in notation: type '%s' of a typed binder can't be bound by an abstraction"
+                ty
+          | `Too_few_arguments head ->
+              textf
+                "invalid binding in notation: %a doesn't take enough arguments for this notation"
+                pp_printed (print head)
+          | `Arg_arity (xs, body, head, k, found) ->
+              textf
+                "invalid binding in notation: argument (%s ↦ %s) of %a must have a function-type@ with at least %d argument%s,@ but its type %s"
+                (String.concat " " xs) body pp_printed (print head) k
+                (if k = 1 then "" else "s")
+                (match found with
+                | `Only 0 -> "is not a function-type"
+                | `Only n -> Printf.sprintf "has only %d" n
+                | `Higher -> "has a higher-dimensional argument")
+          | `Arg_modality (x, binder_modality, xs, body, head, arg_modality) ->
+              textf
+                "invalid binding in notation: typed binder %s has %s,@ but the type of argument (%s ↦ %s) of %a binds it with %s"
+                x (show_modality binder_modality) (String.concat " " xs) body pp_printed
+                (print head) (show_modality arg_modality))
       | Head_already_has_notation name ->
           textf "replacing printing notation for %s (previous notation will still be parseable)"
             name
-      | Constant_assumed { name; parametric; holes } ->
-          let p = if parametric then "" else "nonparametric " in
+      | Constant_assumed { name; holes } ->
           if holes > 1 then
-            textf "%saxiom %a assumed, containing %d holes" p pp_printed (print name) holes
-          else if holes = 1 then
-            textf "%saxiom %a assumed, containing 1 hole" p pp_printed (print name)
-          else textf "%saxiom %a assumed" p pp_printed (print name)
-      | Constant_defined { names; parametric; holes } -> (
-          let prefix = if parametric || Dim.Endpoints.internal () then "" else "nonparametric " in
+            textf "axiom %a assumed, containing %d holes" pp_printed (print name) holes
+          else if holes = 1 then textf "axiom %a assumed, containing 1 hole" pp_printed (print name)
+          else textf "axiom %a assumed" pp_printed (print name)
+      | Constant_defined { names; holes } -> (
           match names with
           | [] -> textf "anomaly: no constant defined"
           | [ name ] ->
               if holes > 1 then
-                textf "%sconstant %a defined, containing %d holes" prefix pp_printed (print name)
-                  holes
+                textf "constant %a defined, containing %d holes" pp_printed (print name) holes
               else if holes = 1 then
-                textf "%sconstant %a defined, containing 1 hole" prefix pp_printed (print name)
-              else textf "%sconstant %a defined" prefix pp_printed (print name)
+                textf "constant %a defined, containing 1 hole" pp_printed (print name)
+              else textf "constant %a defined" pp_printed (print name)
           | _ ->
               (if holes > 1 then
-                 textf "@[<v 2>%sconstants defined mutually, containing %d holes:@,%a@]" prefix
-                   holes
+                 textf "@[<v 2>constants defined mutually, containing %d holes:@,%a@]" holes
                else if holes = 1 then
-                 textf "@[<v 2>%sconstants defined mutually, containing 1 hole:@,%a@]" prefix
-               else textf "@[<v 2>%sconstants defined mutually:@,%a@]" prefix)
+                 textf "@[<v 2>constants defined mutually, containing 1 hole:@,%a@]"
+               else textf "@[<v 2>constants defined mutually:@,%a@]")
                 (fun ppf names -> pp_print_list (fun ppf name -> pp_printed ppf name) ppf names)
                 (List.map (fun name -> print name) names))
       | Notation_defined name -> textf "notation %s defined" name
@@ -1188,16 +1348,8 @@ module Code = struct
       | Missing_constructor_type c ->
           textf "missing type for constructor %s of indexed datatype" (Constr.to_string c)
       | Locked_variable -> text "variable not available inside external degeneracy"
-      | Locked_constant a ->
-          textf
-            "constant %a is or uses a nonparametric axiom, can't appear inside an external degeneracy"
-            pp_printed (print a)
       | Hidden_variable `Key -> text "variable hidden by key application"
       | Hidden_variable `Lock -> text "variable hidden by lock"
-      | Axiom_in_parametric_definition a ->
-          textf
-            "constant %a is or uses a nonparametric axiom, can't be used in a parametric command"
-            pp_printed (print a)
       | Hole (n, ty) -> textf "@[<v 0>hole %s:@,%a@]" n pp_printed (print ty)
       | No_open_holes -> text "no open holes"
       | Open_holes n ->
@@ -1248,10 +1400,35 @@ module Code = struct
       | Directory_changed dir -> textf "current directory changed to@ %s" dir
       | No_such_file file -> textf "error opening file: %s" file
       | Cant_write_compiled_file file -> textf "can't write compiled file: %s" file
-      | Incompatible_flags (file, flags) ->
-          textf "file '%s' was compiled with incompatible flags %s, recompiling" file flags
       | Actions_in_compiled_file file ->
           textf "not re-executing echo/synth/show commands when loading compiled file %s" file
+      | Invalid_option (what, msg) -> textf "invalid 'option %s':@ %s" what msg
+      | Conflicting_options (src1, src2, diffs) ->
+          textf "conflicting type theory options between %s and %s:@ %s" src1 src2
+            (String.concat ", " diffs)
+      | Invalid_options msgs -> textf "invalid type theory options:@ %s" (String.concat ", " msgs)
+      | Inherited_options src ->
+          textf
+            "deprecated: %s inherits a parametric or modal type theory:@ give it an 'option' command"
+            src
+      | Option_not_at_start -> textf "'option' must precede any other command and be unique"
+      | Options_fixed_by_undone diffs ->
+          textf
+            "the type theory was fixed by commands that have since been undone or that failed,@ and can only be changed by restarting Narya:@ %s"
+            (String.concat ", " diffs)
+      | Option_clause_conflict -> textf "'option' clause conflict"
+      | Discrete_direction (named, `Hott) ->
+          textf
+            "'discrete' clause names direction %c, which is that of higher observational type theory and can't be discrete"
+            named
+      | Discrete_direction (named, `Undeclared) ->
+          textf "'discrete' clause names direction %c, but there is no 'parametric' setting for it"
+            named
+      | Flags_require_parametric [] ->
+          text "-parametric requires -direction, to name the direction of parametricity it adds"
+      | Flags_require_parametric flags ->
+          textf "%s require%s -parametric" (String.concat ", " flags)
+            (if List.length flags = 1 then "s" else "")
       | No_such_hole i -> textf "no open hole numbered %d" i
       | Invalid_split (which, str) ->
           textf "invalid split: %s belongs to a %s"
@@ -1271,7 +1448,7 @@ module Code = struct
       | Section_opened prefix -> textf "section %s opened" (String.concat "." prefix)
       | Section_closed prefix -> textf "section %s closed" (String.concat "." prefix)
       | Display_set (setting, str) -> textf "display set %s to %s" setting str
-      | Option_set (setting, str) -> textf "option set %s to %s" setting str
+      | Options_set opts -> textf "options set: %s" (show_options opts)
       | No_such_section -> text "no section here to end"
       | Invalid_section_name name -> textf "invalid section name: %s" (String.concat "." name)
       | Break -> text "user interrupt"
@@ -1370,10 +1547,18 @@ let struct_at_nonrecord : type s et. (s, et) eta -> printable -> Code.t =
 type dim_err = { make : 'a 'b. needed:'a D.t -> got:'b D.t -> Code.t }
 
 let low_dim_arg_err (name : string) : dim_err =
-  { make = (fun ~needed ~got -> Low_dimensional_argument_of_degeneracy { name; needed; got }) }
+  {
+    make =
+      (fun ~needed ~got ->
+        Low_dimensional_argument_of_degeneracy { name; needed = Needed_dim needed; got });
+  }
 
 let low_dim_ty_err (name : string) : dim_err =
-  { make = (fun ~needed ~got -> Low_dimensional_type_of_degeneracy { name; needed; got }) }
+  {
+    make =
+      (fun ~needed ~got ->
+        Low_dimensional_type_of_degeneracy { name; needed = Needed_dim needed; got });
+  }
 
 let anomaly_dim_err str : dim_err =
   {

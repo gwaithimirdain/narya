@@ -3,11 +3,8 @@
 open Dim
 
 module TestmodeGen = struct
-  let name = ref "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "Type"
+  let nonparametric = D.Wrap D.zero
 end
 
 (* We don't need to generate any modalities; the identity automatically exists. *)
@@ -36,16 +33,8 @@ module Idcell (Testmode : Mode.Generated with module G := TestmodeGen) : Modalce
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for trivial mode theory");
-  (match modes with
-  | [ name ] -> TestmodeGen.name := name
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for trivial mode theory");
-  (match modalities with
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for trivial mode theory");
+let install () =
   let module Testmode = Mode.Generate (TestmodeGen) in
-  Modalcell.choose_theory (module Idcell (Testmode) : Modalcell.Theory)
+  Modalcell.choose_theory (module Idcell (Testmode) : Modalcell.Theory);
+  Gennames.set_slots
+    { mode_slots = [ Mode.slot Testmode.mode ]; modality_slots = []; cell_slots = [] }

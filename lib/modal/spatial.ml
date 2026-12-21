@@ -8,35 +8,26 @@ open Dim
    Every word in {♭,♯} is isomorphic to its outermost generator, or to the identity if it is empty, since ♭∘♭ ≅ ♭ and ♭∘♯ ≅ ♭, and dually ♯∘♯ ≅ ♯ and ♯∘♭ ≅ ♯ (see normalize, which constructs these isomorphisms from the generating cells).  So up to isomorphism the modalities are id, ♭, and ♯, among which there is a 2-cell exactly when the first is at most the second in the order ♭ ≤ id ≤ ♯.  Thus find_unique below decides existence of a 2-cell x ⇒ y completely, by normalizing x and y and composing the isomorphisms with the 2-cell between their normal forms, if there is one; e.g. it finds ♭∘♯ ⇒ ♭∘♯∘♭, since both normalize to ♭.  And since the theory is locally posetal, such a cell is the only one, so find_all can list all the cells: none or that one. *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val tangible_sharp : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "spatial"
   let tangible_sharp = true
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete spatial"
   let tangible_sharp = false
 end
 
 module TestmodeGen = struct
-  let name = ref "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "Type"
+  let nonparametric = D.Wrap D.zero
 end
 
 module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -45,10 +36,10 @@ module FlatGen (V : Variant) (Testmode : Mode.Generated with module G := Testmod
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♭"
+  let name = "♭"
 
-  type nonparametric = V.nonparametric
-
+  (* ♭ is a left adjoint. *)
+  let transparency = `Nonrecursive
   let nonparametric = V.nonparametric
 end
 
@@ -60,11 +51,11 @@ module SharpGen (V : Variant) (Testmode : Mode.Generated with module G := Testmo
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♯"
+  let name = "♯"
 
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  (* ♯ is not a left adjoint, and in the discrete case it isn't even tangible. *)
+  let transparency = if V.tangible_sharp then `Singleton else `None
+  let nonparametric = D.Wrap D.zero
 end
 
 module SpatialCells
@@ -289,45 +280,37 @@ struct
 
   (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
-    let pellucid _ = false
-
-    (* Modalities that normalize to to id or flat are transparent, since they are left adjoints. *)
-    let transparent : type a m b. (a, m, b) Modality.t -> bool =
+    (* In the discrete case, we cannot make sharp tangible, since then it would be either discrete (if nonparametric) or bridge-preserving (if not), and it is neither (it is codiscrete, as ensured by its negative definition using discreteness of flat).  So there, only the modalities that normalize to id or flat are tangible. *)
+    let tangible : type a m b. (a, m, b) Modality.t -> bool =
      fun m ->
+      V.tangible_sharp
+      ||
       match normalize m with
       | Normalize (Normal_id, _, _) | Normalize (Normal_flat, _, _) -> true
       | Normalize (Normal_sharp, _, _) -> false
 
-    (* In the discrete case, we cannot make sharp tangible, since then it would be either discrete (if nonparametric) or bridge-preserving (if not), and it is neither (it is codiscrete, as ensured by its negative definition using discreteness of flat). *)
-
-    let translucent : type a m b. (a, m, b) Modality.t -> bool =
-     fun m -> V.tangible_sharp || transparent m
-
-    let tangible : type a m b. (a, m, b) Modality.t -> bool =
-     fun m -> V.tangible_sharp || transparent m
+    (* Transparency is computed from the normal form, so we expose the normalization, converting the abstract normal form back into the modality it stands for. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
+     fun m ->
+      match normalize m with
+      | Normalize (Normal_id, _, _) -> Modality.Wrap (Modality.id Testmode.mode)
+      | Normalize (Normal_flat, _, _) -> Modality.Wrap flat
+      | Normalize (Normal_sharp, _, _) -> Modality.Wrap sharp
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
-  (match modes with
-  | [ ty ] -> TestmodeGen.name := ty
-  | [] -> ()
-  | _ -> failwith ("wrong number of mode names for " ^ V.name ^ " mode theory"));
+let install (module V : Variant) () =
   let module Testmode = Mode.Generate (TestmodeGen) in
   let module Flat = FlatGen (V) (Testmode) in
   let module Sharp = SharpGen (V) (Testmode) in
-  (match modalities with
-  | [ flat; sharp ] ->
-      Flat.name := flat;
-      Sharp.name := sharp
-  | [] -> ()
-  | _ -> failwith ("wrong number of modality names for " ^ V.name ^ " mode theory"));
-  Modality.set_one_char true modalities;
   let module Flat = Modality.Generate (Flat) in
   let module Sharp = Modality.Generate (Sharp) in
   let module Cells = SpatialCells (V) (Testmode) (Flat) (Sharp) in
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory (module Cells.Modalities : Modality.Theory)
+  Modality.choose_theory (module Cells.Modalities : Modality.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Testmode.mode ];
+      modality_slots = [ Modality.gen_slot Flat.modality; Modality.gen_slot Sharp.modality ];
+      cell_slots = [];
+    }

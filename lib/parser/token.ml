@@ -75,6 +75,9 @@ type t =
 
 let compare : t -> t -> int = compare
 
+(* The ending tokens in effect at a hole, stored with it (see Raw.hole_stops). *)
+type Raw.hole_stops += Stops of t list
+
 (* All (or at least most) of the Unicode superscript characters, their code points, and the corresponding ASCII characters.  This is digits, lowercase Roman letters, parentheses, and plus, minus, and equals signs. *)
 let supers =
   [|

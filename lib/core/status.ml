@@ -31,7 +31,7 @@ type (_, _, _) status =
   (* The head (the constant or metavariable being defined) lives at its own mode, which differs from the current checking mode when the spine of arguments crosses a modal field projection (i.e. when we are checking the component of a modal field in a comatch or tuple).  The hypothesizing callback takes a term in the current context to a definition of the head in its own context. *)
   | Potential :
       ('hmode, 'a) potential_head
-      * ('hmode, 'mode, 'any, live) apps
+      * ('hmode, 'mode, 'any, live, kinetic) apps
       * (('mode, 'b, potential) term -> ('hmode, 'a, potential) term)
       -> ('mode, 'b, potential) status
 
@@ -47,7 +47,7 @@ let realize : type mode b s. (mode, b, s) status -> (mode, b, kinetic) term -> (
 
 let pop_status : type mode b dom n modality s.
     n D.t ->
-    (dom, modality, mode, n, n) Modality.filter_dim ->
+    (dom, modality, mode) Modality.t ->
     (mode, (b, (modality, n) dim_entry) snoc, s) status ->
     (mode, b, s) status =
  fun n f -> function

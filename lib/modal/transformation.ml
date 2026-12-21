@@ -1,21 +1,15 @@
-(* A mode theory with two modes DomMode and CodMode and two modality generators ○ : DomMode → CodMode and ▱ : DomMode → CodMode, with a single nonidentity 2-cell alpha : ○ ⇒ ▱ (and no others).  The theory is locally posetal (any two parallel 2-cells are equal).  Since there is no modality from CodMode back to DomMode, the only modalities are the two identities, ○, and ▱: there are no nontrivial composites to normalize. *)
+(* A mode theory with two modes DomType and CodType and two modality generators ○ : DomType → CodType and ▱ : DomType → CodType, with a single nonidentity 2-cell alpha : ○ ⇒ ▱ (and no others).  The theory is locally posetal (any two parallel 2-cells are equal).  Since there is no modality from CodType back to DomType, the only modalities are the two identities, ○, and ▱: there are no nontrivial composites to normalize. *)
 
 open Dim
 
 module DomGen = struct
-  let name = ref "DomMode"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "DomType"
+  let nonparametric = D.Wrap D.zero
 end
 
 module CodGen = struct
-  let name = ref "CodMode"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "CodType"
+  let nonparametric = D.Wrap D.zero
 end
 
 module CircGen
@@ -27,11 +21,11 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = ref "○"
+  let name = "○"
 
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  (* ○ is not a left adjoint. *)
+  let transparency = `Singleton
+  let nonparametric = D.Wrap D.zero
 end
 
 module BoxGen
@@ -43,11 +37,11 @@ struct
 
   let src = DomMode.mode
   let tgt = CodMode.mode
-  let name = ref "▱"
+  let name = "▱"
 
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  (* ▱ is not a left adjoint. *)
+  let transparency = `Singleton
+  let nonparametric = D.Wrap D.zero
 end
 
 module Transformationcell
@@ -88,28 +82,18 @@ module Transformationcell
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
 end
 
-let install modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for transformation mode theory");
-  (match modes with
-  | [ dom; cod ] ->
-      DomGen.name := dom;
-      CodGen.name := cod
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for transformation mode theory");
+let install () =
   let module DomMode = Mode.Generate (DomGen) in
   let module CodMode = Mode.Generate (CodGen) in
   let module Circ = CircGen (DomMode) (CodMode) in
   let module Box = BoxGen (DomMode) (CodMode) in
-  (match modalities with
-  | [ circ; box ] ->
-      Circ.name := circ;
-      Box.name := box
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for transformation mode theory");
-  Modality.set_one_char true modalities;
   let module Circle = Modality.Generate (Circ) in
   let module Box' = Modality.Generate (Box) in
   Modalcell.choose_theory
-    (module Transformationcell (DomMode) (CodMode) (Circle) (Box') : Modalcell.Theory)
+    (module Transformationcell (DomMode) (CodMode) (Circle) (Box') : Modalcell.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot DomMode.mode; Mode.slot CodMode.mode ];
+      modality_slots = [ Modality.gen_slot Circle.modality; Modality.gen_slot Box'.modality ];
+      cell_slots = [];
+    }

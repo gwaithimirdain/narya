@@ -8,17 +8,24 @@ type ('a, 'm, 'b) gen
 
 module Gen : Quiver with module Obj = Mode and type ('a, 'm, 'b) t = ('a, 'm, 'b) gen
 
+(* How transparent a modality is, i.e. what can be matched against inside a window annotated with it.  See modality.ml for the meanings of the values, which are linearly ordered.  Each generating modality has a default transparency given by its mode theory, as part of its [Generator], which the user's overrides can replace with [override_transparencies]; that of a composite is computed from those. *)
+type transparency = [ `None | `Singleton | `Nonrecursive | `Finitary | `Any ]
+
 module type Generator = sig
   type src
   type tgt
 
   val src : src Mode.t
   val tgt : tgt Mode.t
-  val name : string ref
 
-  type nonparametric
+  (* The default name of the generator. *)
+  val name : string
 
-  val nonparametric : nonparametric D.t
+  (* The default transparency of this generator.  It may depend on other options, such as whether parametricity is internal, so a mode theory should only compute it once those are set, i.e. when the theory is installed. *)
+  val transparency : transparency
+
+  (* Which directions this generator forbids parametricity in *)
+  val nonparametric : D.wrapped
 end
 
 module type Generated = sig
@@ -31,6 +38,9 @@ end
 
 module Generate : functor (G : Generator) -> Generated with module G := G
 
+(* The index of a generator, for specifying it as renameable in Gennames.slots. *)
+val gen_slot : ('a, 'm, 'b) gen -> int
+
 type ('src, 'tgt) gen_wrapped = Wrap : ('src, 'morphism, 'tgt) Gen.t -> ('src, 'tgt) gen_wrapped
 
 include module type of Path.Make (Gen)
@@ -38,16 +48,18 @@ module Map : MAP3_MAKER with module Key := Path.Make(Gen)
 
 module type Theory = sig
   val tangible : ('a, 'm, 'b) t -> bool
-  val pellucid : ('a, 'm, 'b) t -> bool
-  val transparent : ('a, 'm, 'b) t -> bool
-  val translucent : ('a, 'm, 'b) t -> bool
+
+  (* Reduce a modality to an isomorphic normal form; the default is to leave it alone.  Transparency is computed from this, so that a generating factor which the theory's isomorphisms cancel doesn't restrict what can be matched under the composite. *)
+  val normalize : ('a, 'm, 'b) t -> ('a, 'b) wrapped
 end
 
 val choose_theory : (module Theory) -> unit
 val tangible : ('a, 'm, 'b) t -> bool
-val pellucid : ('a, 'm, 'b) t -> bool
-val transparent : ('a, 'm, 'b) t -> bool
-val translucent : ('a, 'm, 'b) t -> bool
+val string_of_transparency : transparency -> string
+val transparency_of_string : string -> transparency option
+val override_transparencies : (int * transparency) list -> unit
+val gen_index : Gennames.t -> string -> int option
+val transparency : ('a, 'm, 'b) t -> transparency
 
 module Cube : (F : Signatures.Fam3) -> sig
   module Parent : sig
@@ -66,9 +78,7 @@ type (_, _, _) split =
 
 val splits : ('a, 'm, 'b) t -> ('a, 'm, 'b) split list
 val compare_id : ('x, 'm, 'y) t -> ('m * 'y, 'x id * 'x) Eq.compare
-val set_one_char : bool -> string list -> unit
 val one_char : unit -> bool
-val all_names : unit -> string list
 
 (* *)
 val name : ('a, 'm, 'b) t -> string list
@@ -90,8 +100,13 @@ val of_name_src :
   result
 
 val to_string : ('a, 'm, 'b) t -> string
+val gen_slots_of_names : string located list -> (int list, string located) result
+val names_of_gen_slots : int list -> string list
+val split_names : string located list -> string located list
+val split_names_unloc : string list -> string list
+val equal_names : string located list -> string located list -> bool
+val equal_names_unloc : string list -> string list -> bool
 
-(* *)
 val compare_name :
   string located list ->
   ('x, 'm, 'y) t ->
@@ -119,7 +134,6 @@ val filtered : 'b D.t -> ('x, 'm, 'y, 'a, 'b) filter_dim -> 'a D.t
 val filter_id : 'mode Mode.t -> 'a D.t -> ('mode, 'mode id, 'mode, 'a, 'a) filter_dim
 val eq_of_filter_id : ('mode, 'mode id, 'mode, 'a, 'b) filter_dim -> ('a, 'b) Eq.t
 val filter_zero : ('x, 'm, 'y) t -> ('x, 'm, 'y, D.zero, D.zero) filter_dim
-val filter_idempotent : ('x, 'm, 'y, 'a, 'b) filter_dim -> ('x, 'm, 'y, 'a, 'a) filter_dim
 
 val filter_plus :
   ('a, 'c, 'ac) D.plus ->

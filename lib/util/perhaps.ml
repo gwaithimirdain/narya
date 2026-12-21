@@ -6,4 +6,8 @@ type some = private Dummy_some
 module Perhaps = struct
   type (_, _) t = None : ('a, none) t | Some : 'a -> ('a, some) t
   type (_, _) not = Not_none : 'a -> ('a, none) not | Not_some : ('a, some) not
+
+  type (_, _, _) or_else =
+    | Some : 'a -> ('a, 'b, some) or_else
+    | Else : 'b -> ('a, 'b, none) or_else
 end

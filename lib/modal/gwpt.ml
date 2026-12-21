@@ -32,9 +32,7 @@ open Pairing
    The enumeration in [Enumerate] below recurses on the source ends of the two words by case analysis on the fate of the source-most generator of m (killed by an arc, with everything inside the arc killed, or passed through after stripping unit-created arcs from the source end of n), together with the (◇, ∇) cap when m is exhausted; each pairing corresponds to exactly one recursion trace, so none is found twice.  (This is checked, up to a given length, by the test in test/white/modal_closure.ml.) *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
   val nabla_tangible : bool
@@ -42,19 +40,15 @@ module type Variant = sig
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "adjunction"
   let locker = false
   let nabla_tangible = true
   let tri_pellucid = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete adjunction"
   let locker = true
   let nabla_tangible = false
@@ -62,19 +56,13 @@ module Discrete = struct
 end
 
 module DiscGen (V : Variant) = struct
-  let name = ref "Disc"
-
-  type nonparametric = V.nonparametric
-
+  let name = "Disc"
   let nonparametric = V.nonparametric
 end
 
 module TypeGen = struct
-  let name = ref "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "Type"
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -87,10 +75,10 @@ struct
 
   let src = Disc.mode
   let tgt = Type.mode
-  let name = ref "△"
+  let name = "△"
 
-  type nonparametric = V.nonparametric
-
+  (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
+  let transparency = if V.tri_pellucid then `Any else `Nonrecursive
   let nonparametric = V.nonparametric
 end
 
@@ -104,10 +92,10 @@ struct
 
   let src = Type.mode
   let tgt = Disc.mode
-  let name = ref "□"
+  let name = "□"
 
-  type nonparametric = V.nonparametric
-
+  (* □ is a right adjoint. *)
+  let transparency = `Singleton
   let nonparametric = V.nonparametric
 end
 
@@ -121,10 +109,10 @@ struct
 
   let src = Type.mode
   let tgt = Disc.mode
-  let name = ref "◇"
+  let name = "◇"
 
-  type nonparametric = V.nonparametric
-
+  (* ◇ is a left adjoint, and in the discrete external case, whose semantics is in (EI-)inverse diagrams with ◇ being evaluation at 0, it preserves everything. *)
+  let transparency = if V.tri_pellucid && not (Endpoints.internal ()) then `Any else `Nonrecursive
   let nonparametric = V.nonparametric
 end
 
@@ -138,10 +126,10 @@ struct
 
   let src = Disc.mode
   let tgt = Type.mode
-  let name = ref "∇"
+  let name = "∇"
 
-  type nonparametric = V.nonparametric
-
+  (* ∇ is a right adjoint, and in the discrete case it isn't even tangible. *)
+  let transparency = if V.nabla_tangible then `Singleton else `None
   let nonparametric = V.nonparametric
 end
 
@@ -675,76 +663,52 @@ struct
 
   (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
-    (* The left adjoints (those whose normal forms contain no □ or ∇, namely the identities, △, ◇, and △◇) are transparent. *)
-    let rec transparent_normal : type a m b. (a, m, b) Modality.t -> bool = function
-      | Path (Zero, _) -> true
-      | Path (Suc (m, g), mode) -> (
-          match (Modality.Gen.compare g Box.modality, Modality.Gen.compare g Nabla.modality) with
-          | Eq, _ | _, Eq -> false
-          | Neq, Neq -> transparent_normal (Path (m, mode)))
-
-    let transparent m =
-      let (Normalize (m, _, _)) = normalize m in
-      transparent_normal m
-
-    (* In the discrete case, ∇ is not tangible or translucent, so that it doesn't become discrete (it should be codiscrete).  Since ◇ has no left adjoint, this means there is no way to define a composed modal operator ∇◇ directly, only a positive ◇ and a negative ∇.  *)
+    (* In the discrete case, ∇ is not tangible, so that it doesn't become discrete (it should be codiscrete).  Since ◇ has no left adjoint, this means there is no way to define a composed modal operator ∇◇ directly, only a positive ◇ and a negative ∇. *)
     let tangible : type a m b. (a, m, b) Modality.t -> bool =
      fun m ->
       match Modality.compare m nab with
       | Eq -> V.nabla_tangible
       | Neq -> true
 
-    let translucent m = tangible m
-
-    (* In the discrete case, where we have a specific semantics in mind, △ is pellucid since it has a left adjoint, so is the inverse image of a locally connected geometric morphism.  In the additionally external case, the semantics is in *(EI-)inverse* diagrams with ◇ being evaluation at 0, so it is pellucid, hence so is the composite ◇△. *)
-    let pellucid : type a m b. (a, m, b) Modality.t -> bool =
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
      fun m ->
-      if V.tri_pellucid then
-        if Endpoints.internal () then
-          match Modality.compare m tri with
-          | Eq -> true
-          | Neq -> false
-        else transparent m
-      else false
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
+let install (module V : Variant) () =
   let module Disc = DiscGen (V) in
-  (match modes with
-  | [ disc; ty ] ->
-      Disc.name := disc;
-      TypeGen.name := ty
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for gwpt mode theory");
   let module Disc = Mode.Generate (Disc) in
   let module Type = Mode.Generate (TypeGen) in
   let module Tri = TriangleGen (V) (Disc) (Type) in
   let module Bx = BoxGen (V) (Disc) (Type) in
   let module Dia = DiamondGen (V) (Disc) (Type) in
   let module Nab = NablaGen (V) (Disc) (Type) in
-  (match modalities with
-  | [ tri; box; dia; nab ] ->
-      Tri.name := tri;
-      Bx.name := box;
-      Dia.name := dia;
-      Nab.name := nab
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for gwpt mode theory");
-  Modality.set_one_char true modalities;
   let module Triangle = Modality.Generate (Tri) in
   let module Box = Modality.Generate (Bx) in
   let module Diamond = Modality.Generate (Dia) in
   let module Nabla = Modality.Generate (Nab) in
   let module Cells = GwptCells (V) (Disc) (Type) (Triangle) (Box) (Diamond) (Nabla) in
   (* The renameable generators are the units and counits of the two adjunctions △⊣□ and ◇⊣∇; the iso inverses and the induced maps □⇒◇, △⇒∇ never need to be named. *)
-  (match modalcells with
-  | [] -> ()
-  | [ tb_unit; tb_counit; dn_unit; dn_counit ] ->
-      Modalcell.rename Cells.tb_unit tb_unit;
-      Modalcell.rename Cells.tb_counit tb_counit;
-      Modalcell.rename Cells.dn_unit dn_unit;
-      Modalcell.rename Cells.dn_counit dn_counit
-  | _ -> failwith "wrong number of modal cell names for gwpt mode theory");
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory (module Cells.Modalities : Modality.Theory)
+  Modality.choose_theory (module Cells.Modalities : Modality.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Disc.mode; Mode.slot Type.mode ];
+      modality_slots =
+        [
+          Modality.gen_slot Triangle.modality;
+          Modality.gen_slot Box.modality;
+          Modality.gen_slot Diamond.modality;
+          Modality.gen_slot Nabla.modality;
+        ];
+      cell_slots =
+        [
+          Modalcell.slot Cells.tb_unit_gen;
+          Modalcell.slot Cells.tb_counit_gen;
+          Modalcell.slot Cells.dn_unit_gen;
+          Modalcell.slot Cells.dn_counit_gen;
+        ];
+    }

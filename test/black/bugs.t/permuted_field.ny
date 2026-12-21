@@ -1,3 +1,5 @@
+option parametric p (rel, Br) ≔ 2
+
 {` A higher field projected with a nontrivial insertion from a neutral (here the ⁽³²¹⁾ on bA2.2 .lconn.2 in connectable_Br) used to get a type whose boundary normals carried the types of the wrong faces.  This showed up as a spurious boundary mismatch when a2.22, whose type comes from that projection, was used as a primary argument with synthesized implicit boundary. `}
 
 def connectable (A : Type) : Type ≔ codata [

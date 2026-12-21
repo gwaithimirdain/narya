@@ -1,4 +1,4 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-direction" "p,rel,Br") -*- `}
+option parametric p (rel, Br) ≔ 2
 
 import "isfibrant"
 import "bookhott"
@@ -11,7 +11,7 @@ import "homotopy"
 {` We factor out the Gel bookkeeping and first prove a lemma assuming we already have something in "Id Type".  Something like this seems necessary for the coinductive hypothesis to be strong enough.  Proving this about bisimulations is the most straightforward version. `}
 def pre_univalence (A : Fib) (B : Fib) (G : Br Type (A .t) (B .t))
   (𝕗G : (a : A .t) (b : B .t) → isFibrant (G a b))
-  (re : isBisim A B (x y ↦ (G x y, 𝕗G x y)))
+  (re : isBisim𝕗 A B (x y ↦ (G x y, 𝕗G x y)))
   : Br isFibrant G (A .f) (B .f)
   ≔ [
 {` The 0-dimensional methods are just transport and lifting, which are part of the definition of a bisimulation. `}
@@ -51,7 +51,7 @@ def pre_univalence (A : Fib) (B : Fib) (G : Br Type (A .t) (B .t))
 
 {` Now we put this together with Gel to prove univalence for fibrant types, which we can express for bisimulations or for 1-1 correspondences. `}
 def univalence_bisim (A B : Fib) (R : A .t → B .t → Fib)
-  (re : isBisim A B R)
+  (re : isBisim𝕗 A B R)
   : Br Fib A B
   ≔
   let Rt : A .t → B .t → Type ≔ x y ↦ R x y .t in

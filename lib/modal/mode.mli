@@ -12,12 +12,16 @@ type wrapped = Wrap : 'mode t -> wrapped
 val name : 'a t -> string
 val all : unit -> (string * wrapped) list
 val unique : unit -> wrapped option
+val slot : 'a t -> int
 
 (* Which directions a mode forbids parametricity (degeneracies) in.  Analogous to a modality generator's nonparametricity (Modality.Generator.nonparametric), but attached to the mode itself: it is checked whenever a degeneracy is typechecked, independently of any locking behavior induced by modalities. *)
 val nonparametric : 'a t -> D.wrapped
 
 (* Whether a degeneracy is allowed to act at a given mode: none of the directions it degenerates may lie in the mode's nonparametric directions. *)
 val allows_deg : 'a t -> ('m, 'n) deg -> bool
+
+(* The same, given the directions degenerated. *)
+val allows_dims : 'a t -> 'd D.t -> bool
 
 module Mode : sig
   type nonrec 'a t = 'a t
@@ -26,12 +30,11 @@ end
 module Map : MAP_MAKER with module Key := Mode
 
 module type Generator = sig
-  val name : string ref
+  (* The default name of the mode. *)
+  val name : string
 
   (* Which directions this mode forbids parametricity in *)
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
 end
 
 module type Generated = sig

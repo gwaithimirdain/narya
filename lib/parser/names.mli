@@ -20,14 +20,21 @@ type pattern_var =
 
 val add_match_vars :
   'a t ->
-  ('n, 'mode, 'annotations, 'mode, 'mode, 'b, 'mode) VarAnnotate.fwd_t ->
+  ('n, 'mode, 'annotations, 'mode, 'mode, 'b, 'mode) MatchAnnotate.fwd_t ->
   ('mode, 'b, 'mode, 'a, unit, 'ab) Tctx.bcomp ->
   'ab t * pattern_var list
+
+val add_split_vars :
+  'a t ->
+  ('mode, 'annotations, 'mode, 'mode, 'b, 'mode) SplitAnnotate.fwd_t ->
+  ('mode, 'b, 'mode, 'a, unit, 'ab) Tctx.bcomp ->
+  'ab t * (string option * string) list
 
 val lookup : 'n t -> ('mode, 'n) index -> string list
 val bound : 'n t -> string -> bool
 val is_used : 'n t -> string -> bool
 val reserve : string list -> 'n t -> 'n t
+val hide : string list -> 'n t -> 'n t
 val lookup_field : 'n t -> ('mode, 'n) index -> string -> string list option
 val add_cube : 'n D.t -> 'b t -> binder_name -> string * ('b, ('m, 'n) dim_entry) snoc t
 

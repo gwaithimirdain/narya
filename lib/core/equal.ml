@@ -56,7 +56,7 @@ let if_known (test : 'a Err.t option) err =
 
 (* If an application spine crosses no modal field projection (every field has the identity left adjoint), then its head lives at the ambient mode; this returns a witness of that mode equality, or None if the spine is modal. *)
 let rec nonmodal_apps : type hmode mode any.
-    (hmode, mode, any, live) apps -> (hmode, mode) Eq.t option = function
+    (hmode, mode, any, live, kinetic) apps -> (hmode, mode) Eq.t option = function
   | Emp -> Some Eq
   | Snoc (rest, Arg _) -> nonmodal_apps rest
   | Snoc (rest, Inst _) -> nonmodal_apps rest
@@ -64,6 +64,31 @@ let rec nonmodal_apps : type hmode mode any.
       match Modality.compare_id (Modality.filter_modality filter) with
       | Eq -> nonmodal_apps rest
       | Neq -> None)
+
+(* The first entry of a spine, if it is a nonmodal field projection. *)
+let rec first_field_apps : type hmode mode any.
+    (hmode, mode, any, live, kinetic) apps -> (hmode, hmode, noninst, live, kinetic) apps option =
+  function
+  | Emp -> None
+  | Snoc (Emp, (Field (filter, _, _, _) as e)) -> (
+      match Modality.compare_id (Modality.filter_modality filter) with
+      | Eq -> Some (Snoc (Emp, e))
+      | Neq -> None)
+  | Snoc (rest, _) -> first_field_apps rest
+
+(* Read back the head of a neutral to report it as unequal to another head.  Usually this is just the head, but a variable whose fields are visible as field variables (such as the self-variable of a record type declared with field-variable syntax) has no name of its own to display, only its fields do.  So if its spine begins with a projection of one of those fields, we include that projection, which displays as the corresponding field variable. *)
+let readback_unequal_head : type mode a b any.
+    (mode, a, b) Ctx.t ->
+    (mode, kinetic) head ->
+    (mode, mode, any, live, kinetic) apps ->
+    (mode, b, kinetic) term =
+ fun ctx head apps ->
+  match head with
+  | Var { level; _ } when Ctx.level_has_fields ctx level -> (
+      match first_field_apps apps with
+      | Some apps -> readback_spine Kinetic ~canonical:`Other ctx head apps
+      | None -> readback_head ctx head)
+  | _ -> readback_head ctx head
 
 module ErrOpt = struct
   type 'a t = 'a Err.t option
@@ -120,8 +145,7 @@ and equal_at : type mode a b.
           let modality = Modality.filter_modality filter in
           let Eq = eq_of_ins_zero ins in
           let newargs, newnfs = dom_vars ctx modality doms in
-          let (Any_ctx newctx) =
-            Ctx.variables_vis ctx (Modality.filter_idempotent filter) name newnfs in
+          let (Any_ctx newctx) = Ctx.variables_vis ctx modality name newnfs in
           let output = tyof_app cods tyargs filter newargs in
           (* If both terms have the given pi-type, then when applied to variables of the domains, they will both have the computed output-type, so we can recurse back to eta-expanding equality at that type. *)
           equal_at newctx (apply_term x filter newargs) (apply_term y filter newargs) output
@@ -271,12 +295,9 @@ and equal_neu : type mode a b.
       match (nonmodal_apps apps1, nonmodal_apps apps2) with
       (* If neither spine crosses a modal field projection, the heads are at the ambient mode and we can compare them first (as we always did before modal fields), which gives more precise "unequal heads" error messages. *)
       | Some Eq, Some Eq -> (
-          match equal_head ctx head1 head2 with
-          | Some (Error err) -> Error (Unequal.Heads err)
-          | None ->
-              let h1, h2 = (readback_head ctx head1, readback_head ctx head2) in
-              Error (Unequal.Heads (Terms (PTerm (ctx, h1), PTerm (ctx, h2))))
-          | Some (Ok ()) -> (
+          match equal_heads ctx ctx head1 head2 apps1 apps2 with
+          | Error err -> Error err
+          | Ok () -> (
               match equal_apps ctx apps1 apps2 with
               | None -> Error (Unequal.Terms (PVal (ctx, x), PVal (ctx, y)))
               | Some x -> x))
@@ -288,6 +309,29 @@ and equal_neu : type mode a b.
   | Lam _, _ | _, Lam _ -> fatal (Anomaly "unexpected lambda in synthesizing equality-check")
   | Struct _, _ | _, Struct _ -> fatal (Anomaly "unexpected struct in synthesizing equality-check")
   | Constr _, _ | _, Constr _ -> fatal (Anomaly "unexpected constr in synthesizing equality-check")
+
+(* Compare the heads of two neutrals, in the context "cctx".  If they are unequal, we report them as read back in the context "rctx" (at the same mode) together with any leading projections of their spines that are needed to display them (see readback_unequal_head). *)
+and equal_heads : type mode a b c d any1 any2.
+    (mode, a, b) Ctx.t ->
+    (mode, c, d) Ctx.t ->
+    (mode, kinetic) head ->
+    (mode, kinetic) head ->
+    (mode, mode, any1, live, kinetic) apps ->
+    (mode, mode, any2, live, kinetic) apps ->
+    unit Err.t =
+ fun cctx rctx head1 head2 apps1 apps2 ->
+  let reported () =
+    ( PTerm (rctx, readback_unequal_head rctx head1 apps1),
+      PTerm (rctx, readback_unequal_head rctx head2 apps2) ) in
+  match equal_head cctx head1 head2 with
+  | Some (Ok ()) -> Ok ()
+  | Some (Error (Variables _)) ->
+      let t1, t2 = reported () in
+      Error (Unequal.Heads (Variables (t1, t2)))
+  | Some (Error err) -> Error (Unequal.Heads err)
+  | None ->
+      let t1, t2 = reported () in
+      Error (Unequal.Heads (Terms (t1, t2)))
 
 and equal_tyargs : type mode n1 k1 nk1 n2 k2 nk2 a b.
     (mode, a, b) Ctx.t ->
@@ -365,8 +409,7 @@ and equal_head : type mode a b.
                    [ dom1s; dom2s ];
                  (* We create variables for all the domains, in order to equality-check all the codomains.  The codomain boundary types only use some of those variables, but it doesn't hurt to have the others around. *)
                  let newargs, newnfs = dom_vars ctx modality1 dom1s in
-                 let (Any_ctx newctx) =
-                   Ctx.variables_vis ctx (Modality.filter_idempotent filter1) name newnfs in
+                 let (Any_ctx newctx) = Ctx.variables_vis ctx modality1 name newnfs in
                  (* We compare the two cubes of codomains with the binary iterator miter2, which recurses directly on the two trees.  We cannot use the generic n-ary miter [ cod1s; cod2s ] here: iterating two cubes whose element family (BindFam) is a multi-parameter GADT via the heterogeneous Tlist machinery sends type inference into a catastrophic blowup (~15s and 14GB to compile this one expression). *)
                  BindCube.miter2
                    {
@@ -387,8 +430,8 @@ and equal_head : type mode a b.
 and equal_apps : type h1 h2 mode any1 any2 a b.
     (mode, a, b) Ctx.t ->
     ?heads:(h1, kinetic) head * (h2, kinetic) head ->
-    (h1, mode, any1, live) apps ->
-    (h2, mode, any2, live) apps ->
+    (h1, mode, any1, live, kinetic) apps ->
+    (h2, mode, any2, live, kinetic) apps ->
     unit ErrOpt.t =
  fun ctx ?heads apps1 apps2 ->
   let open Monad.Ops (ErrOpt) in
@@ -397,13 +440,7 @@ and equal_apps : type h1 h2 mode any1 any2 a b.
   | Emp, Emp -> (
       match heads with
       | None -> return ()
-      | Some (head1, head2) -> (
-          match equal_head ctx head1 head2 with
-          | Some (Ok ()) -> return ()
-          | Some (Error err) -> Some (Error (Unequal.Heads err))
-          | None ->
-              let t1, t2 = (readback_head ctx head1, readback_head ctx head2) in
-              Some (Error (Unequal.Heads (Terms (PTerm (ctx, t1), PTerm (ctx, t2)))))))
+      | Some (head1, head2) -> Some (equal_heads ctx ctx head1 head2 Emp Emp))
   | Snoc (rest1, Arg (filter1, a1, i1)), Snoc (rest2, Arg (filter2, a2, i2)) -> (
       let modality1 = Modality.filter_modality filter1 in
       let modality2 = Modality.filter_modality filter2 in
@@ -432,7 +469,12 @@ and equal_apps : type h1 h2 mode any1 any2 a b.
       | Neq -> None
       | Eq -> (
           let (Locked (_, lctx)) = Ctx.lock ctx fm1 in
-          let* () = equal_apps lctx rest1 rest2 ?heads in
+          let* () =
+            match (rest1, rest2, heads, Modality.compare_id fm1) with
+            (* If this is a nonmodal projection at the bottom of both spines, we compare the heads here rather than at the bottom of the recursion, so that we can report them together with this projection (see readback_unequal_head). *)
+            | Emp, Emp, Some (head1, head2), Eq ->
+                Some (equal_heads lctx ctx head1 head2 apps1 apps2)
+            | _ -> equal_apps lctx rest1 rest2 ?heads in
           let To d1, To d2 = (deg_of_ins i1, deg_of_ins i2) in
           let* () = ErrOpt.of_opt (deg_equiv d1 d2) in
           (* The 'plus' parts must automatically be equal if the fields are equal and well-typed. *)
@@ -509,14 +551,14 @@ and equal_ordered_env : type mode a b n c d.
         lookup_cube aenv1 m_k modality Now (id_opt_op mk) in
       let (Op (fc1, fd1)) =
         op_of_opt op1 <|> Anomaly "unexpected missing endpoint 1 in equal_ordered_env" in
-      let xs1 = act_cube { act = act1 } (CubeOf.subcube fc1 xs1) fd1 pre1 in
+      let xs1 = act_cube_lazy { act = act1 } (CubeOf.subcube fc1 xs1) fd1 pre1 in
       (* 2 *)
       let aenv2 = act_env env2 (opt_op_of_opt_sface (Modality.sface_of_filter n filter)) in
       let (Looked_up { act = act2; op = op2; entry = xs2; pre = pre2 }) =
         lookup_cube aenv2 m_k modality Now (id_opt_op mk) in
       let (Op (fc2, fd2)) =
         op_of_opt op2 <|> Anomaly "unexpected missing endpoint 1 in equal_ordered_env" in
-      let xs2 = act_cube { act = act2 } (CubeOf.subcube fc2 xs2) fd2 pre2 in
+      let xs2 = act_cube_lazy { act = act2 } (CubeOf.subcube fc2 xs2) fd2 pre2 in
       (* compare *)
       let (Locked (_, lctx)) = Ctx.lock ctx modality in
       let lenv = lock_env aenv1 dplus in
@@ -530,19 +572,24 @@ and equal_ordered_env : type mode a b n c d.
               it =
                 (fun fab [ tm1; tm2 ] ->
                   let (SFace_of_plus (_, fb, fa)) = sface_of_plus m_k fab in
-                  let ty = (CubeOf.find bindings fa).ty in
-                  let ety = eval_term (act_env lenv (opt_op_of_sface fb)) ty in
-                  let ty =
-                    inst ety
-                      (TubeOf.build D.zero
-                         (D.zero_plus (dom_sface fb))
-                         {
-                           build =
-                             (fun fc ->
-                               Hashtbl.find xtytbl (SFace_of (comp_sface fb (sface_of_tface fc))));
-                         }) in
-                  Hashtbl.add xtytbl (SFace_of fb) { tm = tm1; ty = Lazy.from_val ty };
-                  check (equal_at lctx tm1 tm2 ty));
+                  match CubeOf.find bindings fa with
+                  (* A missing face of the entry has no values to compare (see Value.Binding). *)
+                  | Missing _ -> ()
+                  | Known b ->
+                      let tm1 = Lazy.force tm1 and tm2 = Lazy.force tm2 in
+                      let ety = eval_term (act_env lenv (opt_op_of_sface fb)) b.ty in
+                      let ty =
+                        inst ety
+                          (TubeOf.build D.zero
+                             (D.zero_plus (dom_sface fb))
+                             {
+                               build =
+                                 (fun fc ->
+                                   Hashtbl.find xtytbl
+                                     (SFace_of (comp_sface fb (sface_of_tface fc))));
+                             }) in
+                      Hashtbl.add xtytbl (SFace_of fb) { tm = tm1; ty = Lazy.from_val ty };
+                      check (equal_at lctx tm1 tm2 ty));
             }
             [ xs1; xs2 ])
   | Lock (envctx, g) ->

@@ -11,55 +11,41 @@ open Dim
    Every composite modality is isomorphic to exactly one normal form: an identity, one of the three generators, or one of the composites △□ or ∇□ (both Type → Type).  This is because the only nontrivial reductions are the two isomorphisms □∇ ≅ id_Disc and □△ ≅ id_Disc, which cancel a □ immediately following (in application order) by a ∇ or a △.  The remaining nonidentity 2-cells between normal forms are the counit △□ ⇒ id, the unit id ⇒ ∇□, their composite △□ ⇒ ∇□, and an induced 2-cell △ ⇒ ∇ (either composite △ ≅ △□∇ ⇒ ∇ or △ ⇒ ∇□△ ≅ ∇). *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val nabla_tangible : bool
   val tri_pellucid : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "local"
   let nabla_tangible = true
   let tri_pellucid = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete local"
   let nabla_tangible = false
   let tri_pellucid = true
 end
 
-module Inconsistent = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Inconsistent () = struct
+  let nonparametric = discrete_dims ()
   let name = "inconsistent local"
   let nabla_tangible = true
   let tri_pellucid = true
 end
 
 module DiscGen (V : Variant) = struct
-  let name = ref "Disc"
-
-  type nonparametric = V.nonparametric
-
+  let name = "Disc"
   let nonparametric = V.nonparametric
 end
 
 module TypeGen = struct
-  let name = ref "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "Type"
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -72,10 +58,10 @@ struct
 
   let src = Disc.mode
   let tgt = Type.mode
-  let name = ref "△"
+  let name = "△"
 
-  type nonparametric = V.nonparametric
-
+  (* △ is a left adjoint, and in the discrete case, where we have a specific semantics in mind, it is also the inverse image of a locally connected geometric morphism, hence preserves everything. *)
+  let transparency = if V.tri_pellucid then `Any else `Nonrecursive
   let nonparametric = V.nonparametric
 end
 
@@ -89,10 +75,10 @@ struct
 
   let src = Type.mode
   let tgt = Disc.mode
-  let name = ref "□"
+  let name = "□"
 
-  type nonparametric = V.nonparametric
-
+  (* □ is a left adjoint. *)
+  let transparency = `Nonrecursive
   let nonparametric = V.nonparametric
 end
 
@@ -106,10 +92,10 @@ struct
 
   let src = Disc.mode
   let tgt = Type.mode
-  let name = ref "∇"
+  let name = "∇"
 
-  type nonparametric = V.nonparametric
-
+  (* ∇ is a right adjoint, and in the discrete case it isn't even tangible. *)
+  let transparency = if V.nabla_tangible then `Singleton else `None
   let nonparametric = V.nonparametric
 end
 
@@ -375,65 +361,42 @@ struct
 
   (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
-    (* Every modality whose normalization doesn't contain a ∇ is transparent (that is, identities, □, △, and △□). *)
-    let rec transparent_normal : type a m b. (a, m, b) Modality.t -> bool = function
-      | Path (Zero, _) -> true
-      | Path (Suc (m, g), mode) -> (
-          match Modality.Gen.compare g Nabla.modality with
-          | Eq -> false
-          | Neq -> transparent_normal (Path (m, mode)))
-
-    let transparent m =
-      let (Normalize (m, _, _)) = normalize m in
-      transparent_normal m
-
-    (* In the discrete case, ∇ is not tangible or translucent, so that it doesn't become discrete (it should be codiscrete). *)
+    (* In the discrete case, ∇ is not tangible, so that it doesn't become discrete (it should be codiscrete). *)
     let tangible : type a m b. (a, m, b) Modality.t -> bool =
      fun m ->
       match Modality.compare m nab with
       | Eq -> V.nabla_tangible
       | Neq -> true
 
-    let translucent m = tangible m
-
-    (* In the discrete case, where we have a specific semantics in mind, △ is pellucid since it has a left adjoint, so is the inverse image of a locally connected geometric morphism. *)
-    let pellucid : type a m b. (a, m, b) Modality.t -> bool =
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
      fun m ->
-      if V.tri_pellucid then
-        match Modality.compare m tri with
-        | Eq -> true
-        | Neq -> false
-      else false
+      let (Normalize (nf, _, _)) = normalize m in
+      Modality.Wrap nf
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith ("wrong number of modal cell names for " ^ V.name ^ " mode theory"));
+let install (module V : Variant) () =
   let module Disc = DiscGen (V) in
-  (match modes with
-  | [ disc; ty ] ->
-      Disc.name := disc;
-      TypeGen.name := ty
-  | [] -> ()
-  | _ -> failwith ("wrong number of mode names for " ^ V.name ^ " mode theory"));
   let module Disc = Mode.Generate (Disc) in
   let module Type = Mode.Generate (TypeGen) in
   let module Tri = TriangleGen (V) (Disc) (Type) in
   let module Box = BoxGen (V) (Disc) (Type) in
   let module Nabla = NablaGen (V) (Disc) (Type) in
-  (match modalities with
-  | [ tri; box; nabla ] ->
-      Tri.name := tri;
-      Box.name := box;
-      Nabla.name := nabla
-  | [] -> ()
-  | _ -> failwith ("wrong number of modality names for " ^ V.name ^ " mode theory"));
-  Modality.set_one_char true modalities;
   let module Triangle = Modality.Generate (Tri) in
   let module Box = Modality.Generate (Box) in
   let module Nabla = Modality.Generate (Nabla) in
   let module Cells = LocalCells (V) (Disc) (Type) (Triangle) (Box) (Nabla) in
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory (module Cells.Modalities : Modality.Theory)
+  Modality.choose_theory (module Cells.Modalities : Modality.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Disc.mode; Mode.slot Type.mode ];
+      modality_slots =
+        [
+          Modality.gen_slot Triangle.modality;
+          Modality.gen_slot Box.modality;
+          Modality.gen_slot Nabla.modality;
+        ];
+      cell_slots = [];
+    }

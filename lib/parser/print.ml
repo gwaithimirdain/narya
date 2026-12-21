@@ -77,11 +77,11 @@ let pp_ws ?(space_before_starting_comment = 1) (space : space) (ws : Whitespace.
         ^^ string "`}"
         ^^ blank 1
         ^^ pp ws (any_hardlines || List.length ls > 1) in
-  match ws with
-  | [] -> pp_space space
-  | [ `Newlines n ] when n < 2 -> pp_space space
-  | `Newlines n :: ws -> repeat n hardline ^^ pp ws true
-  | _ -> blank space_before_starting_comment ^^ pp ws false
+  if Whitespace.is_trivial ws then pp_space space
+  else
+    match ws with
+    | `Newlines n :: ws -> repeat n hardline ^^ pp ws true
+    | _ -> blank space_before_starting_comment ^^ pp ws false
 
 (* Whether pp_ws will end its output with a forced newline.  This must mirror the cases of pp_ws above; it assumes the caller's space isn't `Hard, which is the only one that forces a newline on its own.  A caller that follows pp_ws by something supplying its own linebreak (such as a `Nontrivial case-tree body) has to suppress that break when this is true, since otherwise the two newlines would combine into a blank line — which, being re-parsed as a blank line, would grow by one more line on every reformatting. *)
 let ws_ends_hard (ws : Whitespace.t list) : bool =
@@ -284,5 +284,16 @@ let rec pp_ctx (ctx : printed_entry Bwd.t) : document =
                                ^^ separate_map (blank 1) utf8string lock
                                ^^ utf8string ")")))))
 
-let pp_hole ctx ty =
-  pp_ctx ctx ^^ hardline ^^ repeat 70 (char '-') ^^ hardline ^^ pp_complete_term ty `None
+(* If modes are being displayed, an additional line showing a mode, to be put after a type. *)
+let pp_mode (mode : 'mode Modal.Mode.t) : document =
+  match Display.modes () with
+  | `Show -> hardline ^^ char '@' ^^ blank 1 ^^ utf8string (Modal.Mode.name mode)
+  | `Hide -> empty
+
+let pp_hole ctx ty mode =
+  pp_ctx ctx
+  ^^ hardline
+  ^^ repeat 70 (char '-')
+  ^^ hardline
+  ^^ pp_complete_term ty `None
+  ^^ nest 2 (pp_mode mode)

@@ -128,8 +128,8 @@ let hole : Token.t t =
   (* Grab other hole-like sequences, which won't parse but which we don't want the user to use elsewhere. *)
   </> (let* _ = uchar gelded_query in
        return GeldedQuery)
-  </> (let* _ = char '!' in
-       return Bang)
+  </> let* _ = char '!' in
+      return Bang
 
 module Specials = struct
   (* Any of these characters is always its own token. *)

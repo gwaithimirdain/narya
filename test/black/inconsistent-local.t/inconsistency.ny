@@ -1,4 +1,5 @@
-{` -*- narya-prog-args: ("-proofgeneral" "-parametric" "-direction" "p,rel,Br" "-inconsistent-local") -*- `}
+option parametric p (rel, Br) ≔ 2
+and modal ≔ inconsistent local
 
 def ∇ (A :∇| Disc) : Type ≔ sig ( (_ :□| _) .∇ : A )
 
@@ -33,7 +34,7 @@ def true≠false (u : eqD 𝔹 true. false.) : ∅ ≔
   let code : 𝔹 → Disc ≔ [ true. ↦ ⊤ | false. ↦ ∅ ] in
   trD 𝔹 code true. false. u ()
 
-def ap (A B : Type) (f : A → B) (a₀ a₁ : A) (a₂ : eq A a₀ a₁)
+def cong (A B : Type) (f : A → B) (a₀ a₁ : A) (a₂ : eq A a₀ a₁)
   : eq B (f a₀) (f a₁)
   ≔ match a₂ [ rfl. ↦ rfl. ]
 

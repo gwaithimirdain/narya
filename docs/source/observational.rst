@@ -90,7 +90,7 @@ Dually, if we have
    r : Id A (u .fst) (v .fst)
    s : Id B (u .snd) (v .snd)
 
-then ``(r,s) : Prod⁽ᵉ⁾ (Id A) (Id B) u v``.
+then ``(r,s) : Prod⁽ᵉ⁾ (Id A) (Id B) u v``.  Higher-dimensional record types also admit :ref:`Let-binding tuple patterns` as well as :ref:`Matching against tuple patterns`; see :ref:`Higher tuple matches` below.
 
 In general, the rule is that the identity types of a record type are again record types, with the same number of fields *with the same names*, whose types are the identity types of those of the original record type.  We will return later to what this means when the types of some fields are dependent on others.
 
@@ -332,6 +332,19 @@ The boundary arguments in braces need not be variables: like the top face, each 
    | suc. {suc. k} {_} _ ↦ k]
 
 As with other deep matches, this is compiled into a sequence of nested matches, in which the boundary faces of each argument are matched against before its top face.
+
+
+Higher tuple matches
+--------------------
+
+Like ordinary record types (see :ref:`Matching against tuple patterns` and :ref:`Constructor and tuple matches`), higher-dimensional record types admit matches against tuple patterns.  However, unlike a match against a higher-dimensional datatype, a higher-dimensional tuple match does *not* decompose the boundary of its discriminee.  This is because while the boundary of a datatype behaves like indices, which are determined by the constructor, the boundary of a record type behaves like parameters, which only determine the types of the fields.  In particular, therefore, a higher-dimensional tuple match is always zero-dimensional, written with ``↦`` rather than ``⤇``, and never binds cube variables or implicit boundary variables.  (As for any zero-dimensional match, a ``⤇`` is only allowed if it is part of a :ref:`deep match <Multiple and deep matches>` that also binds some cube variables.)
+
+For example, if ``u : Id (Σ A B) u₀ u₁``, then ``match u [ (a, b) ↦ N ]`` introduces ordinary variables ``a : Id A (u₀ .fst) (u₁ .fst)`` and ``b : Id B a (u₀ .snd) (u₁ .snd)``, whose types are those of ``u .fst`` and ``u .snd``, just as for a :ref:`let-binding of a tuple pattern<Let-binding tuple patterns>` ``let (a, b) ≔ u in N``.  As with other tuple matches, if ``u`` is a free variable, then while checking ``N`` it is bound to the tuple ``(a, b)``; but its boundary terms ``u₀`` and ``u₁`` are left alone, whether or not they are free variables.
+
+If the boundary terms are free variables and you want to decompose them too, you can match on them explicitly, such as ``match u₀, u₁, u [ (a₀, b₀), (a₁, b₁), (a, b) ↦ N ]``.  This binds ``u₀ ≔ (a₀, b₀)`` and ``u₁ ≔ (a₁, b₁)``, and then we have ``a : Id A a₀ a₁`` and ``b : Id B a b₀ b₁``.  Similarly, in a deep match against a higher-dimensional datatype, a tuple pattern for an argument of a constructor only splits that argument and not its boundary.  With ``⤇``, as in ``c. (a, b) ⤇ N``, the argument is an anonymous cube variable whose top face is split into ``a`` and ``b``, while the faces of its boundary remain unnamed.  To decompose the boundary too, it can be given explicitly, as in ``c. {(a₀, b₀)} {(a₁, b₁)} (a, b) ↦ N``.  This is necessary in order for a further match against the new variables to refine the context, since their boundaries must then be free variables.
+
+Finally, if a higher-dimensional tuple match is given an explicit ``return`` motive, that motive isn't abstracted over the boundary of the discriminee, again since that boundary behaves like a parameter.  For instance, if ``M : Id (Σ A B) M₀ M₁``, then in ``match M return v ↦ P v [ (a, b) ↦ N ]`` the motive is a type family depending on ``v : Id (Σ A B) M₀ M₁``, and ``N`` is checked against ``P (a, b)``.
+
 
 
 Id of the universe

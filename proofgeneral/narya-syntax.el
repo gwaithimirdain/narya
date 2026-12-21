@@ -12,9 +12,9 @@
 (defun narya-state-preserving-p (cmd)
   (string-match "\\`[ \t\n]*\\(echo\\|synth\\|about\\|show\\|display\\)\\_>" cmd))
 
-;; The commands that can appear in a source file but don't create anything that "undo" would remove, so PG mustn't count them when computing how many commands to undo.  (Commands like "undo" and "show" can't appear in a source file, since they aren't in `narya-commands'.)  This is matched against the whole text of a command, so it must be anchored to the command's first word; otherwise a command containing e.g. the word "about" in a comment would be ignored.
+;; The commands that can appear in a source file but don't create anything that "undo" would remove, so PG mustn't count them when computing how many commands to undo.  This includes the "option" command, which can't be undone at all (see `narya-options' advice on `proof-retract-target').  (Commands like "undo" and "show" can't appear in a source file, since they aren't in `narya-commands'.)  This is matched against the whole text of a command, so it must be anchored to the command's first word; otherwise a command containing e.g. the word "about" in a comment would be ignored.
 (defconst narya-ignore-for-undo-count
-  "\\`[ \t\n]*\\(echo\\|synth\\|about\\)\\_>")
+  "\\`[ \t\n]*\\(echo\\|synth\\|about\\|option\\)\\_>")
 
 ;; TODO: Do this for everything else too.
 (defun narya-highlight-abstractions (limit)
@@ -287,11 +287,26 @@ always be correct."
     (not (or (string-match-p narya-atomic-term-regexp term)
              (narya-delimited-term-p term)))))
 
+(defun narya-ends-in-line-comment-p (term)
+  "Whether TERM ends inside a line comment.
+If so, anything put after it on the same line would be commented out."
+  (with-temp-buffer
+    (set-syntax-table narya-mode-syntax-table-for-terms)
+    (insert term)
+    ;; Block comments are nestable, so for them this is a number.
+    (eq t (nth 4 (parse-partial-sexp (point-min) (point-max))))))
+
+(defun narya-terminate-line-comment (term)
+  "Add a newline to TERM if it ends inside a line comment."
+  (if (narya-ends-in-line-comment-p term)
+      (concat term "\n")
+    term))
+
 (defun narya-parenthesize-term (term)
   "Parenthesize TERM if necessary for it to be used as an argument."
   (let ((term (string-trim term)))
     (if (narya-term-needs-parentheses-p term)
-        (concat "(" term ")")
+        (concat "(" (narya-terminate-line-comment term) ")")
       term)))
 
 (provide 'narya-syntax)

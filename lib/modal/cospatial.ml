@@ -17,35 +17,26 @@ open Dim
    neither. *)
 
 module type Variant = sig
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
   val name : string
   val locker : bool
 end
 
 module Ordinary = struct
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
   let name = "cospatial"
   let locker = false
 end
 
-module Discrete = struct
-  type nonparametric = D.one
-
-  let nonparametric = D.one
+module Discrete () = struct
+  let nonparametric = discrete_dims ()
   let name = "discrete cospatial"
   let locker = true
 end
 
 module TypeGen = struct
-  let name = ref "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "Type"
+  let nonparametric = D.Wrap D.zero
 end
 
 (* In the discrete case, both modalities are discrete/nonparametric, since they land in the same subcategory. *)
@@ -56,10 +47,10 @@ module ShapeGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) =
 
   let src = Type.mode
   let tgt = Type.mode
-  let name = ref "ʃ"
+  let name = "ʃ"
 
-  type nonparametric = V.nonparametric
-
+  (* ʃ is a left adjoint. *)
+  let transparency = `Nonrecursive
   let nonparametric = V.nonparametric
 end
 
@@ -69,10 +60,10 @@ module FlatGen (V : Variant) (Type : Mode.Generated with module G := TypeGen) = 
 
   let src = Type.mode
   let tgt = Type.mode
-  let name = ref "♭"
+  let name = "♭"
 
-  type nonparametric = V.nonparametric
-
+  (* ♭ is not a left adjoint. *)
+  let transparency = `Singleton
   let nonparametric = V.nonparametric
 end
 
@@ -256,42 +247,31 @@ struct
   (* The theory of modality properties is nested inside the cells module, so that installing both
      theories instantiates this functor -- and in particular Modalcell.generate, which allocates
      fresh generating 2-cells -- only once. *)
+
+  (* The theory of modality properties is nested inside the cells module, so that installing both theories instantiates this functor -- and in particular Modalcell.generate, which allocates fresh generating 2-cells -- only once. *)
   module Modalities : Modality.Theory = struct
     let tangible _ = true
-    let pellucid _ = false
 
-    (* The left adjoints (the identity and ʃ) are transparent; ♭ is not. *)
-    let transparent : type a m b. (a, m, b) Modality.t -> bool =
+    (* Transparency is computed from the normal form, so we expose the normalization. *)
+    let normalize : type a m b. (a, m, b) Modality.t -> (a, b) Modality.wrapped =
      fun m ->
       let (Normalize (nf, _, _)) = normalize m in
-      match Modality.compare nf flat with
-      | Eq -> false
-      | Neq -> true
-
-    let translucent _ = true
+      Modality.Wrap nf
   end
 end
 
-let install (module V : Variant) modes modalities modalcells =
-  (match modalcells with
-  | [] -> ()
-  | _ -> failwith "wrong number of modal cell names for cospatial mode theory");
-  (match modes with
-  | [ ty ] -> TypeGen.name := ty
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for cospatial mode theory");
+let install (module V : Variant) () =
   let module Type = Mode.Generate (TypeGen) in
   let module Sh = ShapeGen (V) (Type) in
   let module Fl = FlatGen (V) (Type) in
-  (match modalities with
-  | [ shape; flat ] ->
-      Sh.name := shape;
-      Fl.name := flat
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for cospatial mode theory");
-  Modality.set_one_char true modalities;
   let module Shape = Modality.Generate (Sh) in
   let module Flat = Modality.Generate (Fl) in
   let module Cells = CospatialCells (V) (Type) (Shape) (Flat) in
   Modalcell.choose_theory (module Cells : Modalcell.Theory);
-  Modality.choose_theory (module Cells.Modalities : Modality.Theory)
+  Modality.choose_theory (module Cells.Modalities : Modality.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Type.mode ];
+      modality_slots = [ Modality.gen_slot Shape.modality; Modality.gen_slot Flat.modality ];
+      cell_slots = [];
+    }

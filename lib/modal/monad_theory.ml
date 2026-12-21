@@ -26,11 +26,8 @@ open Dim
    (forcing the user to disambiguate, or reporting that no cell exists, respectively). *)
 
 module TestmodeGen = struct
-  let name = ref "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let name = "Type"
+  let nonparametric = D.Wrap D.zero
 end
 
 module SharpGen (Testmode : Mode.Generated with module G := TestmodeGen) = struct
@@ -39,11 +36,11 @@ module SharpGen (Testmode : Mode.Generated with module G := TestmodeGen) = struc
 
   let src = Testmode.mode
   let tgt = Testmode.mode
-  let name = ref "♯"
+  let name = "♯"
 
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  (* ♯ is a right adjoint. *)
+  let transparency = `Singleton
+  let nonparametric = D.Wrap D.zero
 end
 
 module MonadCells
@@ -185,24 +182,15 @@ struct
    fun c -> "[" ^ String.concat "," (List.map string_of_int (signature c)) ^ "]"
 end
 
-let install modes modalities modalcells =
-  (match modes with
-  | [ ty ] -> TestmodeGen.name := ty
-  | [] -> ()
-  | _ -> failwith "wrong number of mode names for monad mode theory");
+let install () =
   let module Testmode = Mode.Generate (TestmodeGen) in
   let module Sharp = SharpGen (Testmode) in
-  (match modalities with
-  | [ sharp ] -> Sharp.name := sharp
-  | [] -> ()
-  | _ -> failwith "wrong number of modality names for monad mode theory");
-  Modality.set_one_char true modalities;
   let module Sharp = Modality.Generate (Sharp) in
   let module Cells = MonadCells (Testmode) (Sharp) in
-  (match modalcells with
-  | [] -> ()
-  | [ eta; mu ] ->
-      Modalcell.rename Cells.unit eta;
-      Modalcell.rename Cells.mult mu
-  | _ -> failwith "wrong number of modal cell names for monad mode theory");
-  Modalcell.choose_theory (module Cells : Modalcell.Theory)
+  Modalcell.choose_theory (module Cells : Modalcell.Theory);
+  Gennames.set_slots
+    {
+      mode_slots = [ Mode.slot Testmode.mode ];
+      modality_slots = [ Modality.gen_slot Sharp.modality ];
+      cell_slots = [ Modalcell.slot Cells.unit_gen; Modalcell.slot Cells.mult_gen ];
+    }
