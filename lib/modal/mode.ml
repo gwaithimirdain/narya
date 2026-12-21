@@ -79,23 +79,25 @@ let name : type m. m t -> string = fun (PK i) -> (Gennames.current ()).modes.(i)
 let slot : type m. m t -> int = fun (PK i) -> i
 let nonparametric : type m. m t -> D.wrapped = fun (PK i) -> Dynarray.get Data.nonparametric i
 
-let allows_deg : type m n a. a t -> (m, n) deg -> bool =
- fun mode s ->
-  let (Wrap d) = degenerated_dims s in
+let allows_dims : type d a. a t -> d D.t -> bool =
+ fun mode d ->
   let (Wrap np) = nonparametric mode in
   let (Except ex) = except_dirs np d in
   match D.compare (excepted ex d) d with
   | Eq -> true
   | Neq -> false
 
+let allows_deg : type m n a. a t -> (m, n) deg -> bool =
+ fun mode s ->
+  let (Wrap d) = degenerated_dims s in
+  allows_dims mode d
+
 module type Generator = sig
   (* The default name of the mode. *)
   val name : string
 
   (* Which directions this mode forbids parametricity in *)
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
 end
 
 module type Generated = sig
@@ -113,6 +115,6 @@ module Generate (G : Generator) = struct
 
   let () =
     Dynarray.add_last Gennames.Defaults.modes G.name;
-    Dynarray.add_last Data.nonparametric (Wrap G.nonparametric);
+    Dynarray.add_last Data.nonparametric G.nonparametric;
     Data.unique := if Dynarray.length Gennames.Defaults.modes = 1 then Some (Wrap mode) else None
 end

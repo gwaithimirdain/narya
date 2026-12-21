@@ -3,14 +3,14 @@ Modal parametric discreteness
 
 As remarked under :ref:`Modal type theory`, in general modal features and observational higher-dimensional features "commute" past each other without interacting, e.g. the higher-dimensional versions of modal canonical types are again modal canonical types in the same way.  This section describes one way that modal type theory can interact with parametricity, and the next section :ref:`External parametricity` describes another; both are inspired by (and generalize) `displayed type theory <https://doi.org/10.1017/S096012952510025X>`_.
 
-These features require :ref:`Parametricity`, and by default we will assume ``option parametric p (rel, Br) ≔ 2``.  They also require choosing a modified version of a mode theory, called its "discrete" version.  This is done with a ``discrete`` clause in the ``modal`` setting of the ``option`` command, which specifies the letter denoting the direction of parametricity, for instance
+These features require :ref:`Parametricity`, and by default we will assume ``option parametric p (rel, Br) ≔ 2``.  They also require choosing a modified version of a mode theory, called its "discrete" version.  This is done with a ``discrete`` clause in the ``modal`` setting of the ``option`` command, which specifies the letters denoting the directions of parametricity that it is discrete for, for instance
 
 .. code-block:: none
 
    option parametric p (rel, Br) ≔ 2
    and modal ≔ adjunction (discrete ≔ p)
 
-The letter must be the same one that appears in the ``parametric`` setting.  (Currently there is only one direction of parametricity, but in the future there may be more, and a mode theory might be discrete relative to only some of them.)  The mode theories that have discrete versions, along with their restrictions on the :ref:`arity <Varying the arity of parametricity>`, and their "discrete" modalities and modes (to be explained below) and potential "parametricity locker" modalities (to be explained in :ref:`Modally guarded parametricity`), are:
+Each letter must be one that appears in a ``parametric`` setting; it can't be the direction ``e`` of :ref:`Higher Observational Type Theory`, so the discrete modes are still parametric in that direction.  If there are several directions of parametricity, the mode theory can be discrete relative to only some of them, which are written separated by spaces, as in ``(discrete ≔ p q)``.  The restrictions on the arity below apply to those directions.  The mode theories that have discrete versions, along with their restrictions on the :ref:`arity <Varying the arity of parametricity>`, and their "discrete" modalities and modes (to be explained below) and potential "parametricity locker" modalities (to be explained in :ref:`Modally guarded parametricity`), are:
 
 .. csv-table:: Mode theories
    :widths: auto

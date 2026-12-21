@@ -43,6 +43,7 @@ let default =
     doc = "The trivial mode theory (a single mode with no nontrivial modalities)";
   }
 
+(* The discrete variants are generative functors, applied only when the theory is installed, because they read the directions that the theory is discrete in (Dim.discrete_dims), which are not known until the options have been processed. *)
 let all : entry list =
   [
     default;
@@ -58,7 +59,8 @@ let all : entry list =
       default with
       name = [ "discrete"; "coreflector" ];
       flag = "discrete-coreflector";
-      install = Coreflector.install (module Coreflector.Discrete : Coreflector.Variant);
+      install =
+        (fun () -> Coreflector.install (module Coreflector.Discrete () : Coreflector.Variant) ());
       discrete_of = Some [ "coreflector" ];
       requires_parametric = true;
       external_ok = `One;
@@ -75,7 +77,7 @@ let all : entry list =
       default with
       name = [ "discrete"; "comonad" ];
       flag = "discrete-comonad";
-      install = Comonad.install (module Comonad.Discrete : Comonad.Variant);
+      install = (fun () -> Comonad.install (module Comonad.Discrete () : Comonad.Variant) ());
       discrete_of = Some [ "comonad" ];
       requires_parametric = true;
       external_ok = `Any;
@@ -106,7 +108,7 @@ let all : entry list =
       default with
       name = [ "discrete"; "spatial" ];
       flag = "discrete-spatial";
-      install = Spatial.install (module Spatial.Discrete : Spatial.Variant);
+      install = (fun () -> Spatial.install (module Spatial.Discrete () : Spatial.Variant) ());
       discrete_of = Some [ "spatial" ];
       requires_parametric = true;
       doc = "The spatial mode theory with discrete coreflector";
@@ -122,7 +124,7 @@ let all : entry list =
       default with
       name = [ "discrete"; "functor" ];
       flag = "discrete-functor";
-      install = Functor.install (module Functor.Discrete : Functor.Variant);
+      install = (fun () -> Functor.install (module Functor.Discrete () : Functor.Variant) ());
       discrete_of = Some [ "functor" ];
       requires_parametric = true;
       doc = "The functor mode theory with discrete domain mode";
@@ -166,7 +168,8 @@ let all : entry list =
       default with
       name = [ "discrete"; "adjunction" ];
       flag = "discrete-adjunction";
-      install = Adjunction.install (module Adjunction.Discrete : Adjunction.Variant);
+      install =
+        (fun () -> Adjunction.install (module Adjunction.Discrete () : Adjunction.Variant) ());
       discrete_of = Some [ "adjunction" ];
       requires_parametric = true;
       external_ok = `Any;
@@ -183,7 +186,8 @@ let all : entry list =
       default with
       name = [ "discrete"; "coreflection" ];
       flag = "discrete-coreflection";
-      install = Coreflection.install (module Coreflection.Discrete : Coreflection.Variant);
+      install =
+        (fun () -> Coreflection.install (module Coreflection.Discrete () : Coreflection.Variant) ());
       discrete_of = Some [ "coreflection" ];
       requires_parametric = true;
       external_ok = `One;
@@ -214,7 +218,7 @@ let all : entry list =
       default with
       name = [ "discrete"; "local" ];
       flag = "discrete-local";
-      install = Local.install (module Local.Discrete : Local.Variant);
+      install = (fun () -> Local.install (module Local.Discrete () : Local.Variant) ());
       discrete_of = Some [ "local" ];
       requires_parametric = true;
       doc = "The discrete local mode theory";
@@ -223,7 +227,7 @@ let all : entry list =
       default with
       name = [ "inconsistent"; "local" ];
       flag = "inconsistent-local";
-      install = Local.install (module Local.Inconsistent : Local.Variant);
+      install = (fun () -> Local.install (module Local.Inconsistent () : Local.Variant) ());
       requires_parametric = true;
       (* Hidden: this variant exists only to exhibit the inconsistency that the discrete local mode theory avoids, so it is deliberately left out of the usage message. *)
       doc = "";
@@ -239,7 +243,7 @@ let all : entry list =
       default with
       name = [ "discrete"; "tconn" ];
       flag = "discrete-tconn";
-      install = Tconn.install (module Tconn.Discrete : Tconn.Variant);
+      install = (fun () -> Tconn.install (module Tconn.Discrete () : Tconn.Variant) ());
       discrete_of = Some [ "tconn" ];
       requires_parametric = true;
       external_ok = `One;
@@ -257,7 +261,7 @@ let all : entry list =
       default with
       name = [ "discrete"; "cospatial" ];
       flag = "discrete-cospatial";
-      install = Cospatial.install (module Cospatial.Discrete : Cospatial.Variant);
+      install = (fun () -> Cospatial.install (module Cospatial.Discrete () : Cospatial.Variant) ());
       discrete_of = Some [ "cospatial" ];
       requires_parametric = true;
       external_ok = `One;
@@ -275,7 +279,8 @@ let all : entry list =
       default with
       name = [ "discrete"; "ambiflector" ];
       flag = "discrete-ambiflector";
-      install = Ambiflector.install (module Ambiflector.Discrete : Ambiflector.Variant);
+      install =
+        (fun () -> Ambiflector.install (module Ambiflector.Discrete () : Ambiflector.Variant) ());
       discrete_of = Some [ "ambiflector" ];
       requires_parametric = true;
       arity_ok = `One;
@@ -292,7 +297,8 @@ let all : entry list =
       default with
       name = [ "discrete"; "ambiflection" ];
       flag = "discrete-ambiflection";
-      install = Ambiflection.install (module Ambiflection.Discrete : Ambiflection.Variant);
+      install =
+        (fun () -> Ambiflection.install (module Ambiflection.Discrete () : Ambiflection.Variant) ());
       discrete_of = Some [ "ambiflection" ];
       requires_parametric = true;
       arity_ok = `One;
@@ -309,7 +315,7 @@ let all : entry list =
       default with
       name = [ "discrete"; "gwpt" ];
       flag = "discrete-gwpt";
-      install = Gwpt.install (module Gwpt.Discrete : Gwpt.Variant);
+      install = (fun () -> Gwpt.install (module Gwpt.Discrete () : Gwpt.Variant) ());
       discrete_of = Some [ "gwpt" ];
       requires_parametric = true;
       external_ok = `Any;

@@ -232,9 +232,7 @@ module type Generator = sig
   val transparency : transparency
 
   (* Which directions this generator forbids parametricity in *)
-  type nonparametric
-
-  val nonparametric : nonparametric D.t
+  val nonparametric : D.wrapped
 end
 
 module type Generated = sig
@@ -252,7 +250,7 @@ module Generate (G : Generator) = struct
 
   let () =
     Dynarray.add_last Gennames.Defaults.modalities G.name;
-    Dynarray.add_last Gen.nonparametric (Wrap G.nonparametric);
+    Dynarray.add_last Gen.nonparametric G.nonparametric;
     Dynarray.add_last Gen.transparencies G.transparency;
     Dynarray.add_last Gen.all (Wrap modality : Gen.all_wrapped)
 end

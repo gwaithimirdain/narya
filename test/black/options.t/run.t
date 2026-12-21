@@ -34,7 +34,7 @@ Two files given on the command line must agree with each other.
   
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'hott.ny' and the options already in force:
-     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
+     directions ((none) vs. p)
   
   [1]
 
@@ -46,7 +46,7 @@ Two files given on the command line must agree with each other.
    ￭ $TESTCASE_ROOT/param.ny
    1 | option parametric p (rel, Br) ≔ 2
      ^ conflicting type theory options between file 'param.ny' and the options already in force:
-       theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
+       directions (p vs. (none))
   
   [1]
 
@@ -74,9 +74,9 @@ their default values.  So they may agree with a file...
 ...or conflict with it, including by leaving something at its default value.  A file with no
 "option" command inherits the options from the flags, with a deprecation warning.
 
-  $ narya -parametric hott.ny
+  $ narya -parametric -direction p,rel,Br hott.ny
    ￫ warning[E0110]
-   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
+   ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
   
    ￫ warning[E2326]
    ￮ deprecated: file 'hott.ny' inherits a parametric or modal type theory:
@@ -86,15 +86,15 @@ their default values.  So they may agree with a file...
     : Id A a a
   
 
-  $ narya -parametric param.ny
+  $ narya -parametric -direction p param.ny
    ￫ warning[E0110]
-   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
+   ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
   
    ￫ error[E2321]
    ￭ $TESTCASE_ROOT/param.ny
    1 | option parametric p (rel, Br) ≔ 2
      ^ conflicting type theory options between file 'param.ny' and the command line:
-       direction letter (p vs. e), reflexivity names (rel,Br vs. refl,Id,ap)
+       reflexivity names of direction p (rel,Br vs. (none))
   
   [1]
 
@@ -106,21 +106,36 @@ their default values.  So they may agree with a file...
    ￭ $TESTCASE_ROOT/unary.ny
    1 | option parametric d ≔ 1
      ^ conflicting type theory options between file 'unary.ny' and the command line:
-       arity (1 vs. 2)
+       arity of direction d (1 vs. 2)
   
   [1]
 
-Higher observational type theory's direction can't be renamed.
+Flags describing a direction other than that of higher observational type theory require
+-parametric, which adds that direction, and -parametric requires -direction to name it.
 
   $ narya -direction p,rel,Br -e 'axiom A : Type'
    ￫ warning[E0110]
    ￮ deprecated: type theory command line flags (-direction); use 'option' commands
   
-   ￫ error[E2322]
-   ￮ invalid type theory options:
-     renaming the direction requires 'option parametric'
+   ￫ error[E2328]
+   ￮ -direction requires -parametric
   
   [1]
+
+  $ narya -parametric -e 'axiom A : Type'
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
+  
+   ￫ error[E2328]
+   ￮ -parametric requires -direction, to name the direction of parametricity it adds
+  
+  [1]
+
+  $ narya -arity 2 -internal -direction e,refl,Id,ap -e 'axiom A : Type'
+   ￫ warning[E0110]
+   ￮ deprecated: type theory command line flags (-arity -internal -direction); use 'option' commands
+  
+
 
 An imported file must agree with the file importing it.
 
@@ -146,19 +161,16 @@ options it was compiled with.
   
 
 An imported file with no "option" command inherits the options of the file importing it,
-with a deprecation warning, so here hott.ny is checked in the wrong theory.
+with a deprecation warning, so here hott.ny is checked in the importer's theory.
 
   $ narya badimporter.ny
    ￫ warning[E2326]
    ￮ deprecated: file 'hott.ny' inherits a parametric or modal type theory:
      give it an 'option' command
   
-   ￫ error[E0300]
-   ￭ $TESTCASE_ROOT/hott.ny
-   5 | echo refl a
-     ^ unbound variable: refl
+  refl a
+    : Id A a a
   
-  [1]
 
 The deprecation warning is repeated when such a file is loaded from its compiled version,
 since it would inherit the same options again if loaded from source.
@@ -257,6 +269,34 @@ The reformatter puts each "and" on a new line, keeping comments.
 
   $ diff comments2.ny comments3.ny
 
+The same goes for an "option" command adding several directions.
+
+  $ cat multicomments.ny > multicomments2.ny
+
+  $ narya multicomments2.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ cat multicomments2.ny
+  option {` first `} parametric p {` letter `} (rel, Br) ≔ 2 ` line
+  and {` and `} parametric d ≔ 1 (external) ` second
+  and parametric c ≔ 0
+  and modal ≔ tconn (discrete ≔ d {` disc `} )
+  
+  axiom A : Type
+  
+  echo A⁽ᵖ⁾
+
+  $ cp multicomments2.ny multicomments3.ny
+
+  $ narya multicomments3.ny
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+
+  $ diff multicomments2.ny multicomments3.ny
+
 A command that fails after the "option" command doesn't affect the type theory.
 
   $ narya failfirst.ny
@@ -288,21 +328,103 @@ rest of the run.
   $ narya onlyoptions.ny hott.ny
    ￫ error[E2321]
    ￮ conflicting type theory options between file 'hott.ny' and the options already in force:
-     theory (higher observational type theory vs. parametricity), direction letter (e vs. p), reflexivity names (refl,Id,ap vs. rel,Br)
+     directions ((none) vs. p)
   
   [1]
 
-An "option" command can specify parametricity, or the mode theory, only once.
+An "option" command can add each direction of parametricity only once, and specify the mode
+theory only once.
 
   $ narya selfconflict.ny
-   ￫ error[E2324]
+   ￫ error[E2320]
    ￭ $TESTCASE_ROOT/selfconflict.ny
-   1 | option parametric p ≔ 1
-     ^ first clause
    2 | and parametric p ≔ 2
+     ^ invalid 'option parametric': duplicate direction p
+  
+  [1]
+
+  $ narya -e 'option modal ≔ spatial and modal ≔ functor'
+   ￫ error[E2324]
+   ￭ command-line exec string
+   1 | option modal ≔ spatial and modal ≔ functor
+     ^ first clause
      ^ 'option' clause conflict
   
   [1]
+
+The direction of higher observational type theory is always present, so an added direction
+can't have its letter or its names, and it can't be discrete.
+
+  $ narya -e 'option parametric e ≔ 2'
+   ￫ error[E2320]
+   ￭ command-line exec string
+   1 | option parametric e ≔ 2
+     ^ invalid 'option parametric':
+       direction e is that of higher observational type theory
+  
+  [1]
+
+  $ narya -e 'option parametric p (refl) ≔ 2'
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option parametric p (refl) ≔ 2
+     ^ invalid type theory options:
+       name refl of direction p is a name of higher observational type theory
+  
+  [1]
+
+  $ narya -e 'option parametric p (rel, Br) ≔ 2 and parametric d (rel) ≔ 1'
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option parametric p (rel, Br) ≔ 2 and parametric d (rel) ≔ 1
+     ^ invalid type theory options: duplicate reflexivity name rel
+  
+  [1]
+
+  $ narya -e 'option parametric p ≔ 2 and modal ≔ tconn (discrete ≔ e)'
+   ￫ error[E2325]
+   ￭ command-line exec string
+   1 | option parametric p ≔ 2 and modal ≔ tconn (discrete ≔ e)
+     ^ 'discrete' clause names direction e, which is that of higher observational type theory and can't be discrete
+  
+  [1]
+
+Several directions can be added, in any order.
+
+  $ narya -v -e 'option parametric p (rel, Br) ≔ 2 and parametric d ≔ 1 and parametric c ≔ 0 axiom A : Type echo Br A echo A⁽ᵈ⁾ echo A⁽ᶜ⁾ echo Id A'
+   ￫ info[I0100]
+   ￮ options set: parametric c ≔ 0, parametric d ≔ 1, parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+  A⁽ᵈ⁾
+    : Type⁽ᵈ⁾ A
+  
+  A⁽ᶜ⁾
+    : Type⁽ᶜ⁾ .
+  
+  Id A
+    : Type⁽ᵉ⁾ A A
+  
+
+  $ narya -v -e 'option parametric d ≔ 1 and parametric p (rel, Br) ≔ 2 and modal ≔ tconn (discrete ≔ d) axiom A : Type echo Br A echo A⁽ᵈ⁾'
+   ￫ info[I0100]
+   ￮ options set: parametric d ≔ 1, parametric p (rel, Br) ≔ 2, modal ≔ tconn (discrete ≔ d)
+  
+   ￫ info[I0001]
+   ￮ axiom A assumed
+  
+  Br A
+    : Type⁽ᵖ⁾ A A
+  
+  A⁽ᵈ⁾
+    : Type⁽ᵈ⁾ A
+  
+
 
 Abbreviations expand to exactly the options they stand for.
 
@@ -343,7 +465,7 @@ there is.
    ￫ error[E2325]
    ￭ $TESTCASE_ROOT/baddiscrete.ny
    2 | and modal ≔ tconn (discrete ≔ q)
-     ^ 'discrete' clause names direction q, but the direction of parametricity is p
+     ^ 'discrete' clause names direction q, but there is no 'parametric' setting for it
   
   [1]
 
@@ -387,9 +509,10 @@ the head of a string -- which is what the deprecated flags should be replaced by
    ￫ warning[E0110]
    ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
-  Id A
-    : Type⁽ᵉ⁾ A A
+   ￫ error[E2328]
+   ￮ -parametric requires -direction, to name the direction of parametricity it adds
   
+  [1]
 
   $ narya -e 'option parametric p (rel, Br) ≔ 2 axiom A : Type echo Br A'
   Br A
@@ -415,7 +538,7 @@ it must specify exactly the options in force.
    ￭ command-line exec string
    1 | option parametric p ≔ 2 echo Br A
      ^ conflicting type theory options between command-line exec string and the options already in force:
-       reflexivity names ((none) vs. rel,Br)
+       reflexivity names of direction p ((none) vs. rel,Br)
   
   [1]
 
@@ -486,12 +609,28 @@ The names of the bootstrap belong to the type theory, so they can't be redefined
   
   [1]
 
-Under parametricity there is no bootstrap, so those names are free.
+Higher observational type theory is present also when directions of parametricity are added,
+so the names of its bootstrap are reserved then too.
 
   $ narya -e 'option parametric p ≔ 2 def glue : Type ≔ sig () echo glue'
-  glue
-    : Type
+   ￫ error[E2102]
+   ￭ command-line exec string
+   1 | option parametric p ≔ 2 def glue : Type ≔ sig () echo glue
+     ^ can't redefine glue, which belongs to the type theory
   
+  glue
+    : (A : Type) (B : Type) (R : A → B → Type) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
+      → Type⁽ᵉ⁾ A B
+  
+  [1]
 
 
 
@@ -557,7 +696,7 @@ with the type theory they fixed, and then there still can't be another one.
   $ printf '%s\n\f\n' 'axiom A : Type' 'undo 1' 'option modal ≔ trivial' 'option modal ≔ trivial' 'axiom A : Type' | narya -proofgeneral | pgfilter
    ￮ axiom A assumed
    ￮ 1 command undone
-   ￮ options set: higher observational type theory, modal ≔ trivial
+   ￮ options set: modal ≔ trivial
    1 | option modal ≔ trivial
      ^ 'option' must precede any other command and be unique
   0 6
@@ -571,8 +710,7 @@ same goes for a command that failed.
    ￮ 1 command undone
    1 | option parametric p ≔ 2
      ^ the type theory was fixed by commands that have since been undone or that failed,
-       and can only be changed by restarting Narya:
-       theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names ((none) vs. refl,Id,ap)
+       and can only be changed by restarting Narya: directions (p vs. (none))
   0 6
 
   $ printf '%s\n\f\n' 'axiom A : Typo' 'option parametric p ≔ 2' | narya -proofgeneral | pgfilter
@@ -581,8 +719,7 @@ same goes for a command that failed.
   10 14
    1 | option parametric p ≔ 2
      ^ the type theory was fixed by commands that have since been undone or that failed,
-       and can only be changed by restarting Narya:
-       theory (parametricity vs. higher observational type theory), direction letter (p vs. e), reflexivity names ((none) vs. refl,Id,ap)
+       and can only be changed by restarting Narya: directions (p vs. (none))
   0 6
 
 Only commands that are undone count: ProofGeneral doesn't tell Narya when it retracts a query,
@@ -600,7 +737,7 @@ so after one that succeeded the "option" command may still be misplaced.
   A
     : Type
    ￮ 1 command undone
-   ￮ options set: higher observational type theory, modal ≔ trivial
+   ￮ options set: modal ≔ trivial
 
 If it fails, it has no effect, and can be corrected.
 
@@ -614,11 +751,11 @@ If it fails, it has no effect, and can be corrected.
   A⁽ᵖ⁾
     : Type⁽ᵖ⁾ A A
 
-  $ printf '%s\n\f\n' 'option parametric p ≔ 2 and parametric d ≔ 2' 'option parametric d ≔ 2' 'axiom A : Type' 'echo A⁽ᵈ⁾' | narya -proofgeneral | pgfilter
-   1 | option parametric p ≔ 2 and parametric d ≔ 2
+  $ printf '%s\n\f\n' 'option parametric d ≔ 2 and modal ≔ spatial and modal ≔ functor' 'option parametric d ≔ 2' 'axiom A : Type' 'echo A⁽ᵈ⁾' | narya -proofgeneral | pgfilter
+   1 | option parametric d ≔ 2 and modal ≔ spatial and modal ≔ functor
      ^ first clause
      ^ 'option' clause conflict
-  30 48
+  52 69
    ￮ options set: parametric d ≔ 2, modal ≔ trivial
    ￮ axiom A assumed
   A⁽ᵈ⁾
@@ -632,7 +769,7 @@ transparency for a modality the theory doesn't have, or the wrong number of name
      ^ invalid type theory options:
        no generating modality named 'zzz', so it has no transparency
   0 6
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
    ￮ axiom A assumed
 
   $ printf '%s\n\f\n' 'option modal ≔ spatial (modalities ≔ a)' 'option modal ≔ spatial' 'axiom A : Type' | narya -proofgeneral | pgfilter
@@ -640,7 +777,7 @@ transparency for a modality the theory doesn't have, or the wrong number of name
      ^ invalid type theory options:
        wrong number of modality names for spatial mode theory (need 2)
   0 6
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
    ￮ axiom A assumed
 
 A renaming in a failed command doesn't affect the default names.
@@ -650,7 +787,7 @@ A renaming in a failed command doesn't affect the default names.
      ^ invalid type theory options:
        wrong number of modality names for spatial mode theory (need 2)
   0 6
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
    ￮ axiom A assumed
   A
     : Type

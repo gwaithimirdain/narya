@@ -368,13 +368,21 @@ Similarly, when defining an element of a modal codatatype by comatching, the val
    def box (A :□| Type) (a :□| A) : □ A ≔ [
    | .unbox ↦ a ]
 
-When *projecting* a modal field from an element of a modal datatype, however, the element is typechecked in a context locked by the *left* adjoint.  Unfortunately, Narya can't infer this modality from the field name, because the same field name could be used by many different codatatypes with different modal annotations: the only way to find the correct codatatype is to synthesize a type for the element being projected, but that can't be done until we already have the modality to lock the context to synthesize it in!  Therefore, the element being projected must be explicitly annotated with that left adjoint modality, mirroring the self variable in the codata definition.
+When *projecting* a modal field from an element of a modal datatype, however, the element is typechecked in a context locked by the *left* adjoint.  Unfortunately, Narya can't infer this modality from the field name, because the same field name could be used by many different codatatypes with different modal annotations: the only way to find the correct codatatype is to synthesize a type for the element being projected, but that can't be done until we already have the modality to lock the context to synthesize it in!  Therefore, in general the element being projected must be explicitly annotated with that left adjoint modality, mirroring the self variable in the codata definition.
 
 .. code-block:: none
 
    def unbox (A :△□| Type) (u :△| □ A) : A ≔ (u :△| _) .unbox
 
 Once again, you can also write ``(u :△| □ A) .unbox`` if desired.
+
+However, if the element being projected is a variable or a constant (possibly with keys applied), Narya can find its type without synthesizing it under a lock, so in this case the annotation can be omitted and is inferred from the field:
+
+.. code-block:: none
+
+   def unbox (A :△□| Type) (u :△| □ A) : A ≔ u .unbox
+
+The inferred annotation is used exactly as if you had written it, so for instance the variable must still be usable behind a lock by the left adjoint (with a unique key, if necessary).
 
 A record with modal fields also admits :ref:`Matching against tuple patterns`.  In this case the new free variables in a tuple match corresponding to modal fields are annotated by the right adjoint of the field's adjunction, composed with any window modality.
 
@@ -501,13 +509,13 @@ These mode theories are very simple, intended mainly for testing features.  They
    | ``BType``,
    | ``CType``", "| ``○ : AType → BType``,
    | ``▱ : BType → CType``", "--"
-   "``transformation``", "| ``DomMode``,
-   | ``CodMode``", "| ``○ : DomMode → CodMode``,
-   | ``▱ : DomMode → CodMode``", "| ``α : ○ ⇒ ▱``"
-   "``composable transformations``", "| ``DomMode``,
-   | ``CodMode``", "| ``○ : DomMode → CodMode``,
-   | ``▱ : DomMode → CodMode``,
-   | ``▹ : DomMode → CodMode``", "| ``α : ○ ⇒ ▱``,
+   "``transformation``", "| ``DomType``,
+   | ``CodType``", "| ``○ : DomType → CodType``,
+   | ``▱ : DomType → CodType``", "| ``α : ○ ⇒ ▱``"
+   "``composable transformations``", "| ``DomType``,
+   | ``CodType``", "| ``○ : DomType → CodType``,
+   | ``▱ : DomType → CodType``,
+   | ``▹ : DomType → CodType``", "| ``α : ○ ⇒ ▱``,
    | ``β : ▱ ⇒ ▹``,
    | ``βα : ○ ⇒ ▹``"
    "``interchange``", "| ``AType``,

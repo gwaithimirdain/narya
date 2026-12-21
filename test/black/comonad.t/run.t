@@ -1,6 +1,6 @@
   $ narya -v comonad.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ comonad
+   ￮ options set: modal ≔ comonad
   
    ￫ info[I0000]
    ￮ constant ♭ defined

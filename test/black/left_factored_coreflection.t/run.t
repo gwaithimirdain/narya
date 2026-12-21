@@ -3,7 +3,7 @@ normalization, and the negative □ operator using the sinister modality ○△.
 
   $ narya -v lfc.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ left factored coreflection
+   ￮ options set: modal ≔ left factored coreflection
   
    ￫ info[I0000]
    ￮ constant counit defined
@@ -112,7 +112,7 @@ The modes and modalities can be renamed.
 
   $ narya -v cost.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ left factored coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
+   ￮ options set: modal ≔ left factored coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
   
    ￫ info[I0000]
    ￮ constant D.prod defined
@@ -167,7 +167,7 @@ The modes and modalities can be renamed.
 
   $ narya -v cost2.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ left factored coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
+   ￮ options set: modal ≔ left factored coreflection (modes ≔ DType CType Disc, modalities ≔ □ △ ϕ)
   
    ￫ info[I0000]
    ￮ constant funext defined

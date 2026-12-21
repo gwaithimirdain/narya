@@ -12,7 +12,7 @@ module Cube (F : Fam2) = struct
   type (_, _, _) gt =
     | Leaf : (D.zero, 'w, 'r) D.bplus * ('r, 'b) F.t -> (D.zero, 'w, 'b) gt
     | Branch :
-        'g D.G.t * 'l Endpoints.len * (('m, 'w, 'b) gt, 'l) Bwv.t * ('m, ('g, 'w) cons, 'b) gt
+        'g D.G.t * ('g, 'l) Endpoints.len * (('m, 'w, 'b) gt, 'l) Bwv.t * ('m, ('g, 'w) cons, 'b) gt
         -> (('m, 'g) D.suc, 'w, 'b) gt
 
   (* A cube of dimension 'n is a gt of height 'n with nothing yet decided. *)
@@ -121,17 +121,18 @@ module Cube (F : Fam2) = struct
           let Eq = D.bplus_uniq bp' bp in
           x :: lab bp xs
 
-    type (_, _, _) ends =
+    type (_, _, _, _) ends =
       | Ends :
-          'l Endpoints.len * ('m, 'w, 'bs, 'hs) hgts * ('hs, 'l) Bwv.Heter.ht
-          -> ('m, 'w, 'bs) ends
+          ('g, 'l) Endpoints.len * ('m, 'w, 'bs, 'hs) hgts * ('hs, 'l) Bwv.Heter.ht
+          -> ('g, 'm, 'w, 'bs) ends
 
-    let rec ends : type m g w bs. ((m, g) D.suc, w, bs) hgt -> (m, w, bs) ends = function
+    let rec ends : type m g w bs. g D.G.t -> ((m, g) D.suc, w, bs) hgt -> (g, m, w, bs) ends =
+     fun g -> function
       | [] ->
-          let (Wrap l) = Endpoints.wrapped () in
+          let (Len l) = Endpoints.arity g in
           Ends (l, Nil, [])
       | Branch (_, l1, es, _) :: xs ->
-          let (Ends (l2, hs, ess)) = ends xs in
+          let (Ends (l2, hs, ess)) = ends g xs in
           let Eq = Endpoints.uniq l1 l2 in
           Ends (l2, Cons hs, es :: ess)
 
@@ -147,7 +148,7 @@ module Cube (F : Fam2) = struct
 
     let rec branch : type l g m w bs hs.
         g D.G.t ->
-        l Endpoints.len ->
+        (g, l) Endpoints.len ->
         (m, w, bs, hs) hgts ->
         (hs, l) Bwv.Heter.ht ->
         (m, (g, w) cons, bs) hgt ->
@@ -189,7 +190,7 @@ module Cube (F : Fam2) = struct
         let x = g.map (Fw.sface_of_fw dbp mc d) mb (Heter.lab dbp_full trs) in
         Heter.leaf dbp_full x
     | Branch (g0, _, _, _) :: _ ->
-        let (Ends (l, hs, ends)) = Heter.ends trs in
+        let (Ends (l, hs, ends)) = Heter.ends g0 trs in
         let mid = Heter.mid trs in
         let (Hgts newhs) = Heter.hgts_of_tlist cst in
         let newends =
@@ -282,7 +283,7 @@ module Cube (F : Fam2) = struct
         let x = g.build (Fw.sface_of_fw dbp mc d) mb in
         Heter.leaf dbp_full x
     | Word (Suc (m1, g0)) ->
-        let (Wrap l) = Endpoints.wrapped () in
+        let (Len l) = Endpoints.arity g0 in
         let (Hgts newhs) = Heter.hgts_of_tlist bs in
         let newends =
           Bwv.pmap

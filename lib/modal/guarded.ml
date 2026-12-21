@@ -15,18 +15,12 @@ open Dim
 
 module TypeGen = struct
   let name = "Type"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module TimedGen = struct
   let name = "Timed"
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module TriangleGen
@@ -42,10 +36,7 @@ struct
 
   (* △ is a left adjoint. *)
   let transparency = `Nonrecursive
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module BoxGen
@@ -61,10 +52,7 @@ struct
 
   (* □ is not a left adjoint. *)
   let transparency = `Singleton
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module LaterGen (Timed : Mode.Generated with module G := TimedGen) = struct
@@ -77,10 +65,7 @@ module LaterGen (Timed : Mode.Generated with module G := TimedGen) = struct
 
   (* ▸ is a left adjoint. *)
   let transparency = `Nonrecursive
-
-  type nonparametric = D.zero
-
-  let nonparametric = D.zero
+  let nonparametric = D.Wrap D.zero
 end
 
 module GuardedCells

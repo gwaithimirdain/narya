@@ -92,7 +92,8 @@ let glue_arity = 11
 
 let () =
   (* Wrap everything in the standard effect handlers.  The trivial mode theory and the rest of the type theory are installed by run_top itself, once these options have been recorded. *)
-  Top.set_hott false;
+  (* We check the bootstrap files in the static direction of higher observational type theory, but without its fibrancy, which is what they define (see Dim.Dir.bootstrapping). *)
+  Dim.Dir.bootstrapping := true;
   Top.run_top ~interactive:false @@ fun () ->
   (* *)
 
@@ -161,7 +162,7 @@ let () =
     | _ -> fatal (Anomaly "isFibrant has wrong shape") );
 
   (* Load the hidden bootstrap file.  This requires that types already *have* fibrancy fields, so it has to be a separate file from hott-isfibrant. *)
-  Dim.Endpoints.end_bootstrap ();
+  Dim.Dir.end_bootstrap ();
   let fibrancy_file = File.fibrancy_bootstrap in
   ( Origin.with_file ~holes_allowed:false fibrancy_file @@ fun () ->
     bootstrap "fibrancy bootstrap" fibrancy;

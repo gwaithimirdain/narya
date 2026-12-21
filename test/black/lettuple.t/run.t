@@ -117,7 +117,7 @@ Modal let-binding of tuple patterns
 
   $ narya -v modal.ny -e 'about swap'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -131,7 +131,7 @@ Modal let-binding of tuple patterns
 
   $ narya -v modalholes.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -258,6 +258,11 @@ A component with an invalid label is bound to a failed value, but doesn't take a
    1 | def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, fst ≔ b) ≔ u in a
      ^ record field 'fst' appears more than once in tuple
   
+   ￫ error[E0907]
+   ￭ command-line exec string
+   1 | def e (A B : Type) (u : prod A B) : A ≔ let (fst ≔ a, fst ≔ b) ≔ u in a
+     ^ record field 'snd' missing in tuple pattern
+  
   [1]
 
   $ narya lettuple.ny -e 'def e (A : Type) (u : A) : A ≔ let (a, b) ≔ u in a'
@@ -303,7 +308,7 @@ Modal fields
 
   $ narya -v modalfields.ny -e 'about first' -e 'about join'
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined
@@ -341,7 +346,7 @@ Modal fields
 
   $ narya -v modalfieldholes.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ spatial
+   ￮ options set: modal ≔ spatial
   
    ￫ info[I0000]
    ￮ constant N defined

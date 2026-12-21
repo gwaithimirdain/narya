@@ -18,39 +18,32 @@ module D : sig
   type (_, _) cofactor = Cofactor : ('n, 'k, 'nk) plus -> ('nk, 'k) cofactor
 
   val cofactor : 'nk t -> 'k t -> ('nk, 'k) cofactor option
-
-  (* TODO: Once we have multidirection, this won't be exported any more. *)
-  type one
-
-  val one : one t
 end
 
-module Dmap : MAP_MAKER with module Key := D
+module Dir = Dir
 
 module Endpoints : sig
-  type 'l len
-  type wrapped = Wrap : 'l len -> wrapped
-  type 'l t = 'l len * 'l N.index
+  type ('g, 'l) len = ('g, 'l) Dir.len
 
-  val set :
-    arity:int -> refl_char:char -> refl_names:string list -> internal:bool -> hott:bool -> unit
-
-  val end_bootstrap : unit -> unit
-
-  val uniq : 'l1 len -> 'l2 len -> ('l1, 'l2) Eq.t
-  val len : 'l len -> 'l N.t
-  val indices : 'l len -> ('l t, 'l) Bwv.t
-  val wrapped : unit -> wrapped
+  val uniq : ('g, 'l1) len -> ('g, 'l2) len -> ('l1, 'l2) Eq.t
+  val len : ('g, 'l) len -> 'l N.t
   val internal : unit -> bool
-  val hott : unit -> N.two len option
+  val hott : unit -> (Dir.hott, N.two) len option
   val totally_nullary : 'a D.t -> bool
 end
 
 type _ is_singleton
+type (_, _) singleton_len
+type _ has_singleton_len = Has_singleton_len : ('k, 'l) singleton_len -> 'k has_singleton_len
+
+val singleton_len : 'k is_singleton -> 'k has_singleton_len
+val singleton_len_out : ('k, 'l) singleton_len -> 'l N.t
+
 type _ is_suc = Is_suc : 'n D.t * ('n, 'one, 'm) D.plus * 'one is_singleton -> 'm is_suc
 
 val suc_pos : 'n D.pos -> 'n is_suc
 val zero_nonsingleton : D.zero is_singleton -> 'c
+val discrete_dims : unit -> D.wrapped
 
 type any_dim = Any : 'n D.t -> any_dim
 
@@ -108,7 +101,27 @@ type any_deg = Any_deg : ('m, 'n) deg -> any_deg
 type _ deg_to = To : ('m, 'n) deg -> 'm deg_to
 
 val string_of_deg : ('a, 'b) deg -> string
-val deg_of_string : string -> any_deg option
+
+(* A degeneracy as written by the user, whose numbered positions can only be interpreted once we know the dimension of what it acts on (or of the type it is checked against). *)
+type deg_spec
+
+val deg_spec_of_string : string -> deg_spec option
+val spec_dom_length : deg_spec -> int
+val spec_cod_length : deg_spec -> int
+val spec_is_zero : deg_spec -> bool
+val spec_is_perm : deg_spec -> bool
+val spec_degenerated : deg_spec -> D.wrapped
+
+(* What a specification needs of a dimension that it can't be interpreted against: either a dimension that that one must factor through (if it is known), or a number of directions that it must have at least. *)
+type needed_dim = Needed_dim : 'a D.t -> needed_dim | Needed_count : int -> needed_dim
+type spec_result = Resolved of any_deg | Unsatisfied of needed_dim
+
+(* Interpret a specification whose domain, or codomain, is a prefix of the given dimension. *)
+val deg_of_spec_dom : deg_spec -> 'd D.t -> spec_result
+val deg_of_spec_cod : deg_spec -> 'c D.t -> spec_result
+
+(* Interpret a specification of a degeneracy with zero codomain on its own. *)
+val deg_of_spec : deg_spec -> any_deg option
 
 type (_, _) sface
 type ('a, 'b) opt_sface
@@ -146,15 +159,13 @@ val sface_of_plus : ('n, 'k, 'nk) D.plus -> ('ml, 'nk) sface -> ('ml, 'n, 'k) sf
 val vertex : 'n D.t -> (D.zero, 'n) sface option
 
 val singleton_sface :
-  ('m, 'n) sface ->
-  'n is_singleton ->
-  'l Endpoints.len ->
-  [ `End of 'l N.index | `Mid of ('m, 'n) Eq.t ]
+  ('m, 'n) sface -> ('n, 'l) singleton_len -> [ `End of 'l N.index | `Mid of ('m, 'n) Eq.t ]
 
 type any_sface = Any_sface : ('n, 'k) sface -> any_sface
 
 val string_of_sface : ?unicode:bool -> ('n, 'k) sface -> string
-val sface_of_string : string -> any_sface option
+val sface_of_string : 'n D.t -> string -> 'n sface_of option
+val is_face_string : string -> bool
 
 module Cube (F : Fam2) : sig
   type ('m, 'n, 'b) gt
@@ -295,7 +306,7 @@ type (_, _, _) pface_of_plus =
 val pface_of_plus : ('m, 'n, 'k, 'nk) tface -> ('m, 'n, 'k) pface_of_plus
 
 val singleton_tface :
-  ('m, 'n, 'k, 'nk) tface -> 'k is_singleton -> 'l Endpoints.len -> ('m, 'n) sface * 'l N.index
+  ('m, 'n, 'k, 'nk) tface -> ('k, 'l) singleton_len -> ('m, 'n) sface * 'l N.index
 
 val is_codim1 : ('m, 'n, 'k, 'nk) tface -> unit option
 
@@ -317,15 +328,12 @@ module Tube (F : Fam2) : sig
 
   val of_cube_bwv :
     'n D.t ->
-    'k is_singleton ->
+    ('k, 'l) singleton_len ->
     ('n, 'k, 'nk) D.plus ->
-    'l Endpoints.len ->
     (('n, 'b) C.t, 'l) Bwv.t ->
     ('n, 'k, 'nk, 'b) t
 
-  val to_cube_bwv :
-    'k is_singleton -> 'l Endpoints.len -> ('n, 'k, 'nk, 'b) t -> (('n, 'b) C.t, 'l) Bwv.t
-
+  val to_cube_bwv : ('k, 'l) singleton_len -> ('n, 'k, 'nk, 'b) t -> (('n, 'b) C.t, 'l) Bwv.t
   val plus : ('m, 'k, 'mk, 'b) t -> ('m, 'k, 'mk) D.plus
   val inst : ('m, 'k, 'mk, 'b) t -> 'k D.t
   val uninst : ('m, 'k, 'mk, 'b) t -> 'm D.t
@@ -964,7 +972,7 @@ val except_comp :
   ('e1, 'e2, 'e12) D.plus -> ('e2, 'a, 'b) except -> ('e1, 'b, 'c) except -> ('e12, 'a, 'c) except
 
 (* *)
-val deg_of_name : string -> any_deg option
+val deg_of_name : string -> deg_spec option
 
 (* Returns the name a degeneracy should be displayed with, if any, and the number of times it should be applied ("max" is the greatest number of iterations the user wants displayed with names rather than a superscript). *)
 val name_of_deg :
@@ -975,6 +983,9 @@ val name_of_deg :
 
 (* *)
 val locking : ('a, 'b) deg -> bool
+
+(* Whether degenerating the directions in a word is locking. *)
+val locking_dims : 'd D.t -> bool
 val degenerated_dims : ('a, 'b) deg -> D.wrapped
 
 module Hott : sig
@@ -982,8 +993,14 @@ module Hott : sig
 
   val dim : dim D.t
   val singleton : dim is_singleton
+
+  (* Whether a dimension contains the direction of higher observational type theory. *)
+  val occurs : 'n D.t -> bool
   val sym : (dim, dim, 'b) D.plus -> ('b, 'b) deg
-  val faces : unit -> ((D.zero, dim) sface * (D.zero, dim) sface * N.two Endpoints.len) option
+
+  val faces :
+    unit -> ((D.zero, dim) sface * (D.zero, dim) sface * (dim, N.two) singleton_len) option
+
   val cube : 'a -> 'a -> 'a -> (dim, 'a) CubeOf.t option
   val tube : 'a -> 'a -> (D.zero, dim, dim, 'a) TubeOf.t option
 

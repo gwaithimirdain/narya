@@ -46,7 +46,7 @@ def U (A :□ϕ| DType) : Disc ≔ ℂ ⊸ A
 {` Conjugation for the adjunction. `}
 
 def conj (X : Disc) (A :□ϕ| DType) : (F X ⊸ A) → (X → U A) ≔ f x ↦
-  let g :□| _ ≔ (f :ϕ△| _) .□ in
+  let g :□| _ ≔ f .□ in
   (□ ≔ [ ϕ. c ↦ g (ϕ. (c, △. x)) ])
 
 def coconj (X : Disc) (A :□ϕ| DType) : (X → U A) → (F X ⊸ A) ≔ f ↦ (
@@ -54,7 +54,7 @@ def coconj (X : Disc) (A :□ϕ| DType) : (X → U A) → (F X ⊸ A) ≔ f ↦ 
 
 def conj_of_coconj (X : Disc) (A :□ϕ| DType) (f : F X ⊸ A)
   : Id (F X ⊸ A) (coconj X A (conj X A f)) f
-  ≔ (□ ≔ u ⤇ match u.0 [ ϕ. (_, △. _) ↦ ap ((f :ϕ△| _) .□) u.2 ])
+  ≔ (□ ≔ u ⤇ match u.0 [ ϕ. (_, △. _) ↦ ap (f .□) u.2 ])
 
 def coconj_of_conj (X : Disc) (A :□ϕ| DType) (f : X → U A)
   : Id (X → U A) (conj X A (coconj X A f)) f

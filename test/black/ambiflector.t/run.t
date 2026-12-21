@@ -1,6 +1,6 @@
   $ narya -v ambiflector.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ ambiflector
+   ￮ options set: modal ≔ ambiflector
   
    ￫ info[I0000]
    ￮ constant counit defined
@@ -103,7 +103,7 @@ The nonparametric ambiflector mode theory currently requires -parametric.
    ￫ error[E2325]
    ￭ command-line exec string
    1 | option modal ≔ ambiflector (discrete ≔ p) echo 1
-     ^ 'discrete' clause names direction p, but there is no 'parametric' setting
+     ^ 'discrete' clause names direction p, but there is no 'parametric' setting for it
   
   [1]
 
@@ -255,7 +255,7 @@ they are displayed on the projection.
   
   $ narya -v key_type_arg.ny
    ￫ info[I0100]
-   ￮ options set: higher observational type theory, modal ≔ ambiflector
+   ￮ options set: modal ≔ ambiflector
   
    ￫ info[I0000]
    ￮ constant N defined
