@@ -122,12 +122,13 @@ let () =
 
   (* Load the hidden isfibrant bootstrap file *)
   let isfibrant_file = File.isfibrant_bootstrap in
-  ( Origin.with_file ~holes_allowed:false isfibrant_file @@ fun () ->
+  let isfibrant_export =
+    Origin.with_file ~holes_allowed:false isfibrant_file @@ fun () ->
     bootstrap "isfibrant bootstrap" isfibrant;
 
     (* Use this to compute the types of fibrancy fields. *)
     let isfibrant = get [ "isFibrant" ] in
-    match Global.find_const isfibrant with
+    (match Global.find_const isfibrant with
     | Definition
         {
           tm =
@@ -159,12 +160,15 @@ let () =
                    fields)
                 !Fibrancy.fields
         | _ -> fatal (Anomaly "isFibrant has wrong dimension or modality"))
-    | _ -> fatal (Anomaly "isFibrant has wrong shape") );
+    | _ -> fatal (Anomaly "isFibrant has wrong shape"));
+    (* The fibrancy bootstrap file uses this isFibrant. *)
+    Parser.Scope.get_export () in
 
   (* Load the hidden bootstrap file.  This requires that types already *have* fibrancy fields, so it has to be a separate file from hott-isfibrant. *)
   Dim.Dir.end_bootstrap ();
   let fibrancy_file = File.fibrancy_bootstrap in
   ( Origin.with_file ~holes_allowed:false fibrancy_file @@ fun () ->
+    Parser.Scope.import_subtree ([], isfibrant_export);
     bootstrap "fibrancy bootstrap" fibrancy;
 
     let eq_trr = get [ "eq"; "trr" ] in
