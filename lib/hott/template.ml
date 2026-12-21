@@ -259,6 +259,174 @@ let parts (letter : char) (n : int) : (string * string) list =
         ^ " ↦ "
         ^ ap (ft "R" ^ " " ^ vt "a" ^ " " ^ vt "b") (vs "r")
         ^ ")") in
+  let is11 =
+    (* One of the two sides of the 1-1 correspondence, the right one if right is true.  On the right, the given element is a of A and the contractible type is that of b in B with r : R a b, on the left the other way around. *)
+    let side right =
+      let a, b, b_ty, contr =
+        if right then ("a", "b", "B", ".contrr") else ("b", "a", "A", ".contrl") in
+      let y = if right then "y" else "x" in
+      let rel_arg i yi =
+        if right then Printf.sprintf "R%d a%d %s" i i yi else Printf.sprintf "R%d %s b%d" i yi i
+      in
+      let r_top ytop =
+        if right then ap (vt "R" ^ " " ^ vt "a" ^ " " ^ ytop) (vs "z")
+        else ap (vt "R" ^ " " ^ ytop ^ " " ^ vt "b") (vs "z") in
+      let s_ty =
+        pis
+          (bnd (fun i -> Printf.sprintf "(%s%d : %s%d)" y i b_ty i))
+          (String.concat "" (bnd (fun i -> rel_arg i (y ^ string_of_int i) ^ " → ")) ^ "Type") in
+      let s_def =
+        lam (vs y @ vs "z") ("Σ (" ^ ap (vt b_ty) (vs y) ^ ") (" ^ vt y ^ " ↦ " ^ r_top (vt y) ^ ")")
+      in
+      let primes =
+        String.concat ""
+          (bnd (fun i ->
+               Printf.sprintf "    let %s%d' : %s%d ≔ re%d %s %s%d .center .fst in\n" b i b_ty i i
+                 contr a i))
+        ^ String.concat ""
+            (bnd (fun i ->
+                 Printf.sprintf "    let r%d' : %s ≔ re%d %s %s%d .center .snd in\n" i
+                   (if right then Printf.sprintf "R%d a%d b%d'" i i i
+                    else Printf.sprintf "R%d a%d' b%d" i i i)
+                   i contr a i)) in
+      let paths =
+        String.concat ""
+          (bnd (fun i ->
+               Printf.sprintf
+                 "    let p%d : Id %s%d %s%d %s%d' ≔ re%d %s %s%d .contract (%s%d, r%d) .fst in\n" i
+                 b_ty i b i b i i contr a i b i i))
+        ^ String.concat ""
+            (bnd (fun i ->
+                 Printf.sprintf "    let q%d : %s ≔ re%d %s %s%d .contract (%s%d, r%d) .snd in\n" i
+                   (if right then Printf.sprintf "Id (R%d a%d) p%d r%d r%d'" i i i i i
+                    else Printf.sprintf "Id R%d p%d (refl b%d) r%d r%d'" i i i i i)
+                   i contr a i b i i)) in
+      let reflS = sp ([ "refl"; "S" ] @ vs "p" @ vs "q") in
+      Printf.sprintf "%s ≔ %s ↦\n" (String.sub contr 1 (String.length contr - 1)) (vt a)
+      ^ "    let S : "
+      ^ s_ty
+      ^ "\n      ≔ "
+      ^ s_def
+      ^ " in\n"
+      ^ primes
+      ^ "    let u : "
+      ^ sp ("S" :: (List.map (fun v -> v ^ "'") (vs b) @ List.map (fun v -> v ^ "'") (vs "r")))
+      ^ " ≔ ("
+      ^ "re"
+      ^ t
+      ^ " "
+      ^ contr
+      ^ " "
+      ^ vt a
+      ^ " .center .fst, re"
+      ^ t
+      ^ " "
+      ^ contr
+      ^ " "
+      ^ vt a
+      ^ " .center .snd) in\n"
+      ^ paths
+      ^ "    ("
+      ^ reflS
+      ^ " .trl u,\n     v ↦\n       let w ≔ re"
+      ^ t
+      ^ " "
+      ^ contr
+      ^ " "
+      ^ vt a
+      ^ " .contract "
+      ^ sp (bnd (fun i -> Printf.sprintf "{(%s%d, r%d)}" b i i) @ [ "(v .fst, v .snd)" ])
+      ^ " in\n       "
+      ^ sp
+          ([ "S⁽ᵉᵉ⁾" ]
+          @ bnd (fun i -> Printf.sprintf "(sym (refl p%d))" i)
+          @ bnd (fun i -> Printf.sprintf "(sym (refl q%d))" i)
+          @ [
+              "{v}";
+              "{u}";
+              "(w⁽²¹⁾ .fst, w⁽²¹⁾ .snd)";
+              "(" ^ reflS ^ " .liftl u)";
+              ".trl";
+              "(refl u)";
+            ])
+      ^ ")" in
+    "def "
+    ^ nm "is11"
+    ^ " "
+    ^ sp
+        (typebinders "A"
+        @ [ "(" ^ vt "A" ^ " : " ^ br "Type" ^ " " ^ inst (vs "A") ^ ")" ]
+        @ typebinders "B"
+        @ [ "(" ^ vt "B" ^ " : " ^ br "Type" ^ " " ^ inst (vs "B") ^ ")" ]
+        @ bnd (fun i ->
+            Printf.sprintf "(R%d : A%d → B%d → Type) (re%d : is11 A%d B%d R%d)" i i i i i i i)
+        @ [
+            "("
+            ^ vt "R"
+            ^ " : "
+            ^ br "((X Y ↦ (X → Y → Type)) : (X Y : Type) → Type)"
+            ^ " "
+            ^ vt "A"
+            ^ " "
+            ^ vt "B"
+            ^ " "
+            ^ inst (vs "R")
+            ^ ")";
+            "("
+            ^ vt "re"
+            ^ " : "
+            ^ br "is11"
+            ^ " "
+            ^ vt "A"
+            ^ " "
+            ^ vt "B"
+            ^ " "
+            ^ vt "R"
+            ^ " "
+            ^ inst (vs "re")
+            ^ ")";
+          ]
+        @ bnd (fun i -> Printf.sprintf "(a%d : A%d)" i i)
+        @ bnd (fun i -> Printf.sprintf "(b%d : B%d)" i i)
+        @ bnd (fun i -> Printf.sprintf "(r%d : R%d a%d b%d)" i i i i))
+    ^ "\n  : is11 ("
+    ^ ap (vt "A") (vs "a")
+    ^ ") ("
+    ^ ap (vt "B") (vs "b")
+    ^ ") ("
+    ^ vt "a"
+    ^ " "
+    ^ vt "b"
+    ^ " ↦ "
+    ^ ap (vt "R" ^ " " ^ vt "a" ^ " " ^ vt "b") (vs "r")
+    ^ ")\n  ≔ (\n  "
+    ^ side true
+    ^ ",\n  "
+    ^ side false
+    ^ ")" in
+  let bisim_of_11 =
+    idclause
+    ^ lam abr
+        ("\n    bisim_of_11 ("
+        ^ ap (ft "A") (vs "a")
+        ^ ") ("
+        ^ ap (ft "B") (vs "b")
+        ^ ") ("
+        ^ vt "a"
+        ^ " "
+        ^ vt "b"
+        ^ " ↦ "
+        ^ ap (ft "R" ^ " " ^ vt "a" ^ " " ^ vt "b") (vs "r")
+        ^ ")\n      ("
+        ^ sp
+            ((nm "is11" :: fall "A")
+            @ fall "B"
+            @ pairs (fun i -> [ Printf.sprintf "R.%d" i; Printf.sprintf "re.%d" i ])
+            @ [ ft "R"; ft "re" ]
+            @ vs "a"
+            @ vs "b"
+            @ vs "r")
+        ^ ")") in
   let isbisim_rtr =
     let abs =
       pairs (fun i -> [ Printf.sprintf "a%d" i; Printf.sprintf "b%d" i; Printf.sprintf "s%d" i ])
@@ -351,10 +519,11 @@ let parts (letter : char) (n : int) : (string * string) list =
         ^ sp abr
         ^ "))") in
   let pre_univalence = univalence (ft "G") (ft "Ge") in
+  let glue_args = [ "trr"; "liftr"; "utrr"; "uliftr"; "trl"; "liftl"; "utrl"; "uliftl" ] in
   let fib_glue =
-    (* The parameters of glue other than A and B, in a face of the cube variables. *)
-    let args i = "R." ^ i ^ " Re." ^ i in
-    let rglue = br "glue" ^ " " ^ ft "A" ^ " " ^ ft "B" ^ " " ^ args t in
+    let args v i = sp (List.map (fun a -> a ^ "." ^ i) (v :: glue_args)) in
+    let rglue = br "glue" ^ " " ^ ft "A" ^ " " ^ ft "B" ^ " " ^ args "R" t in
+    let rel_of c = br c ^ " " ^ ft "A" ^ " " ^ ft "B" ^ " " ^ args "R" t in
     let bisim =
       "("
       ^ br "isbisim_rtr"
@@ -366,11 +535,12 @@ let parts (letter : char) (n : int) : (string * string) list =
       ^ sp
           (bnd (fun i -> Printf.sprintf "{R.%d}" i)
           @ [ "(x y ⤇ " ^ ft "R" ^ " x." ^ t ^ " y." ^ t ^ ")" ]
-          @ bnd (fun i -> Printf.sprintf "{a b ↦ glue A.%d B.%d %s a b}" i i (args (string_of_int i)))
+          @ bnd (fun i ->
+              Printf.sprintf "{a b ↦ glue A.%d B.%d %s a b}" i i (args "R" (string_of_int i)))
           @ [
               "(a b ⤇ " ^ rglue ^ " a." ^ t ^ " b." ^ t ^ ")";
-              "(" ^ br "glue_rtr" ^ " " ^ ft "A" ^ " " ^ ft "B" ^ " " ^ args t ^ ")";
-              ft "Re";
+              "(" ^ rel_of "glue_rtr" ^ ")";
+              "(" ^ rel_of "glue_bisim" ^ ")";
             ])
       ^ ")" in
     univalence rglue bisim in
@@ -382,6 +552,8 @@ let parts (letter : char) (n : int) : (string * string) list =
     ("pi_rtr", pi_rtr);
     ("fib_pi", fib_pi);
     ("isbisim", isbisim);
+    ("is11", is11);
+    ("bisim_of_11", bisim_of_11);
     ("isbisim_rtr", isbisim_rtr);
     ("fib_any", fib_any);
     ("pre_univalence", pre_univalence);

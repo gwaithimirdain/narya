@@ -1,12 +1,12 @@
-## Architecture
+## Agent conventions
 
-- **`lib/fparse/`** — Small parsing-combinator library (character and token layers, on-demand token stream), replacing fmlib-parse with the same observable behaviour; `README.md` records the semantics.
-- **`test/proofgeneral/`** — ERT tests of the ProofGeneral mode, run in batch Emacs (some start a real narya); disabled without Emacs, skipped without ProofGeneral or with `NARYA_SKIP_PG_TESTS` set. `nix develop .#proofgeneral` provides both.
+- AI agents can make commits and write commit messages, but pull requests should be made, written, reviewed, and merged by humans (perhaps including clearly labeled AI-generated text).
 
 ## Key Coding Conventions
 
-- **Backward lists** (`bwd` library) are used pervasively to maintain textual/left-to-right order while building structures by appending.  Should almost always be used instead of `List.rev`.
+- Do not use `List.rev`.  In nearly all cases, the correct pattern is to construct a backwards list (`bwd` library) to maintain textual/left-to-right order while building structures by appending, and then (if necessary) use `Bwd.to_list`.  If you really feel the need to use `List.rev`, ask the user first.
 - Single generic traversal functions specialized to maps, folds, and iterators.
+- The manual, in `docs/source`, should be readable in order, with minimal discussion of features that are not introduced until later (brief forwards references are okay).  In particular, modal features should not be discussed until the section on modal type theory.
 
 ## Type-Level Correctness
 
@@ -17,6 +17,7 @@ The codebase relies on GADTs and phantom types for compile-time guarantees. Don'
 - **Recurse on type-level structure.** When a function produces a length- or scope-indexed result (`Vec.t`, something counted by `Fwn`, a `Tbwd`-indexed term, a dimension), recurse directly on the type-level index so the result is correct by construction. Don't convert to `int`/`list`, recurse, and then re-check the length at runtime (`Fwn.compare (Vec.length …) n` + `Anomaly`). Prefer existing index-recursive helpers (`Vec.take_bwd`, `Vec.append` with a `Fwn.plus`, `Tbwd` combinators, `CubeOf`/`TubeOf` builders). If a local helper recursion is needed anyway, have it return the indexed result directly, e.g. in `take_bwd`'s `(leftover, vec)` shape, rather than building an intermediate list and converting.
 - **`lib/dim` is to be generalized to multiple generators.** The long-term plan is to move from `Word(Unit)` (a single generator, isomorphic to the naturals) to free monoids over several generators (multi-direction parametricity). Functions that rely on commutativity (e.g. the old `D.plus_suc`/`D.suc_plus`) only hold in the single-generator case. When removing or replacing such code, restructure the algorithm genuinely, typically by consuming `word.ml`'s structured results (`Plus_suc`, `Suc_plus`, … GADTs with existentials and insertions) or by tracking generators explicitly in the data types. **Don't** paper over the dependence with a `Singleton` witness/module type, or with a runtime bridge using `G.compare`/`Word.compare` and `assert false` on `Neq`. Both amount to a singleton assumption.
 - **Traversing several cubes with a GADT element family.** Instantiating the variadic cube traversals (`miterM` etc.) at a concrete multi-element `Tlist` while opening GADT existentials in their rank-2 field can blow up OCaml type inference (once ~15s/14GB for one expression). Route through a fixed-arity wrapper (like `Cube.miter2`) so the existential-opening happens in the caller's callback, checked against a simple signature. `Cube`'s public signature is spelled out by hand in `lib/dim/dim.mli`, so new `Cube` members must be added there too.
+- As an invariant, the types and values of the face of a cube variable should depend only on those occurring lower in the same cube (and to the left of it in the context).
 
 ## Design Principles
 
@@ -38,7 +39,9 @@ The codebase relies on GADTs and phantom types for compile-time guarantees. Don'
 
 ## Testing
 
-Tests are **cram tests**: each test directory under `test/black/` has `.ny` files (Narya source) and a `run.t` file containing the command and expected output. After making changes that affect output, run `dune test` then `dune promote` to update expected output, and review the diffs carefully.
+Most tests are **cram tests**: each test directory under `test/black/` has `.ny` files (Narya source) and a `run.t` file containing the command and expected output. After making changes that affect output, run `dune test` then `dune promote` to update expected output, and review the diffs carefully.
 
 - **Removing a feature that will be replaced.** Leave the now-failing tests in place: don't delete them and don't `dune promote` their degraded output (e.g. new parse errors). They are a checklist for the replacement. Only delete or promote them if told the feature is gone permanently.
 - **Run `narya` only on copies of tracked `.ny` files.** It reformats the source file in place and writes `.nyo` and `.ny.bak.N` files next to it. For benchmarks or experiments, copy inputs to a scratch directory (re-copy before each run), and check `git status` after any run inside the repository.
+
+ERT tests of the ProofGeneral mode are in `test/proofgeneral/`, run in batch Emacs (some start a real narya); disabled without Emacs, skipped without ProofGeneral or with `NARYA_SKIP_PG_TESTS` set. `nix develop .#proofgeneral` provides both.

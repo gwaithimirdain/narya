@@ -65,12 +65,13 @@ Fibrancy in added directions of parametricity.  The bootstrap of a theory with a
   
 
   $ narya glue.ny
-  R⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾ b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue)
-    : Qr R (qrel a') (qrel b) (r' .unglue) (r1' .unglue)
+  B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue)
+    : B⁽ᵉ𐞥⁾ (qrel f (qrel a')) (qrel b) (r' .unglue) (r1' .unglue)
   
-  R⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾ b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .liftr (s .unglue)
-    : R⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾ b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) (s .unglue)
-        (R⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾ b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue))
+  B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .liftr (s .unglue)
+    : B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) (s .unglue)
+        (B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue)
+         .trr (s .unglue))
   
 
 Display type theory, with a single external direction d, has a template compiled in its mode theory.
@@ -102,12 +103,12 @@ Display type theory, with a single external direction d, has a template compiled
   
 
   $ narya dtt-glue.ny
-  R⁽ᵈᵉ⁾ ead b⁽ᵈᵉ⁾ (er .unglue) .trr (s .unglue)
-    : R⁽ᵈ⁾ ad' b⁽ᵈ⁾ (r' .unglue)
+  B⁽ᵉᵈᵉ⁾ (f⁽ᵈᵉ⁾ ead) b⁽ᵈᵉ⁾ (er .unglue) .trr (s .unglue)
+    : B⁽ᵉᵈ⁾ (f⁽ᵈ⁾ ad') b⁽ᵈ⁾ (r' .unglue)
   
-  R⁽ᵈᵉ⁾ ead b⁽ᵈᵉ⁾ (er .unglue) .liftr (s .unglue)
-    : R⁽ᵈᵉ⁾ ead b⁽ᵈᵉ⁾ (er .unglue) (s .unglue)
-        (R⁽ᵈᵉ⁾ ead b⁽ᵈᵉ⁾ (er .unglue) .trr (s .unglue))
+  B⁽ᵉᵈᵉ⁾ (f⁽ᵈᵉ⁾ ead) b⁽ᵈᵉ⁾ (er .unglue) .liftr (s .unglue)
+    : B⁽ᵉᵈᵉ⁾ (f⁽ᵈᵉ⁾ ead) b⁽ᵈᵉ⁾ (er .unglue) (s .unglue)
+        (B⁽ᵉᵈᵉ⁾ (f⁽ᵈᵉ⁾ ead) b⁽ᵈᵉ⁾ (er .unglue) .trr (s .unglue))
   
 
 For other theories the bootstrap is generated and checked at startup: an arity greater than 2, several added directions, and an external direction in a mode theory other than that of display type theory.
