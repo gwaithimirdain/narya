@@ -10,9 +10,25 @@ include Energy
 (* A scope of zero-dimensional unmodal variables, such as the parameters of glue. *)
 type ('mode, 'a) zero_param = ('a, ('mode id, D.zero) dim_entry) snoc
 
-(* The scope of the parameters of glue: the types A and B, the correspondence R, and its bisimulation structure. *)
+(* The scope of the parameters of glue: the types A and B, the correspondence R, and the eight components of its 1-1-ness. *)
 type 'mode glue_scope =
-  ('mode, ('mode, ('mode, ('mode, 'mode emp) zero_param) zero_param) zero_param) zero_param
+  ( 'mode,
+    ( 'mode,
+      ( 'mode,
+        ( 'mode,
+          ( 'mode,
+            ( 'mode,
+              ( 'mode,
+                ( 'mode,
+                  ('mode, ('mode, ('mode, 'mode emp) zero_param) zero_param) zero_param )
+                zero_param )
+              zero_param )
+            zero_param )
+          zero_param )
+        zero_param )
+      zero_param )
+    zero_param )
+  zero_param
 
 (* A witness that a scope consists of zero-dimensional unmodal variables, which we can compare to that of glue. *)
 type (_, _) zero_params =
@@ -31,7 +47,13 @@ let rec compare_zero_params : type mode a b.
   | Zero_params, Zero_param _ | Zero_param _, Zero_params -> Neq
 
 let glue_params : type mode. (mode, mode glue_scope) zero_params =
-  Zero_param (Zero_param (Zero_param (Zero_param Zero_params)))
+  Zero_param
+    (Zero_param
+       (Zero_param
+          (Zero_param
+             (Zero_param
+                (Zero_param
+                   (Zero_param (Zero_param (Zero_param (Zero_param (Zero_param Zero_params))))))))))
 
 type (_, _, _, _) is_glue = Glue : ('mode, Hott.dim, 'mode glue_scope, has_eta) is_glue
 

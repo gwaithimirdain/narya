@@ -11,27 +11,60 @@ Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at
     : (P x → Q x) → P x' → Q x'
   
   (_ ≔ Id R e (refl x) .trr (g .unglue))
-    : Disc.glue X X R Re x' x
+    : Disc.glue X X R trr liftr utrr uliftr trl liftl utrl uliftl x' x
   
   Disc.glue
-    : (A : Disc) (B : Disc) (R : A → B → Disc) (Rb : Disc.isBisim A B R)
+    : (A : Disc) (B : Disc) (R : A → B → Disc) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
       → Disc⁽ᵉ⁾ A B
   
   Type.glue
-    : (A : Type) (B : Type) (R : A → B → Type) (Rb : Type.isBisim A B R)
+    : (A : Type) (B : Type) (R : A → B → Type) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
       → Type⁽ᵉ⁾ A B
   
 
   $ narya renamed.ny
   (_ ≔ Id R e (refl x) .trr (g .unglue))
-    : Crisp.glue X X R Re x' x
+    : Crisp.glue X X R trr liftr utrr uliftr trl liftl utrl uliftl x' x
   
   Crisp.glue
-    : (A : Crisp) (B : Crisp) (R : A → B → Crisp) (Rb : Crisp.isBisim A B R)
+    : (A : Crisp) (B : Crisp) (R : A → B → Crisp) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
       → Crisp⁽ᵉ⁾ A B
   
   U.glue
-    : (A : U) (B : U) (R : A → B → U) (Rb : U.isBisim A B R) → U⁽ᵉ⁾ A B
+    : (A : U) (B : U) (R : A → B → U) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
+      → U⁽ᵉ⁾ A B
   
 
   $ narya functor.ny
@@ -42,13 +75,27 @@ Fibrancy at every mode of a mode theory.  The bootstrap is checked separately at
     : Id Y y' y
   
   DomType.glue
-    : (A : DomType) (B : DomType) (R : A → B → DomType)
-      (Rb : DomType.isBisim A B R)
+    : (A : DomType) (B : DomType) (R : A → B → DomType) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
       → DomType⁽ᵉ⁾ A B
   
   CodType.glue
-    : (A : CodType) (B : CodType) (R : A → B → CodType)
-      (Rb : CodType.isBisim A B R)
+    : (A : CodType) (B : CodType) (R : A → B → CodType) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
       → CodType⁽ᵉ⁾ A B
   
 
@@ -59,11 +106,19 @@ A precompiled bootstrap only depends on the number of modes, so it applies to a 
     : Id X x' x
   
   Timed.glue
-    : (A : Timed) (B : Timed) (R : A → B → Timed) (Rb : Timed.isBisim A B R)
+    : (A : Timed) (B : Timed) (R : A → B → Timed) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
       → Timed⁽ᵉ⁾ A B
   
 
-A mode that is discrete for a direction of parametricity, like Disc in display type theory, has fibrancy, but no 'id' field for that direction:
+A mode that is discrete for a direction of parametricity, like Disc in display type theory, has fibrancy, but not for instantiations in that direction:
 
   $ narya dtt.ny
   X⁽ᵉᵉ⁾ e (refl x) .trr (s .fst)
@@ -73,26 +128,8 @@ A mode that is discrete for a direction of parametricity, like Disc in display t
     : X⁽ᵉᵉ⁾ e (refl x) (s .fst) (X⁽ᵉᵉ⁾ e (refl x) .trr (s .fst))
   
   (_ ≔ Id R e (refl x) .trr (g .unglue))
-    : Disc.glue X X R Re x' x
+    : Disc.glue X X R trr liftr utrr uliftr trl liftl utrl uliftl x' x
   
-
-  $ narya dtt-bisim.ny
-   ￫ error[E1402]
-   ￭ $TESTCASE_ROOT/dtt-bisim.ny
-   3 | def idT (A : Type) : Type.isBisim A A (x y ↦ Id A x y) ≔ [
-   4 | | .trr ↦ a ↦ a
-   5 | | .liftr ↦ a ↦ refl a
-   6 | | .trl ↦ b ↦ b
-   7 | | .liftl ↦ b ↦ refl b
-   8 | | .ide.e ↦ a0 b0 r0 a1 b1 r1 ↦ ? ]
-     ^ codata method 'idd.d' missing in comatch
-  
-   ￫ error[E1403]
-   ￭ $TESTCASE_ROOT/dtt-bisim.ny
-   16 | | .idd.d ↦ a0 b0 r0 ↦ ? ]
-      ^ method 'idd.d' in comatch doesn't occur in codata type
-  
-  [1]
 
 With an added direction with its usual letter (w for arity 0, p for arities 1 and 2), it is also precompiled for one mode and for two modes, which depends on which modes are discrete for the direction:
 
@@ -103,11 +140,29 @@ With an added direction with its usual letter (w for arity 0, p for arities 1 an
   D⁽ᵉᵉ⁾ ed (refl d) .trr (s .fst)
     : Id D d' d
   
-  DomType.isBisim
-    : (A : DomType) (B : DomType) (R : A → B → DomType) → DomType
+  DomType.glue
+    : (A : DomType) (B : DomType) (R : A → B → DomType) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
+      → DomType⁽ᵉ⁾ A B
   
-  CodType.isBisim
-    : (A : CodType) (B : CodType) (R : A → B → CodType) → CodType
+  CodType.glue
+    : (A : CodType) (B : CodType) (R : A → B → CodType) (trr : A → B)
+      (liftr : (a : A) → R a (trr a))
+      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+      (uliftr
+      : (a : A) (b : B) (r : R a b) → Id R (refl a) (utrr a b r) r (liftr a))
+      (trl : B → A) (liftl : (b : B) → R (trl b) b)
+      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+      (uliftl
+      : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
+      → CodType⁽ᵉ⁾ A B
   
 
 Otherwise it is generated at startup:

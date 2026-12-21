@@ -38,7 +38,7 @@ def flips11 : is11 𝔹 𝔹 flips ≔ (
   | t. ↦ ((f., ()), a ↦ flips_bt (a .fst) (a .snd))
   | f. ↦ ((t., ()), a ↦ flips_bf (a .fst) (a .snd))])
 
-def 𝔽 : Id Type 𝔹 𝔹 ≔ glue 𝔹 𝔹 flips (bisim_of_11 𝔹 𝔹 flips flips11)
+def 𝔽 : Id Type 𝔹 𝔹 ≔ glue11 𝔹 𝔹 flips flips11
 
 echo 𝔽 .trr t.
 

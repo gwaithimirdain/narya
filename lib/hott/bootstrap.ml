@@ -154,7 +154,7 @@ let rec zero_params_body : type mode a s.
     | _ -> fatal (Anomaly (name ^ " has too few parameters"))
 
 (* The number of parameters of glue (see Term.glue_scope). *)
-let glue_arity = 4
+let glue_arity = 11
 
 (* We do all of this separately for each mode.  MODALTODO: In the case of pi-types we should do it separately for each modality.  At present, we only bootstrap the fibrancy of non-modal pi-types. *)
 
@@ -207,7 +207,8 @@ let run (options : Options.t) (ofile : string) : unit =
 
   (* Load the hidden isfibrant bootstrap file *)
   let isfibrant_file = File.isfibrant_bootstrap in
-  ( Origin.with_file ~holes_allowed:false isfibrant_file @@ fun () ->
+  let isfibrant_export =
+    Origin.with_file ~holes_allowed:false isfibrant_file @@ fun () ->
     bootstrap "isfibrant bootstrap" isfibrant;
     List.iter
       (fun (mode, _) ->
@@ -256,11 +257,15 @@ let run (options : Options.t) (ofile : string) : unit =
                     !Fibrancy.fields
             | _ -> fatal (Anomaly "isFibrant has wrong dimension or modality"))
         | _ -> fatal (Anomaly "isFibrant has wrong shape"))
-      modes );
+      modes;
+    (* The fibrancy bootstrap file uses this isFibrant. *)
+    Parser.Scope.get_export () in
 
   (* Load the hidden bootstrap file.  This requires that types already *have* fibrancy fields, so it has to be a separate file from hott-isfibrant. *)
+  Dim.Dir.end_bootstrap ();
   let fibrancy_file = File.fibrancy_bootstrap in
   ( Origin.with_file ~holes_allowed:false fibrancy_file @@ fun () ->
+    Parser.Scope.import_subtree ([], isfibrant_export);
     bootstrap "fibrancy bootstrap" fibrancy;
     List.iter
       (fun (mode, _) ->

@@ -49,6 +49,6 @@ axiom s : S d
 
 echo refl S ed .trr s .fst
 
-echo DomType.isBisim
+echo DomType.glue
 
-echo CodType.isBisim
+echo CodType.glue

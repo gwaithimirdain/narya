@@ -42,7 +42,7 @@ let external_ =
         ([ "Disc"; "Type" ], [%blob "hott-dtt.nyb"]) ) );
   ]
 
-(* The precompiled bootstrap for a type theory, if there is one, with the names of the modes it was checked with, if they may differ from the default names of those of the type theory.  A mode theory with several modes has a bootstrap for each of them (see Bootstrap.modes), so apart from the one for display type theory, we use one only for a mode theory with as many modes as it was checked in, and with an internal direction, also with the same ones discrete for it.  Since the 'id' field of the fibrancy of a direction, and of bisimulations, is named after its letter, as in idp.p, a precompiled bootstrap applies only to a direction with the letter it was checked with. *)
+(* The precompiled bootstrap for a type theory, if there is one, with the names of the modes it was checked with, if they may differ from the default names of those of the type theory.  A mode theory with several modes has a bootstrap for each of them (see Bootstrap.modes), so apart from the one for display type theory, we use one only for a mode theory with as many modes as it was checked in, and with an internal direction, also with the same ones discrete for it.  Since the 'id' field of the fibrancy of a direction is named after its letter, as in idp.p, a precompiled bootstrap applies only to a direction with the letter it was checked with. *)
 let precompiled (options : Options.t) : (string * string list option) option =
   let nmodes = Dynarray.length Modal.Gennames.Defaults.modes in
   match options with

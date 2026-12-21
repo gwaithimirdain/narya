@@ -65,41 +65,26 @@ Fibrancy in added directions of parametricity.  The bootstrap of a theory with a
   
 
   $ narya glue.ny
-  R⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾ b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue)
-    : Br R (rel a') (rel b) (r' .unglue) (r1' .unglue)
+  B⁽ᵉᵖᵉ⁾ (f⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾) b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue)
+    : B⁽ᵉᵖ⁾ (rel f (rel a')) (rel b) (r' .unglue) (r1' .unglue)
   
-  R⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾ b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) .liftr (s .unglue)
-    : R⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾ b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) (s .unglue)
-        (R⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾ b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue))
+  B⁽ᵉᵖᵉ⁾ (f⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾) b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) .liftr (s .unglue)
+    : B⁽ᵉᵖᵉ⁾ (f⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾) b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue) (s .unglue)
+        (B⁽ᵉᵖᵉ⁾ (f⁽ᵖᵉ⁾ ea⁽ᵖ¹⁾) b⁽ᵖᵉ⁾ (er .unglue) (er1 .unglue)
+         .trr (s .unglue))
   
 
-The 'id' fields are named after the letter of the direction, whether the bootstrap is precompiled (as for p) or generated at startup (as for q):
+The same for a direction q, whose bootstrap is generated at startup:
 
-  $ narya bisim-p.ny
-   ￫ error[E1402]
-   ￭ $TESTCASE_ROOT/bisim-p.ny
-   4 | def idB (A : Type) : isBisim A A (x y ↦ Id A x y) ≔ [
-   5 | | .trr ↦ a ↦ a
-   6 | | .liftr ↦ a ↦ refl a
-   7 | | .trl ↦ b ↦ b
-   8 | | .liftl ↦ b ↦ refl b
-   9 | | .ide.e ↦ a0 b0 r0 a1 b1 r1 ↦ ? ]
-     ^ codata method 'idp.p' missing in comatch
+  $ narya glue-q.ny
+  B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue)
+    : B⁽ᵉ𐞥⁾ (qrel f (qrel a')) (qrel b) (r' .unglue) (r1' .unglue)
   
-  [1]
-
-  $ narya bisim-q.ny
-   ￫ error[E1402]
-   ￭ $TESTCASE_ROOT/bisim-q.ny
-   4 | def idB (A : Type) : isBisim A A (x y ↦ Id A x y) ≔ [
-   5 | | .trr ↦ a ↦ a
-   6 | | .liftr ↦ a ↦ refl a
-   7 | | .trl ↦ b ↦ b
-   8 | | .liftl ↦ b ↦ refl b
-   9 | | .ide.e ↦ a0 b0 r0 a1 b1 r1 ↦ ? ]
-     ^ codata method 'idq.q' missing in comatch
+  B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .liftr (s .unglue)
+    : B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) (s .unglue)
+        (B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue)
+         .trr (s .unglue))
   
-  [1]
 
 Display type theory, with a single external direction d, has a template compiled in its mode theory.
 
@@ -130,12 +115,12 @@ Display type theory, with a single external direction d, has a template compiled
   
 
   $ narya dtt-glue.ny
-  R⁽ᵈᵉ⁾ ead b⁽ᵈᵉ⁾ (er .unglue) .trr (s .unglue)
-    : R⁽ᵈ⁾ ad' b⁽ᵈ⁾ (r' .unglue)
+  B⁽ᵉᵈᵉ⁾ (f⁽ᵈᵉ⁾ ead) b⁽ᵈᵉ⁾ (er .unglue) .trr (s .unglue)
+    : B⁽ᵉᵈ⁾ (f⁽ᵈ⁾ ad') b⁽ᵈ⁾ (r' .unglue)
   
-  R⁽ᵈᵉ⁾ ead b⁽ᵈᵉ⁾ (er .unglue) .liftr (s .unglue)
-    : R⁽ᵈᵉ⁾ ead b⁽ᵈᵉ⁾ (er .unglue) (s .unglue)
-        (R⁽ᵈᵉ⁾ ead b⁽ᵈᵉ⁾ (er .unglue) .trr (s .unglue))
+  B⁽ᵉᵈᵉ⁾ (f⁽ᵈᵉ⁾ ead) b⁽ᵈᵉ⁾ (er .unglue) .liftr (s .unglue)
+    : B⁽ᵉᵈᵉ⁾ (f⁽ᵈᵉ⁾ ead) b⁽ᵈᵉ⁾ (er .unglue) (s .unglue)
+        (B⁽ᵉᵈᵉ⁾ (f⁽ᵈᵉ⁾ ead) b⁽ᵈᵉ⁾ (er .unglue) .trr (s .unglue))
   
 
 For other theories the bootstrap is generated and checked at startup: an arity greater than 2, several added directions, and an external direction in a mode theory other than that of display type theory.

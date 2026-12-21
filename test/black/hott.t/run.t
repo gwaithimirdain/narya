@@ -200,63 +200,10 @@
    ￮ constant is11 defined
   
    ￫ info[I0000]
-   ￮ constant is11_Id defined
-  
-   ￫ info[I0000]
-   ￮ constant bisim_of_11 defined
+   ￮ constant glue11 defined
   
    ￫ info[I0000]
    ￮ constant univalence defined
-  
-
-  $ narya -v bootstrap.ny
-   ￫ info[I0000]
-   ￮ constant isFibrant defined
-  
-   ￫ info[I0000]
-   ￮ constant eq defined
-  
-   ￫ info[I0000]
-   ￮ constant eq.trr defined
-  
-   ￫ info[I0000]
-   ￮ constant eq.trr2 defined
-  
-   ￫ info[I0000]
-   ￮ constant rtr defined
-  
-   ￫ info[I0000]
-   ￮ constant Id_eq defined
-  
-   ￫ info[I0000]
-   ￮ constant Id_rtr defined
-  
-   ￫ info[I0000]
-   ￮ constant fib_rtr defined
-  
-   ￫ info[I0000]
-   ￮ constant id_pi_iso defined
-  
-   ￫ info[I0000]
-   ￮ constant fib_pi defined
-  
-   ￫ info[I0000]
-   ￮ constant sym_rtr defined
-  
-   ￫ info[I0000]
-   ￮ constant isbisim_rtr defined
-  
-   ￫ info[I0000]
-   ￮ constant fib_any defined
-  
-   ￫ info[I0000]
-   ￮ constant pre_univalence defined
-  
-   ￫ info[I0000]
-   ￮ constant glue_rtr defined
-  
-   ￫ info[I0000]
-   ￮ constant fib_glue defined
   
 
   $ narya pi.ny
@@ -1024,6 +971,12 @@ Gel is not allowed
   [1]
 
   $ narya -v glue.ny
+   ￫ info[I0000]
+   ￮ constant GlueArgs defined
+  
+   ￫ info[I0000]
+   ￮ constant glueA defined
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -1057,70 +1010,137 @@ Gel is not allowed
 
 
   $ narya glue2.ny
-  glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ .trr.1
+  glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+    (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) .trr.1
     : {𝑥₀ : A₀} {𝑥₁ : A₁} (𝑥₂ : A₂ 𝑥₀ 𝑥₁) →⁽ᵉ⁾ B₂ (Rb₀ .trr 𝑥₀) (Rb₁ .trr 𝑥₁)
   
-  glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ .trl.1
+  glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+    (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) .trl.1
     : {𝑥₀ : B₀} {𝑥₁ : B₁} (𝑥₂ : B₂ 𝑥₀ 𝑥₁) →⁽ᵉ⁾ A₂ (Rb₀ .trl 𝑥₀) (Rb₁ .trl 𝑥₁)
   
-  glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ .liftr.1
+  glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+    (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) .liftr.1
     : {x₀₀ : A₀} {x₀₁ : A₁} (x₀₂ : A₂ x₀₀ x₀₁)
-      →⁽ᵉ⁾ glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ x₀₂ (Rb₂ .trr x₀₂) (_ ≔ Rb₀ .liftr x₀₀)
-             (_ ≔ Rb₁ .liftr x₀₁)
+      →⁽ᵉ⁾ glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+             (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) x₀₂
+             (Rb₂ .trr x₀₂) (_ ≔ Rb₀ .liftr x₀₀) (_ ≔ Rb₁ .liftr x₀₁)
   
-  glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ .liftl.1
+  glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+    (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) .liftl.1
     : {x₁₀ : B₀} {x₁₁ : B₁} (x₁₂ : B₂ x₁₀ x₁₁)
-      →⁽ᵉ⁾ glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ (Rb₂ .trl x₁₂) x₁₂ (_ ≔ Rb₀ .liftl x₁₀)
-             (_ ≔ Rb₁ .liftl x₁₁)
+      →⁽ᵉ⁾ glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+             (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) (Rb₂ .trl x₁₂)
+             x₁₂ (_ ≔ Rb₀ .liftl x₁₀) (_ ≔ Rb₁ .liftl x₁₁)
   
-  sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) .trr.1
-    : {𝑥₀ : A₀} {𝑥₁ : B₀} (𝑥₂ : glue A₀ B₀ R₀ Rb₀ 𝑥₀ 𝑥₁)
-      →⁽ᵉ⁾ glue A₁ B₁ R₁ Rb₁ (A₂ .trr 𝑥₀) (B₂ .trr 𝑥₁)
+  sym
+    (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+       (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl)) .trr.1
+    : {𝑥₀ : A₀} {𝑥₁ : B₀}
+      (𝑥₂
+      : glue A₀ B₀ R₀ (Rb₀ .trr) (Rb₀ .liftr) (Rb₀ .utrr) (Rb₀ .uliftr)
+          (Rb₀ .trl) (Rb₀ .liftl) (Rb₀ .utrl) (Rb₀ .uliftl) 𝑥₀ 𝑥₁)
+      →⁽ᵉ⁾ glue A₁ B₁ R₁ (Rb₁ .trr) (Rb₁ .liftr) (Rb₁ .utrr) (Rb₁ .uliftr)
+             (Rb₁ .trl) (Rb₁ .liftl) (Rb₁ .utrl) (Rb₁ .uliftl) (A₂ .trr 𝑥₀)
+             (B₂ .trr 𝑥₁)
   
-  sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) .trl.1
-    : {𝑥₀ : A₁} {𝑥₁ : B₁} (𝑥₂ : glue A₁ B₁ R₁ Rb₁ 𝑥₀ 𝑥₁)
-      →⁽ᵉ⁾ glue A₀ B₀ R₀ Rb₀ (A₂ .trl 𝑥₀) (B₂ .trl 𝑥₁)
+  sym
+    (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+       (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl)) .trl.1
+    : {𝑥₀ : A₁} {𝑥₁ : B₁}
+      (𝑥₂
+      : glue A₁ B₁ R₁ (Rb₁ .trr) (Rb₁ .liftr) (Rb₁ .utrr) (Rb₁ .uliftr)
+          (Rb₁ .trl) (Rb₁ .liftl) (Rb₁ .utrl) (Rb₁ .uliftl) 𝑥₀ 𝑥₁)
+      →⁽ᵉ⁾ glue A₀ B₀ R₀ (Rb₀ .trr) (Rb₀ .liftr) (Rb₀ .utrr) (Rb₀ .uliftr)
+             (Rb₀ .trl) (Rb₀ .liftl) (Rb₀ .utrl) (Rb₀ .uliftl) (A₂ .trl 𝑥₀)
+             (B₂ .trl 𝑥₁)
   
-  sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) .liftr.1
-    : {x₀₀ : A₀} {x₀₁ : B₀} (x₀₂ : glue A₀ B₀ R₀ Rb₀ x₀₀ x₀₁)
-      →⁽ᵉ⁾ sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) x₀₂ {A₂ .trr x₀₀} {B₂ .trr x₀₁}
+  sym
+    (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+       (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl)) .liftr.1
+    : {x₀₀ : A₀} {x₀₁ : B₀}
+      (x₀₂
+      : glue A₀ B₀ R₀ (Rb₀ .trr) (Rb₀ .liftr) (Rb₀ .utrr) (Rb₀ .uliftr)
+          (Rb₀ .trl) (Rb₀ .liftl) (Rb₀ .utrl) (Rb₀ .uliftl) x₀₀ x₀₁)
+      →⁽ᵉ⁾ sym
+             (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr)
+                (Rb₂ .uliftr) (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl)
+                (Rb₂ .uliftl)) x₀₂ {A₂ .trr x₀₀} {B₂ .trr x₀₁}
              (_ ≔ R₂ (A₂ .liftr x₀₀) (B₂ .liftr x₀₁) .trr (x₀₂ .unglue))
              (A₂ .liftr x₀₀) (B₂ .liftr x₀₁)
   
-  sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) .liftl.1
-    : {x₁₀ : A₁} {x₁₁ : B₁} (x₁₂ : glue A₁ B₁ R₁ Rb₁ x₁₀ x₁₁)
-      →⁽ᵉ⁾ sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) {A₂ .trl x₁₀} {B₂ .trl x₁₁}
+  sym
+    (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+       (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl)) .liftl.1
+    : {x₁₀ : A₁} {x₁₁ : B₁}
+      (x₁₂
+      : glue A₁ B₁ R₁ (Rb₁ .trr) (Rb₁ .liftr) (Rb₁ .utrr) (Rb₁ .uliftr)
+          (Rb₁ .trl) (Rb₁ .liftl) (Rb₁ .utrl) (Rb₁ .uliftl) x₁₀ x₁₁)
+      →⁽ᵉ⁾ sym
+             (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr)
+                (Rb₂ .uliftr) (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl)
+                (Rb₂ .uliftl)) {A₂ .trl x₁₀} {B₂ .trl x₁₁}
              (_ ≔ R₂ (A₂ .liftl x₁₀) (B₂ .liftl x₁₁) .trl (x₁₂ .unglue)) x₁₂
              (A₂ .liftl x₁₀) (B₂ .liftl x₁₁)
   
-  glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ a₂ b₂ .trr
-    : glue A₀ B₀ R₀ Rb₀ a₀ b₀ → glue A₁ B₁ R₁ Rb₁ a₁ b₁
+  glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+    (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) a₂ b₂ .trr
+    : glue A₀ B₀ R₀ (Rb₀ .trr) (Rb₀ .liftr) (Rb₀ .utrr) (Rb₀ .uliftr)
+        (Rb₀ .trl) (Rb₀ .liftl) (Rb₀ .utrl) (Rb₀ .uliftl) a₀ b₀
+      → glue A₁ B₁ R₁ (Rb₁ .trr) (Rb₁ .liftr) (Rb₁ .utrr) (Rb₁ .uliftr)
+          (Rb₁ .trl) (Rb₁ .liftl) (Rb₁ .utrl) (Rb₁ .uliftl) a₁ b₁
   
-  glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ a₂ b₂ .trl
-    : glue A₁ B₁ R₁ Rb₁ a₁ b₁ → glue A₀ B₀ R₀ Rb₀ a₀ b₀
+  glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+    (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) a₂ b₂ .trl
+    : glue A₁ B₁ R₁ (Rb₁ .trr) (Rb₁ .liftr) (Rb₁ .utrr) (Rb₁ .uliftr)
+        (Rb₁ .trl) (Rb₁ .liftl) (Rb₁ .utrl) (Rb₁ .uliftl) a₁ b₁
+      → glue A₀ B₀ R₀ (Rb₀ .trr) (Rb₀ .liftr) (Rb₀ .utrr) (Rb₀ .uliftr)
+          (Rb₀ .trl) (Rb₀ .liftl) (Rb₀ .utrl) (Rb₀ .uliftl) a₀ b₀
   
-  glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ a₂ b₂ .liftr
-    : (x₀ : glue A₀ B₀ R₀ Rb₀ a₀ b₀)
-      → glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ a₂ b₂ x₀ (_ ≔ R₂ a₂ b₂ .trr (x₀ .unglue))
+  glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+    (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) a₂ b₂ .liftr
+    : (x₀
+      : glue A₀ B₀ R₀ (Rb₀ .trr) (Rb₀ .liftr) (Rb₀ .utrr) (Rb₀ .uliftr)
+          (Rb₀ .trl) (Rb₀ .liftl) (Rb₀ .utrl) (Rb₀ .uliftl) a₀ b₀)
+      → glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+          (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) a₂ b₂ x₀
+          (_ ≔ R₂ a₂ b₂ .trr (x₀ .unglue))
   
-  glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ a₂ b₂ .liftl
-    : (x₁ : glue A₁ B₁ R₁ Rb₁ a₁ b₁)
-      → glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂ a₂ b₂ (_ ≔ R₂ a₂ b₂ .trl (x₁ .unglue)) x₁
+  glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+    (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) a₂ b₂ .liftl
+    : (x₁
+      : glue A₁ B₁ R₁ (Rb₁ .trr) (Rb₁ .liftr) (Rb₁ .utrr) (Rb₁ .uliftr)
+          (Rb₁ .trl) (Rb₁ .liftl) (Rb₁ .utrl) (Rb₁ .uliftl) a₁ b₁)
+      → glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+          (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl) a₂ b₂
+          (_ ≔ R₂ a₂ b₂ .trl (x₁ .unglue)) x₁
   
-  sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ .trr
+  sym
+    (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+       (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl)) g₀ g₁ .trr
     : A₂ a₀ a₁ → B₂ b₀ b₁
   
-  sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ .trl
+  sym
+    (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+       (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl)) g₀ g₁ .trl
     : B₂ b₀ b₁ → A₂ a₀ a₁
   
-  sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ .liftr
+  sym
+    (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+       (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl)) g₀ g₁ .liftr
     : (x₀ : A₂ a₀ a₁)
-      → sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ x₀
-          (Rb₂ .ide a₀ b₀ r₀ a₁ b₁ r₁ .trr x₀)
+      → sym
+          (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+             (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl)) g₀ g₁ x₀
+          (Id B₂ (Rb₀ .utrr a₀ b₀ r₀) (Rb₁ .utrr a₁ b₁ r₁) .trl (Rb₂ .trr x₀))
   
-  sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ .liftl
+  sym
+    (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+       (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl)) g₀ g₁ .liftl
     : (x₁ : B₂ b₀ b₁)
-      → sym (glue⁽ᵉ⁾ A₂ B₂ R₂ Rb₂) g₀ g₁ (Rb₂ .ide a₀ b₀ r₀ a₁ b₁ r₁ .trl x₁)
+      → sym
+          (glue⁽ᵉ⁾ A₂ B₂ R₂ (Rb₂ .trr) (Rb₂ .liftr) (Rb₂ .utrr) (Rb₂ .uliftr)
+             (Rb₂ .trl) (Rb₂ .liftl) (Rb₂ .utrl) (Rb₂ .uliftl)) g₀ g₁
+          (Id A₂ (Rb₀ .utrl a₀ b₀ r₀) (Rb₁ .utrl a₁ b₁ r₁) .trl (Rb₂ .trl x₁))
           x₁
   
 
@@ -1132,10 +1152,24 @@ Gel is not allowed
     : 𝔹
   
   (_ ≔ ())
-    : glue 𝔹 𝔹 flips (bisim_of_11 𝔹 𝔹 flips flips11) t. f.
+    : glue 𝔹 𝔹 flips (a ↦ flips11 .contrr a .center .fst)
+        (a ↦ flips11 .contrr a .center .snd)
+        (a b r ↦ flips11 .contrr a .contract (b, r) .fst)
+        (a b r ↦ flips11 .contrr a .contract (b, r) .snd)
+        (b ↦ flips11 .contrl b .center .fst)
+        (b ↦ flips11 .contrl b .center .snd)
+        (a b r ↦ flips11 .contrl b .contract (a, r) .fst)
+        (a b r ↦ flips11 .contrl b .contract (a, r) .snd) t. f.
   
   (_ ≔ ())
-    : glue 𝔹 𝔹 flips (bisim_of_11 𝔹 𝔹 flips flips11) f. t.
+    : glue 𝔹 𝔹 flips (a ↦ flips11 .contrr a .center .fst)
+        (a ↦ flips11 .contrr a .center .snd)
+        (a b r ↦ flips11 .contrr a .contract (b, r) .fst)
+        (a b r ↦ flips11 .contrr a .contract (b, r) .snd)
+        (b ↦ flips11 .contrl b .center .fst)
+        (b ↦ flips11 .contrl b .center .snd)
+        (a b r ↦ flips11 .contrl b .contract (a, r) .fst)
+        (a b r ↦ flips11 .contrl b .contract (a, r) .snd) f. t.
   
   $ narya pi3.ny
   B222

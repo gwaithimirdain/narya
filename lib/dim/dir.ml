@@ -133,6 +133,12 @@ let all () : wrapped list =
     | `Bootstrap | `On -> [ Wrap Hott ])
   @ List.map fst (Dynarray.to_list Data.user)
 
+(* Once the fibrancy predicate has been bootstrapped, the rest of the bootstrap (the fibrancy of particular types) is checked with fibrancy active, so that the types it defines, such as the Σ-types used in the fibrancy of glue, are fibrant too. *)
+let end_bootstrap () =
+  match !Data.hott_mode with
+  | `Bootstrap -> Data.hott_mode := `On
+  | `Off | `On -> ()
+
 (* Whether higher observational type theory, with its fibrancy, is active. *)
 let hott_on () =
   match !Data.hott_mode with

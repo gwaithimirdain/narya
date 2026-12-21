@@ -1,1 +1,1 @@
-def isBisim : Type ≔ sig ()
+def glue : Type ≔ sig ()
