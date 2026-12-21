@@ -1479,17 +1479,21 @@ Similarly, a duplicate field of a record type or codatatype is reported, along w
   
   [1]
 
+Higher fields are only allowed in directions of parametricity, so for them we add one.
+
+  $ (echo 'option parametric p (rel, Br) ≔ 2'; cat failed.ny) >failedp.ny
+
 This includes higher fields, whether the field of the same name is higher or lower.
 
-  $ narya failed.ny -e 'def R : Type ≔ codata [ s .x.e : A | s .x.e : a | s .y : a ]'
+  $ narya failedp.ny -e 'def R : Type ≔ codata [ s .x.p : A | s .x.p : a | s .y : a ]'
    ￫ error[E1502]
    ￭ command-line exec string
-   1 | def R : Type ≔ codata [ s .x.e : A | s .x.e : a | s .y : a ]
+   1 | def R : Type ≔ codata [ s .x.p : A | s .x.p : a | s .y : a ]
      ^ duplicate method in codatatype: x
   
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | def R : Type ≔ codata [ s .x.e : A | s .x.e : a | s .y : a ]
+   1 | def R : Type ≔ codata [ s .x.p : A | s .x.p : a | s .y : a ]
      ^ term synthesized type
          A
        but is being checked against type
@@ -1501,39 +1505,7 @@ This includes higher fields, whether the field of the same name is higher or low
   
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | def R : Type ≔ codata [ s .x.e : A | s .x.e : a | s .y : a ]
-     ^ term synthesized type
-         A
-       but is being checked against type
-         Type
-       unequal head terms:
-         A
-       does not equal
-         Type
-  
-  [1]
-
-  $ narya failed.ny -e 'def R : Type ≔ codata [ s .x : A | s .x.e : a | s .y : a ]'
-   ￫ error[E1507]
-   ￭ command-line exec string
-   1 | def R : Type ≔ codata [ s .x : A | s .x.e : a | s .y : a ]
-     ^ codatatype has both lower and higher methods named 'x'
-  
-   ￫ error[E0401]
-   ￭ command-line exec string
-   1 | def R : Type ≔ codata [ s .x : A | s .x.e : a | s .y : a ]
-     ^ term synthesized type
-         A
-       but is being checked against type
-         Type
-       unequal head terms:
-         A
-       does not equal
-         Type
-  
-   ￫ error[E0401]
-   ￭ command-line exec string
-   1 | def R : Type ≔ codata [ s .x : A | s .x.e : a | s .y : a ]
+   1 | def R : Type ≔ codata [ s .x.p : A | s .x.p : a | s .y : a ]
      ^ term synthesized type
          A
        but is being checked against type
@@ -1545,15 +1517,15 @@ This includes higher fields, whether the field of the same name is higher or low
   
   [1]
 
-  $ narya failed.ny -e 'def R : Type ≔ codata [ s .x.e : A | s .x : a | s .y : a ]'
+  $ narya failedp.ny -e 'def R : Type ≔ codata [ s .x : A | s .x.p : a | s .y : a ]'
    ￫ error[E1507]
    ￭ command-line exec string
-   1 | def R : Type ≔ codata [ s .x.e : A | s .x : a | s .y : a ]
+   1 | def R : Type ≔ codata [ s .x : A | s .x.p : a | s .y : a ]
      ^ codatatype has both lower and higher methods named 'x'
   
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | def R : Type ≔ codata [ s .x.e : A | s .x : a | s .y : a ]
+   1 | def R : Type ≔ codata [ s .x : A | s .x.p : a | s .y : a ]
      ^ term synthesized type
          A
        but is being checked against type
@@ -1565,7 +1537,39 @@ This includes higher fields, whether the field of the same name is higher or low
   
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | def R : Type ≔ codata [ s .x.e : A | s .x : a | s .y : a ]
+   1 | def R : Type ≔ codata [ s .x : A | s .x.p : a | s .y : a ]
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+  [1]
+
+  $ narya failedp.ny -e 'def R : Type ≔ codata [ s .x.p : A | s .x : a | s .y : a ]'
+   ￫ error[E1507]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x.p : A | s .x : a | s .y : a ]
+     ^ codatatype has both lower and higher methods named 'x'
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x.p : A | s .x : a | s .y : a ]
+     ^ term synthesized type
+         A
+       but is being checked against type
+         Type
+       unequal head terms:
+         A
+       does not equal
+         Type
+  
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def R : Type ≔ codata [ s .x.p : A | s .x : a | s .y : a ]
      ^ term synthesized type
          A
        but is being checked against type
@@ -1684,15 +1688,15 @@ The same goes for methods of a comatch, including higher ones.
   
   [1]
 
-  $ narya failed.ny -e 'def R : Type ≔ codata [ s .x.e : A | s .y : Bool ]' -e 'def f : R ≔ [ .x.e ↦ a | .x.e ↦ Type | .y ↦ a ]'
+  $ narya failedp.ny -e 'def R : Type ≔ codata [ s .x.p : A | s .y : Bool ]' -e 'def f : R ≔ [ .x.p ↦ a | .x.p ↦ Type | .y ↦ a ]'
    ￫ error[E1404]
    ￭ command-line exec string
-   1 | def f : R ≔ [ .x.e ↦ a | .x.e ↦ Type | .y ↦ a ]
-     ^ method 'x.e' appears more than once in comatch
+   1 | def f : R ≔ [ .x.p ↦ a | .x.p ↦ Type | .y ↦ a ]
+     ^ method 'x.p' appears more than once in comatch
   
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | def f : R ≔ [ .x.e ↦ a | .x.e ↦ Type | .y ↦ a ]
+   1 | def f : R ≔ [ .x.p ↦ a | .x.p ↦ Type | .y ↦ a ]
      ^ term synthesized type
          Type
        but is being checked against type
@@ -1704,7 +1708,7 @@ The same goes for methods of a comatch, including higher ones.
   
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | def f : R ≔ [ .x.e ↦ a | .x.e ↦ Type | .y ↦ a ]
+   1 | def f : R ≔ [ .x.p ↦ a | .x.p ↦ Type | .y ↦ a ]
      ^ term synthesized type
          A
        but is being checked against type
@@ -1716,32 +1720,32 @@ The same goes for methods of a comatch, including higher ones.
   
   [1]
 
-  $ narya failed.ny -e 'def R : Type ≔ codata [ s .x.e : A ]' -e 'def f : R ≔ [ .x.e ↦ a ]' -e 'def g : Id R f f ≔ [ .x.1 ↦ a | .x.e ↦ refl a | .x.1 ↦ Type | .x.e ↦ a ]'
+  $ narya failedp.ny -e 'def R : Type ≔ codata [ s .x.p : A ]' -e 'def f : R ≔ [ .x.p ↦ a ]' -e 'def g : Br R f f ≔ [ .x.1 ↦ a | .x.p ↦ rel a | .x.1 ↦ Type | .x.p ↦ a ]'
    ￫ error[E1404]
    ￭ command-line exec string
-   1 | def g : Id R f f ≔ [ .x.1 ↦ a | .x.e ↦ refl a | .x.1 ↦ Type | .x.e ↦ a ]
+   1 | def g : Br R f f ≔ [ .x.1 ↦ a | .x.p ↦ rel a | .x.1 ↦ Type | .x.p ↦ a ]
      ^ method 'x.1' appears more than once in comatch
   
    ￫ error[E1404]
    ￭ command-line exec string
-   1 | def g : Id R f f ≔ [ .x.1 ↦ a | .x.e ↦ refl a | .x.1 ↦ Type | .x.e ↦ a ]
-     ^ method 'x.e' appears more than once in comatch
+   1 | def g : Br R f f ≔ [ .x.1 ↦ a | .x.p ↦ rel a | .x.1 ↦ Type | .x.p ↦ a ]
+     ^ method 'x.p' appears more than once in comatch
   
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | def g : Id R f f ≔ [ .x.1 ↦ a | .x.e ↦ refl a | .x.1 ↦ Type | .x.e ↦ a ]
+   1 | def g : Br R f f ≔ [ .x.1 ↦ a | .x.p ↦ rel a | .x.1 ↦ Type | .x.p ↦ a ]
      ^ term synthesized type
          A
        but is being checked against type
-         Id A a a
+         Br A a a
        unequal head terms:
          A
        does not equal
-         Id A
+         Br A
   
    ￫ error[E0401]
    ￭ command-line exec string
-   1 | def g : Id R f f ≔ [ .x.1 ↦ a | .x.e ↦ refl a | .x.1 ↦ Type | .x.e ↦ a ]
+   1 | def g : Br R f f ≔ [ .x.1 ↦ a | .x.p ↦ rel a | .x.1 ↦ Type | .x.p ↦ a ]
      ^ term synthesized type
          Type
        but is being checked against type

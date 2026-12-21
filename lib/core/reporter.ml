@@ -300,6 +300,7 @@ module Code = struct
     | Wrong_boundary_of_record : int -> t
     | Invalid_constructor_type : Constr.t * (string, Unequal.t) Either.t -> t
     | Invalid_self_variable_type : 'i Field.t * (string, Unequal.t) Either.t -> t
+    | Higher_field_in_hott_direction : 'i Field.t -> t
     | Missing_constructor_type : Constr.t -> t
     | Locked_variable : t
     | Hidden_variable : [ `Key | `Lock ] -> t
@@ -513,6 +514,7 @@ module Code = struct
     | Wrong_boundary_of_record _ -> Error
     | Invalid_constructor_type _ -> Error
     | Invalid_self_variable_type _ -> Error
+    | Higher_field_in_hott_direction _ -> Error
     | Missing_constructor_type _ -> Error
     | Locked_variable -> Error
     | Hidden_variable _ -> Error
@@ -713,6 +715,7 @@ module Code = struct
     | Missing_constructor_type _ -> "E1506"
     | Lower_and_higher_methods_in_codata _ -> "E1507"
     | Invalid_self_variable_type _ -> "E1508"
+    | Higher_field_in_hott_direction _ -> "E1509"
     (* Tactics *)
     | Choice_mismatch _ -> "E1600"
     | Calc_error _ -> "E1601"
@@ -1344,6 +1347,10 @@ module Code = struct
               textf
                 "invalid self variable type for field %s:@ unequal %s:@;<1 2>%a@ does not equal@;<1 2>%a"
                 (Field.to_string f) str pp_printed (print p1) pp_printed (print p2))
+      | Higher_field_in_hott_direction f ->
+          textf "higher field %s.%s may not involve the HOTT direction %c" (Field.to_string f)
+            (string_of_dim (Field.dim f))
+            (Dir.letter Dir.hott)
       | Missing_constructor_type c ->
           textf "missing type for constructor %s of indexed datatype" (Constr.to_string c)
       | Locked_variable -> text "variable not available inside external degeneracy"

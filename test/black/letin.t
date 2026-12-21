@@ -581,7 +581,10 @@ This also works for a modal let-bound variable used with a key.
 
 A let-bound variable can be degenerated, as in the context of a higher codatatype field.
 
-  $ narya -v -e 'def t4 (A : Type) (a : A) : Type ≔ let b : A ≔ a in codata [ x .f.e : ? ]'
+  $ narya -e 'option parametric p (rel, Br) ≔ 2' -v -e 'def t4 (A : Type) (a : A) : Type ≔ let b : A ≔ a in codata [ x .f.p : ? ]'
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0000]
    ￮ constant t4 defined, containing 1 hole
   
@@ -590,7 +593,7 @@ A let-bound variable can be degenerated, as in the context of a higher codatatyp
      
      A.0 : Type
      A.1 : Type
-     A.2 : Type⁽ᵉ⁾ A.0 A.1
+     A.2 : Type⁽ᵖ⁾ A.0 A.1
      a.0 : A.0
      a.1 : A.1
      a.2 : A.2 a.0 a.1
@@ -599,7 +602,7 @@ A let-bound variable can be degenerated, as in the context of a higher codatatyp
      b.2 ≔ a.2 : A.2 a.0 a.1
      x.0 : t4 A.0 a.0
      x.1 : t4 A.1 a.1
-     x.2 : t4⁽ᵉ⁾ A.2 a.2 x.0 x.1
+     x.2 : t4⁽ᵖ⁾ A.2 a.2 x.0 x.1
      ----------------------------------------------------------------------
      Type
   
