@@ -57,16 +57,7 @@ let pi : unit PiValuesMap.t ref = ref PiValuesMap.empty
 
 module GlueValues = struct
   type ('a, 'mode) t =
-    ('mode
-    * (Hott.dim
-      * ( ( (('mode emp, ('mode id, D.zero) dim_entry) snoc, ('mode id, D.zero) dim_entry) snoc,
-            ('mode id, D.zero) dim_entry )
-          snoc,
-          ('mode id, D.zero) dim_entry )
-        snoc
-      * potential
-      * no_eta))
-    StructfieldAbwd.t
+    ('mode * (Hott.dim * 'mode glue_scope * potential * no_eta)) StructfieldAbwd.t
 end
 
 module GlueValuesMap = Mode.Map.Make (GlueValues)
@@ -235,7 +226,7 @@ module Codata = struct
                  D.zero,
                  Modality.filter_id mode D.zero,
                  Struct { dim; eta; energy = Potential; fields } ))
-      (* This is the tr.1/tr.2 case when we should use the bisimulation data supplied.  The insertion is an insertion into g, the glue dimension.  Currently we don't do anything here, however, because the only case when this could happen is for a glue type, and we deal with those specially by bootstrapping their fibrancy and insesrting it using the is_glue marker.  *)
+      (* This is the tr.1/tr.2 case when we should use the 1-1 correspondence data supplied.  The insertion is an insertion into g, the glue dimension.  Currently we don't do anything here, however, because the only case when this could happen is for a glue type, and we deal with those specially by bootstrapping their fibrancy and insesrting it using the is_glue marker.  *)
       | Right _ins -> None in
     let trr = PlusPbijmap.build glue Hott.dim { build = (fun p -> tr `Right trr p) } in
     let trl = PlusPbijmap.build glue Hott.dim { build = (fun p -> tr `Left trl p) } in
@@ -378,7 +369,7 @@ module Codata = struct
                          Modality.filter_id mode D.zero,
                          Struct { dim = glue; eta = Noeta; energy = Potential; fields = fib } ) )
           | Pos _ ->
-              (* The bisim .id case.  Again, this would be only for glue, so we ignore it. *)
+              (* The corecursive case for 1-1 correspondences.  Again, this would be only for glue, so we ignore it. *)
               None)
       | Right _ins ->
           (* Would also be only for glue. *)

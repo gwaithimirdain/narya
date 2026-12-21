@@ -44,6 +44,50 @@ let get name =
   | Some const -> const
   | None -> fatal (Anomaly (String.concat "." name ^ " not in scope"))
 
+(* glue, and the bootstrapped constants about it, abstract over zero-dimensional unmodal parameters (see Term.glue_scope).  We walk through such abstractions, recording their scope in a witness, to modify or extract the term inside them. *)
+type ('mode, 's) under_zero = {
+  under : 'a. ('mode, 'a) Term.zero_params -> ('mode, 'a, 's) Term.term -> ('mode, 'a, 's) Term.term;
+}
+
+let rec under_zero_params : type mode a s.
+    string ->
+    int ->
+    (mode, a) Term.zero_params ->
+    (mode, a, s) Term.term ->
+    (mode, s) under_zero ->
+    (mode, a, s) Term.term =
+ fun name n params tm f ->
+  if n = 0 then f.under params tm
+  else
+    match tm with
+    | Lam (x, d, m, body) -> (
+        match
+          (D.compare_zero (dim_variables x), Modality.compare_id (Modality.filter_modality m))
+        with
+        | Zero, Eq -> Lam (x, d, m, under_zero_params name (n - 1) (Zero_param params) body f)
+        | _ -> fatal (Anomaly (name ^ " has a parameter of wrong dimension or modality")))
+    | _ -> fatal (Anomaly (name ^ " has too few parameters"))
+
+type (_, _) zero_body =
+  | Zero_body : ('mode, 'a) Term.zero_params * ('mode, 'a, 's) Term.term -> ('mode, 's) zero_body
+
+let rec zero_params_body : type mode a s.
+    string -> int -> (mode, a) Term.zero_params -> (mode, a, s) Term.term -> (mode, s) zero_body =
+ fun name n params tm ->
+  if n = 0 then Zero_body (params, tm)
+  else
+    match tm with
+    | Lam (x, _, m, body) -> (
+        match
+          (D.compare_zero (dim_variables x), Modality.compare_id (Modality.filter_modality m))
+        with
+        | Zero, Eq -> zero_params_body name (n - 1) (Zero_param params) body
+        | _ -> fatal (Anomaly (name ^ " has a parameter of wrong dimension or modality")))
+    | _ -> fatal (Anomaly (name ^ " has too few parameters"))
+
+(* The number of parameters of glue (see Term.glue_scope). *)
+let glue_arity = 11
+
 (* MODALTODO: We need to do all of this separately for each mode, and in the case of pi-types separately for each modality.  At present, choosing the trivial mode theory here means that we at least get correct fibrancy behavior for any unimodal theory and non-modal pi-types. *)
 
 let () =
@@ -53,7 +97,7 @@ let () =
   Top.run_top ~interactive:false @@ fun () ->
   (* *)
 
-  (* Load the visible bootstrap file, which defines isBisim and glue. *)
+  (* Load the visible bootstrap file, which defines glue. *)
   Check.gel_ok := true;
   bootstrap "visible bootstrap" visible;
   Check.gel_ok := false;
@@ -61,58 +105,30 @@ let () =
 
   (* Mark glue as being glue. *)
   (match Global.find_const glue with
-  | Definition
-      {
-        tm =
-          `Defined
-            (Lam
-               ( a,
-                 ad,
-                 am,
-                 Lam (b, bd, bm, Lam (r, rd, rm, Lam (re, red, rem, Canonical (Codata c)))) ));
-        mode;
-        _;
-      } -> (
-      match
-        ( D.compare_zero (dim_variables a),
-          D.compare_zero (dim_variables b),
-          D.compare_zero (dim_variables r),
-          D.compare_zero (dim_variables re),
-          Modality.compare_id (Modality.filter_modality am),
-          Modality.compare_id (Modality.filter_modality bm),
-          Modality.compare_id (Modality.filter_modality rm),
-          Modality.compare_id (Modality.filter_modality rem),
-          D.compare c.dim Hott.dim,
-          c.eta )
-      with
-      | Zero, Zero, Zero, Zero, Eq, Eq, Eq, Eq, Eq, Eta ->
-          let glue_def =
-            Term.Lam
-              ( a,
-                ad,
-                am,
-                Lam
-                  ( b,
-                    bd,
-                    bm,
-                    Lam
-                      ( r,
-                        rd,
-                        rm,
-                        Lam (re, red, rem, Canonical (Codata { c with is_glue = Some Glue })) ) ) )
-          in
-          Global.set glue mode glue_def
-      | _ -> fatal (Anomaly "glue has wrong dimension or modality"))
+  | Definition (type mode) ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
+      let mark : type a.
+          (mode, a) Term.zero_params ->
+          (mode, a, potential) Term.term ->
+          (mode, a, potential) Term.term =
+       fun params body ->
+        match (Term.compare_zero_params params Term.glue_params, body) with
+        | Eq, Canonical (Codata c) -> (
+            match (D.compare c.dim Hott.dim, c.eta) with
+            | Eq, Eta -> Canonical (Codata { c with is_glue = Some Glue })
+            | _ -> fatal (Anomaly "glue has wrong dimension"))
+        | _ -> fatal (Anomaly "glue has wrong shape") in
+      Global.set glue mode (under_zero_params "glue" glue_arity Zero_params tm { under = mark })
   | _ -> fatal (Anomaly "glue undefined"));
 
   (* Load the hidden isfibrant bootstrap file *)
   let isfibrant_file = File.isfibrant_bootstrap in
-  ( Origin.with_file ~holes_allowed:false isfibrant_file @@ fun () ->
+  let isfibrant_export =
+    Origin.with_file ~holes_allowed:false isfibrant_file @@ fun () ->
     bootstrap "isfibrant bootstrap" isfibrant;
 
     (* Use this to compute the types of fibrancy fields. *)
     let isfibrant = get [ "isFibrant" ] in
-    match Global.find_const isfibrant with
+    (match Global.find_const isfibrant with
     | Definition
         {
           tm =
@@ -144,11 +160,15 @@ let () =
                    fields)
                 !Fibrancy.fields
         | _ -> fatal (Anomaly "isFibrant has wrong dimension or modality"))
-    | _ -> fatal (Anomaly "isFibrant has wrong shape") );
+    | _ -> fatal (Anomaly "isFibrant has wrong shape"));
+    (* The fibrancy bootstrap file uses this isFibrant. *)
+    Parser.Scope.get_export () in
 
   (* Load the hidden bootstrap file.  This requires that types already *have* fibrancy fields, so it has to be a separate file from hott-isfibrant. *)
+  Dim.Dir.end_bootstrap ();
   let fibrancy_file = File.fibrancy_bootstrap in
   ( Origin.with_file ~holes_allowed:false fibrancy_file @@ fun () ->
+    Parser.Scope.import_subtree ([], isfibrant_export);
     bootstrap "fibrancy bootstrap" fibrancy;
 
     let eq_trr = get [ "eq"; "trr" ] in
@@ -547,76 +567,53 @@ let () =
                                  ) ) ) ) ) ))
     | _ -> fatal (Anomaly "id_pi_rtr undefined"));
 
-    (* As with id_pi_rtr, so with glue_rtr *)
+    (* As with id_pi_rtr, so with glue_rtr, whose parameters are those of glue and then a and b. *)
     (match Global.find_const glue_rtr with
-    | Definition
-        {
-          tm =
-            `Defined
-              (Lam
-                 ( aa,
-                   aad,
-                   aam,
-                   Lam
-                     ( bb,
-                       bbd,
-                       bbm,
-                       Lam
-                         ( rr,
-                           rrd,
-                           rrm,
-                           Lam (re, red, rem, Lam (a, ad, am, Lam (b, bd, bm, Struct s))) ) ) ));
-          mode;
-          _;
-        } ->
-        let fields =
-          Bwd.map
-            Term.StructfieldAbwd.(
-              function
-              | Entry
-                  ( fld,
-                    Lower
-                      ( adj,
-                        plst,
-                        Lam (r, rd, rm, Struct { dim; fields; eta = Eta; energy = Potential }),
-                        l ) ) ->
-                  let fields =
-                    Bwd.map
-                      Term.StructfieldAbwd.(
-                        function
-                        | Entry (stfld, Lower (stadj, stplst, Realize y, stl)) ->
-                            Entry (stfld, Lower (stadj, stplst, y, stl))
-                        | _ -> fatal (Anomaly "glue_rtr has wrong shape"))
-                      fields in
-                  Entry
-                    ( fld,
-                      Lower
-                        ( adj,
-                          plst,
-                          Lam
-                            ( r,
-                              rd,
-                              rm,
-                              Realize (Struct { dim; fields; eta = Eta; energy = Kinetic }) ),
-                          l ) )
-              | x -> x)
-            s.fields in
+    | Definition (type mode) ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
+        let realize : type a.
+            (mode, a) Term.zero_params ->
+            (mode, a, potential) Term.term ->
+            (mode, a, potential) Term.term =
+         fun _ body ->
+          match body with
+          | Struct s ->
+              let fields =
+                Bwd.map
+                  Term.StructfieldAbwd.(
+                    function
+                    | Entry
+                        ( fld,
+                          Lower
+                            ( adj,
+                              plst,
+                              Lam (r, rd, rm, Struct { dim; fields; eta = Eta; energy = Potential }),
+                              l ) ) ->
+                        let fields =
+                          Bwd.map
+                            Term.StructfieldAbwd.(
+                              function
+                              | Entry (stfld, Lower (stadj, stplst, Realize y, stl)) ->
+                                  Entry (stfld, Lower (stadj, stplst, y, stl))
+                              | _ -> fatal (Anomaly "glue_rtr has wrong shape"))
+                            fields in
+                        Entry
+                          ( fld,
+                            Lower
+                              ( adj,
+                                plst,
+                                Lam
+                                  ( r,
+                                    rd,
+                                    rm,
+                                    Realize (Struct { dim; fields; eta = Eta; energy = Kinetic }) ),
+                                l ) )
+                    | x -> x)
+                  s.fields in
+              Struct { s with fields }
+          | _ -> fatal (Anomaly "glue_rtr has wrong shape") in
         Global.set glue_rtr mode
-          (Lam
-             ( aa,
-               aad,
-               aam,
-               Lam
-                 ( bb,
-                   bbd,
-                   bbm,
-                   Lam
-                     ( rr,
-                       rrd,
-                       rrm,
-                       Lam (re, red, rem, Lam (a, ad, am, Lam (b, bd, bm, Struct { s with fields })))
-                     ) ) ))
-    | _ -> fatal (Anomaly "glue_rtr_rtr undefined"));
+          (under_zero_params "glue_rtr" (glue_arity + 2) Zero_params tm { under = realize })
+    | _ -> fatal (Anomaly "glue_rtr undefined"));
 
     (* Now we pull out the fields from the definition of fib_pi to insert them in Fibrancy.pi. *)
     (match Global.find_const fib_pi with
@@ -670,42 +667,15 @@ let () =
 
     (* And similarly for Fibrancy.glue. *)
     match Global.find_const fib_glue with
-    | Definition
-        {
-          tm =
-            `Defined
-              (Lam
-                 ( a,
-                   _,
-                   am,
-                   Lam
-                     ( b,
-                       _,
-                       bm,
-                       Lam
-                         ( r,
-                           _,
-                           rm,
-                           Lam (re, _, rem, Struct { dim; fields; eta = Noeta; energy = Potential })
-                         ) ) ));
-          mode;
-          _;
-        } -> (
-        match
-          ( D.compare_zero (dim_variables a),
-            D.compare_zero (dim_variables b),
-            D.compare_zero (dim_variables r),
-            D.compare_zero (dim_variables re),
-            Modality.compare_id (Modality.filter_modality am),
-            Modality.compare_id (Modality.filter_modality bm),
-            Modality.compare_id (Modality.filter_modality rm),
-            Modality.compare_id (Modality.filter_modality rem),
-            D.compare dim Hott.dim )
-        with
-        | Zero, Zero, Zero, Zero, Eq, Eq, Eq, Eq, Eq ->
-            Fibrancy.glue := Fibrancy.GlueValuesMap.add mode fields !Fibrancy.glue
-        | _ -> fatal (Anomaly "fib_glue has wrong dimension"))
-    | _ -> fatal (Anomaly "fib_glue has wrong shape") );
+    | Definition { tm = `Defined tm; mode; _ } -> (
+        let (Zero_body (params, body)) = zero_params_body "fib_glue" glue_arity Zero_params tm in
+        match (Term.compare_zero_params params Term.glue_params, body) with
+        | Eq, Struct { dim; fields; eta = Noeta; energy = Potential } -> (
+            match D.compare dim Hott.dim with
+            | Eq -> Fibrancy.glue := Fibrancy.GlueValuesMap.add mode fields !Fibrancy.glue
+            | Neq -> fatal (Anomaly "fib_glue has wrong dimension"))
+        | _ -> fatal (Anomaly "fib_glue has wrong shape"))
+    | _ -> fatal (Anomaly "fib_glue undefined") );
 
   let ofile =
     if Array.length Sys.argv <> 2 then (

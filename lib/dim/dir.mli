@@ -35,6 +35,7 @@ type data = { letter : char; names : string list; internal : bool; discrete : bo
 
 val bootstrapping : bool ref
 val set : hott:[ `Off | `Bootstrap | `On ] -> (data * int) list -> unit
+val end_bootstrap : unit -> unit
 val hott_on : unit -> bool
 val letter : 'g t -> char
 val names : 'g t -> string list

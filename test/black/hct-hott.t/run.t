@@ -532,31 +532,22 @@
    ￮ constant iscontr_idto defined
   
    ￫ info[I0000]
+   ￮ constant iscontr_eqv defined
+  
+   ￫ info[I0000]
    ￮ constant is11 defined
   
    ￫ info[I0000]
    ￮ constant is11_Id defined
   
    ￫ info[I0000]
-   ￮ constant isBisim𝕗 defined
-  
-   ￫ info[I0000]
-   ￮ constant bisim_of_11 defined
-  
-   ￫ info[I0000]
-   ￮ constant isbisim_eqv defined
-  
-   ￫ info[I0000]
-   ￮ constant bisim_of_Id defined
+   ￮ constant is11_eqv defined
   
    ￫ info[I0004]
    ￮ file loaded: $TESTCASE_ROOT/homotopy.ny (source)
   
    ￫ info[I0000]
    ￮ constant pre_univalence defined
-  
-   ￫ info[I0000]
-   ￮ constant univalence_bisim defined
   
    ￫ info[I0000]
    ￮ constant univalence_11 defined
@@ -578,50 +569,6 @@
   
    ￫ info[I0000]
    ￮ constant univalence_is_right_definitional defined
-  
-
-  $ narya -v univalence_ee.ny
-   ￫ info[I0100]
-   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
-  
-   ￫ info[I0004]
-   ￮ file loaded: $TESTCASE_ROOT/isfibrant.ny (compiled)
-  
-   ￫ info[I0004]
-   ￮ file loaded: $TESTCASE_ROOT/bookhott.ny (compiled)
-  
-   ￫ info[I0004]
-   ￮ file loaded: $TESTCASE_ROOT/hott_bookhott.ny (compiled)
-  
-   ￫ info[I0004]
-   ￮ file loaded: $TESTCASE_ROOT/fibrant_types.ny (compiled)
-  
-   ￫ info[I0004]
-   ￮ file loaded: $TESTCASE_ROOT/homotopy.ny (compiled)
-  
-   ￫ info[I0004]
-   ￮ file loaded: $TESTCASE_ROOT/univalence.ny (compiled)
-  
-   ￫ info[I0000]
-   ￮ constant isBisim_ee defined
-  
-   ￫ info[I0000]
-   ￮ constant isbisim_ee_eqv defined
-  
-   ￫ info[I0000]
-   ￮ constant pre_univalence_ee defined
-  
-   ￫ info[I0000]
-   ￮ constant Gel_ee defined
-  
-   ￫ info[I0000]
-   ￮ constant Gel_ee_iso defined
-  
-   ￫ info[I0000]
-   ￮ constant 𝕗Gel_ee defined
-  
-   ￫ info[I0000]
-   ￮ constant univalence_ee defined
   
 
   $ narya 2dpitr.ny
