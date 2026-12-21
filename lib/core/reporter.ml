@@ -1348,9 +1348,7 @@ module Code = struct
                 "invalid self variable type for field %s:@ unequal %s:@;<1 2>%a@ does not equal@;<1 2>%a"
                 (Field.to_string f) str pp_printed (print p1) pp_printed (print p2))
       | Higher_field_in_hott_direction f ->
-          textf
-            "higher field %s.%s involves direction %c of higher observational type theory:@ higher fields are only allowed in directions of parametricity"
-            (Field.to_string f)
+          textf "higher field %s.%s may not involve the HOTT direction %c" (Field.to_string f)
             (string_of_dim (Field.dim f))
             (Dir.letter Dir.hott)
       | Missing_constructor_type c ->

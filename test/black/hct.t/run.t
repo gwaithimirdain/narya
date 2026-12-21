@@ -582,8 +582,7 @@ Higher fields are only allowed in directions of parametricity, not in the direct
    ￫ error[E1509]
    ￭ $TESTCASE_ROOT/hott.ny
    2 | def Flag : Type ≔ codata [ x .tag.e : Bit ]
-     ^ higher field tag.e involves direction e of higher observational type theory:
-       higher fields are only allowed in directions of parametricity
+     ^ higher field tag.e may not involve the HOTT direction e
   
   [1]
 
@@ -593,13 +592,11 @@ The same goes for a higher field whose dimension only partly involves that direc
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def Flag : Type ≔ codata [ x .tag.pe : Bit | x .tag2.ep : Bit | x .ok.p : Bit ]
-     ^ higher field tag.pe involves direction e of higher observational type theory:
-       higher fields are only allowed in directions of parametricity
+     ^ higher field tag.pe may not involve the HOTT direction e
   
    ￫ error[E1509]
    ￭ command-line exec string
    1 | def Flag : Type ≔ codata [ x .tag.pe : Bit | x .tag2.ep : Bit | x .ok.p : Bit ]
-     ^ higher field tag2.ep involves direction e of higher observational type theory:
-       higher fields are only allowed in directions of parametricity
+     ^ higher field tag2.ep may not involve the HOTT direction e
   
   [1]

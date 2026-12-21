@@ -12,9 +12,7 @@ These are not implemented yet.
 Higher coinductive types
 ------------------------
 
-By a "higher coinductive type" we mean a codatatype in which the *input* of a method is a higher-dimensional version of itself, dually to how a "higher inductive type" has constructors whose *output* is a higher-dimensional version of itself.
-
-Higher fields are only allowed in directions of :ref:`Parametricity`, not in the direction ``e`` of :ref:`Higher Observational Type Theory`, or in mixed dimensions involving it.  This is because there is no consistent way to define the fibrancy (transport and lifting) of a higher coinductive type in the direction of HOTT: lifting along a square in such a type would produce an element relating two unrelated values of the higher field, which can be used to identify distinct elements of a type such as ``Bool`` and hence prove a contradiction.  Thus, in this section we assume ``option parametric p (rel, Br) ≔ 2``.
+By a "higher coinductive type" we mean a codatatype in which the *input* of a method is a higher-dimensional version of itself, dually to how a "higher inductive type" has constructors whose *output* is a higher-dimensional version of itself.  These higher dimensions can only be in directions of :ref:`Parametricity`, not in the direction ``e`` of :ref:`Higher Observational Type Theory` or in mixed dimensions involving it, because it is impossible to consistently define the transport and lifting of a higher coinductive type in the direction of HOTT.  Thus, in this section we assume ``option parametric p (rel, Br) ≔ 2``.
 
 The simplest example of a higher coinductive type is the "amazing right adjoint" of the bridge type.  Applied to a concrete type like ``ℕ``, this has the Narya syntax:
 
