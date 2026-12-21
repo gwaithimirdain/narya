@@ -509,13 +509,13 @@ These mode theories are very simple, intended mainly for testing features.  They
    | ``BType``,
    | ``CType``", "| ``○ : AType → BType``,
    | ``▱ : BType → CType``", "--"
-   "``transformation``", "| ``DomMode``,
-   | ``CodMode``", "| ``○ : DomMode → CodMode``,
-   | ``▱ : DomMode → CodMode``", "| ``α : ○ ⇒ ▱``"
-   "``composable transformations``", "| ``DomMode``,
-   | ``CodMode``", "| ``○ : DomMode → CodMode``,
-   | ``▱ : DomMode → CodMode``,
-   | ``▹ : DomMode → CodMode``", "| ``α : ○ ⇒ ▱``,
+   "``transformation``", "| ``DomType``,
+   | ``CodType``", "| ``○ : DomType → CodType``,
+   | ``▱ : DomType → CodType``", "| ``α : ○ ⇒ ▱``"
+   "``composable transformations``", "| ``DomType``,
+   | ``CodType``", "| ``○ : DomType → CodType``,
+   | ``▱ : DomType → CodType``,
+   | ``▹ : DomType → CodType``", "| ``α : ○ ⇒ ▱``,
    | ``β : ▱ ⇒ ▹``,
    | ``βα : ○ ⇒ ▹``"
    "``interchange``", "| ``AType``,

@@ -1,14 +1,14 @@
-(* A mode theory with two modes DomMode and CodMode and two modality generators ○ : DomMode → CodMode and ▱ : DomMode → CodMode, with a single nonidentity 2-cell alpha : ○ ⇒ ▱ (and no others).  The theory is locally posetal (any two parallel 2-cells are equal).  Since there is no modality from CodMode back to DomMode, the only modalities are the two identities, ○, and ▱: there are no nontrivial composites to normalize. *)
+(* A mode theory with two modes DomType and CodType and two modality generators ○ : DomType → CodType and ▱ : DomType → CodType, with a single nonidentity 2-cell alpha : ○ ⇒ ▱ (and no others).  The theory is locally posetal (any two parallel 2-cells are equal).  Since there is no modality from CodType back to DomType, the only modalities are the two identities, ○, and ▱: there are no nontrivial composites to normalize. *)
 
 open Dim
 
 module DomGen = struct
-  let name = "DomMode"
+  let name = "DomType"
   let nonparametric = D.Wrap D.zero
 end
 
 module CodGen = struct
-  let name = "CodMode"
+  let name = "CodType"
   let nonparametric = D.Wrap D.zero
 end
 

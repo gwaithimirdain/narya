@@ -43,34 +43,46 @@ The final change in HOTT mode is that gel types are replaced by glue types.  Spe
 
 .. code-block:: none
 
-   glue : (A B : Type) (R : A → B → Type) (Rb : isBisim A B R) → Id Type A B
+   glue : (A B : Type) (R : A → B → Type)
+     (trr : A → B) (liftr : (a : A) → R a (trr a))
+     (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+     (uliftr : (a : A) (b : B) (r : R a b) → Id (R a) (utrr a b r) r (liftr a))
+     (trl : B → A) (liftl : (b : B) → R (trl b) b)
+     (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+     (uliftl : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
+     → Id Type A B
 
-That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as a higher-dimensional record type, but it also requires the given correspondence ``R`` to be a *bisimulation* of types.  Here ``isBisim`` is another built-in constant, but its definition could have been given by a user:
-
-.. code-block:: none
-
-   def isBisim (A B : Type) (R : A → B → Type) : Type ≔ codata [
-   | x .trr : A → B
-   | x .liftr : (a : A) → R a (x .trr a)
-   | x .trl : B → A
-   | x .liftl : (b : B) → R (x .trl b) b
-   | x .ide.e
-     : (a0 : A.0) (b0 : B.0) (r0 : R.0 a0 b0) (a1 : A.1) (b1 : B.1) (r1 : R.1 a1 b1)
-       → isBisim (A.2 a0 a1) (B.2 b0 b1) (a2 b2 ↦ R.2 a0 a1 a2 b0 b1 b2 r0 r1) ]
-
-Note that it has four ordinary fields that are non-recursive, and one higher field that is recursive.  It is possible to prove that any equivalence gives rise to a bisimulation, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The fields of ``isBisim`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational; the corecursive higher field ``ide`` is used to deal with higher degeneracies of ``glue``.
-
-In a theory with added :ref:`directions of parametricity <Several directions of parametricity>`, ``isBisim`` has one more corecursive higher field for each of them, saying that the instantiations of ``R`` in that direction are again bisimulations.  For instance, with a binary direction ``p`` whose reflexivity is named ``rel`` and ``Br``, there is a field
+That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as a higher-dimensional record type, but it also requires the given correspondence ``R`` to be *1-1*: for each ``a : A`` the type of pairs ``(b, r)`` with ``r : R a b`` must be contractible, and likewise for each ``b : B``.  The eight arguments after ``R`` are the components of this, written out as ordinary functions: ``(trr a, liftr a)`` is the center of contraction of the pairs over ``a``, and ``utrr`` and ``uliftr`` contract any other pair ``(b, r)`` onto it; and dually for ``trl``, ``liftl``, ``utrl`` and ``uliftl``.  If we define
 
 .. code-block:: none
 
-   | x .idp.p
-     : (a0 : A.0) (b0 : B.0) (r0 : R.0 a0 b0) (a1 : A.1) (b1 : B.1) (r1 : R.1 a1 b1)
-       → isBisim (A.2 a0 a1) (B.2 b0 b1) (a2 b2 ↦ R.2 a2 b2 r0 r1)
+   def Σ (A : Type) (B : A → Type) : Type ≔ sig ( fst : A, snd : B fst )
 
-where now ``A.2 : Br Type A.0 A.1``, and so on.  The field for a direction is named ``id`` followed by its letter, so that no two of them share a name.  Thus the type of ``glue``, and the proofs that something is a bisimulation, depend on the directions present.
+   def isContr (A : Type) : Type ≔ sig (
+     center : A,
+     contract : (a : A) → Id A a center )
 
-The syntax of ``glue`` and ``isBisim`` is provisional and may change in the future.  Since they belong to the type theory, these names can't be redefined, although they can still be used as the names of fields, constructors, and local variables.
+   def is11 (A B : Type) (R : A → B → Type) : Type ≔ sig (
+     contrr : (a : A) → isContr (Σ B (b ↦ R a b)),
+     contrl : (b : B) → isContr (Σ A (a ↦ R a b)) )
+
+then a 1-1 correspondence can be glued as follows:
+
+.. code-block:: none
+
+   def glue11 (A B : Type) (R : A → B → Type) (re : is11 A B R) : Id Type A B
+     ≔ glue A B R (a ↦ re .contrr a .center .fst) (a ↦ re .contrr a .center .snd)
+         (a b r ↦ re .contrr a .contract (b, r) .fst)
+         (a b r ↦ re .contrr a .contract (b, r) .snd)
+         (b ↦ re .contrl b .center .fst) (b ↦ re .contrl b .center .snd)
+         (a b r ↦ re .contrl b .contract (a, r) .fst)
+         (a b r ↦ re .contrl b .contract (a, r) .snd)
+
+It is possible to prove that any equivalence gives rise to a 1-1 correspondence, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The arguments of ``glue`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational: for instance, ``glue A B R trr ⋯ .trr a`` computes to ``trr a``.  In higher dimensions, the operations on ``glue`` use the fact that a 1-1 correspondence induces 1-1 correspondences on identity types, which is where the uniqueness arguments ``utrr``, ``uliftr``, ``utrl`` and ``uliftl`` come in.
+
+Since ``glue`` asks only for functions, rather than an inhabitant of some special type, its type doesn't depend on the directions of parametricity that are present (see :ref:`Several directions of parametricity`).
+
+The syntax of ``glue`` is provisional and may change in the future.  Since it belongs to the type theory, the name ``glue`` can't be redefined, although it can still be used as the name of a field, constructor, or local variable.
 
 
 Equational reasoning

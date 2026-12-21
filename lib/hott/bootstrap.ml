@@ -118,7 +118,7 @@ let rec zero_params_body : type mode a s.
     | _ -> fatal (Anomaly (name ^ " has too few parameters"))
 
 (* The number of parameters of glue (see Term.glue_scope). *)
-let glue_arity = 4
+let glue_arity = 11
 
 (* MODALTODO: We need to do all of this separately for each mode, and in the case of pi-types separately for each modality.  At present, we only bootstrap the fibrancy of the ambient mode and non-modal pi-types. *)
 
@@ -205,6 +205,7 @@ let run (options : Options.t) (ofile : string) : unit =
     | _ -> fatal (Anomaly "isFibrant has wrong shape") );
 
   (* Load the hidden bootstrap file.  This requires that types already *have* fibrancy fields, so it has to be a separate file from hott-isfibrant. *)
+  Dim.Dir.end_bootstrap ();
   let fibrancy_file = File.fibrancy_bootstrap in
   ( Origin.with_file ~holes_allowed:false fibrancy_file @@ fun () ->
     bootstrap "fibrancy bootstrap" fibrancy;
