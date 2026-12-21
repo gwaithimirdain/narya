@@ -239,7 +239,7 @@ let rec repl terminal history buf =
         @@ fun () ->
           (* This fixes the type theory before parsing the command, if it depends on it. *)
           match Execute.parse_interactive str with
-          | _, Some cmd ->
+          | _, Some { value = cmd; _ } ->
               (* We ignore the hole data, which is only for ProofGeneral. *)
               let _ = Execute.execute_command cmd in
               Global.notify_holes ()
@@ -271,13 +271,38 @@ let interact () =
           let* () = LTerm_history.save history history_file in
           Lwt.fail exn)
 
-let print_error_locs (d : Reporter.Code.t Asai.Diagnostic.t) =
-  match d.explanation.loc with
-  | Some loc -> (
+(* Print the locations of some errors in a command entered in ProofGeneral, as byte offsets into its text [content], for ProofGeneral to highlight.  An error in a file that the command loaded is instead located on the whole command, whose range is [cmdloc] if it was successfully parsed, since offsets into that file mean nothing in the user's buffer.  This includes errors of an "import" that have no location at all, such as when the file (or one that it imports) doesn't exist.  Each location is printed only once, since many errors in a file can be located on the same command. *)
+let print_error_locs ~(content : string) ~(cmdloc : Asai.Range.t option) ~(is_import : bool)
+    (ds : Reporter.Code.t Asai.Diagnostic.t Bwd.t) =
+  let in_command loc =
+    let source =
       match Asai.Range.view loc with
-      | `Range (s, e) -> Format.printf "%d %d\n" s.offset e.offset
-      | `End_of_file p -> Format.printf "%d\n" p.offset)
-  | None -> ()
+      | `Range (s, _) -> s.source
+      | `End_of_file p -> p.source in
+    match source with
+    | `String { title = None; content = c } -> c = content
+    | _ -> false in
+  let print_loc printed loc =
+    let str =
+      match Asai.Range.view loc with
+      | `Range (s, e) -> Printf.sprintf "%d %d" s.offset e.offset
+      | `End_of_file p -> string_of_int p.offset in
+    if List.mem str printed then printed
+    else (
+      Format.printf "%s\n" str;
+      str :: printed) in
+  ignore
+    (Bwd.fold_left
+       (fun printed (d : Reporter.Code.t Asai.Diagnostic.t) ->
+         let loc =
+           match d.explanation.loc with
+           | Some loc when in_command loc -> Some loc
+           | Some _ -> cmdloc
+           | None -> if is_import then cmdloc else None in
+         (* Silent errors aren't displayed, so we don't report their locations either. *)
+         if Reporter.is_silent d then printed
+         else Option.fold ~none:printed ~some:(print_loc printed) loc)
+       [] ds)
 
 (* In ProofGeneral interaction mode, the prompt is delimited by formfeeds, and commands are ended by a formfeed on a line by itself.  This prevents any possibility of collision with other input or output.  This doesn't require initialization. *)
 let rec interact_pg () : unit =
@@ -296,6 +321,8 @@ let rec interact_pg () : unit =
     done;
     let cmd = Buffer.contents buf in
     let holes = ref Emp in
+    (* The range of the command, and whether it is an "import", once it has been parsed. *)
+    let cmdloc, is_import = (ref None, ref false) in
     Display.modify (fun s -> { s with holes = `With_number });
     Reporter.run
     (* ProofGeneral sets TERM=dumb, but in fact it can display ANSI colors, so we tell Asai to override TERM and use colors unconditionally. *)
@@ -308,16 +335,15 @@ let rec interact_pg () : unit =
         let d = Reporter.not_all_silent "proof general command" errs d in
         Reporter.display ~use_ansi:true ~output:stdout d;
         Format.printf "\x0C[errors]\x0C\n%!";
-        (* Silent errors aren't displayed, so we don't report their locations either. *)
-        Mbwd.miter
-          (fun [ d ] -> if not (Reporter.is_silent d) then print_error_locs d)
-          [ Snoc (errs, d) ])
+        print_error_locs ~content:cmd ~cmdloc:!cmdloc ~is_import:!is_import (Snoc (errs, d)))
       (fun () ->
         try
           (* This fixes the type theory before parsing the command, if it depends on it. *)
           match Execute.parse_interactive cmd with
           | _, None -> ()
-          | prews, Some cmd ->
+          | prews, Some { value = cmd; loc } ->
+              cmdloc := loc;
+              is_import := Parser.Command.is_import cmd;
               let offset, newholes = Execute.execute_command cmd in
               let offset = Option.value ~default:0 offset in
               Global.notify_holes ();

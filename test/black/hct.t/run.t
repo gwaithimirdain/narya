@@ -1,4 +1,7 @@
   $ narya -v sqrt.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -48,25 +51,25 @@
    ￮ axiom s22 assumed
   
   s22 .root.1
-    : Id A (s20 .root) (s21 .root)
+    : Br A (s20 .root) (s21 .root)
   
   sym s22 .root.1
-    : Id A (s02 .root) (s12 .root)
+    : Br A (s02 .root) (s12 .root)
   
-  refl s2 .root.1
-    : Id A (s2 .root) (s2 .root)
+  rel s2 .root.1
+    : Br A (s2 .root) (s2 .root)
   
-  s2⁽ᵉ¹⁾ .root.1
-    : Id A (refl s0 .root) (refl s1 .root)
+  s2⁽ᵖ¹⁾ .root.1
+    : Br A (rel s0 .root) (rel s1 .root)
   
-  refl s2 .root.1
-    : Id A (s2 .root) (s2 .root)
+  rel s2 .root.1
+    : Br A (s2 .root) (s2 .root)
   
-  s0⁽ᵉᵉ⁾ .root.1
-    : Id A (refl s0 .root) (refl s0 .root)
+  s0⁽ᵖᵖ⁾ .root.1
+    : Br A (rel s0 .root) (rel s0 .root)
   
-  s0⁽ᵉᵉ⁾ .root.1
-    : Id A (refl s0 .root) (refl s0 .root)
+  s0⁽ᵖᵖ⁾ .root.1
+    : Br A (rel s0 .root) (rel s0 .root)
   
    ￫ info[I0001]
    ￮ axiom B assumed
@@ -116,11 +119,11 @@
    ￫ info[I0001]
    ￮ axiom t22 assumed
   
-  ap f t20 t21 (sym t22)
-    : Id A (f t00 t01 t02) (f t10 t11 t12)
+  rel f t20 t21 (sym t22)
+    : Br A (f t00 t01 t02) (f t10 t11 t12)
   
-  ap f t02 t12 t22
-    : Id A (f t00 t10 t20) (f t01 t11 t21)
+  rel f t02 t12 t22
+    : Br A (f t00 t10 t20) (f t01 t11 t21)
   
    ￫ info[I0001]
    ￮ axiom a assumed
@@ -131,11 +134,11 @@
   a
     : A
   
-  refl a
-    : Id A a a
+  rel a
+    : Br A a a
   
-  refl a
-    : Id A a a
+  rel a
+    : Br A a a
   
    ￫ info[I0000]
    ￮ constant s2' defined
@@ -143,11 +146,11 @@
   a
     : A
   
-  ap f b2 b2 b2⁽ᵉ¹⁾
-    : Id A (f b0 b0 (refl b0)) (f b1 b1 (refl b1))
+  rel f b2 b2 b2⁽ᵖ¹⁾
+    : Br A (f b0 b0 (rel b0)) (f b1 b1 (rel b1))
   
-  refl a
-    : Id A a a
+  rel a
+    : Br A a a
   
    ￫ info[I0000]
    ￮ constant ID defined
@@ -174,7 +177,7 @@
     : A
   
   a2
-    : Id A a0 a1
+    : Br A a0 a1
   
    ￫ info[I0001]
    ￮ axiom u0 assumed
@@ -195,7 +198,7 @@
    ￮ hole ?0:
      
      ----------------------------------------------------------------------
-     ID⁽ᵉ⁾ (Id A) (refl u0 .root) (refl u1 .root)
+     ID⁽ᵖ⁾ (Br A) (rel u0 .root) (rel u1 .root)
   
    ￫ info[I3003]
    ￮ hole ?1:
@@ -231,10 +234,10 @@
    ￮ axiom u22 assumed
   
   u22 .root.1
-    : ID⁽ᵉ⁾ (Id A) (u20 .root) (u21 .root)
+    : ID⁽ᵖ⁾ (Br A) (u20 .root) (u21 .root)
   
   sym u22 .root.1
-    : ID⁽ᵉ⁾ (Id A) (u02 .root) (u12 .root)
+    : ID⁽ᵖ⁾ (Br A) (u02 .root) (u12 .root)
   
    ￫ info[I0000]
    ￮ constant u22' defined, containing 3 holes
@@ -243,20 +246,20 @@
    ￮ hole ?2:
      
      ----------------------------------------------------------------------
-     ID⁽ᵉᵉ⁾ A⁽ᵉᵉ⁾ (u02⁽ᵉ¹⁾ .root.1) (u12⁽ᵉ¹⁾ .root.1) (u20⁽ᵉ¹⁾ .root.1)
-       (u21⁽ᵉ¹⁾ .root.1)
+     ID⁽ᵖᵖ⁾ A⁽ᵖᵖ⁾ (u02⁽ᵖ¹⁾ .root.1) (u12⁽ᵖ¹⁾ .root.1) (u20⁽ᵖ¹⁾ .root.1)
+       (u21⁽ᵖ¹⁾ .root.1)
   
    ￫ info[I3003]
    ￮ hole ?3:
      
      ----------------------------------------------------------------------
-     ID⁽ᵉ⁾ (Id A) (u20 .root) (u21 .root)
+     ID⁽ᵖ⁾ (Br A) (u20 .root) (u21 .root)
   
    ￫ info[I3003]
    ￮ hole ?4:
      
      ----------------------------------------------------------------------
-     ID⁽ᵉ⁾ (Id A) (u02 .root) (u12 .root)
+     ID⁽ᵖ⁾ (Br A) (u02 .root) (u12 .root)
   
    ￫ error[E3002]
    ￮ file sqrt.ny contains open holes
@@ -264,6 +267,9 @@
   [1]
 
   $ narya -v 2dsqrt.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -352,22 +358,22 @@
    ￮ axiom s222 assumed
   
   s222 .rroot.12
-    : Id A (s220 .rroot.12) (s221 .rroot.12)
+    : Br A (s220 .rroot.12) (s221 .rroot.12)
   
   s222⁽¹³²⁾ .rroot.12
-    : Id A (s202 .rroot.12) (s212 .rroot.12)
+    : Br A (s202 .rroot.12) (s212 .rroot.12)
   
   s222⁽²³¹⁾ .rroot.12
-    : Id A (s022 .rroot.12) (s122 .rroot.12)
+    : Br A (s022 .rroot.12) (s122 .rroot.12)
   
   s222⁽²¹³⁾ .rroot.12
-    : Id A (sym s220 .rroot.12) (sym s221 .rroot.12)
+    : Br A (sym s220 .rroot.12) (sym s221 .rroot.12)
   
   s222⁽³²¹⁾ .rroot.12
-    : Id A (sym s022 .rroot.12) (sym s122 .rroot.12)
+    : Br A (sym s022 .rroot.12) (sym s122 .rroot.12)
   
   s222⁽³¹²⁾ .rroot.12
-    : Id A (sym s202 .rroot.12) (sym s212 .rroot.12)
+    : Br A (sym s202 .rroot.12) (sym s212 .rroot.12)
   
    ￫ info[I0000]
    ￮ constant ID2 defined
@@ -408,10 +414,10 @@
    ￫ info[I0000]
    ￮ constant ta defined
   
-  t⁽ᵉᵉ⁾ a22 .rroot.12
+  t⁽ᵖᵖ⁾ a22 .rroot.12
     : ID2 A
   
-  t⁽ᵉᵉ⁾ (sym a22) .rroot.12
+  t⁽ᵖᵖ⁾ (sym a22) .rroot.12
     : ID2 A
   
   a00
@@ -427,10 +433,10 @@
     : A
   
   a02
-    : Id A a00 a01
+    : Br A a00 a01
   
   a20
-    : Id A a00 a10
+    : Br A a00 a10
   
   a10
     : A
@@ -445,33 +451,33 @@
     : A
   
   a12
-    : Id A a10 a11
+    : Br A a10 a11
   
   a21
-    : Id A a01 a11
+    : Br A a01 a11
   
   a20
-    : Id A a00 a10
+    : Br A a00 a10
   
   a02
-    : Id A a00 a01
+    : Br A a00 a01
   
   a21
-    : Id A a01 a11
+    : Br A a01 a11
   
   a12
-    : Id A a10 a11
+    : Br A a10 a11
   
   a22
-    : A⁽ᵉᵉ⁾ a02 a12 a20 a21
+    : A⁽ᵖᵖ⁾ a02 a12 a20 a21
   
   sym a22
-    : A⁽ᵉᵉ⁾ a20 a21 a02 a12
+    : A⁽ᵖᵖ⁾ a20 a21 a02 a12
   
-  t⁽ᵉᵉ⁾ (sym a22) .rroot.12
+  t⁽ᵖᵖ⁾ (sym a22) .rroot.12
     : ID2 A
   
-  t⁽ᵉᵉ⁾ (sym a22) .rroot.12
+  t⁽ᵖᵖ⁾ (sym a22) .rroot.12
     : ID2 A
   
   a10
@@ -481,13 +487,16 @@
     : A
   
   a20
-    : Id A a00 a10
+    : Br A a00 a10
   
   a20
-    : Id A a00 a10
+    : Br A a00 a10
   
 
   $ narya -v sqrtsqrt.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -513,14 +522,18 @@
    ￮ constant gf defined
   
   $ cat >sqrterr.ny <<EOF
+  > option parametric p (rel, Br) ≔ 2
   > axiom A : Type
-  > def √A : Type ≔ codata [ x .root.e : A ]
+  > def √A : Type ≔ codata [ x .root.p : A ]
   > axiom B : Type
-  > axiom f (y0 y1 : B) (y2 : Id B y0 y1) : A
-  > def √f2 (b : B) : √A ≔ [ .root.e ↦ f b.0 b.1 b.2 | .root.ee ↦ f ]
+  > axiom f (y0 y1 : B) (y2 : Br B y0 y1) : A
+  > def √f2 (b : B) : √A ≔ [ .root.p ↦ f b.0 b.1 b.2 | .root.pp ↦ f ]
   > EOF
 
   $ narya -v sqrterr.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
    ￫ info[I0001]
    ￮ axiom A assumed
   
@@ -535,8 +548,8 @@
   
    ￫ error[E1403]
    ￭ $TESTCASE_ROOT/sqrterr.ny
-   5 | def √f2 (b : B) : √A ≔ [ .root.e ↦ f b.0 b.1 b.2 | .root.ee ↦ f ]
-     ^ method 'root.ee' in comatch doesn't occur in codata type
+   6 | def √f2 (b : B) : √A ≔ [ .root.p ↦ f b.0 b.1 b.2 | .root.pp ↦ f ]
+     ^ method 'root.pp' in comatch doesn't occur in codata type
   
   [1]
 
@@ -555,5 +568,35 @@
      ^ field x of record type
          A⁽ᵉ⁾ a b
        has intrinsic dimension 0 and used at dimension e, can't have suffix .1
+  
+  [1]
+
+Higher fields are only allowed in directions of parametricity, not in the direction of higher observational type theory, since a higher codatatype doesn't have a consistent fibrancy there.  Otherwise its fibrancy could relate an element to one with a different value of the field (issue #258).
+
+  $ cat >hott.ny <<EOF
+  > def Bit : Type ≔ data [ lo. | hi. ]
+  > def Flag : Type ≔ codata [ x .tag.e : Bit ]
+  > EOF
+
+  $ narya hott.ny
+   ￫ error[E1509]
+   ￭ $TESTCASE_ROOT/hott.ny
+   2 | def Flag : Type ≔ codata [ x .tag.e : Bit ]
+     ^ higher field tag.e may not involve the HOTT direction e
+  
+  [1]
+
+The same goes for a higher field whose dimension only partly involves that direction.
+
+  $ narya -e 'option parametric p ≔ 2' -e 'def Bit : Type ≔ data [ lo. | hi. ]' -e 'def Flag : Type ≔ codata [ x .tag.pe : Bit | x .tag2.ep : Bit | x .ok.p : Bit ]'
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def Flag : Type ≔ codata [ x .tag.pe : Bit | x .tag2.ep : Bit | x .ok.p : Bit ]
+     ^ higher field tag.pe may not involve the HOTT direction e
+  
+   ￫ error[E1509]
+   ￭ command-line exec string
+   1 | def Flag : Type ≔ codata [ x .tag.pe : Bit | x .tag2.ep : Bit | x .ok.p : Bit ]
+     ^ higher field tag2.ep may not involve the HOTT direction e
   
   [1]

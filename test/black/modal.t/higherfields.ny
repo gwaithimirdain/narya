@@ -1,4 +1,4 @@
-option modal ≔ spatial
+option parametric p (rel, Br) ≔ 2 and modal ≔ spatial
 
 axiom A : Type
 
@@ -7,7 +7,7 @@ axiom A : Type
 ` dimension 1 and is checked (like a lower modal field) in a context locked by
 ` the right adjoint ♯; ♭ is parametric, so it filters none of the field's
 ` intrinsic dimensions.
-def √♭A : Type ≔ codata [ (x :♭| _) .root.e : A ]
+def √♭A : Type ≔ codata [ (x :♭| _) .root.p : A ]
 
 ` A projection is written with the locking left adjoint ♭ as an ascription, and
 ` its type is keyed by the adjunction counit into the ambient context.
@@ -16,7 +16,7 @@ axiom s0 : √♭A
 
 axiom s1 : √♭A
 
-axiom s2 : Id √♭A s0 s1
+axiom s2 : Br √♭A s0 s1
 
 echo (s2 :♭| _) .root.1
 
@@ -34,15 +34,15 @@ axiom s10 : √♭A
 
 axiom s11 : √♭A
 
-axiom s02 : Id √♭A s00 s01
+axiom s02 : Br √♭A s00 s01
 
-axiom s12 : Id √♭A s10 s11
+axiom s12 : Br √♭A s10 s11
 
-axiom s20 : Id √♭A s00 s10
+axiom s20 : Br √♭A s00 s10
 
-axiom s21 : Id √♭A s01 s11
+axiom s21 : Br √♭A s01 s11
 
-axiom s22 : √♭A⁽ᵉᵉ⁾ s02 s12 s20 s21
+axiom s22 : √♭A⁽ᵖᵖ⁾ s02 s12 s20 s21
 
 echo (s22 :♭| _) .root.1
 
@@ -54,21 +54,21 @@ echo (s22 :♭| _) .root.2
 
 axiom a : A
 
-def mk : √♭A ≔ [ .root.e ↦ a ]
+def mk : √♭A ≔ [ .root.p ↦ a ]
 
-` Projecting from its refl computes to the supplied component.
+` Projecting from its rel computes to the supplied component.
 
-echo (refl mk :♭| _) .root.1
+echo (rel mk :♭| _) .root.1
 
-def mk_computes : Id A ((refl mk :♭| _) .root.1) a ≔ refl a
+def mk_computes : Br A ((rel mk :♭| _) .root.1) a ≔ rel a
 
 ` A component may use a variable annotated by the right adjoint ♯, since it is
 ` checked behind a ♯-lock; being in the degenerated context, the variable
 ` appears as a cube, whence the face b.0.
 
-def mk2 (b :♯| A) : √♭A ≔ [ .root.e ↦ b.0 ]
+def mk2 (b :♯| A) : √♭A ≔ [ .root.p ↦ b.0 ]
 
-def mk2_computes : Id A ((refl (mk2 a) :♭| _) .root.1) a ≔ refl a
+def mk2_computes : Br A ((rel (mk2 a) :♭| _) .root.1) a ≔ rel a
 
 ` The type of a modal higher field is checked in a context that is degenerated
 ` by the field's intrinsic dimension, then locked by the right adjoint ♯, and
@@ -79,27 +79,27 @@ def N : Type ≔ data [ zero. | suc. (_ : N) ]
 
 def C : Type ≔ codata [
 | (x :♭| _) .fst : N
-| (y :♭| _) .root.e : Id N ((y.0 :♭| _) .fst) ((y.1 :♭| _) .fst)
+| (y :♭| _) .root.p : Br N ((y.0 :♭| _) .fst) ((y.1 :♭| _) .fst)
 ]
 
-def c : C ≔ [ .fst ↦ suc. zero. | .root.e ↦ refl (suc. zero.) ]
+def c : C ≔ [ .fst ↦ suc. zero. | .root.p ↦ rel (suc. zero.) ]
 
-def cfst : Id N ((c :♭| _) .fst) (suc. zero.) ≔ refl (suc. zero.)
+def cfst : Br N ((c :♭| _) .fst) (suc. zero.) ≔ rel (suc. zero.)
 
 ` And the self-dependent type computes correctly when projected from a
 ` variable, whose modal key matters (unlike that of a constant).
 
-def proot (z :♭| C) : Id N ((z :♭| _) .fst) ((z :♭| _) .fst) ≔ (refl z :♭| _) .root.1
+def proot (z :♭| C) : Br N ((z :♭| _) .fst) ((z :♭| _) .fst) ≔ (rel z :♭| _) .root.1
 
 ` A comatch for a higher-dimensional instance of a modal higher codatatype.  The
 ` boundary of the type of each component lives behind the lock by ♯, like the
 ` component itself.
 
-def √♭A_comatch (t0 t1 : √♭A) (t2 : Id √♭A t0 t1) : Id √♭A t0 t1 ≔ [
+def √♭A_comatch (t0 t1 : √♭A) (t2 : Br √♭A t0 t1) : Br √♭A t0 t1 ≔ [
 | .root.1 ↦ (t2 :♭| _) .root.1
-| .root.e ↦ (t2.2 :♭| _) .root.2]
+| .root.p ↦ (t2.2 :♭| _) .root.2]
 
-def C_comatch (c0 c1 : C) (c2 : Id C c0 c1) : Id C c0 c1 ≔ [
+def C_comatch (c0 c1 : C) (c2 : Br C c0 c1) : Br C c0 c1 ≔ [
 | .fst ↦ (c2 :♭| _) .fst
 | .root.1 ↦ (c2 :♭| _) .root.1
-| .root.e ↦ (c2.2 :♭| _) .root.2]
+| .root.p ↦ (c2.2 :♭| _) .root.2]

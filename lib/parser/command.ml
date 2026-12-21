@@ -1208,18 +1208,19 @@ module Parse = struct
   let has_consumed_end p = C.Lex_and_parse.has_consumed_end p
 end
 
-(* Parse a single command entered interactively.  See Parse.restart_parse for before_theory. *)
-let parse_single ?before_theory (content : string) : Whitespace.t list * Command.t option =
+(* Parse a single command entered interactively, returning it with its range.  See Parse.restart_parse for before_theory. *)
+let parse_single ?before_theory (content : string) :
+    Whitespace.t list * Command.t Asai.Range.located option =
   let src : source = `String { content; title = None } in
   let p, src = Parse.start_parse ~or_echo:true src in
   match Parse.final p with
   | Bof ws ->
       let p, src = Parse.restart_parse ~or_echo:true ?before_theory p src in
-      let cmd = Parse.final p in
+      let loc, cmd = Parse.final_located p in
       if cmd <> Eof then
         let p, _ = Parse.restart_parse ~or_echo:true ?before_theory p src in
         let eof = Parse.final p in
-        if eof = Eof then (ws, Some cmd) else Core.Reporter.fatal Too_many_commands
+        if eof = Eof then (ws, Some { value = cmd; loc }) else Core.Reporter.fatal Too_many_commands
       else (ws, None)
   | _ -> Core.Reporter.fatal (Anomaly "interactive parse doesn't start with Bof")
 
@@ -1265,6 +1266,10 @@ let precedes_theory : Command.t -> bool = function
 
 let is_option : Command.t -> bool = function
   | Option _ -> true
+  | _ -> false
+
+let is_import : Command.t -> bool = function
+  | Import _ -> true
   | _ -> false
 
 let condense : Command.t -> [ `Import | `Option | `None | `Bof ] = function

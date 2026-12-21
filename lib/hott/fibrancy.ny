@@ -1,11 +1,3 @@
-def isFibrant : Type → Type ≔ A ↦ codata [
-| x .trr.e : A.0 → A.1
-| x .liftr.e : (x₀ : A.0) → A.2 x₀ (x.2 .trr x₀)
-| x .trl.e : A.1 → A.0
-| x .liftl.e : (x₁ : A.1) → A.2 (x.2 .trl x₁) x₁
-| x .ide.e : (x₀ : A.0) (x₁ : A.1) → isFibrant (A.2 x₀ x₁)
-{` direction isfibrant `} ]
-
 {` We include the Martin-Lof equality so that everything will typecheck, although in practice it will turn out to always be rfl and thus reduce away. `}
 def eq : (A : Type) (a : A) → A → Type ≔ A a ↦ data [ rfl. : eq A a a ]
 
@@ -110,18 +102,6 @@ def fib_pi : (A : Type) (B : A → Type) → isFibrant ((x : A) → B x)
          f0 f1) (id_pi_rtr A.0 A.1 A.2 B.0 B.1 B.2 f0 f1)
 {` direction fib_pi `}]
 
-{` Bisimulations are used internally to compute the fibrancy of glue types.  But glue takes a 1-1 correspondence instead, which unlike a bisimulation doesn't depend on the directions of parametricity. `}
-def isBisim (A : Type) (B : Type) (R : A → B → Type) : Type ≔ codata [
-| x .trr : A → B
-| x .liftr : (a : A) → R a (x .trr a)
-| x .trl : B → A
-| x .liftl : (b : B) → R (x .trl b) b
-| x .ide.e
-  : (a0 : A.0) (b0 : B.0) (r0 : R.0 a0 b0) (a1 : A.1) (b1 : B.1)
-    (r1 : R.1 a1 b1)
-    → isBisim (A.2 a0 a1) (B.2 b0 b1) (a2 b2 ↦ R.2 a2 b2 r0 r1)
-{` direction isbisim `} ]
-
 def Σ (A : Type) (B : A → Type) : Type ≔ sig ( fst : A, snd : B fst )
 
 def isContr (A : Type) : Type ≔ sig (
@@ -196,21 +176,7 @@ def is11_Id (A0 A1 : Type) (A2 : Id Type A0 A1) (B0 B1 : Type)
 
 {` direction is11 `}
 
-{` Any 1-1 correspondence is a bisimulation, because 1-1 correspondences lift to identity types. `}
-def bisim_of_11 (A B : Type) (R : A → B → Type) (re : is11 A B R)
-  : isBisim A B R
-  ≔ [
-| .trr ↦ a ↦ re .contrr a .center .fst
-| .liftr ↦ a ↦ re .contrr a .center .snd
-| .trl ↦ b ↦ re .contrl b .center .fst
-| .liftl ↦ b ↦ re .contrl b .center .snd
-| .ide.e ↦ a0 b0 r0 a1 b1 r1 ↦
-    bisim_of_11 (A.2 a0 a1) (B.2 b0 b1) (a2 b2 ↦ (R.2 a2 b2 r0 r1))
-      (is11_Id A.0 A.1 A.2 B.0 B.1 B.2 R.0 re.0 R.1 re.1 R.2 re.2 a0 a1 b0
-         b1 r0 r1)
-{` direction bisim_of_11 `}]
-
-{` The 1-1 correspondence given by the arguments of glue, and the bisimulation it induces. `}
+{` The 1-1 correspondence given by the arguments of glue. `}
 def glue_is11 (A B : Type) (R : A → B → Type) (trr : A → B)
   (liftr : (a : A) → R a (trr a))
   (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
@@ -228,35 +194,15 @@ def glue_is11 (A B : Type) (R : A → B → Type) (trr : A → B)
     (trl b, liftl b),
     v ↦ (utrl (v .fst) b (v .snd), uliftl (v .fst) b (v .snd))))
 
-def glue_bisim (A B : Type) (R : A → B → Type) (trr : A → B)
-  (liftr : (a : A) → R a (trr a))
-  (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
-  (uliftr : (a : A) (b : B) (r : R a b) → Id (R a) (utrr a b r) r (liftr a))
-  (trl : B → A) (liftl : (b : B) → R (trl b) b)
-  (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
-  (uliftl
-  : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
-  : isBisim A B R
-  ≔ bisim_of_11 A B R (glue_is11 A B R trr liftr utrr uliftr trl liftl utrl uliftl)
-
-def isbisim_rtr
-  : (A B : Type) (R S : A → B → Type)
-    (e : (a : A) (b : B) → rtr (R a b) (S a b)) (Re : isBisim A B R)
-    → isBisim A B S
-  ≔ A B R S e Re ↦ [
-| .trr ↦ a ↦ Re .trr a
-| .liftr ↦ a ↦ e a (Re .trr a) .to (Re .liftr a)
-| .trl ↦ b ↦ Re .trl b
-| .liftl ↦ b ↦ e (Re .trl b) b .to (Re .liftl b)
-| .ide.e ↦ a0 b0 s0 a1 b1 s1 ↦
-    isbisim_rtr (A.2 a0 a1) (B.2 b0 b1)
-      (a2 b2 ↦ R.2 a2 b2 (e.0 a0 b0 .fro s0) (e.1 a1 b1 .fro s1))
-      (a2 b2 ↦ S.2 a2 b2 s0 s1)
-      (a2 b2 ↦
-       Id_rtr (R.0 a0 b0) (R.1 a1 b1) (R.2 a2 b2) (S.0 a0 b0) (S.1 a1 b1)
-         (S.2 a2 b2) (e.0 a0 b0) (e.1 a1 b1) (e.2 a2 b2) s0 s1)
-      (Re.2 .ide a0 b0 (e.0 a0 b0 .fro s0) a1 b1 (e.1 a1 b1 .fro s1))
-{` direction isbisim_rtr `}]
+{` We use this to compose the induced retraction on identities with the transposition of evidence. `}
+def rtr_comp (A B C : Type) (e : rtr A B) (d : rtr B C) : rtr A C ≔ (
+  to ≔ x ↦ d .to (e .to x),
+  fro ≔ z ↦ e .fro (d .fro z),
+  to_fro ≔ z ↦
+    let y ≔ d .fro z in
+    let x ≔ e .to (e .fro y) in
+    eq.trr C (c ↦ eq C (d .to x) c) (d .to y) z (d .to_fro z)
+      (eq.trr B (b ↦ eq C (d .to x) (d .to b)) x y (e .to_fro y) rfl.))
 
 def fib_any : (A : Type) → isFibrant A ≔ A ↦ [
 | .trr.e ↦ A.2 .trr
@@ -266,36 +212,57 @@ def fib_any : (A : Type) → isFibrant A ≔ A ↦ [
 | .ide.e ↦ x₀ x₁ ↦ fib_any (A.2 x₀ x₁)
 {` direction fib_any `}]
 
-def pre_univalence
-  : (A : Type) (B : Type) (G : Id Type A B)
-    (fibG : (a : A) (b : B) → isFibrant (G a b))
-    (Ge : isBisim A B (x y ↦ G x y))
-    → Id isFibrant G (fib_any A) (fib_any B)
-  ≔ A B G fibG Ge ↦ [
-| .trr.1 ↦ a ↦ Ge .trr a
-| .trl.1 ↦ b ↦ Ge .trl b
-| .liftr.1 ↦ a ↦ Ge .liftr a
-| .liftl.1 ↦ b ↦ Ge .liftl b
-| .ide.1 ↦ a b ↦ fibG a b
-| .trr.e ↦ {a0} {b0} r0 ↦ fibG.2 (A.2 .liftr a0) (B.2 .liftr b0) .trr r0
-| .trl.e ↦ {a1} {b1} r1 ↦ fibG.2 (A.2 .liftl a1) (B.2 .liftl b1) .trl r1
+{` We keep the 1-1 correspondence on R.  At each identity step, pull the endpoints back along e, apply is11_Id to R, and carry the retraction on evidence forward through identity and transposition.  The same retraction gives pointwise fibrancy from R, without asking G for the fibrancy we are constructing. `}
+def pre_univalence (A : Type) (B : Type) (G : Id Type A B)
+  (R : A → B → Type) (Re : is11 A B R)
+  (e : (a : A) (b : B) → rtr (R a b) (G a b))
+  : Id isFibrant G (fib_any A) (fib_any B)
+  ≔ [
+| .trr.1 ↦ a ↦ Re .contrr a .center .fst
+| .trl.1 ↦ b ↦ Re .contrl b .center .fst
+| .liftr.1 ↦ a ↦
+    e a (Re .contrr a .center .fst) .to (Re .contrr a .center .snd)
+| .liftl.1 ↦ b ↦
+    e (Re .contrl b .center .fst) b .to (Re .contrl b .center .snd)
+| .ide.1 ↦ a b ↦ fib_rtr (R a b) (G a b) (e a b)
+| .trr.e ↦ {a0} {b0} r0 ↦
+    refl fib_rtr (R.2 (A.2 .liftr a0) (B.2 .liftr b0))
+        (G.2 (A.2 .liftr a0) (B.2 .liftr b0))
+        (e.2 (A.2 .liftr a0) (B.2 .liftr b0))
+      .trr r0
+| .trl.e ↦ {a1} {b1} r1 ↦
+    refl fib_rtr (R.2 (A.2 .liftl a1) (B.2 .liftl b1))
+        (G.2 (A.2 .liftl a1) (B.2 .liftl b1))
+        (e.2 (A.2 .liftl a1) (B.2 .liftl b1))
+      .trl r1
 | .liftr.e ↦ {a0} {b0} r0 ↦
-    sym (fibG.2 (A.2 .liftr a0) (B.2 .liftr b0) .liftr r0)
+    sym
+      (refl fib_rtr (R.2 (A.2 .liftr a0) (B.2 .liftr b0))
+           (G.2 (A.2 .liftr a0) (B.2 .liftr b0))
+           (e.2 (A.2 .liftr a0) (B.2 .liftr b0))
+         .liftr r0)
 | .liftl.e ↦ {a1} {b1} r1 ↦
-    sym (fibG.2 (A.2 .liftl a1) (B.2 .liftl b1) .liftl r1)
+    sym
+      (refl fib_rtr (R.2 (A.2 .liftl a1) (B.2 .liftl b1))
+           (G.2 (A.2 .liftl a1) (B.2 .liftl b1))
+           (e.2 (A.2 .liftl a1) (B.2 .liftl b1))
+         .liftl r1)
 | .ide.e ↦ {a0} {b0} r0 {a1} {b1} r1 ↦
     pre_univalence (A.2 a0 a1) (B.2 b0 b1) (sym G.2 r0 r1)
+      (a2 b2 ↦ R.2 a2 b2 (e.0 a0 b0 .fro r0) (e.1 a1 b1 .fro r1))
+      (is11_Id A.0 A.1 A.2 B.0 B.1 B.2 R.0 Re.0 R.1 Re.1 R.2 Re.2
+         a0 a1 b0 b1 (e.0 a0 b0 .fro r0) (e.1 a1 b1 .fro r1))
       (a2 b2 ↦
-       fib_rtr (G.2 a2 b2 r0 r1) (sym G.2 r0 r1 a2 b2)
+       rtr_comp (R.2 a2 b2 (e.0 a0 b0 .fro r0) (e.1 a1 b1 .fro r1))
+         (G.2 a2 b2 r0 r1) (sym G.2 r0 r1 a2 b2)
+         (Id_rtr (R.0 a0 b0) (R.1 a1 b1) (R.2 a2 b2) (G.0 a0 b0)
+            (G.1 a1 b1) (G.2 a2 b2) (e.0 a0 b0) (e.1 a1 b1) (e.2 a2 b2)
+            r0 r1)
          (x ↦ sym x, x ↦ sym x, _ ↦ rfl.))
-      (isbisim_rtr (A.2 a0 a1) (B.2 b0 b1) (a2 b2 ↦ G.2 a2 b2 r0 r1)
-         (a2 b2 ↦ sym G.2 r0 r1 a2 b2)
-         (a2 b2 ↦ (x ↦ sym x, x ↦ sym x, _ ↦ rfl.))
-         (Ge.2 .ide a0 b0 r0 a1 b1 r1))
 {` direction pre_univalence `}]
 
 def glue_rtr
-  : (A B : Type) (R : A → B → Type) (trr : A → B)
+  (A B : Type) (R : A → B → Type) (trr : A → B)
   (liftr : (a : A) → R a (trr a))
   (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
   (uliftr : (a : A) (b : B) (r : R a b) → Id (R a) (utrr a b r) r (liftr a))
@@ -303,13 +270,12 @@ def glue_rtr
   (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
   (uliftl
   : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b)) (a : A) (b : B)
-    → rtr (R a b) (glue A B R trr liftr utrr uliftr trl liftl utrl uliftl a b)
-  ≔ A B R trr liftr utrr uliftr trl liftl utrl uliftl a b ↦ (to ≔ r ↦ (r,), fro ≔ g ↦ g .0, to_fro ≔ _ ↦ rfl.)
+  : rtr (R a b) (glue A B R trr liftr utrr uliftr trl liftl utrl uliftl a b)
+  ≔ (to ≔ r ↦ (r,), fro ≔ g ↦ g .0, to_fro ≔ _ ↦ rfl.)
 
-{` Finally we prove that glue-types are fibrant.  Like with fibrancy of pi, this is essentially a copy of the proof of univalence in hct-hott, modified to make sense in a fibrant world.  In addition, instead of calling directly to pre_univalence, we eta-expand the definition once, pasting in the definition of pre_univalence; this way we ensure that the resulting term is a struct and we can extract its fields to insert into the fibrancy fields of glue. `}
-
+{` Unfold pre_univalence once so the bootstrap can extract the fields of the resulting struct.  Use glue_rtr for the lifts so that their tuples compute even before projection.  In the identity case the induced retraction simply wraps the evidence and transposes it. `}
 def fib_glue
-  : (A B : Type) (R : A → B → Type) (trr : A → B)
+  (A B : Type) (R : A → B → Type) (trr : A → B)
   (liftr : (a : A) → R a (trr a))
   (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
   (uliftr : (a : A) (b : B) (r : R a b) → Id (R a) (utrr a b r) r (liftr a))
@@ -317,28 +283,16 @@ def fib_glue
   (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
   (uliftl
   : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
-    → Id isFibrant (glue A B R trr liftr utrr uliftr trl liftl utrl uliftl) (fib_any A) (fib_any B)
-  ≔ A B R trr liftr utrr uliftr trl liftl utrl uliftl ↦ [
-| .trr.1 ↦ a ↦
-    isbisim_rtr A B (x y ↦ R x y) (a b ↦ glue A B R trr liftr utrr uliftr trl liftl utrl uliftl a b)
-        (glue_rtr A B R trr liftr utrr uliftr trl liftl utrl uliftl)
-        (glue_bisim A B R trr liftr utrr uliftr trl liftl utrl uliftl)
-      .trr a
-| .trl.1 ↦ b ↦
-    isbisim_rtr A B (x y ↦ R x y) (a b ↦ glue A B R trr liftr utrr uliftr trl liftl utrl uliftl a b)
-        (glue_rtr A B R trr liftr utrr uliftr trl liftl utrl uliftl)
-        (glue_bisim A B R trr liftr utrr uliftr trl liftl utrl uliftl)
-      .trl b
+  : Id isFibrant (glue A B R trr liftr utrr uliftr trl liftl utrl uliftl) (fib_any A) (fib_any B)
+  ≔ [
+| .trr.1 ↦ a ↦ trr a
+| .trl.1 ↦ b ↦ trl b
 | .liftr.1 ↦ a ↦
-    isbisim_rtr A B (x y ↦ R x y) (a b ↦ glue A B R trr liftr utrr uliftr trl liftl utrl uliftl a b)
-        (glue_rtr A B R trr liftr utrr uliftr trl liftl utrl uliftl)
-        (glue_bisim A B R trr liftr utrr uliftr trl liftl utrl uliftl)
-      .liftr a
+    glue_rtr A B R trr liftr utrr uliftr trl liftl utrl uliftl a (trr a)
+      .to (liftr a)
 | .liftl.1 ↦ b ↦
-    isbisim_rtr A B (x y ↦ R x y) (a b ↦ glue A B R trr liftr utrr uliftr trl liftl utrl uliftl a b)
-        (glue_rtr A B R trr liftr utrr uliftr trl liftl utrl uliftl)
-        (glue_bisim A B R trr liftr utrr uliftr trl liftl utrl uliftl)
-      .liftl b
+    glue_rtr A B R trr liftr utrr uliftr trl liftl utrl uliftl (trl b) b
+      .to (liftl b)
 | .ide.1 ↦ a b ↦ fib_rtr (R a b) (glue A B R trr liftr utrr uliftr trl liftl utrl uliftl a b) (glue_rtr A B R trr liftr utrr uliftr trl liftl utrl uliftl a b)
 | .trr.e ↦ {a0} {b0} r0 ↦
     refl fib_rtr (R.2 (A.2 .liftr a0) (B.2 .liftr b0))
@@ -365,19 +319,11 @@ def fib_glue
 | .ide.e ↦ {a0} {b0} r0 {a1} {b1} r1 ↦
     pre_univalence (A.2 a0 a1) (B.2 b0 b1)
       (sym (refl glue A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2) r0 r1)
-      (a2 b2 ↦
-       fib_rtr (refl glue A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2 a2 b2 r0 r1)
-         (sym (refl glue A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2) r0 r1 a2 b2)
-         (x ↦ sym x, x ↦ sym x, _ ↦ rfl.))
-      (isbisim_rtr (A.2 a0 a1) (B.2 b0 b1)
-         (a2 b2 ↦ (refl glue A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2) a2 b2 r0 r1)
-         (a2 b2 ↦ sym (refl glue A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2) r0 r1 a2 b2)
-         (a2 b2 ↦ (x ↦ sym x, x ↦ sym x, _ ↦ rfl.))
-         (refl isbisim_rtr A.2 B.2 {R.0} {R.1} (x y ⤇ R.2 x.2 y.2)
-              {a b ↦ glue A.0 B.0 R.0 trr.0 liftr.0 utrr.0 uliftr.0 trl.0 liftl.0 utrl.0 uliftl.0 a b}
-              {a b ↦ glue A.1 B.1 R.1 trr.1 liftr.1 utrr.1 uliftr.1 trl.1 liftl.1 utrl.1 uliftl.1 a b}
-              (a b ⤇ refl glue A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2 a.2 b.2)
-              (refl glue_rtr A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2)
-              (refl glue_bisim A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2)
-          .ide a0 b0 r0 a1 b1 r1))
+      (a2 b2 ↦ R.2 a2 b2 (r0 .unglue) (r1 .unglue))
+      (is11_Id A.0 A.1 A.2 B.0 B.1 B.2
+         R.0 (glue_is11 A.0 B.0 R.0 trr.0 liftr.0 utrr.0 uliftr.0 trl.0 liftl.0 utrl.0 uliftl.0)
+         R.1 (glue_is11 A.1 B.1 R.1 trr.1 liftr.1 utrr.1 uliftr.1 trl.1 liftl.1 utrl.1 uliftl.1)
+         R.2 (refl glue_is11 A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2)
+         a0 a1 b0 b1 (r0 .unglue) (r1 .unglue))
+      (a2 b2 ↦ (x ↦ sym (x,), y ↦ sym y .unglue, _ ↦ rfl.))
 {` direction fib_glue `}]

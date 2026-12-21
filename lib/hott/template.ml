@@ -1,6 +1,6 @@
 (* Generating the part of the bootstrap that concerns an added direction of parametricity.
 
-   The bootstrap files contain markers {` direction NAME `}, which are ordinary comments, so the bootstrap of higher observational type theory alone ignores them.  The bootstrap of a theory with added directions replaces each marker by the corresponding parts for each of them.  A direction, say p, is referred to by its letter in the degeneracies X^^(p), since it may have no reflexivity names; its lemmas are named dirp_*, and the 'id' fields of its fibrancy and bisimulations idp.
+   The bootstrap files contain markers {` direction NAME `}, which are ordinary comments, so the bootstrap of higher observational type theory alone ignores them.  The bootstrap of a theory with added directions replaces each marker by the corresponding parts for each of them.  A direction, say p, is referred to by its letter in the degeneracies X^^(p), since it may have no reflexivity names; its lemmas are named dirp_*, and the 'id' field of its fibrancy idp.
 
    No part mentions two added directions at once, so a theory's bootstrap is assembled from these parts for each of its directions.  Each part is a copy of the corresponding part for the direction e of higher observational type theory, with Id and refl replaced by the degeneracy of the direction, sym by the permutation exchanging the two outermost directions, and the identity types and boundaries of arity 2 by those of arity n. *)
 
@@ -236,29 +236,6 @@ let parts (letter : char) (n : int) : (string * string) list =
         ^ ")\n      ("
         ^ sp ((nm "pi_rtr" :: fall "A") @ fall "B" @ vs "f")
         ^ ")") in
-  let abr =
-    pairs (fun i -> [ Printf.sprintf "a%d" i; Printf.sprintf "b%d" i; Printf.sprintf "r%d" i ])
-  in
-  let isbisim =
-    "| x ."
-    ^ idf
-    ^ "."
-    ^ l
-    ^ "\n  : "
-    ^ pis
-        (bnd (fun i ->
-             Printf.sprintf "(a%d : A.%d) (b%d : B.%d) (r%d : R.%d a%d b%d)" i i i i i i i i))
-        ("isBisim ("
-        ^ ap (ft "A") (vs "a")
-        ^ ") ("
-        ^ ap (ft "B") (vs "b")
-        ^ ") ("
-        ^ vt "a"
-        ^ " "
-        ^ vt "b"
-        ^ " ↦ "
-        ^ ap (ft "R" ^ " " ^ vt "a" ^ " " ^ vt "b") (vs "r")
-        ^ ")") in
   let is11 =
     (* One of the two sides of the 1-1 correspondence, the right one if right is true.  On the right, the given element is a of A and the contractible type is that of b in B with r : R a b, on the left the other way around. *)
     let side right =
@@ -404,75 +381,11 @@ let parts (letter : char) (n : int) : (string * string) list =
     ^ ",\n  "
     ^ side false
     ^ ")" in
-  let bisim_of_11 =
-    idclause
-    ^ lam abr
-        ("\n    bisim_of_11 ("
-        ^ ap (ft "A") (vs "a")
-        ^ ") ("
-        ^ ap (ft "B") (vs "b")
-        ^ ") ("
-        ^ vt "a"
-        ^ " "
-        ^ vt "b"
-        ^ " ↦ "
-        ^ ap (ft "R" ^ " " ^ vt "a" ^ " " ^ vt "b") (vs "r")
-        ^ ")\n      ("
-        ^ sp
-            ((nm "is11" :: fall "A")
-            @ fall "B"
-            @ pairs (fun i -> [ Printf.sprintf "R.%d" i; Printf.sprintf "re.%d" i ])
-            @ [ ft "R"; ft "re" ]
-            @ vs "a"
-            @ vs "b"
-            @ vs "r")
-        ^ ")") in
-  let isbisim_rtr =
-    let abs =
-      pairs (fun i -> [ Printf.sprintf "a%d" i; Printf.sprintf "b%d" i; Printf.sprintf "s%d" i ])
-    in
-    let ab = vt "a" ^ " " ^ vt "b" in
-    idclause
-    ^ lam abs
-        ("\n    isbisim_rtr ("
-        ^ ap (ft "A") (vs "a")
-        ^ ") ("
-        ^ ap (ft "B") (vs "b")
-        ^ ")\n      ("
-        ^ ab
-        ^ " ↦ "
-        ^ ap (ft "R" ^ " " ^ ab) (bnd (fun i -> Printf.sprintf "(e.%d a%d b%d .fro s%d)" i i i i))
-        ^ ")\n      ("
-        ^ ab
-        ^ " ↦ "
-        ^ ap (ft "S" ^ " " ^ ab) (vs "s")
-        ^ ")\n      ("
-        ^ ab
-        ^ " ↦\n       "
-        ^ sp
-            ((nm "rtr" :: bnd (fun i -> Printf.sprintf "(R.%d a%d b%d)" i i i))
-            @ [ "(" ^ ft "R" ^ " " ^ ab ^ ")" ]
-            @ bnd (fun i -> Printf.sprintf "(S.%d a%d b%d)" i i i)
-            @ [ "(" ^ ft "S" ^ " " ^ ab ^ ")" ]
-            @ bnd (fun i -> Printf.sprintf "(e.%d a%d b%d)" i i i)
-            @ [ "(" ^ ft "e" ^ " " ^ ab ^ ")" ]
-            @ vs "s")
-        ^ ")\n      ("
-        ^ sp
-            ([ ft "Re"; "." ^ idf ]
-            @ pairs (fun i ->
-                [
-                  Printf.sprintf "a%d" i;
-                  Printf.sprintf "b%d" i;
-                  Printf.sprintf "(e.%d a%d b%d .fro s%d)" i i i i;
-                ]))
-        ^ ")") in
   let fib_any = idclause ^ lam (vs "x") ("fib_any (" ^ ap (ft "A") (vs "x") ^ ")") in
-  (* The clause of pre_univalence, and of fib_glue which pastes in pre_univalence, for a family of types G given as a string. *)
-  let univalence g isbisim =
+  (* The clause of pre_univalence, and of fib_glue which pastes in pre_univalence, for a family of types g.  The other arguments are the faces re of the evidence that R is 1-1, the i'th r pulled back to R, and the retraction from the pulled-back R to the transpose of g. *)
+  let univalence g re pull retract =
     let ab = vt "a" ^ " " ^ vt "b" in
-    let swap = "(" ^ g ^ ")⁽²¹⁾" in
-    let iso = "(x ↦ x⁽²¹⁾, x ↦ x⁽²¹⁾, _ ↦ rfl.)" in
+    let pulled = bnd pull in
     idclause
     ^ lam
         (pairs (fun i ->
@@ -482,68 +395,58 @@ let parts (letter : char) (n : int) : (string * string) list =
         ^ ") ("
         ^ ap (ft "B") (vs "b")
         ^ ")\n      ("
-        ^ ap swap (vs "r")
+        ^ ap ("(" ^ g ^ ")⁽²¹⁾") (vs "r")
         ^ ")\n      ("
         ^ ab
-        ^ " ↦\n       fib_rtr ("
-        ^ ap ("(" ^ g ^ ") " ^ ab) (vs "r")
-        ^ ") ("
-        ^ ap swap (vs "r")
-        ^ " "
-        ^ ab
-        ^ ")\n         "
-        ^ iso
-        ^ ")\n      (isbisim_rtr ("
-        ^ ap (ft "A") (vs "a")
-        ^ ") ("
-        ^ ap (ft "B") (vs "b")
-        ^ ")\n         ("
+        ^ " ↦ "
+        ^ ap (ft "R" ^ " " ^ ab) pulled
+        ^ ")\n      ("
+        ^ sp
+            ((nm "is11" :: fall "A")
+            @ fall "B"
+            @ pairs (fun i -> [ Printf.sprintf "R.%d" i; re i ])
+            @ [ ft "R"; re n ]
+            @ vs "a"
+            @ vs "b"
+            @ pulled)
+        ^ ")\n      ("
         ^ ab
         ^ " ↦ "
-        ^ ap ("(" ^ g ^ ") " ^ ab) (vs "r")
-        ^ ")\n         ("
-        ^ ab
-        ^ " ↦ "
-        ^ ap swap (vs "r")
-        ^ " "
-        ^ ab
-        ^ ")\n         ("
-        ^ ab
-        ^ " ↦ "
-        ^ iso
-        ^ ")\n         ("
-        ^ isbisim
-        ^ " ."
-        ^ idf
-        ^ " "
-        ^ sp abr
-        ^ "))") in
-  let pre_univalence = univalence (ft "G") (ft "Ge") in
-  let glue_args = [ "trr"; "liftr"; "utrr"; "uliftr"; "trl"; "liftl"; "utrl"; "uliftl" ] in
+        ^ retract
+        ^ ")") in
+  let pre_univalence =
+    let ab = vt "a" ^ " " ^ vt "b" in
+    let pull i = Printf.sprintf "(e.%d a%d b%d .fro r%d)" i i i i in
+    (* The faces of one of the families R, G, e at the given endpoints. *)
+    let at v =
+      bnd (fun i -> Printf.sprintf "(%s.%d a%d b%d)" v i i i) @ [ "(" ^ ft v ^ " " ^ ab ^ ")" ]
+    in
+    univalence (ft "G")
+      (fun i -> Printf.sprintf "Re.%d" i)
+      pull
+      ("\n       rtr_comp ("
+      ^ ap (ft "R" ^ " " ^ ab) (bnd pull)
+      ^ ")\n         ("
+      ^ ap (ft "G" ^ " " ^ ab) (vs "r")
+      ^ ") ("
+      ^ ap ("(" ^ ft "G" ^ ")⁽²¹⁾") (vs "r")
+      ^ " "
+      ^ ab
+      ^ ")\n         ("
+      ^ sp ((nm "rtr" :: at "R") @ at "G" @ at "e" @ vs "r")
+      ^ ")\n         (x ↦ x⁽²¹⁾, x ↦ x⁽²¹⁾, _ ↦ rfl.)") in
   let fib_glue =
-    let args v i = sp (List.map (fun a -> a ^ "." ^ i) (v :: glue_args)) in
-    let rglue = br "glue" ^ " " ^ ft "A" ^ " " ^ ft "B" ^ " " ^ args "R" t in
-    let rel_of c = br c ^ " " ^ ft "A" ^ " " ^ ft "B" ^ " " ^ args "R" t in
-    let bisim =
-      "("
-      ^ br "isbisim_rtr"
-      ^ " "
-      ^ ft "A"
-      ^ " "
-      ^ ft "B"
-      ^ " "
-      ^ sp
-          (bnd (fun i -> Printf.sprintf "{R.%d}" i)
-          @ [ "(x y ⤇ " ^ ft "R" ^ " x." ^ t ^ " y." ^ t ^ ")" ]
-          @ bnd (fun i ->
-              Printf.sprintf "{a b ↦ glue A.%d B.%d %s a b}" i i (args "R" (string_of_int i)))
-          @ [
-              "(a b ⤇ " ^ rglue ^ " a." ^ t ^ " b." ^ t ^ ")";
-              "(" ^ rel_of "glue_rtr" ^ ")";
-              "(" ^ rel_of "glue_bisim" ^ ")";
-            ])
-      ^ ")" in
-    univalence rglue bisim in
+    let args i =
+      sp
+        (List.map
+           (fun a -> Printf.sprintf "%s.%d" a i)
+           [ "A"; "B"; "R"; "trr"; "liftr"; "utrr"; "uliftr"; "trl"; "liftl"; "utrl"; "uliftl" ])
+    in
+    univalence
+      (br "glue" ^ " " ^ args n)
+      (fun i -> "(" ^ (if i = n then br "glue_is11" else "glue_is11") ^ " " ^ args i ^ ")")
+      (fun i -> Printf.sprintf "(r%d .unglue)" i)
+      "(x ↦ (x,)⁽²¹⁾, y ↦ y⁽²¹⁾ .unglue, _ ↦ rfl.)" in
   [
     ("isfibrant", isfibrant);
     ("eq", eq);
@@ -551,10 +454,7 @@ let parts (letter : char) (n : int) : (string * string) list =
     ("fib_rtr", fib_rtr);
     ("pi_rtr", pi_rtr);
     ("fib_pi", fib_pi);
-    ("isbisim", isbisim);
     ("is11", is11);
-    ("bisim_of_11", bisim_of_11);
-    ("isbisim_rtr", isbisim_rtr);
     ("fib_any", fib_any);
     ("pre_univalence", pre_univalence);
     ("fib_glue", fib_glue);

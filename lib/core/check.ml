@@ -4087,6 +4087,10 @@ and check_codata : type mode a b n et.
                 Reporter.mortalize ~fallback:(fun () -> failed adj) @@ fun () ->
                 let (Adjunction { left; right; _ }) = adj in
                 let i = Field.dim fld in
+                (* A higher field can't involve the direction of higher observational type theory once its fibrancy is active, since there is no consistent way to compute the fibrancy of such a codatatype (issue #258).  While bootstrapping, the fibrancy is not active, and the definition of fibrancy itself is a codatatype with such fields. *)
+                (match (Hott.occurs i, Endpoints.hott ()) with
+                | true, Some _ -> fatal ?loc (Higher_field_in_hott_direction fld)
+                | _ -> ());
                 (* We currently only support fully parametric modalities on higher fields, so that the field's modality filters none of its intrinsic dimensions.  This keeps the interaction of the modal keying with the higher-dimensional degeneracies trivial. *)
                 let (Has_filter left_filter) = Modality.filter left i in
                 let (Has_filter right_filter) = Modality.filter right i in

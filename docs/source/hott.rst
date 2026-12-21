@@ -52,7 +52,7 @@ The final change in HOTT mode is that gel types are replaced by glue types.  Spe
      (uliftl : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
      → Id Type A B
 
-That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as a higher-dimensional record type, but it also requires the given correspondence ``R`` to be *1-1*: for each ``a : A`` the type of pairs ``(b, r)`` with ``r : R a b`` must be contractible, and likewise for each ``b : B``.  The eight arguments after ``R`` are the components of this, written out as ordinary functions: ``(trr a, liftr a)`` is the center of contraction of the pairs over ``a``, and ``utrr`` and ``uliftr`` contract any other pair ``(b, r)`` onto it; and dually for ``trl``, ``liftl``, ``utrl`` and ``uliftl``.  If we define
+That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as a higher-dimensional record type, but it also requires the given correspondence ``R`` to be a *one-to-one-correspondence*: for each ``a : A`` the type of pairs ``(b, r)`` with ``r : R a b`` must be contractible, and likewise for each ``b : B``.  The eight arguments after ``R`` are the components of this, written out as ordinary functions: ``(trr a, liftr a)`` is the center of contraction of the pairs over ``a``, and ``utrr`` and ``uliftr`` contract any other pair ``(b, r)`` onto it; and dually for ``trl``, ``liftl``, ``utrl`` and ``uliftl``.  If we define
 
 .. code-block:: none
 
@@ -77,6 +77,8 @@ then a 1-1 correspondence can be glued as follows:
          (b ↦ re .contrl b .center .fst) (b ↦ re .contrl b .center .snd)
          (a b r ↦ re .contrl b .contract (a, r) .fst)
          (a b r ↦ re .contrl b .contract (a, r) .snd)
+
+The built-in ``glue`` simply takes all the components separately so that constants such as ``Σ`` and ``isContr`` don't need to also be built in.
 
 It is possible to prove that any equivalence gives rise to a 1-1 correspondence, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The arguments of ``glue`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational: for instance, ``glue A B R trr ⋯ .trr a`` computes to ``trr a``.  In higher dimensions, the operations on ``glue`` use the fact that a 1-1 correspondence induces 1-1 correspondences on identity types, which is where the uniqueness arguments ``utrr``, ``uliftr``, ``utrl`` and ``uliftl`` come in.
 
@@ -114,12 +116,14 @@ HOTT can also be encoded in binary observational parametricity by defining a hig
 
 .. code-block:: none
 
+   option parametric p (rel, Br) ≔ 2
+
    def isFibrant (A : Type) : Type ≔ codata [
-   | x .trr.e : A.0 → A.1
-   | x .trl.e : A.1 → A.0
-   | x .liftr.e : (a₀ : A.0) → A.2 a₀ (x.2 .trr.1 a₀)
-   | x .liftl.e : (a₁ : A.1) → A.2 (x.2 .trl.1 a₁) a₁
-   | x .ide.e : (a₀ : A.0) (a₁ : A.1) → isFibrant (A.2 a₀ a₁)
+   | x .trr.p : A.0 → A.1
+   | x .trl.p : A.1 → A.0
+   | x .liftr.p : (a₀ : A.0) → A.2 a₀ (x.2 .trr.1 a₀)
+   | x .liftl.p : (a₁ : A.1) → A.2 (x.2 .trl.1 a₁) a₁
+   | x .id.p : (a₀ : A.0) (a₁ : A.1) → isFibrant (A.2 a₀ a₁)
    ]
 
 All five methods are 1-dimensional, so their types are defined in a higher-dimensional context consisting of
@@ -128,11 +132,11 @@ All five methods are 1-dimensional, so their types are defined in a higher-dimen
 
    A.0 : Type
    A.1 : Type
-   A.2 : Id Type A.0 A.1
+   A.2 : Br Type A.0 A.1
    x.0 : isFibrant A.0
    x.1 : isFibrant A.1
-   x.2 : refl isFibrant A.0 A.1 A.2 x.0 x.1
+   x.2 : rel isFibrant A.0 A.1 A.2 x.0 x.1
 
-In other words, the behavior of fibrancy only becomes visible once we have not just one fibrant type, but an equality between fibrant types (including their witnesses of fibrancy).  Given this, the fields ``trr`` and ``trl`` say that we can transport elements back and forth across such an equality, while the fields ``liftr`` and ``liftl`` give "path lifting" operations that "equate" each point to its transported version, heterogeneously along the family ``A``.  Finally, the last field ``ide`` says corecursively that the (heterogeneous) identity types of a fibrant type are again fibrant.
+In other words, the behavior of fibrancy only becomes visible once we have not just one fibrant type, but an equality between fibrant types (including their witnesses of fibrancy).  Given this, the fields ``trr`` and ``trl`` say that we can transport elements back and forth across such an equality, while the fields ``liftr`` and ``liftl`` give "path lifting" operations that "equate" each point to its transported version, heterogeneously along the family ``A``.  Finally, the last field ``id`` says corecursively that the (heterogeneous) identity types of a fibrant type are again fibrant.
 
 The file `test/black/hct-hott.t/fibrant_types.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hct-hott.t/fibrant_types.ny>`_ contains proofs that this notion of fibrancy is preserved by most of the standard type constructors (the exceptions being indexed inductive types, which require "fibrant replacement", and the universe, which should be fibrant but this may not be provable internally).  These proofs, in turn, translate into the *definitions* of how the transport and lifting operations should compute on canonical types in the native HOTT mode (although they have to be generalized from, say, W-types to arbitrary inductive types, and so on).

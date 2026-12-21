@@ -1,5 +1,7 @@
 {` This file is NOT executed by run.t.  It's for manual testing of the PG split function C-c C-y. `}
 
+option parametric p (rel, Br) ≔ 2
+
 def ℕ : Type ≔ data [ zero. | suc. (n : ℕ) ]
 
 def plus (m n : ℕ) : ℕ ≔ match m, n [
@@ -38,8 +40,8 @@ def sn : Sℕ ≔ ¿ʔ
 axiom sm : Sℕ
 def sme : Id Sℕ sm sm ≔ ¿ʔ
 
-def √ℕ : Type ≔ codata [ x .root.e : ℕ ]
+def √ℕ : Type ≔ codata [ x .root.p : ℕ ]
 
 def qn : √ℕ ≔ ¿ʔ
 axiom qm : √ℕ
-def qme : Id √ℕ qm qm ≔ ¿ʔ
+def qme : Br √ℕ qm qm ≔ ¿ʔ

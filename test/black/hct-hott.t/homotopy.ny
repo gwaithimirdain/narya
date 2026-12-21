@@ -28,6 +28,13 @@ def iscontr_idto (A : Fib) (a1 : A .t) : isContr (Σ𝕗 A (a0 ↦ Id𝕗 A a0 a
     let a2 ≔ a0_a2 .snd in
     (a2, conn A a0 a1 a2))
 
+def iscontr_eqv (A B : Fib) (e : A .t ≅ B .t) (cA : isContr A) : isContr B
+  ≔ (
+  center ≔ e .to (cA .center),
+  contract ≔ b ↦
+    eq.trr (B .t) (y ↦ rel B .t y (e .to (cA .center))) (e .to (e .fro b))
+      b (e .to_fro b) (rel (e .to) (cA .contract (e .fro b))))
+
 {` 1-1 correspondences `}
 
 {` A correspondence is 1-1 if it is unique in both directions. `}
@@ -104,73 +111,37 @@ def is11_Id (A0 A1 : Fib) (A2 : Br Fib A0 A1) (B0 B1 : Fib)
            (rel S p0 p1 q0 q1 .f .liftl u)
          .trl (rel u)))
 
-{` Bisimulations `}
-
-{` A bisimulation between types is a bitotal relation that induces another bisimulation on identity types, higher-coinductively. `}
-def isBisim𝕗 (A B : Fib) (R : A .t → B .t → Fib) : Type ≔ codata [
-| x .trr : A .t → B .t
-| x .liftr : (a : A .t) → R a (x .trr a) .t
-| x .trl : B .t → A .t
-| x .liftl : (b : B .t) → R (x .trl b) b .t
-| x .id.p
-  : (a0 : A.0 .t) (b0 : B.0 .t) (r0 : R.0 a0 b0 .t) (a1 : A.1 .t)
-    (b1 : B.1 .t) (r1 : R.1 a1 b1 .t)
-    → isBisim𝕗 (A.2 .t a0 a1, A.2 .f .id a0 a1)
-        (B.2 .t b0 b1, B.2 .f .id b0 b1)
-        (a2 b2 ↦ (R.2 a2 b2 .t r0 r1, R.2 a2 b2 .f .id r0 r1)) ]
-
-{` Any 1-1 correspondence is a bisimulation, because 1-1 correspondences lift to identity types. `}
-def bisim_of_11 (A B : Fib) (R : A .t → B .t → Fib) (re : is11 A B R)
-  : isBisim𝕗 A B R
-  ≔ [
-| .trr ↦ a ↦ re .contrr a .center .fst
-| .liftr ↦ a ↦ re .contrr a .center .snd
-| .trl ↦ b ↦ re .contrl b .center .fst
-| .liftl ↦ b ↦ re .contrl b .center .snd
-| .id.p ↦ a0 b0 r0 a1 b1 r1 ↦
-    bisim_of_11 (A.2 .t a0 a1, A.2 .f .id a0 a1)
-      (B.2 .t b0 b1, B.2 .f .id b0 b1)
-      (a2 b2 ↦ (R.2 a2 b2 .t r0 r1, R.2 a2 b2 .f .id r0 r1))
-      (is11_Id A.0 A.1 A.2 B.0 B.1 B.2 R.0 re.0 R.1 re.1 R.2 re.2 a0 a1 b0
-         b1 r0 r1)]
-
-{` Bisimulations transfer across Book HoTT equivalences. `}
-def isbisim_eqv (A B : Fib) (R S : A .t → B .t → Fib)
-  (e : (a : A .t) (b : B .t) → R a b .t ≅ S a b .t) (re : isBisim𝕗 A B R)
-  : isBisim𝕗 A B S
-  ≔ [
-| .trr ↦ a ↦ re .trr a
-| .liftr ↦ a ↦ e a (re .trr a) .to (re .liftr a)
-| .trl ↦ b ↦ re .trl b
-| .liftl ↦ b ↦ e (re .trl b) b .to (re .liftl b)
-| .id.p ↦ a0 b0 s0 a1 b1 s1 ↦
-    let r0 ≔ e.0 a0 b0 .fro s0 in
-    let r1 ≔ e.1 a1 b1 .fro s1 in
-    isbisim_eqv (A.2 .t a0 a1, A.2 .f .id a0 a1)
-      (B.2 .t b0 b1, B.2 .f .id b0 b1)
-      (a2 b2 ↦ (R.2 a2 b2 .t r0 r1, R.2 a2 b2 .f .id r0 r1))
-      (a2 b2 ↦ (S.2 a2 b2 .t s0 s1, S.2 a2 b2 .f .id s0 s1))
-      (a2 b2 ↦
-       Id_eqv (R.0 a0 b0 .t) (R.1 a1 b1 .t) (R.2 a2 b2 .t) (S.0 a0 b0 .t)
-         (S.1 a1 b1 .t) (S.2 a2 b2 .t) (e.0 a0 b0) (e.1 a1 b1) (e.2 a2 b2)
-         s0 s1) (re.2 .id a0 b0 r0 a1 b1 r1)]
-
-{` The converse of univalence: any identification of fibrant types is a bisimulation. `}
-def bisim_of_Id (A0 A1 : Fib) (A2 : Br Fib A0 A1)
-  : isBisim𝕗 A0 A1 (a0 a1 ↦ Idd𝕗 A0 A1 A2 a0 a1)
-  ≔ [
-| .trr ↦ A2 .f .trr
-| .liftr ↦ A2 .f .liftr
-| .trl ↦ A2 .f .trl
-| .liftl ↦ A2 .f .liftl
-| .id.p ↦ a0 b0 r0 a1 b1 r1 ↦
-    isbisim_eqv (A0.2 .t a0 a1, A0.2 .f .id a0 a1)
-      (A1.2 .t b0 b1, A1.2 .f .id b0 b1)
-      (a2 b2 ↦ (sym A2.2 .t r0 r1 a2 b2, sym A2.2 .f .id.1 r0 r1 .id a2 b2))
-      (a2 b2 ↦ (A2.2 .t a2 b2 r0 r1, A2.2 .f .id.1 a2 b2 .id r0 r1))
-      (a2 b2 ↦
-       sym_eqv (A0.0 .t) (A1.0 .t) (A2.0 .t) (A0.1 .t) (A1.1 .t) (A2.1 .t)
-         (A0.2 .t) (A1.2 .t) (sym A2.2 .t) a0 b0 r0 a1 b1 r1 a2 b2)
-      (bisim_of_Id (A0.2 .t a0 a1, A0.2 .f .id a0 a1)
-         (A1.2 .t b0 b1, A1.2 .f .id b0 b1)
-         (sym A2.2 .t r0 r1, sym A2.2 .f .id.1 r0 r1))]
+def is11_eqv (A B : Fib) (R S : A .t → B .t → Fib)
+  (e : (a : A .t) → (b : B .t) → R a b .t ≅ S a b .t) (re : is11 A B R)
+  : is11 A B S
+  ≔ (
+  contrr ≔ a ↦
+    iscontr_eqv (Σ𝕗 B (b ↦ R a b)) (Σ𝕗 B (b ↦ S a b))
+      (adjointify (Σ𝕗 B (b ↦ R a b) .t) (Σ𝕗 B (b ↦ S a b) .t)
+         (u ↦ (u .0, e a (u .0) .to (u .1)))
+         (v ↦ (v .0, e a (v .0) .fro (v .1)))
+         (u ↦
+          eq.cong (R a (u .0) .t) (Σ (B .t) (b ↦ R a b .t))
+            (u1 ↦ (u .0, u1))
+            (e a (u .fst) .fro (e a (u .fst) .to (u .snd))) (u .1)
+            (e a (u .0) .fro_to (u .1)))
+         (v ↦
+          eq.cong (S a (v .0) .t) (Σ (B .t) (b ↦ S a b .t))
+            (v1 ↦ (v .0, v1))
+            (e a (v .fst) .to (e a (v .fst) .fro (v .snd))) (v .1)
+            (e a (v .0) .to_fro (v .1)))) (re .contrr a),
+  contrl ≔ b ↦
+    iscontr_eqv (Σ𝕗 A (a ↦ R a b)) (Σ𝕗 A (a ↦ S a b))
+      (adjointify (Σ𝕗 A (a ↦ R a b) .t) (Σ𝕗 A (a ↦ S a b) .t)
+         (u ↦ (u .0, e (u .0) b .to (u .1)))
+         (v ↦ (v .0, e (v .0) b .fro (v .1)))
+         (u ↦
+          eq.cong (R (u .0) b .t) (Σ (A .t) (a ↦ R a b .t))
+            (u1 ↦ (u .0, u1))
+            (e (u .fst) b .fro (e (u .fst) b .to (u .snd))) (u .1)
+            (e (u .0) b .fro_to (u .1)))
+         (v ↦
+          eq.cong (S (v .0) b .t) (Σ (A .t) (a ↦ S a b .t))
+            (v1 ↦ (v .0, v1))
+            (e (v .fst) b .to (e (v .fst) b .fro (v .snd))) (v .1)
+            (e (v .0) b .to_fro (v .1)))) (re .contrl b))

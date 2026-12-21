@@ -226,10 +226,10 @@ must be defined with glue.
 
 Two higher methods can't share a name, even if they lie in different directions.
 
-  $ narya errors.ny -e 'def T : Type ≔ codata [ x .f.e : A | x .f.p : A ]'
+  $ narya errors.ny -e 'def T : Type ≔ codata [ x .f.d : A | x .f.p : A ]'
    ￫ error[E1502]
    ￭ command-line exec string
-   1 | def T : Type ≔ codata [ x .f.e : A | x .f.p : A ]
+   1 | def T : Type ≔ codata [ x .f.d : A | x .f.p : A ]
      ^ duplicate method in codatatype: f
   
   [1]
