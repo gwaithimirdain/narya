@@ -81,12 +81,18 @@ struct
   let flatcirc = Modality.Path (Suc (Suc (Zero, FlatC.modality), Circle.modality), cod)
 
   (* The generating 2-cells (source ⇒ target): the counit and comultiplication of each coreflector, and the isomorphism ♭○ ≅ ○♭ with an explicit inverse generator.  Since the theory is posetal, any parallel cells act identically, so it does not matter that these are freely generated rather than satisfying the comonad laws and being literally inverse.  Like the coreflectors, their counits and comultiplications have the same names at the two modes. *)
-  let counitd = Modalcell.of_gen (Modalcell.generate "ε" flatd (Modality.id dom))
-  let comultd = Modalcell.of_gen (Modalcell.generate "Δ" flatd flatflatd)
-  let counitc = Modalcell.of_gen (Modalcell.generate "ε" flatc (Modality.id cod))
-  let comultc = Modalcell.of_gen (Modalcell.generate "Δ" flatc flatflatc)
-  let swap = Modalcell.of_gen (Modalcell.generate "α" flatcirc circflat)
-  let swap_inv = Modalcell.of_gen (Modalcell.generate "α⁻¹" circflat flatcirc)
+  let counitd_gen = Modalcell.generate "ε" flatd (Modality.id dom)
+  let counitd = Modalcell.of_gen counitd_gen
+  let comultd_gen = Modalcell.generate "Δ" flatd flatflatd
+  let comultd = Modalcell.of_gen comultd_gen
+  let counitc_gen = Modalcell.generate "ε" flatc (Modality.id cod)
+  let counitc = Modalcell.of_gen counitc_gen
+  let comultc_gen = Modalcell.generate "Δ" flatc flatflatc
+  let comultc = Modalcell.of_gen comultc_gen
+  let swap_gen = Modalcell.generate "α" flatcirc circflat
+  let swap = Modalcell.of_gen swap_gen
+  let swap_inv_gen = Modalcell.generate "α⁻¹" circflat flatcirc
+  let swap_inv = Modalcell.of_gen swap_inv_gen
 
   (* The multiplications ♭♭ ⇒ ♭, by whiskering the counits on the source side, which are inverse to the comultiplications. *)
   let multd =
@@ -261,5 +267,14 @@ let install () =
           Modality.gen_slot FlatC.modality;
           Modality.gen_slot Circle.modality;
         ];
-      cell_slots = [];
+      (* All the generating cells can be renamed.  The two directions of the isomorphism ♭○ ≅ ○♭ can even be given the same name, since neither of their vertical targets ○♭ and ♭○ is a suffix of the other. *)
+      cell_slots =
+        [
+          Modalcell.slot Cells.counitd_gen;
+          Modalcell.slot Cells.comultd_gen;
+          Modalcell.slot Cells.counitc_gen;
+          Modalcell.slot Cells.comultc_gen;
+          Modalcell.slot Cells.swap_gen;
+          Modalcell.slot Cells.swap_inv_gen;
+        ];
     }

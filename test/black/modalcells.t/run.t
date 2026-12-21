@@ -56,14 +56,14 @@ and no name may be an invalid identifier.
   
   [1]
 
-Two modal cells can only share a name if they have different horizontal sources.  The counit and comultiplication of a comonad are both at Type.
+Two modal cells can only share a name if neither of their vertical targets is a suffix of the other.  The counit and comultiplication of a comonad are both at Type, and the vertical target 1 of the counit is a suffix of everything.
 
   $ narya -e 'option modal ≔ comonad (modalcells ≔ A A) def foo : Type ≔ Type'
    ￫ error[E2322]
    ￭ command-line exec string
    1 | option modal ≔ comonad (modalcells ≔ A A) def foo : Type ≔ Type
      ^ invalid type theory options:
-       modal cells named 'A' share a horizontal source
+       modal cells named 'A' have vertical targets one of which is a suffix of the other
   
   [1]
 

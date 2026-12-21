@@ -126,6 +126,79 @@ The counits and comultiplications at the two modes also share their names, ε an
     : (A :♭○♭| DomType) (x :♭○♭| A) → ♭○ (A #α.♭ #ε.♭ #α⁻¹)
   
 
+Two modal cells can share a name, even with the same horizontal source, as long as neither of their vertical targets is a suffix of the other, since a key must match the locks at the end of the context.  Here both directions of the isomorphism ♭○ ≅ ○♭ are named α.
+
+  $ narya -v swap.ny
+   ￫ info[I0100]
+   ￮ options set: modal ≔ coreflector functor (modalcells ≔ ε Δ ε Δ α α)
+  
+   ￫ info[I0000]
+   ￮ constant ○♭ defined
+  
+   ￫ info[I0000]
+   ￮ constant ♭○ defined
+  
+   ￫ info[I0000]
+   ￮ constant to defined
+  
+   ￫ info[I0000]
+   ￮ constant fro defined
+  
+   ￫ info[I0000]
+   ￮ constant to_fro defined
+  
+   ￫ info[I0000]
+   ￮ constant to' defined
+  
+  $ narya -show-unique-keys swap.ny -e "echo to" -e "echo fro" -e "echo to'"
+  to
+    : (A :♭○| DomType) (x :♭○| A) → ○♭ (A #α)
+  
+  fro
+    : (A :○♭| DomType) (x :○♭| A) → ♭○ (A #α)
+  
+  to'
+    : (A :♭○| DomType) (x :♭○| A) → ○♭ (A #α)
+  
+
+When no meaning of a key matches the locks, all of them are reported.  A composite key is resolved from the right, each part of it having to match the locks already, so the error is reported for the part where none does.
+
+  $ narya -e "option modal ≔ coreflector functor (modalcells ≔ ε Δ ε Δ α α)" -e "def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ]" -e "def bad (A :○| DomType) (x :○| A) : ○ A ≔ ○. (x #α)"
+   ￫ error[E1707]
+   ￭ command-line exec string
+   1 | def bad (A :○| DomType) (x :○| A) : ○ A ≔ ○. (x #α)
+     ^ none of the vertical targets ○♭, ♭○ of the keys named α matches a suffix of context locks ○
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (modalcells ≔ ε Δ ε Δ α α)" -e "def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ]" -e "def bad (A :○| DomType) (x :○| A) : ○ A ≔ ○. (x #♭.α)"
+   ￫ error[E1707]
+   ￭ command-line exec string
+   1 | def bad (A :○| DomType) (x :○| A) : ○ A ≔ ○. (x #♭.α)
+     ^ none of the vertical targets ○♭, ♭○ of the keys named α matches a suffix of context locks ○
+  
+  [1]
+
+But the counit ε : ♭ ⇒ 1 at DomType can't share a name with the comultiplication Δ : ♭ ⇒ ♭♭ there, nor with α : ♭○ ⇒ ○♭, since its vertical target 1 is a suffix of every modality.
+
+  $ narya -e "option modal ≔ coreflector functor (modalcells ≔ ε ε ε Δ α α)"
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (modalcells ≔ ε ε ε Δ α α)
+     ^ invalid type theory options:
+       modal cells named 'ε' have vertical targets one of which is a suffix of the other
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (modalcells ≔ ε Δ ε Δ ε α)"
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (modalcells ≔ ε Δ ε Δ ε α)
+     ^ invalid type theory options:
+       modal cells named 'ε' have vertical targets one of which is a suffix of the other
+  
+  [1]
+
 Modalities can share a name if they have different sources and different targets, whether they are named by default or by the user.
 
   $ narya -e "option modal ≔ coreflector functor (modalities ≔ ♭ ♭ ♭)"

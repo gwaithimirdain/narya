@@ -30,7 +30,7 @@ type t = {
   cells : string array;
   (* The index of the mode with each name.  If two modes have the same name (which [Rename.check_names] forbids for user-supplied names), the later one wins. *)
   mode_index : int StringMap.t;
-  (* The indices of the generating modalities and modal cells with each name, in order of generation.  Several modalities can share a name, as long as no two of them share a source or a target (see [Rename.check_names]), since a modality name is always resolved knowing either its source or its target.  Similarly, several modal cells can share a name as long as no two of them share a horizontal source, since a key is resolved knowing its horizontal source. *)
+  (* The indices of the generating modalities and modal cells with each name, in order of generation.  Several modalities can share a name, as long as no two of them share a source or a target (see [Rename.check_names]), since a modality name is always resolved knowing either its source or its target.  Similarly, several modal cells can share a name as long as no two of them have vertical targets one of which is a suffix of the other, since a key is resolved knowing its horizontal source and the locks at the end of the context, which its vertical target must match. *)
   modality_index : int list StringMap.t;
   cell_index : int list StringMap.t;
   (* Whether all generating modality names are single characters, so that composites can be written with their generators run together.  This is so for the default names of all the mode theories; for renamed ones it is so if all the new names are. *)

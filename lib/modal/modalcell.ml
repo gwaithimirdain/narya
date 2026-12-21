@@ -16,10 +16,13 @@ module Gen = struct
   let name : type a m n b. (a, m, n, b) t -> string =
    fun (PK (_, i, _)) -> (Gennames.current ()).cells.(i)
 
-  (* The generators with a given name, among the names in force, in order of generation.  There may be several, but no two of them share a horizontal source. *)
+  (* The generators with a given name, among the names in force, in order of generation.  There may be several, but no two of them share a horizontal source and have vertical targets one of which is a suffix of the other (see [conflicting_names]). *)
   let of_name (name : string) : all_wrapped list =
     List.map (Dynarray.get all)
       (Option.value ~default:[] (StringMap.find_opt name (Gennames.current ()).cell_index))
+
+  (* All the generators, in order of generation. *)
+  let to_list () : all_wrapped list = Dynarray.to_list all
 
   let compare : type dom1 mu1 nu1 cod1 dom2 mu2 nu2 cod2.
       (dom1, mu1, nu1, cod1) t ->
@@ -331,58 +334,84 @@ let parametric_locker m =
     | Ok l -> l
     | Error str -> failwith ("mode theory " ^ str ^ " doesn't support external parametricity")
 
-(* The name of a key is a horizontal composite of generating cells and modalities, in applicative order, which we resolve starting from its horizontal source [mode]: each component must start where the ones to its right end.  This picks out at most one of the generating cells with a given name, and resolves a modality name knowing its source.
+(* The name of a key is a horizontal composite of generating cells and modalities, in applicative order, which we resolve starting from its horizontal source [mode]: each component must start where the ones to its right end.  A modality name is thus resolved knowing its source.  But a cell name may still have several meanings there, so we also use the locks at the end of the context, which the vertical target of the key must match.  The vertical target of the components to the right of any point is a suffix of that of the whole key (in applicative order), so it must already match those locks; [matches] tests this, returning some evidence of the match.  Since cells with the same name have vertical targets no one of which is a suffix of another (see [conflicting_names]), and hence so do the composites obtained by extending a meaning of the components to their right by each of them, this leaves at most one meaning at each step.
 
    Unfortunately, it's not easy for the parser/lexer to store the locations of the individual pieces, so we give them all the location of the entire key. *)
-let rec of_name : type mode.
+let of_name : type mode r.
     mode Mode.t ->
+    (mode cod2_wrapped -> r option) ->
     string list located ->
-    ( mode cod2_wrapped,
+    ( r,
       [ `Not_found of string located
-      | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
+      | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped
+      | `Key_mismatch of string list located * mode cod2_wrapped list ] )
     Result.t =
- fun mode names ->
-  match names.value with
-  | [] -> Ok (Wrap (id2 mode))
-  | name :: rest -> (
-      match of_name mode (locate_opt names.loc rest) with
-      | Error e -> Error e
-      | Ok (Wrap rest) -> (
-          let lname = locate_opt names.loc name in
-          let rec find : Gen.all_wrapped list -> mode cod2_wrapped option = function
-            | [] -> None
-            | Wrap g :: gs -> (
-                let cell = of_gen g in
-                match Mode.compare (hsrc cell) (htgt rest) with
-                | Eq ->
-                    let (Wrap output) = hcomp_wrapped cell rest in
-                    Some (Wrap output)
-                | Neq -> find gs) in
-          match Gen.of_name name with
-          | [] -> (
-              match Modality.of_name_src [ lname ] (htgt rest) with
-              | Ok (Wrap m) ->
-                  let (Wrap output) = hcomp_wrapped (id m) rest in
-                  Ok (Wrap output)
-              | Error e -> Error e)
-          | gs -> (
-              match find gs with
-              | Some cell -> Ok cell
-              | None ->
-                  Error
-                    (`Wrong_src
-                       ( List.map (fun (Gen.Wrap g) -> Mode.Wrap (hsrc (of_gen g))) gs,
-                         lname,
-                         Mode.Wrap (htgt rest) )))))
+ fun mode matches names ->
+  (* The first of some candidate meanings of the components so far that matches the locks, or else the error reporting that none do. *)
+  let rec choose names all = function
+    | [] -> Error (`Key_mismatch (names, all))
+    | cell :: cells -> (
+        match matches cell with
+        | Some r -> Ok (cell, r)
+        | None -> choose names all cells) in
+  let rec go names =
+    match names.value with
+    | [] ->
+        let id = (Wrap (id2 mode) : mode cod2_wrapped) in
+        choose names [ id ] [ id ]
+    | name :: rest -> (
+        match go (locate_opt names.loc rest) with
+        | Error e -> Error e
+        | Ok (Wrap rest, _) -> (
+            let lname = locate_opt names.loc name in
+            match Gen.of_name name with
+            | [] -> (
+                match Modality.of_name_src [ lname ] (htgt rest) with
+                | Ok (Wrap m) ->
+                    let (Wrap output) = hcomp_wrapped (id m) rest in
+                    let output = (Wrap output : mode cod2_wrapped) in
+                    choose names [ output ] [ output ]
+                | Error ((`Not_found _ | `Wrong_src _) as e) -> Error e)
+            | gs -> (
+                match
+                  List.filter_map
+                    (fun (Gen.Wrap g) ->
+                      let cell = of_gen g in
+                      match Mode.compare (hsrc cell) (htgt rest) with
+                      | Eq ->
+                          let (Wrap output) = hcomp_wrapped cell rest in
+                          Some (Wrap output : mode cod2_wrapped)
+                      | Neq -> None)
+                    gs
+                with
+                | [] ->
+                    Error
+                      (`Wrong_src
+                         ( List.map (fun (Gen.Wrap g) -> Mode.Wrap (hsrc (of_gen g))) gs,
+                           lname,
+                           Mode.Wrap (htgt rest) ))
+                | cells -> choose names cells cells))) in
+  Result.map snd (go names)
 
-(* The names that some names give to two generating cells sharing a horizontal source.  Since keys are resolved knowing their horizontal source, only that has to differ. *)
+(* Whether one of two modalities with the same source is a suffix of the other, in their applicative order, i.e. a segment of it on the source side.  This is how the vertical target of a key is matched against the locks at the end of a context (see [Tctx.find_plus_with_locks]). *)
+let suffix_comparable : type a m b n c. (a, m, b) Modality.t -> (a, n, c) Modality.t -> bool =
+ fun m n -> Option.is_some (Modality.factor m n) || Option.is_some (Modality.factor n m)
+
+(* The names that some names give to two generating cells whose vertical targets have the same source (the horizontal source of the cells) and one of which is a suffix of the other.  A key is resolved knowing its horizontal source and the locks at the end of the context, which its vertical target must match, and two such cells are exactly those that could both match. *)
 let conflicting_names (names : Gennames.t) : string list =
-  Gennames.conflicting names.cell_index
-    [
-      (fun i ->
-        let (Gen.Wrap g) = Dynarray.get Gen.all i in
-        Mode.slot (hsrc (of_gen g)));
-    ]
+  let conflict i j =
+    let (Gen.Wrap g) = Dynarray.get Gen.all i in
+    let (Gen.Wrap h) = Dynarray.get Gen.all j in
+    let g = of_gen g and h = of_gen h in
+    match Mode.compare (hsrc g) (hsrc h) with
+    | Eq -> suffix_comparable (vtgt g) (vtgt h)
+    | Neq -> false in
+  let rec conflicts = function
+    | [] -> false
+    | i :: is -> List.exists (conflict i) is || conflicts is in
+  List.filter_map
+    (fun (name, is) -> if conflicts is then Some name else None)
+    (StringMap.bindings names.cell_index)
 
 let to_string : type a m n b. (a, m, n, b) t -> string =
  fun m ->

@@ -747,7 +747,7 @@ A key clause acts on the bound terms to its left, which are checked in the ambie
    ￫ error[E1707]
    ￭ command-line exec string
    1 | def t (X :♭| Type) : Type ≔ let only A :♭| Type ≔ X and key ♭ in A
-     ^ vertical target ♭ of key ε_1_1 doesn't match any suffix of context locks id
+     ^ vertical target ♭ of key ♭ doesn't match any suffix of context locks id
   
   [1]
 

@@ -89,7 +89,7 @@ Modal cells
 
 The 2-cells in the mode theory are also specified by generators.  For instance, in the ``adjunction`` mode theory there are generating cells ``η : 1 ⇒ □△`` and ``ε : △□ ⇒ 1``.  "Horizontal" composites of these 2-cells (that is, composites along 0-cells, i.e. along modes), in applicative order (same order as modality composition) are named by combining them with a dot ``.``, so for instance ``η.η : 1 ⇒ □△□△``.  Horizontal composites with identity cells, a.k.a. "whiskering", are notated by combining generating cells with modality names, so for instance ``□△.η : □△ ⇒ □△□△``.
 
-Accordingly, cell names inhabit the same domain as modality names, and cannot conflict with them; and if all modalities are single characters, cell names cannot be concatenations of modality names.  Two generating cells can have the same name if they have different horizontal sources, since a key is resolved starting from its horizontal source (the mode of the term it is applied to): for instance, in the ``coreflector functor`` mode theory the counits of both coreflectors are named ``ε``.  Each mode theory gives names to all its generators; those that are "important" and can be renamed appear in the :ref:`List of mode theories`, and can be renamed with a ``modalcells`` clause in the ``option modal`` command.
+Accordingly, cell names inhabit the same domain as modality names, and cannot conflict with them; and if all modalities are single characters, cell names cannot be concatenations of modality names.  Two generating cells ``α : μ ⇒ ν`` and ``β : μ' ⇒ ν'`` can have the same name as long as neither of their (vertical) targets ``ν`` and ``ν'`` is a suffix of the other.  This is because a key is resolved knowing the mode of the term it is applied to, which is the source of ``ν`` (and ``μ``), and the locks at the end of the context, which ``ν`` must match (see :ref:`Keys`); and two such cells can't both match the same locks.  In particular, cells whose targets have different sources can always share a name: for instance, in the ``coreflector functor`` mode theory the counits ``♭ ⇒ 1`` of both coreflectors are named ``ε``.  But so can, for instance, two units ``1 ⇒ μ`` and ``1 ⇒ ν`` at the same mode, if neither of ``μ`` and ``ν`` is a suffix of the other, or the two directions ``♭○ ⇒ ○♭`` and ``○♭ ⇒ ♭○`` of an isomorphism (in the ``coreflector functor`` mode theory these are named ``α`` and ``α⁻¹`` by default, but they can be renamed to the same thing).  Each mode theory gives names to all its generators; those that are "important" and can be renamed appear in the :ref:`List of mode theories`, and can be renamed with a ``modalcells`` clause in the ``option modal`` command.
 
 There is no syntax for notating "vertical" composites (composites along 1-cells, i.e. along modalities), because the only place that 2-cell names appear in code is as *key* operations on terms, and keying by a vertical composite is the same as keying by each cell individually.  See :ref:`Keys`.
 
@@ -590,8 +590,8 @@ These mode theories have more than one mode, so we list the modes, as well as th
    "``coreflector functor``", "| ``DomType``,
    | ``CodType``", "| ``♭ : DomType → DomType``,
    | ``♭ : CodType → CodType``,
-   | ``○ : DomType → CodType``", "| ``♭♭ ≅ ♭``, ``♭ ⇒ 1`` (at each mode),
-   | ``♭○ ≅ ○♭``", "yes"
+   | ``○ : DomType → CodType``", "| ``ε : ♭ ⇒ 1``, ``Δ : ♭ ⇒ ♭♭`` (at each mode),
+   | ``α : ♭○ ⇒ ○♭``, ``α⁻¹ : ○♭ ⇒ ♭○``", "yes"
    "``local``", "``Disc``, ``Type``", "| ``△ : Disc → Type``,
    | ``□ : Type → Disc``
    | ``∇ : Disc → Type``", "| ``△ ⊣ □ ⊣ ∇``,

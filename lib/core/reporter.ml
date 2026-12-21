@@ -249,7 +249,7 @@ module Code = struct
         -> t
     | Noncomposing_modality : string -> t
     | Unknown_modalcell : string -> t
-    | Key_mismatch : ('a, 'm, 'n, 'b) Modalcell.t * ('c, 'p, 'd) Modality.t -> t
+    | Key_mismatch : string list * 'a Modalcell.cod2_wrapped list * ('c, 'p, 'd) Modality.t -> t
     | Letonly_lock_mismatch : ('a, 'm, 'b) Modality.t * ('c, 'p, 'd) Modality.t -> t
     | Modalcell_mismatch : string * ('a, 'm, 'n, 'b) Modalcell.t * ('c, 'r, 's, 'd) Modalcell.t -> t
     | Intangible_modality : ('a, 'm, 'b) Modality.t -> t
@@ -1166,10 +1166,19 @@ module Code = struct
             (String.concat ", " (List.map (fun (Mode.Wrap a) -> Mode.name a) modes))
       | Noncomposing_modality c -> textf "generators of modality %s don't compose" c
       | Unknown_modalcell c -> textf "unknown modal cell %s" c
-      | Key_mismatch (key, ctx_lock) ->
+      | Key_mismatch (name, [ Wrap key ], ctx_lock) ->
           textf "vertical target %s of key %s doesn't match any suffix of context locks %s"
             (Modality.to_string (Modalcell.vtgt key))
-            (Modalcell.to_string key) (Modality.to_string ctx_lock)
+            (String.concat "." name) (Modality.to_string ctx_lock)
+      | Key_mismatch (name, keys, ctx_lock) ->
+          textf
+            "none of the vertical targets %s of the keys named %s matches a suffix of context locks %s"
+            (String.concat ", "
+               (List.map
+                  (fun (Modalcell.Wrap key : _ Modalcell.cod2_wrapped) ->
+                    Modality.to_string (Modalcell.vtgt key))
+                  keys))
+            (String.concat "." name) (Modality.to_string ctx_lock)
       | Letonly_lock_mismatch (lock, ctx_lock) ->
           textf "let-only lock %s doesn't match any suffix of context locks %s"
             (Modality.to_string lock) (Modality.to_string ctx_lock)
