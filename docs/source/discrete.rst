@@ -194,15 +194,15 @@ On the other hand, when the context is degenerated while checking the type of a 
 .. code-block:: none
 
    def √ (A : Type) : Type ≔ codata [
-   | x .root.e : ?
+   | x .root.p : ?
    ]
 
-then we can't fill the hole with "``A``" in an obviously correct way, since in its context we don't have just ``A : Type`` any more, but ``A.0 : Type`` and ``A.1 : Type`` and ``A.2 : Id Type A.0 A.1``.  However, if we make the parameter discretely modal:
+then we can't fill the hole with "``A``" in an obviously correct way, since in its context we don't have just ``A : Type`` any more, but ``A.0 : Type`` and ``A.1 : Type`` and ``A.2 : Br Type A.0 A.1``.  However, if we make the parameter discretely modal:
 
 .. code-block:: none
 
    def √ (A :△□| Type) : Type ≔ codata [
-   | x .root.e : ?
+   | x .root.p : ?
    ]
 
 then in the context of the hole we still have only ``A :△□| Type``, and so we can fill the hole with ``A``.
@@ -210,7 +210,7 @@ then in the context of the hole we still have only ``A :△□| Type``, and so w
 .. code-block:: none
 
    def √ (A :△□| Type) : Type ≔ codata [
-   | x .root.e : A
+   | x .root.p : A
    ]
 
 We can think of the discrete modality as allowing us to partially internalize an external statement such as "for any *closed* type ``A`` we can define ``√ A``".

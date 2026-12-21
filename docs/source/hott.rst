@@ -92,12 +92,14 @@ HOTT can also be encoded in binary observational parametricity by defining a hig
 
 .. code-block:: none
 
+   option parametric p (rel, Br) ≔ 2
+
    def isFibrant (A : Type) : Type ≔ codata [
-   | x .trr.e : A.0 → A.1
-   | x .trl.e : A.1 → A.0
-   | x .liftr.e : (a₀ : A.0) → A.2 a₀ (x.2 .trr.1 a₀)
-   | x .liftl.e : (a₁ : A.1) → A.2 (x.2 .trl.1 a₁) a₁
-   | x .id.e : (a₀ : A.0) (a₁ : A.1) → isFibrant (A.2 a₀ a₁)
+   | x .trr.p : A.0 → A.1
+   | x .trl.p : A.1 → A.0
+   | x .liftr.p : (a₀ : A.0) → A.2 a₀ (x.2 .trr.1 a₀)
+   | x .liftl.p : (a₁ : A.1) → A.2 (x.2 .trl.1 a₁) a₁
+   | x .id.p : (a₀ : A.0) (a₁ : A.1) → isFibrant (A.2 a₀ a₁)
    ]
 
 All five methods are 1-dimensional, so their types are defined in a higher-dimensional context consisting of
@@ -106,10 +108,10 @@ All five methods are 1-dimensional, so their types are defined in a higher-dimen
 
    A.0 : Type
    A.1 : Type
-   A.2 : Id Type A.0 A.1
+   A.2 : Br Type A.0 A.1
    x.0 : isFibrant A.0
    x.1 : isFibrant A.1
-   x.2 : refl isFibrant A.0 A.1 A.2 x.0 x.1
+   x.2 : rel isFibrant A.0 A.1 A.2 x.0 x.1
 
 In other words, the behavior of fibrancy only becomes visible once we have not just one fibrant type, but an equality between fibrant types (including their witnesses of fibrancy).  Given this, the fields ``trr`` and ``trl`` say that we can transport elements back and forth across such an equality, while the fields ``liftr`` and ``liftl`` give "path lifting" operations that "equate" each point to its transported version, heterogeneously along the family ``A``.  Finally, the last field ``id`` says corecursively that the (heterogeneous) identity types of a fibrant type are again fibrant.
 
