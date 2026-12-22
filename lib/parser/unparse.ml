@@ -77,7 +77,7 @@ let print_notation (key : Situation.PrintKey.t) : User.notation option =
 let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Constr.t ] -> _ -> _ =
  fun head args ->
   let open Monad.Ops (Monad.Maybe) in
-  let* { keys = _; notn; pat_slots; val_args; inner_symbols } =
+  let* { keys = _; notn; pat_slots; val_args; binder_modalities; inner_symbols } =
     match head with
     | `Term (Const c) -> print_notation (`Constant c)
     | `Constr c -> print_notation (`Constr (c, Bwd.length args))
@@ -87,16 +87,14 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
     match head with
     | `Term (Const _) -> true
     | _ -> false in
-  (* The modality declared for a variable bound by the notation, if it is the variable of a typed slot, split into generators so that it is displayed like the modality of an actual abstraction. *)
+  (* The modality declared for a variable bound by the notation, if it is the variable of a typed slot, displayed like the modality of an actual abstraction. *)
   let binder_hint x =
     let hint_modality =
-      List.find_map
-        (function
-          | User.Pattern.Typed ({ names = Else (y, _); _ }, slots) when y = x ->
-              Some (Modality.names_of_gen_slots slots)
-          | _ -> None)
-        pat_slots in
-    { hint = x; hint_modality = Option.value hint_modality ~default:[] } in
+      match List.assoc_opt x binder_modalities with
+      | Some (Exactly (Any modality)) -> Modality.name modality
+      (* In these cases the head is a constructor, so we don't eta-expand, and this hint is only used for an actual abstraction, which displays its own modality instead. *)
+      | Some (Any_identity | Any_modality) | None -> [] in
+    { hint = x; hint_modality } in
   (* There's probably a more efficient way to do this that doesn't involve converting to and from forwards lists, but this way is more natural and easier to understand, and I think this is unlikely to be a performance bottleneck. *)
   let rec take_labeled labels elts terms binders =
     match (labels, elts) with
@@ -108,6 +106,12 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
         take_labeled labels elts (terms |> StringMap.add k x) binders
     | Abs (xs, body) :: labels, x :: elts ->
         let* names, bodyx = x.peel ~eta (List.map binder_hint xs) in
+        (* If a typed binder can only have an identity modality, the notation doesn't apply to an abstraction with any other modality.  (If it requires a specific nonidentity modality, then the head is a constant whose type ensures that the abstraction has that modality.) *)
+        let allowed x (Peeled { modality; _ }) =
+          match List.assoc_opt x binder_modalities with
+          | Some Any_identity -> List.is_empty modality
+          | Some (Exactly _ | Any_modality) | None -> true in
+        let* () = if List.for_all2 allowed xs names then return () else None in
         let binders = List.fold_left2 (fun acc x n -> acc |> StringMap.add x n) binders xs names in
         take_labeled labels elts (terms |> StringMap.add body bodyx) binders in
   let* terms, binders, rest =
@@ -123,12 +127,12 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
             | None ->
                 let (Peeled { name; _ }) = find k binders in
                 unparser_of_fn { unparse = (fun _ _ -> var name) })
-        | Typed ({ names = Else (x, _); ty = Else (ty, _); _ }, _) -> (
+        | Typed { names = Else (x, _); ty = Else (ty, _); _ } -> (
             let ty = find ty terms in
             match find x binders with
-            (* A typed binder of an anonymous variable is displayed as just its type, like the domain of a non-dependent pi-type. *)
-            | Peeled { anon = true; _ } -> ty
-            | Peeled { name; anon = false; modality } ->
+            (* A typed binder of an anonymous variable with identity modality is displayed as just its type, like the domain of a non-dependent pi-type. *)
+            | Peeled { anon = true; modality = []; _ } -> ty
+            | Peeled { name; anon = _; modality } ->
                 let var_colon = Emp <: Term (var name) <: mktok Colon in
                 let var_colon_modality =
                   match modality with
@@ -735,8 +739,15 @@ let rec unparse : type mode n lt ls rt rs s.
   | Var x -> unlocated (Ident (Names.lookup vars x, []))
   | Const c -> (
       match print_notation (`Constant c) with
-      | Some { keys = _; notn = Wrap notn; pat_slots = []; val_args = []; inner_symbols } ->
-          unparse_notation notn [] inner_symbols li ri
+      | Some
+          {
+            keys = _;
+            notn = Wrap notn;
+            pat_slots = [];
+            val_args = [];
+            binder_modalities = _;
+            inner_symbols;
+          } -> unparse_notation notn [] inner_symbols li ri
       | _ -> unlocated (Ident (constant_name vars (Scope.name_of c), [])))
   | Meta (v, _) -> (
       (* A metavariable to which an alias in scope refers, such as the metavariable of a let-rec variable in a hole in the definition of one of its siblings, is displayed as the name of that alias, just as a variable let-bound to it would be. *)
@@ -961,7 +972,7 @@ and unparser_of_term : type mode n s. n Names.t -> (mode, n, s) term -> unparser
     unparse = (fun li ri -> unparse vars tm li ri);
   }
 
-(* Peel off 0-dimensional abstractions over the given variables from a term, if it has that many.  If it has fewer and ~eta is set, eta-expand it to supply the rest. *)
+(* Peel off abstractions of 0-dimensional variables over the given variables from a term, if it has that many.  If it has fewer and ~eta is set, eta-expand it to supply the rest. *)
 and peel_lams : type mode n s.
     n Names.t ->
     (mode, n, s) term ->
@@ -971,8 +982,9 @@ and peel_lams : type mode n s.
  fun vars tm ~eta hints ->
   match (hints, tm) with
   | [], _ -> Some ([], unparser_of_term vars tm)
-  | _ :: hints, Lam (boundvars, n, filter, body) -> (
-      match D.compare_zero n with
+  | _ :: hints, Lam (boundvars, _, filter, body) -> (
+      (* As in arg_shape_of_ty, what matters is the dimension of the variable, not that of the function-type. *)
+      match D.compare_zero (dim_variables boundvars) with
       | Zero ->
           let anon =
             match top_variable boundvars with
@@ -1935,7 +1947,15 @@ and unparse_numeral : type mode n lt ls rt rs.
           | `Show -> Scope.Situation.successor ()
           | `Hide -> None in
         match successor with
-        | Some { notn = Wrap notn; pat_slots; val_args = _; inner_symbols; keys = _ }
+        | Some
+            {
+              notn = Wrap notn;
+              pat_slots;
+              val_args = _;
+              binder_modalities = _;
+              inner_symbols;
+              keys = _;
+            }
           when k > 0 && List.length pat_slots = 2 ->
             let base = unparser_of_term vars tm in
             let count =

@@ -5,6 +5,10 @@ type ('a, 'm, 'n, 'b) gen
 
 module Gen : sig
   type ('a, 'm, 'n, 'b) t = ('a, 'm, 'n, 'b) gen
+  type all_wrapped = Wrap : ('src, 'm, 'n, 'tgt) t -> all_wrapped
+
+  val name : ('a, 'm, 'n, 'b) t -> string
+  val to_list : unit -> all_wrapped list
 
   val compare :
     ('dom1, 'mu1, 'nu1, 'cod1) t ->
@@ -161,11 +165,14 @@ val parametric_locker : 'a Mode.t -> 'a parametric_locker
 
 val of_name :
   'mode Mode.t ->
+  ('mode cod2_wrapped -> 'r option) ->
   string list located ->
-  ( 'mode cod2_wrapped,
-    [ `Not_found of string located | `Wrong_src of Mode.wrapped * string located * Mode.wrapped ]
-  )
+  ( 'r,
+    [ `Not_found of string located
+    | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped
+    | `Key_mismatch of string list located * 'mode cod2_wrapped list ] )
   Result.t
 
+val conflicting_names : Gennames.t -> string list
 val to_string : ('a, 'm, 'n, 'b) t -> string
 val name : ('a, 'm, 'n, 'b) t -> string list list

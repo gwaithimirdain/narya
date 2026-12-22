@@ -16,6 +16,7 @@ let install = function
   | "coreflector" -> Coreflector.install (module Coreflector.Ordinary : Coreflector.Variant) ()
   | "coreflection" -> Coreflection.install (module Coreflection.Ordinary : Coreflection.Variant) ()
   | "left-factored-coreflection" -> Left_factored_coreflection.install ()
+  | "coreflector-functor" -> Coreflector_functor.install ()
   | "guarded" -> Guarded.install ()
   | "local" -> Local.install (module Local.Ordinary : Local.Variant) ()
   | "tconn" -> Tconn.install (module Tconn.Ordinary : Tconn.Variant) ()
@@ -49,7 +50,8 @@ let () =
             match Modality.of_name_src [ loc g ] m with
             | Ok (Wrap t) -> Some (W t)
             | Error _ -> None)
-          (Array.to_list (Gennames.current ()).modalities))
+          (* Several generators can share a name, but at most one of them has a given source. *)
+          (List.sort_uniq String.compare (Array.to_list (Gennames.current ()).modalities)))
       modes in
   (* All words up to the maximum length, level by level. *)
   let compose (W x) (W g) =
@@ -101,18 +103,13 @@ let () =
   done;
   (* Generating cells. *)
   List.iter
-    (fun (_, Mode.Wrap m) ->
-      List.iter
-        (fun c ->
-          match Modalcell.of_name m (loc [ c ]) with
-          | Ok (Wrap cell) -> (
-              let s = key (W (Modalcell.vsrc cell)) and t = key (W (Modalcell.vtgt cell)) in
-              match (Hashtbl.find_opt index s, Hashtbl.find_opt index t) with
-              | Some i, Some j -> if not d.(i).(j) then report ("generator " ^ c) i j
-              | _ -> ())
-          | Error _ -> ())
-        (Array.to_list (Gennames.current ()).cells))
-    modes;
+    (fun (Modalcell.Gen.Wrap g) ->
+      let cell = Modalcell.of_gen g in
+      let s = key (W (Modalcell.vsrc cell)) and t = key (W (Modalcell.vtgt cell)) in
+      match (Hashtbl.find_opt index s, Hashtbl.find_opt index t) with
+      | Some i, Some j -> if not d.(i).(j) then report ("generator " ^ Modalcell.Gen.name g) i j
+      | _ -> ())
+    (Modalcell.Gen.to_list ());
   (* Vertical composition. *)
   for i = 0 to n - 1 do
     for j = 0 to n - 1 do
@@ -209,17 +206,12 @@ let () =
     listed "identity" i i (Cell (Modalcell.id x))
   done;
   List.iter
-    (fun (_, Mode.Wrap m) ->
-      List.iter
-        (fun c ->
-          match Modalcell.of_name m (loc [ c ]) with
-          | Ok (Wrap cell) -> (
-              match (index_of (W (Modalcell.vsrc cell)), index_of (W (Modalcell.vtgt cell))) with
-              | Some i, Some j -> listed ("generator " ^ c) i j (Cell cell)
-              | _ -> ())
-          | Error _ -> ())
-        (Array.to_list (Gennames.current ()).cells))
-    modes;
+    (fun (Modalcell.Gen.Wrap g) ->
+      let cell = Modalcell.of_gen g in
+      match (index_of (W (Modalcell.vsrc cell)), index_of (W (Modalcell.vtgt cell))) with
+      | Some i, Some j -> listed ("generator " ^ Modalcell.Gen.name g) i j (Cell cell)
+      | _ -> ())
+    (Modalcell.Gen.to_list ());
   for i = 0 to n - 1 do
     for j = 0 to n - 1 do
       match lists.(i).(j) with

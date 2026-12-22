@@ -244,8 +244,12 @@ module Code = struct
         [ `User | `Internal ] * string * ('a, 'm, 'b) Modality.t * ('c, 'n, 'd) Modality.t
         -> t
     | Unknown_modality : string -> t
+    | Overloaded_mode_mismatch :
+        string * string * [ `Tgt | `Src ] * Mode.wrapped list * 'm Mode.t
+        -> t
+    | Noncomposing_modality : string -> t
     | Unknown_modalcell : string -> t
-    | Key_mismatch : ('a, 'm, 'n, 'b) Modalcell.t * ('c, 'p, 'd) Modality.t -> t
+    | Key_mismatch : string list * 'a Modalcell.cod2_wrapped list * ('c, 'p, 'd) Modality.t -> t
     | Letonly_lock_mismatch : ('a, 'm, 'b) Modality.t * ('c, 'p, 'd) Modality.t -> t
     | Modalcell_mismatch : string * ('a, 'm, 'n, 'b) Modalcell.t * ('c, 'r, 's, 'd) Modalcell.t -> t
     | Intangible_modality : ('a, 'm, 'b) Modality.t -> t
@@ -284,7 +288,10 @@ module Code = struct
         | `Typed_type_bound of string
         | `Too_few_arguments of printable
         | `Arg_arity of string list * string * printable * int * [ `Only of int | `Higher ]
-        | `Arg_modality of string * string list * string list * string * printable * string list ]
+        | `Arg_modality of string * string list * string list * string * printable * string list
+        | `Named_modality of string * string list * printable
+        | `Placeholder_modality of string * printable * string list
+        | `Higher_abstraction of string list * string * printable ]
         -> t
     | Constant_assumed : { name : printable; holes : int } -> t
     | Constant_defined : { names : printable list; holes : int } -> t
@@ -476,6 +483,8 @@ module Code = struct
     | Modality_mismatch (`Internal, _, _, _) -> Bug
     | Modality_mismatch (`User, _, _, _) -> Error
     | Unknown_modality _ -> Error
+    | Overloaded_mode_mismatch _ -> Error
+    | Noncomposing_modality _ -> Error
     | Unknown_modalcell _ -> Error
     | Key_mismatch _ -> Error
     | Letonly_lock_mismatch _ -> Error
@@ -726,6 +735,8 @@ module Code = struct
     | Modalcell_mismatch _ -> "E1702"
     | Non_mode_synthesizing _ -> "E1703"
     | Unknown_modality _ -> "E1704"
+    | Overloaded_mode_mismatch _ -> "E1718"
+    | Noncomposing_modality _ -> "E1719"
     | Missing_key _ -> "E1705"
     | Unknown_modalcell _ -> "E1706"
     | Key_mismatch _ -> "E1707"
@@ -840,7 +851,9 @@ module Code = struct
       @ names "modalities" opts.modalities
       @ names "modalcells" opts.modalcells
       @ List.map
-          (fun (m, t) -> Printf.sprintf "transparent %s ≔ %s" m (Modality.string_of_transparency t))
+          (fun (m, t) ->
+            Printf.sprintf "transparent %s ≔ %s" (Modality.string_of_gen_name m)
+              (Modality.string_of_transparency t))
           opts.transparencies in
     String.concat ", "
       (parametric
@@ -1151,11 +1164,29 @@ module Code = struct
           textf "degeneracy %s is not allowed at mode %s, which is nonparametric" name
             (Mode.name mode)
       | Unknown_modality c -> textf "unknown modality %s" c
+      | Overloaded_mode_mismatch (op, name, which, modes, b) ->
+          let which =
+            match which with
+            | `Tgt -> "target"
+            | `Src -> "source" in
+          textf "mode mismatch in %s (no modality %s has %s %s; theirs are %s)" op name which
+            (Mode.name b)
+            (String.concat ", " (List.map (fun (Mode.Wrap a) -> Mode.name a) modes))
+      | Noncomposing_modality c -> textf "generators of modality %s don't compose" c
       | Unknown_modalcell c -> textf "unknown modal cell %s" c
-      | Key_mismatch (key, ctx_lock) ->
+      | Key_mismatch (name, [ Wrap key ], ctx_lock) ->
           textf "vertical target %s of key %s doesn't match any suffix of context locks %s"
             (Modality.to_string (Modalcell.vtgt key))
-            (Modalcell.to_string key) (Modality.to_string ctx_lock)
+            (String.concat "." name) (Modality.to_string ctx_lock)
+      | Key_mismatch (name, keys, ctx_lock) ->
+          textf
+            "none of the vertical targets %s of the keys named %s matches a suffix of context locks %s"
+            (String.concat ", "
+               (List.map
+                  (fun (Modalcell.Wrap key : _ Modalcell.cod2_wrapped) ->
+                    Modality.to_string (Modalcell.vtgt key))
+                  keys))
+            (String.concat "." name) (Modality.to_string ctx_lock)
       | Letonly_lock_mismatch (lock, ctx_lock) ->
           textf "let-only lock %s doesn't match any suffix of context locks %s"
             (Modality.to_string lock) (Modality.to_string ctx_lock)
@@ -1276,6 +1307,18 @@ module Code = struct
                 | `Only 0 -> "is not a function-type"
                 | `Only n -> Printf.sprintf "has only %d" n
                 | `Higher -> "has a higher-dimensional argument")
+          | `Higher_abstraction (xs, body, head) ->
+              textf
+                "invalid binding in notation: argument (%s ↦ %s) of %a can't be an abstraction,@ since it is higher-dimensional and its boundary can't be inferred"
+                (String.concat " " xs) body pp_printed (print head)
+          | `Placeholder_modality (x, head, arg_modality) ->
+              textf
+                "invalid binding in notation: typed binder %s can't have a placeholder modality,@ since the type of %a binds it with %s"
+                x pp_printed (print head) (show_modality arg_modality)
+          | `Named_modality (x, modality, head) ->
+              textf
+                "invalid binding in notation: typed binder %s can't have a specific %s,@ since that isn't determined by the head %a;@ use a placeholder (%s :_| …) to allow any modality"
+                x (show_modality modality) pp_printed (print head) x
           | `Arg_modality (x, binder_modality, xs, body, head, arg_modality) ->
               textf
                 "invalid binding in notation: typed binder %s has %s,@ but the type of argument (%s ↦ %s) of %a binds it with %s"
@@ -1574,30 +1617,43 @@ let anomaly_dim_err str : dim_err =
         Anomaly str);
   }
 
+(* A name that is not found, or whose generators (of which there may be several with the same name) all have the wrong target or source. *)
 type modality_error =
   [ `Not_found of string Asai.Range.located
-  | `Wrong_tgt of Mode.wrapped * string Asai.Range.located * Mode.wrapped
-  | `Wrong_src of Mode.wrapped * string Asai.Range.located * Mode.wrapped ]
+  | `Wrong_tgt of Mode.wrapped list * string Asai.Range.located * Mode.wrapped
+  | `Wrong_src of Mode.wrapped list * string Asai.Range.located * Mode.wrapped ]
 
 let modality_fatal : type a. string -> modality_error -> a =
  fun str -> function
   | `Not_found m -> fatal ?loc:m.loc (Unknown_modality m.value)
-  | `Wrong_tgt (Wrap a, m, Wrap b) ->
+  | `Wrong_tgt ([ Wrap a ], m, Wrap b) ->
       fatal ?loc:m.loc ~severity:Asai.Diagnostic.Error
         (Mode_mismatch (`User, str, a, Some (`Tgt m.value), b))
-  | `Wrong_src (Wrap a, m, Wrap b) ->
+  | `Wrong_src ([ Wrap a ], m, Wrap b) ->
       fatal ?loc:m.loc ~severity:Asai.Diagnostic.Error
         (Mode_mismatch (`User, str, a, Some (`Src m.value), b))
+  | `Wrong_tgt (modes, m, Wrap b) ->
+      fatal ?loc:m.loc ~severity:Asai.Diagnostic.Error
+        (Overloaded_mode_mismatch (str, m.value, `Tgt, modes, b))
+  | `Wrong_src (modes, m, Wrap b) ->
+      fatal ?loc:m.loc ~severity:Asai.Diagnostic.Error
+        (Overloaded_mode_mismatch (str, m.value, `Src, modes, b))
 
 let modalcell_fatal : type a. string -> modality_error -> a =
  fun str -> function
   | `Not_found m -> fatal ?loc:m.loc (Unknown_modalcell m.value)
-  | `Wrong_tgt (Wrap a, m, Wrap b) ->
+  | `Wrong_tgt ([ Wrap a ], m, Wrap b) ->
       fatal ?loc:m.loc ~severity:Asai.Diagnostic.Error
         (Mode_mismatch (`User, str, a, Some (`Htgt m.value), b))
-  | `Wrong_src (Wrap a, m, Wrap b) ->
+  | `Wrong_src ([ Wrap a ], m, Wrap b) ->
       fatal ?loc:m.loc ~severity:Asai.Diagnostic.Error
         (Mode_mismatch (`User, str, a, Some (`Hsrc m.value), b))
+  | `Wrong_tgt (modes, m, Wrap b) ->
+      fatal ?loc:m.loc ~severity:Asai.Diagnostic.Error
+        (Overloaded_mode_mismatch (str, m.value, `Tgt, modes, b))
+  | `Wrong_src (modes, m, Wrap b) ->
+      fatal ?loc:m.loc ~severity:Asai.Diagnostic.Error
+        (Overloaded_mode_mismatch (str, m.value, `Src, modes, b))
 
 (* After a "fatal" error, we allow continuing to typecheck other parts of the term that don't depend on that error and reporting any additional errors they produce.  Specifically, we introduce "mortal" errors, which will eventually kill the program, but allow it to continue doing more checking to accumulate more errors.  A mortal error should be raised instead of a fatal one if there is something sensible that could be returned to allow typechecking to continue elsewhere, e.g. a branch of a match statement that doesn't typecheck can be marked as failing while other branches can continue to be typechecked.  Reporting a mortal error is an effect instead of an exception.  The reported errors are collected by a handler (see [collect] and [failing_on_errors] below), such as the one around each command, which is "moribund" if at least one error has been reported inside it.  Some mortal errors leave nothing to mark as failed at all, e.g. if the user wrote ⤇ where ↦ was expected, in which case checking simply continues. *)
 

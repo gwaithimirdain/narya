@@ -319,7 +319,7 @@ Modal binders
   (x :♭| A) ⊗ B x
     : Type
   
-  A ⊗ C
+  (𝑥 :♭| A) ⊗ C
     : Type
   
   ∃ x , B x
@@ -396,6 +396,177 @@ Modal binders
   
   [1]
 
+A bare type at a typed binder means an anonymous variable with identity modality, so it isn't allowed if the modality is something else.
+
+  $ narya modalprelude.ny -e "echo A ⊗ C"
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo A ⊗ C
+     ^ parse error: identity modality doesn't match binding notation's modality ♭
+  
+  [1]
+
+A placeholder modality isn't allowed with a constant head, whose type determines the modality.
+
+  $ narya modalprelude.ny -e "notation(1) (x :_| X) \"⊗⊗\" Y ≔ S X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x can't have a placeholder modality,
+     since the type of S binds it with modality ♭
+  
+  [1]
+
+  $ narya prelude.ny -e "notation(1) (x :_| X) \"⊗⊗\" Y ≔ Σ X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x can't have a placeholder modality,
+     since the type of Σ binds it with no modality
+  
+  [1]
+
+A constructor doesn't determine a modality, so its notations can only require the identity modality or allow any.
+
+  $ narya modalconstruse.ny
+  (x : A) ⊗ f x
+    : Plain
+  
+  A ⊗ c
+    : Plain
+  
+  (x :♯| A) ⊗ g x
+    : Sharp
+  
+  (𝑥 :♯| A) ⊗ c
+    : Sharp
+  
+  (x : A) × f x
+    : Plain
+  
+  A × c
+    : Plain
+  
+  pair. A (x ↦ g x)
+    : Sharp
+  
+  pair. A (𝑥 ↦ c)
+    : Sharp
+  
+
+  $ narya modalconstr.ny -e "notation(1) (x :♯| X) \"⊗⊗\" Y ≔ sup. X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x can't have a specific modality ♯,
+     since that isn't determined by the head sup;
+     use a placeholder (x :_| …) to allow any modality
+  
+  [1]
+
+The modality written is checked against the type of the constructor.
+
+  $ narya modalconstr.ny -e "echo ((x :♭| A) ⊗ c : Sharp)"
+   ￫ error[E1701]
+   ￭ command-line exec string
+   1 | echo ((x :♭| A) ⊗ c : Sharp)
+     ^ modality mismatch in checking ascribed lambda (♭ ≠ ♯)
+  
+  [1]
+
+  $ narya modalconstr.ny -e "echo (A ⊗ c : Sharp)"
+   ￫ error[E1701]
+   ￭ command-line exec string
+   1 | echo (A ⊗ c : Sharp)
+     ^ modality mismatch in checking ascribed lambda (id ≠ ♯)
+  
+  [1]
+
+  $ narya modalconstr.ny -e "echo ((x :♯| A) ⊗ c : Plain)"
+   ￫ error[E1701]
+   ￭ command-line exec string
+   1 | echo ((x :♯| A) ⊗ c : Plain)
+     ^ modality mismatch in checking ascribed lambda (♯ ≠ id)
+  
+  [1]
+
+  $ narya modalconstr.ny -e "echo ((x : A) × c : Sharp)"
+   ￫ error[E1701]
+   ￭ command-line exec string
+   1 | echo ((x : A) × c : Sharp)
+     ^ modality mismatch in checking ascribed lambda (id ≠ ♯)
+  
+  [1]
+
+  $ narya modalconstr.ny -e "echo ((x :♯| A) × c : Sharp)"
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo ((x :♯| A) × c : Sharp)
+     ^ parse error: modality ♯ doesn't match binding notation's identity modality
+  
+  [1]
+
+Placeholder modalities are only for notations.
+
+  $ narya modalconstr.ny -e "axiom h : (x :_| A) → C"
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | axiom h : (x :_| A) → C
+     ^ parse error: invalid modality
+  
+  [1]
+
+A constant or its argument can have a type that is a higher-dimensional function-type, but whose arguments are nevertheless zero-dimensional because their modalities are discrete.
+
+  $ narya higherhead.ny -e "notation(1) (x :♭| X) \"⊗\" Y ≔ H X (x ↦ Y)" -e "echo (x :♭| A) ⊗ B x" -e "echo H A B" -e "echo (x : A) ⊗ C"
+  (x :♭| A) ⊗ B x
+    : Br C (h A (x ↦ B x)) (h A (x ↦ B x))
+  
+  (x :♭| A) ⊗ B x
+    : Br C (h A B) (h A B)
+  
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo (x : A) ⊗ C
+     ^ parse error: identity modality doesn't match binding notation's modality ♭
+  
+  [1]
+
+  $ narya higherhead.ny -e "notation(1) (x : X) \"⊗\" Y ≔ H X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x has no modality,
+     but the type of argument (x ↦ Y) of H binds it with modality ♭
+  
+  [1]
+
+  $ narya higherhead.ny -e "notation(0) \"λλ\" x \",\" Y ≔ I (x ↦ Y)" -e "echo λλ x, rel g x" -e "echo I (rel g)"
+  λλ x , rel g x
+    : Type
+  
+  λλ x , rel g x
+    : Type
+  
+
+We can also look past an argument that really is higher-dimensional, whose boundary is inferred.
+
+  $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x :♭| X) \",\" Y ≔ K Z X (x ↦ Y)" -e "echo KK D, (x :♭| A), B x" -e "echo K D A B"
+  KK D , (x :♭| A) , B x
+    : Br C (k A A (x ↦ B x)) (k A A (x ↦ B x))
+  
+  KK D , (x :♭| A) , B x
+    : Br C (k A A B) (k A A B)
+  
+
+  $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x : X) \",\" Y ≔ K Z X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x has no modality,
+     but the type of argument (x ↦ Y) of K binds it with modality ♭
+  
+  [1]
+
+But an abstraction can't be such an argument, since its boundary can't be inferred.
+
+  $ narya higherhead.ny -e "notation(0) \"LL\" x \",\" Y ≔ L (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: argument (x ↦ Y) of L can't be an abstraction,
+     since it is higher-dimensional and its boundary can't be inferred
+  
+  [1]
+
 Reformatting a notation command
 
   $ cat >reformat.ny <<'EOS'
@@ -424,6 +595,8 @@ Reformatting a notation command
   > axiom T : (X :♭♯| Type) → ((x :♭♯| X) → Type) → Type
   > notation(1) (x :♭ ♯|X) "⊠" Y … ≔ T X (x ↦ Y)
   > notation(1) (x :♭ {` comment `} ♯|X) "⊠⊠" Y … ≔ T X (x ↦ Y)
+  > notation(1) (x : _ | X) "⊡" Y … ≔ node. X (x ↦ Y)
+  > notation(1) (x : {` c1 `} _ {` c2 `} | {` c3 `} X) "⊞" Y … ≔ leaf. X (x ↦ Y)
   > axiom U : (X :♭ ♯| Type) → (x : ♭ ♯ | X) → Type
   > axiom V : (X :♭
   > ♯| Type) → Type
@@ -446,6 +619,11 @@ Reformatting a notation command
   
   notation(1) (x : ♭ {` comment `} ♯ | X) "⊠⊠" Y … ≔ T X (x ↦ Y)
   
+  notation(1) (x :_| X) "⊡" Y … ≔ node. X (x ↦ Y)
+  
+  notation(1) (x : {` c1 `} _ {` c2 `} | {` c3 `} X) "⊞" Y …
+    ≔ leaf. X (x ↦ Y)
+  
   axiom U : (X :♭♯| Type) → (x :♭♯| X) → Type
   
   axiom V : (X :♭♯| Type) → Type
@@ -453,3 +631,11 @@ Reformatting a notation command
   def W (X : ♭ {` c1 `} ♯ | Type) : Type ≔
     let Y : ♭ {` c2 `} ♯ | Type ≔ X in
     Type
+
+  $ cp reformat-modal.ny reformatted.ny
+
+  $ narya reformat-modal.ny
+   ￫ warning[E2209]
+   ￮ replacing printing notation for T (previous notation will still be parseable)
+  
+  $ diff reformatted.ny reformat-modal.ny

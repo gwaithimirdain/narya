@@ -31,8 +31,8 @@ type t = {
   modes : string list;
   modalities : string list;
   modalcells : string list;
-  (* Transparencies of individual generating modalities, overriding the defaults that the mode theory gives them.  Sorted by name, so that the same set of overrides always compares equal however it was written. *)
-  transparencies : (string * Modality.transparency) list;
+  (* Transparencies of individual generating modalities, overriding the defaults that the mode theory gives them.  A name that several of them share applies to all of them, unless qualified by a source and target mode.  Sorted by name, so that the same set of overrides always compares equal however it was written. *)
+  transparencies : (Modality.gen_name * Modality.transparency) list;
 }
 
 let defaults =
@@ -70,7 +70,11 @@ let show_letters xs = if xs = [] then "(none)" else String.concat "," (List.map 
 
 let show_transparencies xs =
   if xs = [] then "(none)"
-  else String.concat "," (List.map (fun (m, t) -> m ^ "=" ^ Modality.string_of_transparency t) xs)
+  else
+    String.concat ","
+      (List.map
+         (fun (m, t) -> Modality.string_of_gen_name m ^ "=" ^ Modality.string_of_transparency t)
+         xs)
 
 let fields : t field list =
   [

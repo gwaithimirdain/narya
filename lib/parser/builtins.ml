@@ -310,7 +310,7 @@ let rec raw_lam : type a b ab.
         | Some (Wrap dom), { value = Synth body; loc } ->
             Synth (AscLam (name, modality, process ctx dom, locate_opt loc body))
         | Some (Wrap dom), _ ->
-            let dom = Some (modality, process ctx dom) in
+            let dom = Some (modality, Some (process ctx dom)) in
             Lam { name; cube; implicit; dom; body } in
       raw_lam ctx cube ab modalities locs { value; loc = Range.merge_opt loc body.loc }
 
@@ -3708,14 +3708,20 @@ let () =
  ******************** *)
 
 (* The universe notations are the only builtins that depend on the mode theory, which isn't known until the type theory options have been fixed (see Options), and on the names that a source gives to its modes.  So they are created separately when needed, rather than along with the rest of the builtins at startup, and added to the notations of each source separately, by enter_universes, when it enters the type theory.  We create only one notation for each mode and name, so that sources giving a mode the same name share its notation. *)
-let universe_notations : (int * string, (closed, No.plus_omega, closed) notation) Hashtbl.t =
-  Hashtbl.create 10
+module UniverseMap = Mode.Map.Make (struct
+  type ('b, 'mode) t = 'b StringMap.t
+end)
+
+let universe_notations : (closed, No.plus_omega, closed) notation UniverseMap.t ref =
+  ref UniverseMap.empty
 
 (* The universe notation of a mode, under the name it has in the current source. *)
 let universe : type mode. mode Mode.t -> (closed, No.plus_omega, closed) notation =
  fun mode ->
   let name = Mode.name mode in
-  match Hashtbl.find_opt universe_notations (Mode.slot mode, name) with
+  let named =
+    Option.value ~default:StringMap.empty (UniverseMap.find_opt mode !universe_notations) in
+  match StringMap.find_opt name named with
   | Some universe -> universe
   | None ->
       let universe = (UU (mode, name), Outfix) in
@@ -3738,7 +3744,8 @@ let universe : type mode. mode Mode.t -> (closed, No.plus_omega, closed) notatio
           print_case = None;
           is_case = (fun _ -> false);
         };
-      Hashtbl.add universe_notations (Mode.slot mode, name) universe;
+      universe_notations :=
+        UniverseMap.add mode (StringMap.add name universe named) !universe_notations;
       universe
 
 (* Add the universe notations to the notations of the current source, under the names that it gives to the modes. *)

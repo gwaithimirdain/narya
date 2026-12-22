@@ -20,6 +20,7 @@ let () =
              Var ((Plain ("x", []), `Nobreak), Var_nil ((Op "&", `Break, []), Plain ("y", [])));
            key = `Constant foo;
            val_args = [ Arg "y"; Arg "x" ];
+           binder_modalities = [];
          }) in
   assume "a" "A";
   assume "b" "A";

@@ -189,11 +189,28 @@ module Command = struct
     wsrparen : Whitespace.t list;
   }
 
-  (* One clause of such a list: either a bare list of words, or, like a field of a labeled tuple, a label followed by a ≔ and then words.  Each word is stored with the whitespace that followed it, the label with the whitespace that followed its ≔, and the clause with the whitespace that followed the comma introducing it (empty for the first clause). *)
+  (* One clause of such a list: either a bare list of words, or, like a field of a labeled tuple, a label followed by a ≔ and then words.  Each word is stored with the whitespace that followed it, and the clause with the whitespace that followed the comma introducing it (empty for the first clause). *)
   and option_clause = {
     wscomma : Whitespace.t list;
-    label : ((string located * Whitespace.t list) list * Whitespace.t list) option;
+    label : option_label option;
     words : (string located * Whitespace.t list) list;
+  }
+
+  (* The label of a clause consists of words, which can be followed by a modality qualified by its source and target modes, as in "transparent (♭ : Type → Type)". *)
+  and option_label = {
+    label_words : (string located * Whitespace.t list) list;
+    qualified : option_qualified option;
+    wscoloneq : Whitespace.t list;
+  }
+
+  and option_qualified = {
+    wslparenq : Whitespace.t list;
+    modality : string located * Whitespace.t list;
+    wscolon : Whitespace.t list;
+    src : string located * Whitespace.t list;
+    wsarrow : Whitespace.t list;
+    tgt : string located * Whitespace.t list;
+    wsrparenq : Whitespace.t list;
   }
 end
 
@@ -250,31 +267,47 @@ let interpret_option (o : Options.t) (args : option_setting located) : Options.t
       let discrete = ref None in
       (* Unlike the other clauses, a "transparent" clause names the generating modality it applies to, and there can be one for each of them. *)
       let transparencies = ref [] in
+      let add_transparency (c : option_clause located) (m : Options.Modality.gen_name) xs =
+        (* An unqualified name applies to all the modalities with that name, so it overlaps with any qualified version of itself. *)
+        let overlaps ((n : Options.Modality.gen_name), _) =
+          n.name = m.name && (n.modes = m.modes || n.modes = None || m.modes = None) in
+        if List.exists overlaps !transparencies then
+          invalid c.loc
+            (Printf.sprintf "duplicate transparency for modality '%s'"
+               (Options.Modality.string_of_gen_name m));
+        match xs with
+        | [ x ] -> (
+            match Options.Modality.transparency_of_string x.value with
+            | Some t -> transparencies := (m, t) :: !transparencies
+            | None -> invalid x.loc (Printf.sprintf "unknown transparency '%s'" x.value))
+        | _ ->
+            invalid c.loc
+              "unknown or missing transparency: must be none, singleton, nonrecursive, finitary, or any"
+      in
       List.iter
         (fun (c : option_clause located) ->
           let xs = List.map fst c.value.words in
           match c.value.label with
-          | Some ([ ({ value = "discrete"; _ }, _) ], _) -> discrete := Some (c.loc, xs)
-          | Some ([ ({ value = "modes"; _ }, _) ], _) -> modes := xs
-          | Some ([ ({ value = "modalities"; _ }, _) ], _) -> modalities := xs
-          | Some ([ ({ value = "modalcells"; _ }, _) ], _) -> modalcells := xs
-          | Some ([ ({ value = "transparent"; _ }, _); (m, _) ], _) -> (
-              if List.mem_assoc m.value !transparencies then
-                invalid c.loc (Printf.sprintf "duplicate transparency for modality '%s'" m.value);
-              match xs with
-              | [ x ] -> (
-                  match Options.Modality.transparency_of_string x.value with
-                  | Some t -> transparencies := (m.value, t) :: !transparencies
-                  | None -> invalid x.loc (Printf.sprintf "unknown transparency '%s'" x.value))
-              | _ ->
+          | None -> invalid c.loc "expected a labeled clause, as in '(modes ≔ Type Disc)'"
+          | Some { label_words; qualified; _ } -> (
+              let qualified =
+                Option.map
+                  (fun { modality = m, _; src = src, _; tgt = tgt, _; _ } :
+                       Options.Modality.gen_name ->
+                    { name = m.value; modes = Some (src.value, tgt.value) })
+                  qualified in
+              match (List.map (fun (w, _) -> w.value) label_words, qualified) with
+              | [ "discrete" ], None -> discrete := Some (c.loc, xs)
+              | [ "modes" ], None -> modes := xs
+              | [ "modalities" ], None -> modalities := xs
+              | [ "modalcells" ], None -> modalcells := xs
+              | [ "transparent"; name ], None -> add_transparency c { name; modes = None } xs
+              | [ "transparent" ], Some m -> add_transparency c m xs
+              | words, qualified ->
+                  let qualified =
+                    Option.to_list (Option.map Options.Modality.string_of_gen_name qualified) in
                   invalid c.loc
-                    "unknown or missing transparency: must be none, singleton, nonrecursive, finitary, or any"
-              )
-          | Some (l, _) ->
-              invalid c.loc
-                (Printf.sprintf "unknown clause '%s'"
-                   (String.concat " " (List.map (fun x -> (fst x).value) l)))
-          | None -> invalid c.loc "expected a labeled clause, as in '(modes ≔ Type Disc)'")
+                    (Printf.sprintf "unknown clause '%s'" (String.concat " " (words @ qualified)))))
         (match fields with
         | Some f -> f.clauses
         | None -> []);
@@ -397,7 +430,11 @@ module Parse = struct
           let* ty = C.term [ RParen ] in
           let* wsrparen = token RParen in
           let (Wrap modality) = modality_or_ty in
-          let modality = (get_modality Fun.id modality).value in
+          let modality =
+            match (multiple, modality) with
+            (* A typed binder in a notation can have a placeholder for its modality. *)
+            | Else _, { value = Placeholder ws; loc } -> [ locate_opt loc (any_modality, ws) ]
+            | _ -> (get_modality Fun.id modality).value in
           return (modality, wsbar, ty, wsrparen) in
     let ty : (wrapped_parse, string * Whitespace.t list, p) Perhaps.or_else =
       match multiple with
@@ -543,13 +580,8 @@ module Parse = struct
   (* A typed binder "(x : A)" or "(x :μ| A)" in a pattern. *)
   let pattern_typed =
     let* b = parameter (Else "typed binder") in
-    (* We record which generators its modality is composed of, under the names in force here. *)
-    let slots =
-      match Modality.gen_slots_of_names (process_modality b.modality).value with
-      | Ok slots -> slots
-      | Error m -> fatal ?loc:m.loc (Unknown_modality m.value) in
     (* As for an ordinary variable, we hard code a `Break space after a typed binder. *)
-    return (`Var (User.Pattern.Typed (b, slots), `Break))
+    return (`Var (User.Pattern.Typed b, `Break))
 
   let pattern_ellipsis =
     let* ws = token Ellipsis in
@@ -1010,18 +1042,27 @@ module Parse = struct
     let* ws = zero_or_more option_word in
     return (w :: ws)
 
-  (* One clause of a parenthesized list: either a bare list of words, as in "(rel, Br)", or a label and a ≔ followed by words, as in "(modes ≔ Type Disc)".  We parse the words first and only then look for a ≔, so that the two cases don't have to be told apart in advance. *)
+  (* One clause of a parenthesized list: either a bare list of words, as in "(rel, Br)", or a label and a ≔ followed by words, as in "(modes ≔ Type Disc)".  We parse the words first and only then look for a ≔, so that the two cases don't have to be told apart in advance.  The words of a label can be followed by a qualified modality, as in "(transparent (♭ : Type → Type) ≔ any)". *)
+  let option_qualified =
+    let* wslparenq = token LParen in
+    let* modality = option_word in
+    let* wscolon = token Colon in
+    let* src = option_word in
+    let* wsarrow = token Arrow in
+    let* tgt = option_word in
+    let* wsrparenq = token RParen in
+    return { Command.wslparenq; modality; wscolon; src; wsarrow; tgt; wsrparenq }
+
   let option_clause wscomma =
-    let* words = option_words in
-    let* labeled =
-      optional
-        (let* wscoloneq = token Coloneq in
-         let* rest = option_words in
-         return (wscoloneq, rest)) in
-    match labeled with
-    | None -> return { Command.wscomma; label = None; words }
-    | Some (wscoloneq, rest) ->
-        return { Command.wscomma; label = Some (words, wscoloneq); words = rest }
+    let* label_words = option_words in
+    let labeled qualified =
+      let* wscoloneq = token Coloneq in
+      let* words = option_words in
+      return { Command.wscomma; label = Some { label_words; qualified; wscoloneq }; words } in
+    (let* qualified = option_qualified in
+     labeled (Some qualified))
+    </> labeled None
+    </> return { Command.wscomma; label = None; words = label_words }
 
   (* A parenthesized comma-separated list of clauses, such as "(rel, Br)" or "(modes ≔ Type Disc, modalities ≔ tri box)". *)
   let option_parens =
@@ -1525,13 +1566,32 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       List.iter
         (function
           | User.Pattern.Plain _ -> ()
-          | Typed ({ names = Else (var, _); ty = Else (ty, _); _ }, _) ->
+          | Typed { names = Else (var, _); ty = Else (ty, _); _ } ->
               if List.assoc var uses <> `Binder then
                 fatal (Invalid_notation_binder (`Typed_var_not_bound var));
               if List.assoc ty uses <> `Arg then
                 fatal (Invalid_notation_binder (`Typed_type_bound ty)))
         (User.Pattern.slots pattern);
-      (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype. *)
+      (* The modality of each typed binder as written: either a placeholder, or a name along with all the modalities that it could denote (where the empty name denotes the identity modality of any mode). *)
+      let written_modalities =
+        List.filter_map
+          (function
+            | User.Pattern.Plain _ -> None
+            | Typed { names = Else (var, _); modality; _ } -> (
+                let m = process_modality modality in
+                match modality_strings modality.value with
+                | [ name ] when name = any_modality -> Some (var, `Any)
+                | names -> (
+                    match Modality.of_name_any m.value with
+                    | Ok modalities -> Some (var, `Named (names, modalities))
+                    | Error (`Not_found m) -> fatal ?loc:m.loc (Unknown_modality m.value)
+                    | Error `Noncomposing ->
+                        fatal ?loc:m.loc
+                          (Noncomposing_modality
+                             (String.concat (if Modality.one_char () then "" else " ") names)))))
+          (User.Pattern.slots pattern) in
+      (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype.  This also tells us the actual modality of each typed binder, which its name might not determine since several generating modalities can share a name; we collect these in [argument_modalities]. *)
+      let argument_modalities = ref [] in
       (match key with
       | `Constant c when List.exists User.is_abs val_args ->
           let (Definition { ty; mode; _ }) = Global.find_const c in
@@ -1541,21 +1601,13 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
             if n >= k then `Enough (Bwd.to_list modalities)
             else
               match shape with
-              | Arg_pi { modality; cod; _ } ->
+              | Arg_pi { dom = None; _ } -> `Higher
+              | Arg_pi { dom = Some _; modality; cod } ->
                   arity k (n + 1) (Snoc (modalities, modality)) (cod ())
-              | Arg_none -> `Only n
-              | Arg_higher -> `Higher in
-          (* The modality of each typed binder, which must be that of the corresponding argument. *)
-          let typed_modalities =
-            List.filter_map
-              (function
-                | User.Pattern.Typed ({ names = Else (var, _); modality; _ }, _) ->
-                    Some (var, modality_strings modality.value)
-                | Plain _ -> None)
-              (User.Pattern.slots pattern) in
+              | Arg_none -> `Only n in
           let rec go shape args =
             match (args, shape) with
-            | [], _ | _, Arg_higher -> ()
+            | [], _ -> ()
             | _ :: _, Arg_none ->
                 if List.exists User.is_abs args then
                   fatal (Invalid_notation_binder (`Too_few_arguments (PConstant c)))
@@ -1567,22 +1619,54 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                     let fail found =
                       fatal (Invalid_notation_binder (`Arg_arity (xs, body, PConstant c, k, found)))
                     in
-                    match arity k 0 Emp (dom ()) with
+                    (* An abstraction can't be a higher-dimensional argument, since we would have to synthesize its type to find the boundary of that argument, which can't be given in a notation. *)
+                    let dom =
+                      match dom with
+                      | Some dom -> dom ()
+                      | None ->
+                          fatal
+                            (Invalid_notation_binder (`Higher_abstraction (xs, body, PConstant c)))
+                    in
+                    match arity k 0 Emp dom with
                     | `Enough modalities ->
                         List.iter2
-                          (fun x m ->
-                            match List.assoc_opt x typed_modalities with
-                            | Some tm when not (Modality.equal_names_unloc tm m) ->
+                          (fun x (Modality.Any m as modality) ->
+                            match List.assoc_opt x written_modalities with
+                            | Some (`Named (tm, modalities))
+                              when not (List.exists (Modality.equal_any modality) modalities) ->
                                 fatal
                                   (Invalid_notation_binder
-                                     (`Arg_modality (x, tm, xs, body, PConstant c, m)))
-                            | _ -> ())
+                                     (`Arg_modality (x, tm, xs, body, PConstant c, Modality.name m)))
+                            (* A placeholder means that a notation can be used with any modality, which is not the case for a constant. *)
+                            | Some `Any ->
+                                fatal
+                                  (Invalid_notation_binder
+                                     (`Placeholder_modality (x, PConstant c, Modality.name m)))
+                            | Some (`Named _) ->
+                                argument_modalities := (x, modality) :: !argument_modalities
+                            | None -> ())
                           xs modalities
                     | (`Only _ | `Higher) as found -> fail found));
                 go (cod ()) args in
           go (arg_shape_of_ty ctx (Norm.eval_term (Ctx.env ctx) ty)) val_args
       | _ -> ());
-      let user = User { id = User.Id.make (); name; fixity; pattern; key; val_args } in
+      let binder_modalities =
+        List.map
+          (fun (var, written) ->
+            ( var,
+              match (key, written) with
+              | `Constant _, _ ->
+                  User.Exactly
+                    (List.assoc_opt var !argument_modalities
+                    <|> Anomaly "missing modality of typed binder")
+              (* A constructor has no known type to deduce a specific modality from.  Thus we don't allow one to be named either, since what the name denotes could depend on the mode. *)
+              | `Constr _, `Any -> Any_modality
+              | `Constr _, `Named ([], _) -> Any_identity
+              | `Constr (c, _), `Named (names, _) ->
+                  fatal (Invalid_notation_binder (`Named_modality (var, names, PConstr c))) ))
+          written_modalities in
+      let user =
+        User { id = User.Id.make (); name; fixity; pattern; key; val_args; binder_modalities } in
       let shadow = Scope.define_notation user ?loc notation_name in
       List.iter
         (fun key ->
@@ -2180,8 +2264,22 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
                  let label =
                    match c.value.label with
                    | None -> []
-                   | Some (words, wscoloneq) ->
-                       List.map (fun (w, ws) -> (utf8string w.value, ws)) words
+                   | Some { label_words; qualified; wscoloneq } ->
+                       let pp_word (w, ws) = (utf8string w.value, ws) in
+                       let pp_qualified (q : option_qualified) =
+                         let modality, wsmodality = q.modality in
+                         let tgt, wstgt = q.tgt in
+                         [
+                           ( Token.pp LParen ^^ pp_ws `None q.wslparenq ^^ utf8string modality.value,
+                             wsmodality );
+                           (Token.pp Colon, q.wscolon);
+                           pp_word q.src;
+                           (Token.pp Arrow, q.wsarrow);
+                           ( utf8string tgt.value ^^ pp_ws `None wstgt ^^ Token.pp RParen,
+                             q.wsrparenq );
+                         ] in
+                       List.map pp_word label_words
+                       @ Option.fold ~none:[] ~some:pp_qualified qualified
                        @ [ (Token.pp Coloneq, wscoloneq) ] in
                  let m = List.length c.value.words in
                  let words =

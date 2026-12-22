@@ -56,6 +56,9 @@ let process_modality modality =
        (fun ({ value = m, _; loc } : _ Asai.Range.located) -> locate_opt loc m)
        modality.value)
 
+(* In a typed binder of a user notation, a placeholder can be written in place of a modality name, meaning that the binder can have any modality.  We store it as if it were a modality with this name, which can't be the name of an actual modality since identifiers can't begin with an underscore. *)
+let any_modality = "_"
+
 (* Print a modality name between a colon and a bar.  A single name is attached to the colon and bar without spaces, as is a composite one if all generators are single characters and there are no comments between them (in which case its names are run together too); otherwise the names of a composite are spaced out.  This is similar to doing an inverse of [get_modality] and then printing the application spine, but all in one step.  Often we pass the result of [get_modality] to this function, which may seem redundant, but it has the effect of uniformizing by removing unnecessary internal spaces that the user may have written. *)
 let pp_modality =
  fun wscolon m wsbar ->

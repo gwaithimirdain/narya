@@ -892,6 +892,26 @@ let rec infer_field_lock : type mode a b.
   | Key (tm, _) -> infer_field_lock ctx tm.value fld
   | _ -> None
 
+(* The meaning of a key in a context, together with the locks at the end of the context that its vertical target matches. *)
+type (_, _) key_in_ctx =
+  | Key_in_ctx :
+      ('mode, 'm, 'n, 'b) Modalcell.t * ('ac, 'b, 'n, 'mode) found_plus_with_locks
+      -> ('mode, 'ac) key_in_ctx
+
+let key_in_ctx : type mode a b.
+    string -> (mode, a, b) Ctx.t -> string list located -> (mode, b) key_in_ctx =
+ fun op ctx keyname ->
+  let matches (Wrap cell : mode Modalcell.cod2_wrapped) =
+    Option.map
+      (fun found -> Key_in_ctx (cell, found))
+      (find_plus_with_locks (Ctx.tctx ctx) (Modalcell.vtgt cell)) in
+  match Modalcell.of_name (Ctx.mode ctx) matches keyname with
+  | Ok key -> key
+  | Error (`Key_mismatch (name, cells)) ->
+      let (Wrap ctx_lock) = Ctx.total_locks ctx in
+      fatal ?loc:name.loc (Key_mismatch (name.value, cells, ctx_lock))
+  | Error ((`Not_found _ | `Wrong_src _) as e) -> modalcell_fatal op e
+
 (* Whether a term that is syntactically synthesizing has all the synthesizing subterms that it needs in order to actually synthesize.  This is used to decide up front, without backtracking, whether to synthesize a term or check it.  It's only syntactic, so a term may of course still fail to synthesize for other reasons, such as a failure in typechecking one of its subterms. *)
 let rec synth_has_synth : type a. a synth -> bool = function
   | Var _ | Const _ | UU _ | Pi _ | InstHigherPi _ | Asc _ | Fail _ -> true
@@ -1075,18 +1095,23 @@ let rec check : type mode a b s.
             (* m is the outer (unfiltered) dimension of the pi-type; k is the filtered dimension at which the bound variables live. *)
             let m = BindCube.dim cods in
             let k = CubeOf.dim doms in
-            (* If the domain was supplied, the lambda must be zero-dimensional, and the supplied domain must match the checking domain, including its modality, or at least contain it as a subtype (contravariance!).  Since the variable is bound at the checking domain anyway, if the supplied one is wrong we can go on to check the body. *)
+            (* If the domain was supplied, the lambda must be zero-dimensional, and the supplied domain must match the checking domain, including its modality, or at least contain it as a subtype (contravariance!).  If only a modality was supplied, we just check that.  Since the variable is bound at the checking domain anyway, if the supplied one is wrong we can go on to check the body. *)
+            let check_dmod (dmod : string located list located) =
+              match Modality.compare_name dmod.value modality with
+              | Ok () -> ()
+              | Error (`Unequal (Wrap m)) ->
+                  fatal ?loc:dmod.loc ~severity:Asai.Diagnostic.Error
+                    (Modality_mismatch (`User, "checking ascribed lambda", m, modality))
+              | Error ((`Not_found _ | `Wrong_tgt _) as e) ->
+                  modality_fatal "checking ascribed lambda" (e :> modality_error) in
             (match (dom, D.compare_zero m) with
-            | Some _, Pos _ -> fatal (Unimplemented "domain-ascribed higher abstractions")
-            | Some (dmod, dom), Zero -> (
+            | None, _ -> ()
+            | Some (dmod, None), _ ->
+                Reporter.mortalize ~fallback:(fun () -> ()) @@ fun () -> check_dmod dmod
+            | Some (_, Some _), Pos _ -> fatal (Unimplemented "domain-ascribed higher abstractions")
+            | Some (dmod, Some dom), Zero -> (
                 Reporter.mortalize ~fallback:(fun () -> ()) @@ fun () ->
-                (match Modality.compare_name dmod.value modality with
-                | Ok () -> ()
-                | Error (`Unequal (Wrap m)) ->
-                    fatal ?loc:dmod.loc ~severity:Asai.Diagnostic.Error
-                      (Modality_mismatch (`User, "checking ascribed lambda", m, modality))
-                | Error ((`Not_found _ | `Wrong_tgt _) as e) ->
-                    modality_fatal "checking ascribed lambda" (e :> modality_error));
+                check_dmod dmod;
                 let (Locked (_, lctx)) = Ctx.lock ctx modality in
                 let cdom = check Kinetic lctx dom (universe (Modality.src modality) D.zero) in
                 let edom = eval_term (Ctx.env lctx) cdom in
@@ -1100,8 +1125,7 @@ let rec check : type mode a b s.
                            expected = PVal (lctx, CubeOf.find_top doms);
                            which = None;
                            why;
-                         }))
-            | _ -> ());
+                         })));
             let Eq = D.plus_uniq (TubeOf.plus tyargs) (D.zero_plus m) in
             (* Extend the context by one variable for each type in doms, instantiated at the appropriate previous ones. *)
             let newargs, newnfs = dom_vars ctx modality doms in
@@ -2191,22 +2215,16 @@ and check_letonly_clauses : type mode a b k e.
           | None ->
               let (Wrap ctx_lock) = Ctx.total_locks ctx in
               fatal ?loc:lock.loc (Letonly_lock_mismatch (modality, ctx_lock))))
-  | Key_clause (clauses, keyname) -> (
+  | Key_clause (clauses, keyname) ->
       (* As for a key applied to a term, the bound terms to the left of a key are checked in the ambient context with locks matching the key's vertical target replaced by its vertical source.  Their values are then acted on by the key. *)
-      match Modalcell.of_name (Ctx.mode ctx) keyname with
-      | Ok (Wrap cell) -> (
-          match find_plus_with_locks (Ctx.tctx ctx) (Modalcell.vtgt cell) with
-          | Some (Found_plus_with_locks plus_tgt) ->
-              let (Replaced (newctx, plus_src)) =
-                Ctx.replace_locks ctx (Hidden_variable `Key) plus_tgt (Modalcell.vsrc cell) in
-              let (Checked_letonly_clauses (tmenv, venv, bodyctx)) =
-                check_letonly_clauses newctx k clauses in
-              Checked_letonly_clauses
-                (Prekey { env = tmenv; cell; plus_src; plus_tgt }, prekey_env venv cell, bodyctx)
-          | None ->
-              let (Wrap ctx_lock) = Ctx.total_locks ctx in
-              fatal ?loc:keyname.loc (Key_mismatch (cell, ctx_lock)))
-      | Error e -> modalcell_fatal "let-only key" (e :> modality_error))
+      let (Key_in_ctx (cell, Found_plus_with_locks plus_tgt)) =
+        key_in_ctx "let-only key" ctx keyname in
+      let (Replaced (newctx, plus_src)) =
+        Ctx.replace_locks ctx (Hidden_variable `Key) plus_tgt (Modalcell.vsrc cell) in
+      let (Checked_letonly_clauses (tmenv, venv, bodyctx)) =
+        check_letonly_clauses newctx k clauses in
+      Checked_letonly_clauses
+        (Prekey { env = tmenv; cell; plus_src; plus_tgt }, prekey_env venv cell, bodyctx)
 
 (* Check an ordinary clause of a let-only: first the type, in the context of the previous variables only, and then the bound term, in the ambient context, at an instantiation of that type evaluated at the previous bound terms.  The new variable is free in the body context, but its bindings record the occurrence-analysis verdict of its bound term as their "dirt", as for an ordinary let-bound variable, so that occurrences of currently-being-defined constants in the bound term are detected if the variable is used. *)
 and check_letonly_clause : type mode a b ea eb k.
@@ -4894,21 +4912,13 @@ and synth : type mode a b s.
             match Modality.of_name_tgt (Ctx.mode ctx) lockname.value with
             | Error e -> modality_fatal "field projection locking annotation" (e :> modality_error)
             | Ok (Wrap fm) -> synth_field fm))
-    | Key (tm, keyname), _ -> (
-        match Modalcell.of_name (Ctx.mode ctx) keyname with
-        | Ok (Wrap cell) -> (
-            let src, tgt = (Modalcell.vsrc cell, Modalcell.vtgt cell) in
-            match find_plus_with_locks (Ctx.tctx ctx) tgt with
-            | Some (Found_plus_with_locks plus_tgt) ->
-                let (Replaced (newctx, plus_src)) =
-                  Ctx.replace_locks ctx (Hidden_variable `Key) plus_tgt src in
-                let tm, sty = synth Kinetic newctx tm in
-                ( realize status (Key { tm; cell; plus_tgt; plus_src }),
-                  act_value sty (deg_zero D.zero) cell )
-            | None ->
-                let (Wrap ctx_lock) = Ctx.total_locks ctx in
-                fatal ?loc:keyname.loc (Key_mismatch (cell, ctx_lock)))
-        | Error e -> modalcell_fatal "checking key" (e :> modality_error))
+    | Key (tm, keyname), _ ->
+        let (Key_in_ctx (cell, Found_plus_with_locks plus_tgt)) =
+          key_in_ctx "checking key" ctx keyname in
+        let (Replaced (newctx, plus_src)) =
+          Ctx.replace_locks ctx (Hidden_variable `Key) plus_tgt (Modalcell.vsrc cell) in
+        let tm, sty = synth Kinetic newctx tm in
+        (realize status (Key { tm; cell; plus_tgt; plus_src }), act_value sty (deg_zero D.zero) cell)
     | UU umode, _ -> (
         match Modal.Mode.compare umode mode with
         | Eq -> (realize status (Term.UU (mode, D.zero)), universe mode D.zero)
@@ -6016,7 +6026,7 @@ and synth_lam : type mode a b c d n.
           name;
           cube = { value = `Normal; _ };
           implicit = `Explicit;
-          dom = Some (modality, dom);
+          dom = Some (modality, Some dom);
           body;
         },
       _ :: _ ) -> (
@@ -6244,14 +6254,14 @@ let rec synth_mode : type a. a check located -> Modal.Mode.wrapped option =
           | Some mode -> Some mode
           | None -> (
               match dom with
-              | Some (modality, dom) -> (
+              | Some (modality, Some dom) -> (
                   match synth_mode dom with
                   | Some (Wrap dmode) -> (
                       match Modality.of_name_src modality.value dmode with
                       | Ok (Wrap modality) -> Some (Wrap (Modality.tgt modality))
                       | Error _ -> None)
                   | None -> None)
-              | None -> None))
+              | Some (_, None) | None -> None))
       (* We can't tell the mode of a struct from its terms, since they could be modally annotated, and the information about those annotations is contained in the record type it checks against. *)
       | Struct (_, _) -> None
       (* We can't tell the mode of a constructor from those of its arguments, since it might have modal arguments, and that information is contained in the datatype it checks against. *)

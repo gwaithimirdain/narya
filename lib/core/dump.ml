@@ -358,8 +358,8 @@ module F = struct
           (if implicit = `Implicit then "{" else "")
           (Option.value ~default:"_" name.value)
           (fun ppf ->
-            Option.fold ~none:() ~some:(fun ((_, x) : _ * a check located) ->
-                fprintf ppf " : %a" check x.value))
+            Option.iter (fun ((_, x) : _ * a check located option) ->
+                Option.iter (fun (x : a check located) -> fprintf ppf " : %a" check x.value) x))
           dom
           (if implicit = `Implicit then "}" else "")
           check body.value

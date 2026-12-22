@@ -24,6 +24,7 @@
    (run %{exe:modal_closure.exe} coreflector 8)
    (run %{exe:modal_closure.exe} coreflection 8)
    (run %{exe:modal_closure.exe} left-factored-coreflection 8)
+   (run %{exe:modal_closure.exe} coreflector-functor 8)
    (run %{exe:modal_closure.exe} spatial 7)
    (run %{exe:modal_closure.exe} cospatial 7)
    (run %{exe:modal_closure.exe} local 6)
