@@ -1,6 +1,6 @@
 (tests
- (names readback pbij library_modified)
- (modules readback pbij library_modified)
+ (names readback pbij library_modified retry_import)
+ (modules readback pbij library_modified retry_import)
  (libraries core parser testutil top unix zarith))
 
 (executable

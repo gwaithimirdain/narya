@@ -371,18 +371,15 @@ section is11 ≔
              (refl S p0 p1 q0 q1 .liftl u)
            .trl (refl u)))
 
-{` This gives the coinductive case in a proof that any 1-1 correspondence is a bisimulation. `}
-  def ⇨bisim (A B : Type) (R : A → B → Type) (re : is11 A B R)
-    : isBisim A B R
-    ≔ [
-  | .trr ↦ a ↦ re .contrr a .center .fst
-  | .liftr ↦ a ↦ re .contrr a .center .snd
-  | .trl ↦ b ↦ re .contrl b .center .fst
-  | .liftl ↦ b ↦ re .contrl b .center .snd
-  | .id.e ↦ a0 b0 r0 a1 b1 r1 ↦
-      ⇨bisim (A.2 a0 a1) (B.2 b0 b1) (a2 b2 ↦ (R.2 a2 b2 r0 r1))
-        (of_Id A.0 A.1 A.2 B.0 B.1 B.2 R.0 re.0 R.1 re.1 R.2 re.2 a0 a1 b0
-           b1 r0 r1)]
+{` A 1-1 correspondence gives an identification of types by gluing, whose arguments are its components. `}
+  def ⇨glue (A B : Type) (R : A → B → Type) (re : is11 A B R) : Id Type A B
+    ≔ glue A B R (a ↦ re .contrr a .center .fst)
+        (a ↦ re .contrr a .center .snd)
+        (a b r ↦ re .contrr a .contract (b, r) .fst)
+        (a b r ↦ re .contrr a .contract (b, r) .snd)
+        (b ↦ re .contrl b .center .fst) (b ↦ re .contrl b .center .snd)
+        (a b r ↦ re .contrl b .contract (a, r) .fst)
+        (a b r ↦ re .contrl b .contract (a, r) .snd)
 
 end
 
@@ -390,10 +387,9 @@ end
 def ua (A B : Type) (f : A → B) (g : B → A)
   (η : (a : A) → Id A (g (f a)) a) (ε : (b : B) → Id B (f (g b)) b)
   : Id Type A B
-  ≔ glue A B (a b ↦ Id B (f a) b)
-      (is11.⇨bisim A B (a b ↦ Id B (f a) b)
-         (contrr ≔ a ↦ is_contr.id_from B (f a),
-          contrl ≔ qinv.is_contr_fiber A B f (g, η, ε)))
+  ≔ is11.⇨glue A B (a b ↦ Id B (f a) b)
+      (contrr ≔ a ↦ is_contr.id_from B (f a),
+       contrl ≔ qinv.is_contr_fiber A B f (g, η, ε))
 
 {` convenience `}
 def ua_qinv (A B : Type) (f : A → B) (qinv_f : qinv A B f) : Id Type A B
@@ -423,12 +419,11 @@ def ua_equiv (A B : Type) (e : Σ (A → B) (f ↦ is_equiv A B f))
   ≔
   let f ≔ e .fst in
   let is_equiv_f ≔ e .snd in
-  glue A B (a b ↦ Id B (f a) b)
-    (is11.⇨bisim A B (a b ↦ Id B (f a) b)
-       (contrr ≔ a ↦ is_contr.id_from B (f a), contrl ≔ is_equiv_f))
+  is11.⇨glue A B (a b ↦ Id B (f a) b)
+    (contrr ≔ a ↦ is_contr.id_from B (f a), contrl ≔ is_equiv_f)
 
 def ua_11 (A B : Type) (R_11 : corr11 A B) : Id Type A B
-  ≔ glue A B (R_11 .fst) (is11.⇨bisim A B (R_11 .fst) (R_11 .snd))
+  ≔ is11.⇨glue A B (R_11 .fst) (R_11 .snd)
 
 {` Propositions `}
 

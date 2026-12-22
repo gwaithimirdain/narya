@@ -22,7 +22,7 @@ let interact_js : string -> string =
   @@ fun () ->
     match Command.parse_single cmd with
     | _, None -> ()
-    | _, Some cmd ->
+    | _, Some { value = cmd; _ } ->
         let _ = Execute.execute_command cmd in
         Global.notify_holes () );
   Out_channel.flush stdout;

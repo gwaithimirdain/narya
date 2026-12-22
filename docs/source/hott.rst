@@ -43,24 +43,46 @@ The final change in HOTT mode is that gel types are replaced by glue types.  Spe
 
 .. code-block:: none
 
-   glue : (A B : Type) (R : A → B → Type) (Rb : isBisim A B R) → Id Type A B
+   glue : (A B : Type) (R : A → B → Type)
+     (trr : A → B) (liftr : (a : A) → R a (trr a))
+     (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
+     (uliftr : (a : A) (b : B) (r : R a b) → Id (R a) (utrr a b r) r (liftr a))
+     (trl : B → A) (liftl : (b : B) → R (trl b) b)
+     (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
+     (uliftl : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
+     → Id Type A B
 
-That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as a higher-dimensional record type, but it also requires the given correspondence ``R`` to be a *bisimulation* of types.  Here ``isBisim`` is another built-in constant, but its definition could have been given by a user:
+That is, ``glue`` is like the ``Gel`` that under parametricity can be defined as a higher-dimensional record type, but it also requires the given correspondence ``R`` to be a *one-to-one-correspondence*: for each ``a : A`` the type of pairs ``(b, r)`` with ``r : R a b`` must be contractible, and likewise for each ``b : B``.  The eight arguments after ``R`` are the components of this, written out as ordinary functions: ``(trr a, liftr a)`` is the center of contraction of the pairs over ``a``, and ``utrr`` and ``uliftr`` contract any other pair ``(b, r)`` onto it; and dually for ``trl``, ``liftl``, ``utrl`` and ``uliftl``.  If we define
 
 .. code-block:: none
 
-   def isBisim (A B : Type) (R : A → B → Type) : Type ≔ codata [
-   | x .trr : A → B
-   | x .liftr : (a : A) → R a (x .trr a)
-   | x .trl : B → A
-   | x .liftl : (b : B) → R (x .trl b) b
-   | x .id.e
-     : (a0 : A.0) (b0 : B.0) (r0 : R.0 a0 b0) (a1 : A.1) (b1 : B.1) (r1 : R.1 a1 b1)
-       → isBisim (A.2 a0 a1) (B.2 b0 b1) (a2 b2 ↦ R.2 a0 a1 a2 b0 b1 b2 r0 r1) ]
+   def Σ (A : Type) (B : A → Type) : Type ≔ sig ( fst : A, snd : B fst )
 
-Note that it has four ordinary fields that are non-recursive, and one higher field that is recursive.  It is possible to prove that any equivalence gives rise to a bisimulation, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The fields of ``isBisim`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational; the corecursive higher field ``id`` is used to deal with higher degeneracies of ``glue``.
+   def isContr (A : Type) : Type ≔ sig (
+     center : A,
+     contract : (a : A) → Id A a center )
 
-The syntax of ``glue`` and ``isBisim`` is provisional and may change in the future.  Since they belong to the type theory, these names can't be redefined, although they can still be used as the names of fields, constructors, and local variables.
+   def is11 (A B : Type) (R : A → B → Type) : Type ≔ sig (
+     contrr : (a : A) → isContr (Σ B (b ↦ R a b)),
+     contrl : (b : B) → isContr (Σ A (a ↦ R a b)) )
+
+then a 1-1 correspondence can be glued as follows:
+
+.. code-block:: none
+
+   def glue11 (A B : Type) (R : A → B → Type) (re : is11 A B R) : Id Type A B
+     ≔ glue A B R (a ↦ re .contrr a .center .fst) (a ↦ re .contrr a .center .snd)
+         (a b r ↦ re .contrr a .contract (b, r) .fst)
+         (a b r ↦ re .contrr a .contract (b, r) .snd)
+         (b ↦ re .contrl b .center .fst) (b ↦ re .contrl b .center .snd)
+         (a b r ↦ re .contrl b .contract (a, r) .fst)
+         (a b r ↦ re .contrl b .contract (a, r) .snd)
+
+The built-in ``glue`` simply takes all the components separately so that constants such as ``Σ`` and ``isContr`` don't need to also be built in.
+
+It is possible to prove that any equivalence gives rise to a 1-1 correspondence, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The arguments of ``glue`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational: for instance, ``glue A B R trr ⋯ .trr a`` computes to ``trr a``.  In higher dimensions, the operations on ``glue`` use the fact that a 1-1 correspondence induces 1-1 correspondences on identity types, which is where the uniqueness arguments ``utrr``, ``uliftr``, ``utrl`` and ``uliftl`` come in.
+
+The syntax of ``glue`` is provisional and may change in the future.  Since it belongs to the type theory, the name ``glue`` can't be redefined, although it can still be used as the name of a field, constructor, or local variable.
 
 
 Equational reasoning
@@ -92,12 +114,14 @@ HOTT can also be encoded in binary observational parametricity by defining a hig
 
 .. code-block:: none
 
+   option parametric p (rel, Br) ≔ 2
+
    def isFibrant (A : Type) : Type ≔ codata [
-   | x .trr.e : A.0 → A.1
-   | x .trl.e : A.1 → A.0
-   | x .liftr.e : (a₀ : A.0) → A.2 a₀ (x.2 .trr.1 a₀)
-   | x .liftl.e : (a₁ : A.1) → A.2 (x.2 .trl.1 a₁) a₁
-   | x .id.e : (a₀ : A.0) (a₁ : A.1) → isFibrant (A.2 a₀ a₁)
+   | x .trr.p : A.0 → A.1
+   | x .trl.p : A.1 → A.0
+   | x .liftr.p : (a₀ : A.0) → A.2 a₀ (x.2 .trr.1 a₀)
+   | x .liftl.p : (a₁ : A.1) → A.2 (x.2 .trl.1 a₁) a₁
+   | x .id.p : (a₀ : A.0) (a₁ : A.1) → isFibrant (A.2 a₀ a₁)
    ]
 
 All five methods are 1-dimensional, so their types are defined in a higher-dimensional context consisting of
@@ -106,10 +130,10 @@ All five methods are 1-dimensional, so their types are defined in a higher-dimen
 
    A.0 : Type
    A.1 : Type
-   A.2 : Id Type A.0 A.1
+   A.2 : Br Type A.0 A.1
    x.0 : isFibrant A.0
    x.1 : isFibrant A.1
-   x.2 : refl isFibrant A.0 A.1 A.2 x.0 x.1
+   x.2 : rel isFibrant A.0 A.1 A.2 x.0 x.1
 
 In other words, the behavior of fibrancy only becomes visible once we have not just one fibrant type, but an equality between fibrant types (including their witnesses of fibrancy).  Given this, the fields ``trr`` and ``trl`` say that we can transport elements back and forth across such an equality, while the fields ``liftr`` and ``liftl`` give "path lifting" operations that "equate" each point to its transported version, heterogeneously along the family ``A``.  Finally, the last field ``id`` says corecursively that the (heterogeneous) identity types of a fibrant type are again fibrant.
 
