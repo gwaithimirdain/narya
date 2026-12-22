@@ -56,6 +56,41 @@ and no name may be an invalid identifier.
   
   [1]
 
+No modality can be named "id", since that is how identity modalities are displayed, nor can single-character modalities compose to it.
+
+  $ narya -e 'option modal ≔ adjunction (modalities ≔ id □) def foo : Type ≔ Type'
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option modal ≔ adjunction (modalities ≔ id □) def foo : Type ≔ Type
+     ^ invalid type theory options:
+       modality name 'id' is reserved for identity modalities
+  
+  [1]
+
+  $ narya -e 'option modal ≔ adjunction (modalities ≔ i d) def foo : Type ≔ Type'
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option modal ≔ adjunction (modalities ≔ i d) def foo : Type ≔ Type
+     ^ invalid type theory options:
+       'id' is a concatenation of modality names, but is reserved for identity modalities
+  
+  [1]
+
+But there is no ambiguity if the generators are printed with spaces between them.
+
+  $ narya -e 'option modal ≔ composable functors (modalities ≔ i dd)' -e 'axiom A : AType'
+
+Similarly, no modal cell can be named "id", since that is how identity cells are displayed.
+
+  $ narya -e 'option modal ≔ adjunction (modalcells ≔ id eps) def foo : Type ≔ Type'
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option modal ≔ adjunction (modalcells ≔ id eps) def foo : Type ≔ Type
+     ^ invalid type theory options:
+       modal cell name 'id' is reserved for identity cells
+  
+  [1]
+
 Two modal cells can only share a name if neither of their vertical targets is a suffix of the other.  The counit and comultiplication of a comonad are both at Type, and the vertical target 1 of the counit is a suffix of everything.
 
   $ narya -e 'option modal ≔ comonad (modalcells ≔ A A) def foo : Type ≔ Type'
