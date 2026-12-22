@@ -593,11 +593,60 @@ Then it isn't shown again with the response to the next command."
                                 (overlay-start ovl) (overlay-end ovl))))
         (lambda (x y) (< (car x) (car y)))))
 
+(ert-deftest narya-pg-hole-delimiters-in-comments ()
+  "Hole delimiters inside comments and strings aren't mistaken for holes."
+  (dolist (reformat '(nil t))
+    (dolist (comment '("{`foo ¿ʔ `}"
+                       "{` unbalanced ¿ `}"
+                       "{` unbalanced ʔ `}"
+                       "{` labeled ⁇7¿ʔ `}"
+                       "{` nested {` ¿ `} ⁇7¿ʔ `}"
+                       "` line ⁇7¿ʔ ¿"))
+      (ert-info ((format "reformat %s, comment %S" reformat comment))
+        (narya-pg-test-with-buffer
+            (concat "def test : Type ≔ codata [\n" comment "\n| x .fst : ?\n"
+                    comment "\n| x .snd : ¿ ` ⁇ {` ʔ\n" comment "\n]\n\n"
+                    "axiom A : Type\n")
+          (let ((narya-reformat-commands reformat))
+            (narya-pg-test-process)
+            (should (equal (mapcar #'cdr (narya-pg-test-holes))
+                           '("¿ʔ" "¿ ` ⁇ {` ʔ")))
+            ;; The comments are unchanged, and everything was processed.
+            (should (= (how-many (regexp-quote comment) (point-min) (point-max)) 3))
+            (should (= (proof-unprocessed-begin)
+                       (save-excursion
+                         (goto-char (point-max))
+                         (skip-chars-backward " \t\n")
+                         (point))))
+            ;; Reformatting explicitly also preserves the holes.
+            (goto-char (caar (narya-pg-test-holes)))
+            (narya-reformat-command)
+            (narya-pg-test-wait)
+            (should (equal (mapcar #'cdr (narya-pg-test-holes))
+                           '("¿ʔ" "¿ ` ⁇ {` ʔ")))
+            (should (= (how-many (regexp-quote comment) (point-min) (point-max))
+                       3))))))))
+
+(ert-deftest narya-pg-fontify-hole-delimiters-in-comments ()
+  "Hole delimiters inside comments are fontified as part of the comment."
+  (narya-pg-test-with-buffer
+      "{` a ¿ b ! c ʔ d ! e `}\ndef x : A ≔ ¿ f ! g ʔ\n"
+    (font-lock-ensure)
+    (cl-flet ((face-of (str)
+                (goto-char (point-min))
+                (search-forward str)
+                (get-text-property (1- (point)) 'face)))
+      (dolist (str '("¿" "b" "!" "c" "ʔ" "d" "e"))
+        (should (eq (face-of str) 'font-lock-comment-face)))
+      (dolist (str '("≔ ¿" "f !" "g ʔ"))
+        (should (eq (face-of str) 'font-lock-warning-face))))))
+
 (ert-deftest narya-pg-query-holes ()
   "The holes in an \"echo\" or \"synth\" command don't become solvable holes.
 They are discarded when the command finishes, but their goals are shown."
   (dolist (reformat '(nil t))
-    (dolist (query '("synth f ?" "echo f ?" "synth f ¿ a ʔ"))
+    (dolist (query '("synth f ?" "echo f ?" "synth f ¿ a ʔ"
+                     "echo f ¿ ⁇7¿ʔ ʔ"))
       (ert-info ((format "reformat %s, query %S" reformat query))
         (narya-pg-test-with-buffer
             (concat "axiom A : Type\n\naxiom f : A → A\n\n" query
