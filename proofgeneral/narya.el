@@ -175,22 +175,46 @@ The start and end regions should include the already-inserted ¿ and ʔ."
       (push ovl narya-hole-overlays)
       ovl)))
 
+(defun narya-skip-block-comment (limit)
+  "Move past the end of the block comment that point is just inside of.
+Block comments can be nested.  If the comment doesn't end before LIMIT,
+move to LIMIT."
+  (let ((nesting 1))
+    (while (and (> nesting 0)
+                (re-search-forward "{`\\|`}" limit 'limit))
+      (setq nesting (if (eq (char-before) ?`) (1+ nesting) (1- nesting))))))
+
 (defun narya-create-marked-hole-overlays (start end)
   "Create hole overlays from markers of the form ⁇0¿...ʔ from START to END.
+Hole delimiters inside comments and strings are ignored.  END should be a
+marker, since the hole numbers are deleted.
 Return the number of such overlays created."
   (goto-char start)
   (let ((count 0) data)
-    (while (re-search-forward "\\(⁇\\([[:digit:]]+\\)\\)?\\(¿\\)" end 'limit)
-      (let* ((number (string-to-number (match-string 2)))
-             (hole-start (set-marker (make-marker) (match-beginning 3))))
-        (replace-match "" nil nil nil 1)
-        (goto-char (match-end 3))
-        (while
-          (and (setq data (narya-next-hole-subdivision end))
-               data
-               (nth 0 data)))
-        (narya-create-hole-overlay hole-start (nth 2 data) number)
-        (setq count (+ count 1))))
+    ;; We find comments and strings ourselves, as the Narya lexer does,
+    ;; rather than with `syntax-ppss', since the latter would also
+    ;; recognize them inside of holes, where Narya doesn't.
+    (while (re-search-forward "{`\\|[`\"]\\|⁇\\([[:digit:]]+\\)¿" end 'limit)
+      (cond
+       ((match-beginning 1)             ; A hole
+        (let ((number (string-to-number (match-string 1)))
+              (hole-start (copy-marker (1- (point)))))
+          (delete-region (match-beginning 0) hole-start)
+          (goto-char (1+ hole-start))
+          ;; Skip over the subdivisions to find the end of the hole.
+          (while (and (setq data (narya-next-hole-subdivision end))
+                      (nth 0 data)))
+          (narya-create-hole-overlay hole-start (nth 2 data) number)
+          (setq count (+ count 1))))
+       ((eq (char-before) ?\")          ; A string
+        (while (and (re-search-forward "[\"\\]" end 'limit)
+                    (eq (char-before) ?\\))
+          (when (< (point) end)
+            (forward-char 1))))
+       ((eq (char-after (match-beginning 0)) ?\{) ; A block comment
+        (narya-skip-block-comment end))
+       (t                               ; A line comment
+        (skip-chars-forward "^\n" end))))
     count))
 
 (defun narya-get-hole-overlay (pos)

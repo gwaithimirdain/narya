@@ -2,6 +2,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'subr-x)
 
 ;; We omit "display", "solve", "split", "show", "undo", and "chdir" because these should NOT appear in source files.
@@ -60,15 +61,30 @@ END, and moves point to END."
         (list (= nesting 0) (match-beginning 3) (match-end 3))
       nil)))
 
+(defun narya-in-comment-outside-hole-p (pos)
+  "Whether POS is inside a comment that is not itself inside a hole.
+Narya doesn't recognize comments inside of holes, although our syntax
+table does."
+  (save-excursion
+    (save-match-data
+      (let ((state (syntax-ppss pos)))
+        (and (nth 4 state)
+             ;; Hole delimiters are parentheses in our syntax table.
+             (not (cl-some (lambda (p) (eq (char-after p) ?¿))
+                           (nth 9 state))))))))
+
 (defun narya-highlight-holes (limit)
   "Font-lock search function to find holes.
 Highlights their starting, ending, and subdivider sequences as
 subexpressions 1 and 3 (with 3 sometimes missing), and their interiors
 as subexpression 2.  Skips across nested holes, including their
-subdivisions."
+subdivisions, and ignores hole delimiters in comments."
   ;; First find the next hole-beginning or subdivision-delimiting
   ;; sequence, assuming that it is not nested inside any other hole.
-  (when (re-search-forward "\\(⁇[[:digit:]]+\\)?¿\\|!" limit t)
+  (when (let (found)
+          (while (and (setq found (re-search-forward "\\(⁇[[:digit:]]+\\)?¿\\|!" limit t))
+                      (narya-in-comment-outside-hole-p (match-beginning 0))))
+          found)
     (let ((start-start (set-marker (make-marker) (match-beginning 0)))
           (start-end (set-marker (make-marker) (match-end 0))))
       ;; Now look for the next hole-ending or subdivision-delimiting
