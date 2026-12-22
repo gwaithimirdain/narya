@@ -66,8 +66,7 @@ let check_names (names : Modal.Gennames.t) modes modalities modalcells transpare
     (Modal.Modality.conflicting_names names);
   (* 3. Similarly, no two modal cells with the same name may have vertical targets one of which is a suffix of the other (which requires them to share a horizontal source), since a key is resolved knowing its horizontal source and the locks at the end of the context, which its vertical target must match.  This is also checked for the default names. *)
   List.iter
-    (fun n ->
-      err "modal cells named '%s' have vertical targets one of which is a suffix of the other" n)
+    (fun n -> err "modal cells named '%s' have overlapping vertical targets" n)
     (Modal.Modalcell.conflicting_names names);
   (* 4. No modal cell may share a name with a modality, since the two are mixed in the parsing and printing of keys. *)
   if modalities <> [] || modalcells <> [] then
