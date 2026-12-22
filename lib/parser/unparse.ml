@@ -92,7 +92,7 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
     let hint_modality =
       match List.assoc_opt x binder_modalities with
       | Some (Exactly (Any modality)) -> Modality.name modality
-      (* In these cases we don't eta-expand, so this hint is only used for an actual abstraction, which displays its own modality instead. *)
+      (* In these cases the head is a constructor, so we don't eta-expand, and this hint is only used for an actual abstraction, which displays its own modality instead. *)
       | Some (Any_identity | Any_modality) | None -> [] in
     { hint = x; hint_modality } in
   (* There's probably a more efficient way to do this that doesn't involve converting to and from forwards lists, but this way is more natural and easier to understand, and I think this is unlikely to be a performance bottleneck. *)
@@ -105,12 +105,6 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
     | User.Arg k :: labels, x :: elts ->
         take_labeled labels elts (terms |> StringMap.add k x) binders
     | Abs (xs, body) :: labels, x :: elts ->
-        (* We can't eta-expand if we don't know what modality to give to the variable of a typed binder. *)
-        let known x =
-          match List.assoc_opt x binder_modalities with
-          | Some (Any_identity | Any_modality) -> false
-          | Some (Exactly _) | None -> true in
-        let eta = eta && List.for_all known xs in
         let* names, bodyx = x.peel ~eta (List.map binder_hint xs) in
         (* If a typed binder can only have an identity modality, the notation doesn't apply to an abstraction with any other modality.  (If it requires a specific nonidentity modality, then the head is a constant whose type ensures that the abstraction has that modality.) *)
         let allowed x (Peeled { modality; _ }) =

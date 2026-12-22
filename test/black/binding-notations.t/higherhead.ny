@@ -20,3 +20,7 @@ axiom k : (Z : Type) → (X :♭| Type) → (f :♭| (x :♭| X) → Type) → C
 axiom K : Br ((Z : Type) → (X :♭| Type) → (f :♭| (x :♭| X) → Type) → C) k k
 
 axiom D : Br Type A A
+
+axiom l : ((x :♭| A) → C) → C
+
+axiom L : Br (((x :♭| A) → C) → C) l l

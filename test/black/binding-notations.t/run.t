@@ -548,23 +548,33 @@ A constant or its argument can have a type that is a higher-dimensional function
     : Type
   
 
-But if an argument is really higher-dimensional, then we can't look past it to determine a modality.
+We can also look past an argument that really is higher-dimensional, whose boundary is inferred.
 
   $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x :♭| X) \",\" Y ≔ K Z X (x ↦ Y)"
-   ￫ error[E2211]
-   ￮ invalid binding in notation: typed binder x can't have a specific modality ♭,
-     since that isn't determined by the head K;
-     use a placeholder (x :_| …) to allow any modality
-  
-  [1]
 
   $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x :_| X) \",\" Y ≔ K Z X (x ↦ Y)" -e "echo KK D, (x :♭| A), B x" -e "echo K D A B"
   KK D , (x :♭| A) , B x
     : Br C (k A A (x ↦ B x)) (k A A (x ↦ B x))
   
-  K D A B
+  KK D , (x :♭| A) , B x
     : Br C (k A A B) (k A A B)
   
+
+  $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x : X) \",\" Y ≔ K Z X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x has no modality,
+     but the type of argument (x ↦ Y) of K binds it with modality ♭
+  
+  [1]
+
+But an abstraction can't be such an argument, since its boundary can't be inferred.
+
+  $ narya higherhead.ny -e "notation(0) \"LL\" x \",\" Y ≔ L (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: argument (x ↦ Y) of L can't be an abstraction,
+     since it is higher-dimensional and its boundary can't be inferred
+  
+  [1]
 
 Reformatting a notation command
 
