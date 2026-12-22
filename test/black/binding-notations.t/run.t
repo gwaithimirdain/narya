@@ -406,24 +406,19 @@ A bare type at a typed binder means an anonymous variable with identity modality
   
   [1]
 
-A placeholder modality with a constant head becomes the modality in its type.
+A placeholder modality isn't allowed with a constant head, whose type determines the modality.
 
-  $ narya modalprelude.ny -e "notation(1) (x :_| X) \"⊗⊗\" Y ≔ S X (x ↦ Y)" -e "echo (x :♭| A) ⊗⊗ B x"
-   ￫ warning[E2209]
-   ￮ replacing printing notation for S (previous notation will still be parseable)
+  $ narya modalprelude.ny -e "notation(1) (x :_| X) \"⊗⊗\" Y ≔ S X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x can't have a placeholder modality,
+     since the type of S binds it with modality ♭
   
-  (x :♭| A) ⊗⊗ B x
-    : Type
-  
+  [1]
 
-  $ narya modalprelude.ny -e "notation(1) (x :_| X) \"⊗⊗\" Y ≔ S X (x ↦ Y)" -e "echo (x :♯| A) ⊗⊗ B x"
-   ￫ warning[E2209]
-   ￮ replacing printing notation for S (previous notation will still be parseable)
-  
-   ￫ error[E0200]
-   ￭ command-line exec string
-   1 | echo (x :♯| A) ⊗⊗ B x
-     ^ parse error: modality ♯ doesn't match binding notation's modality ♭
+  $ narya prelude.ny -e "notation(1) (x :_| X) \"⊗⊗\" Y ≔ Σ X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x can't have a placeholder modality,
+     since the type of Σ binds it with no modality
   
   [1]
 
@@ -517,9 +512,7 @@ Placeholder modalities are only for notations.
 
 A constant or its argument can have a type that is a higher-dimensional function-type, but whose arguments are nevertheless zero-dimensional because their modalities are discrete.
 
-  $ narya higherhead.ny -e "notation(1) (x :♭| X) \"⊗\" Y ≔ H X (x ↦ Y)"
-
-  $ narya higherhead.ny -e "notation(1) (x :_| X) \"⊗\" Y ≔ H X (x ↦ Y)" -e "echo (x :♭| A) ⊗ B x" -e "echo H A B" -e "echo (x : A) ⊗ C"
+  $ narya higherhead.ny -e "notation(1) (x :♭| X) \"⊗\" Y ≔ H X (x ↦ Y)" -e "echo (x :♭| A) ⊗ B x" -e "echo H A B" -e "echo (x : A) ⊗ C"
   (x :♭| A) ⊗ B x
     : Br C (h A (x ↦ B x)) (h A (x ↦ B x))
   
@@ -550,9 +543,7 @@ A constant or its argument can have a type that is a higher-dimensional function
 
 We can also look past an argument that really is higher-dimensional, whose boundary is inferred.
 
-  $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x :♭| X) \",\" Y ≔ K Z X (x ↦ Y)"
-
-  $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x :_| X) \",\" Y ≔ K Z X (x ↦ Y)" -e "echo KK D, (x :♭| A), B x" -e "echo K D A B"
+  $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x :♭| X) \",\" Y ≔ K Z X (x ↦ Y)" -e "echo KK D, (x :♭| A), B x" -e "echo K D A B"
   KK D , (x :♭| A) , B x
     : Br C (k A A (x ↦ B x)) (k A A (x ↦ B x))
   

@@ -473,7 +473,7 @@ If the head is a constructor, then there is no particular function-type for the 
 
    notation(1) (x :_| A) "⊗" B ≔ sup. A (x ↦ B)
 
-This notation can be used with any modality, at any mode.  The modality must still be given explicitly whenever the notation is used (unless it is the identity), as in ``(x :□| A) ⊗ B x``, and must match the type of the argument in the datatype that this ``sup.`` belongs to.  When printing terms, a notation without an annotation is used only if the modality is an identity, while one with a placeholder is always used.  (A placeholder can also be used when the head is a constant, but in that case it simply means whatever modality appears in the type of that constant.)
+This notation can be used with any modality, at any mode.  The modality must still be given explicitly whenever the notation is used (unless it is the identity), as in ``(x :□| A) ⊗ B x``, and must match the type of the argument in the datatype that this ``sup.`` belongs to.  When printing terms, a notation without an annotation is used only if the modality is an identity, while one with a placeholder is always used.  (A placeholder is not allowed when the head is a constant, since then the notation can only be used with the modality that appears in the type of that constant.)
 
 
 Modal HOTT

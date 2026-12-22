@@ -1595,7 +1595,13 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                                 fatal
                                   (Invalid_notation_binder
                                      (`Arg_modality (x, tm, xs, body, PConstant c, Modality.name m)))
-                            | Some _ -> argument_modalities := (x, modality) :: !argument_modalities
+                            (* A placeholder means that a notation can be used with any modality, which is not the case for a constant. *)
+                            | Some `Any ->
+                                fatal
+                                  (Invalid_notation_binder
+                                     (`Placeholder_modality (x, PConstant c, Modality.name m)))
+                            | Some (`Named _) ->
+                                argument_modalities := (x, modality) :: !argument_modalities
                             | None -> ())
                           xs modalities
                     | (`Only _ | `Higher) as found -> fail found));
