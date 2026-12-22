@@ -515,6 +515,30 @@ Placeholder modalities are only for notations.
   
   [1]
 
+A constant whose type is a higher-dimensional function-type doesn't determine a modality either, even if its arguments are zero-dimensional because their modalities are discrete.  Then we also can't eta-expand for display.
+
+  $ narya higherhead.ny -e "notation(1) (x :♭| X) \"⊗\" Y ≔ H X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x can't have a specific modality ♭,
+     since that isn't determined by the head H;
+     use a placeholder (x :_| …) to allow any modality
+  
+  [1]
+
+  $ narya higherhead.ny -e "notation(1) (x :_| X) \"⊗\" Y ≔ H X (x ↦ Y)" -e "echo (x :♭| A) ⊗ B x" -e "echo H A B" -e "echo (x : A) ⊗ C"
+  (x :♭| A) ⊗ B x
+    : Br C (h A (x ↦ B x)) (h A (x ↦ B x))
+  
+  H A B
+    : Br C (h A B) (h A B)
+  
+   ￫ error[E1701]
+   ￭ command-line exec string
+   1 | echo (x : A) ⊗ C
+     ^ modality mismatch in checking ascribed lambda (id ≠ ♭)
+  
+  [1]
+
 Reformatting a notation command
 
   $ cat >reformat.ny <<'EOS'
