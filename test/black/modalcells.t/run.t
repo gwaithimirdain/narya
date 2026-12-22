@@ -63,7 +63,7 @@ Two modal cells can only share a name if neither of their vertical targets is a 
    ￭ command-line exec string
    1 | option modal ≔ comonad (modalcells ≔ A A) def foo : Type ≔ Type
      ^ invalid type theory options:
-       modal cells named 'A' have vertical targets one of which is a suffix of the other
+       modal cells named 'A' have overlapping vertical targets
   
   [1]
 

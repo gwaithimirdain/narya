@@ -186,7 +186,7 @@ But the counit ε : ♭ ⇒ 1 at DomType can't share a name with the comultiplic
    ￭ command-line exec string
    1 | option modal ≔ coreflector functor (modalcells ≔ ε ε ε Δ α α)
      ^ invalid type theory options:
-       modal cells named 'ε' have vertical targets one of which is a suffix of the other
+       modal cells named 'ε' have overlapping vertical targets
   
   [1]
 
@@ -195,7 +195,7 @@ But the counit ε : ♭ ⇒ 1 at DomType can't share a name with the comultiplic
    ￭ command-line exec string
    1 | option modal ≔ coreflector functor (modalcells ≔ ε Δ ε Δ ε α)
      ^ invalid type theory options:
-       modal cells named 'ε' have vertical targets one of which is a suffix of the other
+       modal cells named 'ε' have overlapping vertical targets
   
   [1]
 
