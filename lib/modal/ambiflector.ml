@@ -186,7 +186,7 @@ struct
   let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string =
    fun c ->
     match (Modality.compare_id (Modalcell.vsrc c), Modality.compare_id (Modalcell.vtgt c)) with
-    | Eq, Eq -> if contains_gen c then "zero" else "id"
+    | Eq, Eq -> if contains_gen c then "zero" else Modalcell.identity_name
     | _ ->
         "cell_"
         ^ string_of_int (Modality.length (Modalcell.vsrc c))

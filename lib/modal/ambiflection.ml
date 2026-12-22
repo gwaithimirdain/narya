@@ -327,7 +327,7 @@ struct
         Modality.compare_id (Modalcell.vtgt c),
         Mode.compare (Modalcell.hsrc c) typ )
     with
-    | Eq, Eq, Eq -> if contains_gen c then "zero" else "id"
+    | Eq, Eq, Eq -> if contains_gen c then "zero" else Modalcell.identity_name
     | _ ->
         "cell_"
         ^ string_of_int (Modality.length (Modalcell.vsrc c))

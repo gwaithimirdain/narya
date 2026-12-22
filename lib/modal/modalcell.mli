@@ -174,5 +174,8 @@ val of_name :
   Result.t
 
 val conflicting_names : Gennames.t -> string list
+
+(* How identity cells are displayed by [to_string], which no generating cell can be named. *)
+val identity_name : string
 val to_string : ('a, 'm, 'n, 'b) t -> string
 val name : ('a, 'm, 'n, 'b) t -> string list list

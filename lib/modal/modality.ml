@@ -511,10 +511,13 @@ let of_name_any (cs : string located list) :
                 | `Wrong_tgt _ -> None)
               errors))
 
+(* How identity modalities are displayed.  The user can't write this, but we don't allow it as the name of any other modality (see [Rename.check_names]), so that messages containing it are unambiguous. *)
+let identity_name = "id"
+
 let to_string : type a m b. (a, m, b) t -> string =
  fun m ->
   match name m with
-  | [] -> "id"
+  | [] -> identity_name
   | ms -> String.concat (if one_char () then "" else " ") ms
 
 let compare_name : type x m y.
