@@ -233,6 +233,17 @@ and process_apps_head : type n lt ls rt rs.
   match process_head ctx tm with
   | `Deg (str, s) -> (
       match args with
+      (* The type of the argument can be given first, in braces.  This is the same as ascribing the argument to that type: "refl {A} a" means "refl (a : A)".  This isn't allowed for pure symmetries, i.e. "sym", for which the braces fall through to be an error like anywhere else. *)
+      | (Wrap { value = Notn ((Braces, _), n); _ }, _) :: rest when not (spec_is_perm s) -> (
+          match (notation_args n, rest) with
+          | [ Token (LBrace, _); Term ty; Token (RBrace, _) ], (Wrap arg, loc) :: args ->
+              let ty = process ctx ty in
+              let arg = process ctx arg in
+              let arg = { value = Synth (Asc (arg, ty)); loc = arg.loc } in
+              process_apply ctx { value = Synth (Act (str, s, Some arg)); loc } args
+          | [ Token (LBrace, _); Term _; Token (RBrace, _) ], [] ->
+              fatal ?loc:tm.loc (Missing_argument_of_degeneracy (`None, str.value))
+          | _ -> fatal (Anomaly "invalid notation arguments for braces"))
       | (Wrap arg, loc) :: args ->
           let arg =
             match arg.value with
