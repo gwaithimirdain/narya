@@ -4952,7 +4952,8 @@ may already be used by another direction or by :ref:`Higher Observational
 Type Theory` (``refl``, ``Id`` and ``ap``), a mode theory may require a
 direction of parametricity of a particular arity, or the ``modes``,
 ``modalities`` or ``modalcells`` clauses of a ``modal`` setting may give the
-wrong number of names.
+wrong number of names, or a name that is not allowed (such as ``id`` for a
+modality or modal cell, which is reserved for identities).
 
 Neighboring codes: ``E2320`` for a problem with a single setting.
 

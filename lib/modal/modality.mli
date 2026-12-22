@@ -118,6 +118,8 @@ val of_name_src :
     | `Wrong_src of Mode.wrapped list * string located * Mode.wrapped ] )
   result
 
+(* How identity modalities are displayed by [to_string], which no other modality can be named. *)
+val identity_name : string
 val to_string : ('a, 'm, 'b) t -> string
 
 val of_name_any :

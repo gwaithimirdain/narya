@@ -186,17 +186,19 @@ move to LIMIT."
 
 (defun narya-create-marked-hole-overlays (start end)
   "Create hole overlays from markers of the form ⁇0¿...ʔ from START to END.
-Hole delimiters inside comments and strings are ignored.  END should be a
-marker, since the hole numbers are deleted.
+Hole delimiters inside comments and strings are ignored.  So are holes
+without a number: they belong to a command like \"echo\" that discards its
+holes when it finishes, so they can't be solved.  END should be a marker,
+since the hole numbers are deleted.
 Return the number of such overlays created."
   (goto-char start)
   (let ((count 0) data)
     ;; We find comments and strings ourselves, as the Narya lexer does,
     ;; rather than with `syntax-ppss', since the latter would also
     ;; recognize them inside of holes, where Narya doesn't.
-    (while (re-search-forward "{`\\|[`\"]\\|⁇\\([[:digit:]]+\\)¿" end 'limit)
+    (while (re-search-forward "{`\\|[`\"]\\|\\(?:⁇\\([[:digit:]]+\\)\\)?¿" end 'limit)
       (cond
-       ((match-beginning 1)             ; A hole
+       ((match-beginning 1)             ; A numbered hole
         (let ((number (string-to-number (match-string 1)))
               (hole-start (copy-marker (1- (point)))))
           (delete-region (match-beginning 0) hole-start)
@@ -206,6 +208,9 @@ Return the number of such overlays created."
                       (nth 0 data)))
           (narya-create-hole-overlay hole-start (nth 2 data) number)
           (setq count (+ count 1))))
+       ((eq (char-before) ?¿)           ; An unnumbered hole
+        ;; Skip over its contents, which might look like comments or strings.
+        (while (nth 0 (narya-next-hole-subdivision end))))
        ((eq (char-before) ?\")          ; A string
         (while (and (re-search-forward "[\"\\]" end 'limit)
                     (eq (char-before) ?\\))

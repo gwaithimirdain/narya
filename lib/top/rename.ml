@@ -83,7 +83,18 @@ let check_names (names : Modal.Gennames.t) modes modalities modalcells transpare
             "modal cell name '%s' is a concatenation of modality names, which is ambiguous when modalities are single characters"
             c)
       uniq_cells;
-  (* 8. A transparency can only be given for a modality that the mode theory actually generates, with the source and target that it is qualified by, if any. *)
+  (* 8. No modality may have the name that is used to display identity modalities.  This includes composites, when they are printed with their generators run together. *)
+  let identity = Modal.Modality.identity_name in
+  if modalities <> [] then
+    if List.mem identity eff_modalities then
+      err "modality name '%s' is reserved for identity modalities" identity
+    else if names.one_char && is_concatenation identity eff_modalities then
+      err "'%s' is a concatenation of modality names, but is reserved for identity modalities"
+        identity;
+  (* 9. Similarly, no modal cell may have the name that is used to display identity cells.  Composites are not an issue, since they are never run together. *)
+  if modalcells <> [] && List.mem Modal.Modalcell.identity_name eff_cells then
+    err "modal cell name '%s' is reserved for identity cells" Modal.Modalcell.identity_name;
+  (* 10. A transparency can only be given for a modality that the mode theory actually generates, with the source and target that it is qualified by, if any. *)
   List.iter
     (fun ((m : Modal.Modality.gen_name), _) ->
       if List.is_empty (Modal.Modality.gens_of_name names m) then

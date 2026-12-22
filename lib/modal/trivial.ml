@@ -30,7 +30,8 @@ module Idcell (Testmode : Mode.Generated with module G := TestmodeGen) : Modalce
   let parametric_locker : type a. a Mode.t -> (a Modalcell.parametric_locker, string) Result.t =
    fun _ -> Error "trivial"
 
-  let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string = fun _ -> "id"
+  let to_string : type a m n b. (a, m, n, b) Modalcell.t -> string =
+   fun _ -> Modalcell.identity_name
 end
 
 let install () =

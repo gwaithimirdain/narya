@@ -641,6 +641,24 @@ Then it isn't shown again with the response to the next command."
       (dolist (str '("≔ ¿" "f !" "g ʔ"))
         (should (eq (face-of str) 'font-lock-warning-face))))))
 
+(ert-deftest narya-pg-query-holes ()
+  "The holes in an \"echo\" or \"synth\" command don't become solvable holes.
+They are discarded when the command finishes, but their goals are shown."
+  (dolist (reformat '(nil t))
+    (dolist (query '("synth f ?" "echo f ?" "synth f ¿ a ʔ"
+                     "echo f ¿ ⁇7¿ʔ ʔ"))
+      (ert-info ((format "reformat %s, query %S" reformat query))
+        (narya-pg-test-with-buffer
+            (concat "axiom A : Type\n\naxiom f : A → A\n\n" query
+                    "\n\ndef x : A ≔ ?\n")
+          (let ((narya-reformat-commands reformat))
+            (narya-pg-test-process)
+            (should-not (string-match-p "error\\|anomaly" (narya-pg-test-response)))
+            (should (equal (mapcar #'cdr (narya-pg-test-holes)) '("¿ʔ")))
+            (should (string-search
+                     query
+                     (buffer-substring-no-properties (point-min) (point-max))))))))))
+
 (ert-deftest narya-pg-solve-without-reformatting ()
   "Solving a hole without reformatting puts the new holes in the right places.
 The user's term is inserted verbatim, including any comments and

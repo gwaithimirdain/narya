@@ -413,6 +413,9 @@ let conflicting_names (names : Gennames.t) : string list =
     (fun (name, is) -> if conflicts is then Some name else None)
     (StringMap.bindings names.cell_index)
 
+(* How the mode theories' [to_string] functions display identity cells.  As for modalities, we don't allow it as the name of any generating cell (see [Rename.check_names]). *)
+let identity_name = "id"
+
 let to_string : type a m n b. (a, m, n, b) t -> string =
  fun m ->
   let module T = (val !theory) in
