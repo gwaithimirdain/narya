@@ -1448,6 +1448,8 @@ This error is reported when a degeneracy such as ``refl`` or ``sym`` is
 written without the term it should act on. Degeneracies are not first-class
 functions: they must always be applied to an argument, and cannot be passed to
 another function. A local variable with the same name takes precedence.
+Giving only the type of the argument in braces, as in ``refl {A}``, is also an
+error.
 
 The same code is used when the argument is a placeholder ``_`` that cannot be
 determined from the type it is checked against, as in ``sym _``, or ``refl _``

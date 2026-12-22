@@ -15,6 +15,8 @@ Until we get to :ref:`Higher Observational Type Theory` these types do not have 
 
 Specifically, if ``x`` synthesizes a type ``A``, then ``refl x`` synthesizes ``Id A x x``.  Whereas ``refl x`` can always check against a type of the form ``Id A x x`` in which case it suffices for ``x`` to check against ``A``.  In fact, since the type ``Id A x x`` determines not only the type ``A`` but the element ``x``, in a checking context you can even write ``refl _`` and the element will be inferred.
 
+If ``x`` doesn't synthesize, you can give its type explicitly as a first argument in curly braces, writing ``refl {A} x``.  This is equivalent to ascribing ``x``, as in ``refl (x : A)``: the argument ``x`` is checked against ``A``, and the whole term synthesizes ``Id A x x``.  For instance, ``refl {ℕ} 3`` synthesizes ``Id ℕ 3 3``, although the numeral ``3`` by itself doesn't synthesize.
+
 In addition to reflexivity, these "identity types" types satisfy *congruence*, which is to say that every function preserves them.  Specifically, given ``f : A → B`` and ``a₂ : Id A a₀ a₁``, we have
 
 .. code-block:: none
@@ -35,6 +37,8 @@ In this syntax, the function ``f`` or ``g`` can be a non-synthesizing abstractio
    ap g {a₀} {a₁} a₂ {b₀} {b₁} b₂ : Id C (g a₀ b₀) (g a₁ b₁)
 
 However, if you do this, then the function ``f`` must synthesize in order for the whole expression to synthesize.  If the whole expression is in a checking context, then it suffices for the function to be an abstraction with explicit domain such as ``(x : A) ↦ …``.
+
+As with ``refl``, you can give the type of the function in curly braces before it, as in ``ap {A → B} (x ↦ …) a₂``, which makes it synthesize.  The type of the function always comes before the function, while the endpoints of its arguments come after it.
 
 At the moment it is not obvious how to generalize ``ap`` to dependent functions; we will return to this later.
 
@@ -575,7 +579,7 @@ In addition, even when printing implicits is off, Narya attempts to be smart and
 Symmetries and degeneracies
 ---------------------------
 
-There is a symmetry operation ``sym`` that acts on at-least-two dimensional cubes, swapping or transposing the last two dimensions.  Like ``refl``, if the argument of ``sym`` synthesizes, then the ``sym`` synthesizes a symmetrized type; but in this case the argument must synthesize a "2-dimensional" type.  And also as with ``refl``, an application of ``sym`` can also check, in this case by symmetrizing the checking type to check its argument.
+There is a symmetry operation ``sym`` that acts on at-least-two dimensional cubes, swapping or transposing the last two dimensions.  Like ``refl``, if the argument of ``sym`` synthesizes, then the ``sym`` synthesizes a symmetrized type; but in this case the argument must synthesize a "2-dimensional" type.  And also as with ``refl``, an application of ``sym`` can also check, in this case by symmetrizing the checking type to check its argument.  However, unlike for ``refl``, the type of the argument of ``sym`` can't be given in curly braces; use an ascription instead.
 
 Combining versions of ``refl`` and ``sym`` yields arbitrary higher-dimensional "degeneracies" (from the BCH cube category).  There is also a generic syntax for such degeneracies, for example ``M⁽²ᵉ¹⁾`` or ``M^^(2e1)`` where the superscript represents the degeneracy, with ``e`` denoting a degenerate dimension and nonzero digits denoting a permutation.  (The ``e`` stands for "equality", as we are using the notation of :ref:`Higher Observational Type Theory`; when using :ref:`Parametricity` instead you can change the letter.)  In the unlikely event you are working with dimensions greater than nine, you can separate multi-digit numbers and letters with a hyphen, e.g. ``M⁽¹⁻²⁻³⁻⁴⁻⁵⁻⁶⁻⁷⁻⁸⁻⁹⁻¹⁰⁾`` or ``M^^(0-1-2-3-4-5-6-7-8-9-10)``.
 
