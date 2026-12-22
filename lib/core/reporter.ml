@@ -637,11 +637,12 @@ module Code = struct
     | Zero_dimensional_cube_abstraction _ -> "E0508"
     | Mismatched_dimensions_in_cube_abstraction _ -> "E0509"
     | Noncube_abstraction_in_higher_dimensional_match _ -> "E0510"
+    | Invalid_higher_letonly _ -> "E0511"
     (* Degeneracies *)
     | Missing_argument_of_degeneracy _ -> "E0600"
     | Low_dimensional_argument_of_degeneracy _ -> "E0601"
     | Low_dimensional_type_of_degeneracy _ -> "E0602"
-    (* Function-types *)
+    (* Function-types and instantiations *)
     | Checking_lambda_at_nonfunction _ -> "E0700"
     | Applying_nonfunction_nontype _ -> "E0701"
     | Unexpected_implicitness _ -> "E0702"
@@ -651,7 +652,6 @@ module Code = struct
     | Invalid_higher_function _ -> "E0706"
     | Invalid_nullary_application -> "E0707"
     | Expected_nullary_application -> "E0708"
-    | Invalid_higher_letonly _ -> "E0709"
     (* Record fields *)
     | No_such_field _ -> "E0800"
     | Wrong_dimension_of_field _ -> "E0801"
@@ -676,26 +676,26 @@ module Code = struct
     (* - Match variable *)
     | Unnamed_variable_in_match -> "E1100"
     | Matching_wont_refine _ -> "E1101"
-    | Split_wont_refine _ -> "E1103"
     | Nonrefutable_modal_variable _ -> "E1102"
+    | Split_wont_refine _ -> "E1103"
+    (* E1104 is reserved for Match_parameter_depends_on_index in the "implicit" branch (#202). *)
     (* - Match type *)
-    | Matching_on_nondatatype _ -> "E1200"
-    | Matching_datatype_has_degeneracy _ -> "E1201"
+    | Matching_on_nondatatype _ -> "E1105"
+    | Matching_datatype_has_degeneracy _ -> "E1106"
     (* - Match branches *)
-    | Missing_constructor_in_match _ -> "E1300"
-    | No_such_constructor_in_match _ -> "E1301"
-    | Duplicate_constructor_in_match _ -> "E1302"
-    | Wrong_number_of_arguments_to_pattern _ -> "E1303"
-    | Duplicate_pattern_variable _ -> "E1304"
-    | Wrong_number_of_patterns -> "E1305"
-    | Inconsistent_patterns -> "E1306"
-    | Overlapping_patterns -> "E1307"
-    | No_remaining_patterns -> "E1308"
-    | Invalid_refutation -> "E1309"
+    | Missing_constructor_in_match _ -> "E1107"
+    | No_such_constructor_in_match _ -> "E1108"
+    | Duplicate_constructor_in_match _ -> "E1109"
+    | Wrong_number_of_arguments_to_pattern _ -> "E1110"
+    | Wrong_boundary_of_pattern_variable _ -> "E1111"
+    | Duplicate_pattern_variable _ -> "E1112"
+    | Wrong_number_of_patterns -> "E1113"
+    | Inconsistent_patterns -> "E1114"
+    | Overlapping_patterns -> "E1115"
+    | No_remaining_patterns -> "E1116"
+    | Invalid_refutation -> "E1117"
     (* - Match motive *)
-    | Wrong_number_of_arguments_to_motive _ -> "E1310"
-    (* - Match branches, continued *)
-    | Wrong_boundary_of_pattern_variable _ -> "E1311"
+    | Wrong_number_of_arguments_to_motive _ -> "E1118"
     (* Comatches *)
     | Comatching_at_noncodata _ -> "E1400"
     | Comatching_at_degenerated_codata _ -> "E1401"

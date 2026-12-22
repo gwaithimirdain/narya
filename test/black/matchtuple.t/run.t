@@ -276,7 +276,7 @@ Hole contexts
 Errors
 
   $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (a, true.) ↦ a | (fst ≔ a, false.) ↦ a ]'
-   ￫ error[E1306]
+   ￫ error[E1114]
    ￭ command-line exec string
    1 | def e (u : prod bool bool) : bool ≔ match u [ (a, true.) ↦ a | (fst ≔ a, false.) ↦ a ]
      ^ inconsistent patterns in match
@@ -284,7 +284,7 @@ Errors
   [1]
 
   $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (a, b) ↦ a | true. ↦ true. ]'
-   ￫ error[E1306]
+   ￫ error[E1114]
    ￭ command-line exec string
    1 | def e (u : prod bool bool) : bool ≔ match u [ (a, b) ↦ a | true. ↦ true. ]
      ^ inconsistent patterns in match
@@ -292,7 +292,7 @@ Errors
   [1]
 
   $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (a, b) ↦ a | (c, d) ↦ c ]'
-   ￫ error[E1307]
+   ￫ error[E1115]
    ￭ command-line exec string
    1 | def e (u : prod bool bool) : bool ≔ match u [ (a, b) ↦ a | (c, d) ↦ c ]
      ^ overlapping patterns in match
@@ -324,7 +324,7 @@ Errors
   [1]
 
   $ narya matchtuple.ny -e 'def e (u : prod bool bool) : bool ≔ match u [ (true., b) ↦ b ]'
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def e (u : prod bool bool) : bool ≔ match u [ (true., b) ↦ b ]
      ^ missing match clause for constructor false

@@ -4,13 +4,14 @@ Error codes
 This page lists the error codes that Narya can report. Click on a code to see
 an explanation of it and, for most codes, a minimal example that triggers it.
 
-The examples can be reproduced from the command line with ``narya -e '...'``.
-Use single quotes around the code: many examples contain double quotes, as in
-``notation(0) "~" x ≔ f x``, and inside a double-quoted argument the shell
-would remove them, so that Narya reports a different error (usually ``E0200``).
-Alternatively, save the example in a ``.ny`` file and run ``narya file.ny``.
-
 Errors are grouped by the first two digits of their code.
+
+Narya does not always stop at the first error. After many errors, it marks the
+part of the input where the error occurred as failed and goes on checking the
+rest, so that several errors can be reported together. Parts of the input that
+depend on a failed part are then skipped silently instead of producing further
+errors (see ``E0002``). As some of the examples below show, a single mistake
+can therefore lead to more than one error. See :ref:`Error reporting`.
 
 Only codes that begin with ``E`` are listed here. Narya also reports warnings,
 hints and informational messages whose codes begin with ``W``, ``H`` and
@@ -18,6 +19,45 @@ hints and informational messages whose codes begin with ``W``, ``H`` and
 A few ``E`` codes are warnings or hints despite their letter, which is noted
 in their entries. Conversely, ``I3005`` (an invalid ``split``) is reported as
 an error despite its letter.
+
+Dimensions and faces in error messages
+--------------------------------------
+
+Many messages refer to the dimension of a term or a type, or to a face of a
+cube. They use the same notation as the rest of Narya (see
+:ref:`Higher-dimensional cubes` and :ref:`Several directions of
+parametricity`).
+
+A dimension is written as the string of the letters of its directions (or
+``0`` if there are none), as in the superscript of a generic degeneracy. For
+instance, ``refl a`` and ``Id A`` have dimension ``e``, and ``refl (refl a)``
+has dimension ``ee``. With an additional direction ``p``, added by ``option
+parametric p (rel, Br) ≔ 2``, ``refl (rel a)`` has dimension ``pe`` and
+``rel (refl a)`` has dimension ``ep``. Ordinary terms and types have dimension
+``0``. Thus an "``e``-dimensional match" is a match on an element of a type
+such as ``Id A a₀ a₁``, and a "zero-dimensional type" is an ordinary type,
+which cannot be instantiated any further.
+
+When a dimension is too low for an operation, the message says that it "has
+fewer than" the number of directions that the operation needs, or that it
+"does not factor through" the dimension that the operation needs. The latter
+means that it does not end with the directions of that dimension. For
+instance, the primary argument of ``refl f`` must have a dimension that ends
+with ``e``, so ``e``, ``ee`` and ``pe`` are accepted, but ``0``, ``p`` and
+``ep`` are not.
+
+A face of a cube is named by a string of digits, one for each direction of the
+dimension of the cube, in the same order as its letters. For a direction of
+arity *n*, the digits ``0`` to *n−1* denote its endpoints, and the digit
+*n* denotes the whole direction. The direction ``e`` of HOTT has arity 2, so
+the faces of an ``e``-dimensional cube are ``0`` and ``1``, its two endpoints,
+and ``2``, the cube itself; those of an
+``ee``-dimensional cube are ``00``, ``01``, ``02``, ``10``, …, ``22``, with
+``22`` the cube itself. These are the suffixes of :ref:`cube variables <Cubes
+of variables>`: in an ``e``-dimensional abstraction ``x ⤇ …``, the
+``0``-boundary and the ``1``-boundary are the variables ``x.0`` and ``x.1``.
+The numerical suffixes of the fields of :ref:`Higher coinductive types`, such
+as ``.root.1``, are not faces but positions of directions.
 
 .. raw:: html
 
@@ -29,8 +69,6 @@ an error despite its letter.
      details.error-code > :not(summary) { margin-left: 0.8em; margin-right: 0.8em; }
      details.error-code > p:first-of-type { margin-top: 0.6em; }
      details.error-code p { margin-bottom: 0.6em; line-height: 1.4; }
-     details.error-code div[class^="highlight"] { margin: 0.4em 0 0.6em 0; border: 1px solid #ece6d3; border-radius: 3px; }
-     details.error-code div[class^="highlight"] pre { padding: 0.5em 0.8em; line-height: 1.3; background: #fdf9ee; }
      details.error-code p strong { display: block; margin-top: 0.8em; }
      details.error-code div.admonition { margin: 0.6em 0; }
      h2.error-group { font-size: 1.3em; margin: 1.4em 0 0.5em 0; }
@@ -56,7 +94,7 @@ developers together with the code that triggered it.
 
 .. raw:: html
 
-   <details class="error-code" id="E0001"><summary><code>E0001</code> No_such_level</summary>
+   <details class="error-code" id="E0001"><summary><code>E0001</code> No such level</summary>
 
 This error is reported when, during readback, a level variable is not found in
 the current context. In values, Narya represents free variables by de Bruijn
@@ -93,7 +131,7 @@ and in interactive modes it is converted into an ``E0000`` error.
 
 .. raw:: html
 
-   <details class="error-code" id="E0003"><summary><code>E0003</code> Invalid_degeneracy_action</summary>
+   <details class="error-code" id="E0003"><summary><code>E0003</code> Invalid degeneracy action</summary>
 
 This error is reported when a degeneracy is applied internally to an object
 whose dimension does not factor through the codomain of that degeneracy. The
@@ -114,7 +152,7 @@ be reported to the developers.
 
 .. raw:: html
 
-   <details class="error-code" id="E0004"><summary><code>E0004</code> Self_used</summary>
+   <details class="error-code" id="E0004"><summary><code>E0004</code> Self used</summary>
 
 The printer uses this error as a signal while printing a record type: it first
 tries to display the fields as named variables, raises this error if the
@@ -130,7 +168,7 @@ developers.
 
 .. raw:: html
 
-   <details class="error-code" id="E0005"><summary><code>E0005</code> Evaluating_display_term</summary>
+   <details class="error-code" id="E0005"><summary><code>E0005</code> Evaluating display term</summary>
 
 This error is reported when the evaluator is asked to evaluate a term that
 exists only for display purposes (for instance a printed piece of a case tree
@@ -165,7 +203,7 @@ it is converted into an ``E0000`` error.
 
 .. raw:: html
 
-   <details class="error-code" id="E0007"><summary><code>E0007</code> Typeless_meta</summary>
+   <details class="error-code" id="E0007"><summary><code>E0007</code> Typeless meta</summary>
 
 This error is reported when a metavariable created internally by Narya is
 referred to before it has been given a type. The message has the form
@@ -213,7 +251,6 @@ reported instead; for features that still work but are deprecated, the warning
    echo _
 
    ￫ error[E0100]
-   ￭ command-line exec string
    1 | echo _
      ^ unimplemented: unification arguments
 
@@ -235,20 +272,20 @@ Being a warning, it does not make a command fail by itself; but if the old
 syntax also leads to another error (``E1504``, for instance), the output shows
 this warning first and then that error. It differs from ``E0100`` in that
 there the feature does not work at all, while here it works but is not
-recommended.
+recommended. See :ref:`Type theory flags (deprecated)`.
 
 **Example**
 
-With the ``-parametric`` flag, the definition of ``Gel`` below is accepted;
-only the ``a b ↦`` part is reported as old syntax.
+The definition of ``Gel`` below is accepted; only the ``a b ↦`` part is
+reported as old syntax.
 
 .. code-block:: none
 
-   def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig a b ↦ ( ungel : R a b )
+   option parametric p (rel, Br) ≔ 2
+   def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig a b ↦ ( ungel : R a b )
 
    ￫ warning[E0101]
-   ￭ command-line exec string
-   1 | def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig a b ↦ ( ungel : R a b )
+   2 | def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig a b ↦ ( ungel : R a b )
      ^ deprecated: 'sig … ↦' for higher records: use self variables
 
 .. raw:: html
@@ -261,7 +298,7 @@ only the ``a b ↦`` part is reported as old syntax.
 
 .. raw:: html
 
-   <details class="error-code" id="E0200"><summary><code>E0200</code> Parse_error</summary>
+   <details class="error-code" id="E0200"><summary><code>E0200</code> Parse error</summary>
 
 This error is reported when the input is not valid Narya syntax. Typical
 reasons are unbalanced parentheses, a missing ``≔``, an operator that is not a
@@ -270,7 +307,7 @@ reported location is the first token that the parser cannot interpret. In the
 case of an extra or misplaced token, this is the error itself; in the case of
 a missing element (such as an unclosed parenthesis), it is the token
 immediately following the incomplete expression, which may appear on a
-subsequent line.
+subsequent line. See :ref:`Names and notations`.
 
 **Examples**
 
@@ -282,7 +319,6 @@ subsequent line.
    echo f (x
 
    ￫ error[E0200]
-   ￭ command-line exec string
    4 | echo f (x‹EOF›
      ^ parse error: invalid syntax
 
@@ -302,7 +338,6 @@ Here ``echo f (x)`` is executed first, and only the extra ``)`` is rejected:
      : A
 
    ￫ error[E0200]
-   ￭ command-line exec string
    4 | echo f (x) )
      ^ parse error: invalid syntax
 
@@ -312,17 +347,17 @@ Here ``echo f (x)`` is executed first, and only the extra ``)`` is rejected:
 
 .. raw:: html
 
-   <details class="error-code" id="E0201"><summary><code>E0201</code> Parsing_ambiguity</summary>
+   <details class="error-code" id="E0201"><summary><code>E0201</code> Parsing ambiguity</summary>
 
 This error is reported when two notations that are currently in scope could
 both apply to the same input, because one of them is a prefix of the other.
 The parser refuses to guess which one was meant. This is reported only when
 such an input is actually parsed, not when the notations are defined, and the
-error carries no source location.
+location shown is that of the ambiguous input.
 
-The most common cause is defining exactly the same notation twice, which also
+One common cause is defining exactly the same notation twice, which also
 produces the warnings ``E2100`` and ``E2209`` at the point of the second
-definition.
+definition. See :ref:`Mixfix notations`.
 
 **Examples**
 
@@ -339,9 +374,10 @@ Two distinct notations, one a prefix of the other:
    echo ~ a
 
    ￫ error[E0201]
-   ￮ potential ambiguity (one notation is a prefix of another). Notations involved:
-       «~ _»
-       «~ _ ~ _»
+   7 | echo ~ a
+     ^ potential ambiguity (one notation is a prefix of another). Notations involved:
+         «~ _»
+         «~ _ ~ _»
 
 The same notation defined twice:
 
@@ -355,7 +391,6 @@ The same notation defined twice:
    echo - a
 
    ￫ warning[E2100]
-   ￭ command-line exec string
    3 | notation(0) "-" x ≔ f x
      ^ previous definition
    4 | notation(0) "-" x ≔ f x
@@ -365,9 +400,10 @@ The same notation defined twice:
    ￮ replacing printing notation for f (previous notation will still be parseable)
 
    ￫ error[E0201]
-   ￮ potential ambiguity (one notation is a prefix of another). Notations involved:
-       «- _»
-       «- _»
+   6 | echo - a
+     ^ potential ambiguity (one notation is a prefix of another). Notations involved:
+         «- _»
+         «- _»
 
 .. raw:: html
 
@@ -375,13 +411,15 @@ The same notation defined twice:
 
 .. raw:: html
 
-   <details class="error-code" id="E0202"><summary><code>E0202</code> Invalid_variable</summary>
+   <details class="error-code" id="E0202"><summary><code>E0202</code> Invalid variable</summary>
 
 This error is reported when a local variable name (bound by ``let``, ``↦``, a
-``match`` pattern, the ``variables`` attribute, or a ``notation`` pattern) is
-not a valid identifier. Local names must not contain a period. The placeholder
-``_`` is accepted in place of a variable bound by ``let``, ``↦`` or a
-``match`` pattern, but not where a list of names is given: in a ``variables``
+``match`` pattern, a parameter or binder ``(x : A)``, the variable of a
+:ref:`binding notation <Binding notations>`, the ``variables`` attribute, or a
+``notation`` pattern) is not a valid identifier. Local names must not contain a
+period. The placeholder ``_`` is accepted in place of a variable bound by
+``let``, ``↦``, a ``match`` pattern or a binding notation, but not where a list
+of names is given: in a ``variables``
 attribute and in the ``display variables`` command it gives this error. The
 names passed to the ``-variables`` command-line flag are checked in the same
 way; in that case the error has no source location.
@@ -395,7 +433,6 @@ way; in that case the error has no source location.
    notation(0) x "&" y.z := f x y.z
    
    ￫ error[E0202]
-   ￭ command-line exec string
    3 | notation(0) x "&" y.z := f x y.z
      ^ invalid local variable name: y.z
 
@@ -405,12 +442,12 @@ way; in that case the error has no source location.
 
 .. raw:: html
 
-   <details class="error-code" id="E0203"><summary><code>E0203</code> Invalid_field</summary>
+   <details class="error-code" id="E0203"><summary><code>E0203</code> Invalid field</summary>
 
 This error is reported when a field projection such as ``x .fs.t`` is not a
 valid field name. After the leading period, a field name may be followed only
 by a single numeric suffix (as in ``.fst.1``), not by further alphabetic
-components.
+components. See :ref:`Accessing fields`.
 
 **Example**
 
@@ -419,7 +456,6 @@ components.
    echo (x |-> x .fs.t y)
 
    ￫ error[E0203]
-   ￭ command-line exec string
    1 | echo (x |-> x .fs.t y)
      ^ invalid field name: .fs.t
 
@@ -429,11 +465,16 @@ components.
 
 .. raw:: html
 
-   <details class="error-code" id="E0204"><summary><code>E0204</code> Invalid_constr</summary>
+   <details class="error-code" id="E0204"><summary><code>E0204</code> Invalid constr</summary>
 
-This code is reserved for an invalid constructor name. The message has the
-form ``invalid constructor name: …``. In the current source code this error is
-not raised anywhere, so users are not expected to see it.
+This error is meant to be reported for an invalid constructor name. The
+message has the form ``invalid constructor name: …``.
+
+.. admonition:: Known issue
+   :class: warning
+
+   In the current version of Narya, this error is not raised anywhere, so
+   users do not see it. This is expected to be fixed in a future version.
 
 .. raw:: html
 
@@ -441,11 +482,12 @@ not raised anywhere, so users are not expected to see it.
 
 .. raw:: html
 
-   <details class="error-code" id="E0205"><summary><code>E0205</code> Invalid_numeral</summary>
+   <details class="error-code" id="E0205"><summary><code>E0205</code> Invalid numeral</summary>
 
 This error is reported when a token consisting of digits and periods is not a
 well-formed numeral. Numerals may contain at most one period (as in a decimal
 literal such as ``0.5``); something like ``0.1.2`` is rejected.
+See :ref:`Numeral notations`.
 
 **Example**
 
@@ -453,18 +495,11 @@ literal such as ``0.5``); something like ``0.1.2`` is rejected.
 
    axiom A : Type
    axiom f : A → A
-   echo (x |-> f 0.1.2 x)
+   echo f 0.1.2
 
    ￫ error[E0205]
-   ￭ command-line exec string
-   3 | echo (x |-> f 0.1.2 x)
+   3 | echo f 0.1.2
      ^ invalid numeral: 0.1.2
-
-   ￫ error[E0400]
-   ￮ non-synthesizing term in synthesizing position (argument of echo)
-
-The second error is unrelated to the numeral: it arises because an abstraction
-given to ``echo`` cannot synthesize a type (see ``E0400``).
 
 .. raw:: html
 
@@ -472,16 +507,18 @@ given to ``echo`` cannot synthesize a type (see ``E0400``).
 
 .. raw:: html
 
-   <details class="error-code" id="E0206"><summary><code>E0206</code> Invalid_degeneracy</summary>
+   <details class="error-code" id="E0206"><summary><code>E0206</code> Invalid degeneracy</summary>
 
 This error is reported when a superscript such as ``A⁽ᵈ⁾`` (or, in ASCII,
 ``A^^(d)`` with a double caret) does not name a degeneracy that is valid for
-the current settings. The available degeneracy names depend on the
-``-direction`` flag, not on the arity: a superscript is built from the
-direction letter, which is ``e`` by default, and digits, so ``d`` is
-recognized only when the direction letter is changed, for instance with
-``-dtt``. The names ``refl`` and ``Id`` are prefix operators, not
-superscripts: ``A⁽ʳᵉᶠˡ⁾`` gives this error too.
+the current settings. A superscript must be built from the letters of the
+directions that are currently declared and the digits ``1`` to ``n``. The
+direction ``e`` is always present, and others are added with :ref:`option
+commands <Option>`, so ``d`` is recognized only after a direction named ``d``
+has been declared, for instance with ``option dtt``. Only the form of the name
+is checked here; whether the degeneracy fits the dimension of its argument is
+checked later (see ``E0601``). The names ``refl`` and ``Id`` are prefix
+operators, not superscripts: ``A⁽ʳᵉᶠˡ⁾`` gives this error too.
 
 Neighboring codes: if the degeneracy name is valid but the dimension of the
 term it is applied to is too low, ``E0601`` is reported (for example
@@ -500,12 +537,11 @@ the internal error ``E0003``.
    echo A⁽ᵈ⁾
 
    ￫ error[E0206]
-   ￭ command-line exec string
    2 | echo A⁽ᵈ⁾
      ^ invalid degeneracy: d
 
-If the same example is run with the ``-dtt`` flag (``narya -dtt -e``), the
-degeneracy ``d`` is recognized and the example is accepted without an error.
+If the same example begins with ``option dtt``, the degeneracy ``d`` is
+recognized and the example is accepted without an error.
 
 .. raw:: html
 
@@ -513,13 +549,13 @@ degeneracy ``d`` is recognized and the example is accepted without an error.
 
 .. raw:: html
 
-   <details class="error-code" id="E0207"><summary><code>E0207</code> No_relative_precedence</summary>
+   <details class="error-code" id="E0207"><summary><code>E0207</code> No relative precedence</summary>
 
 This error is reported when two notations are used next to each other without
 parentheses, but their tightness and associativity do not determine how to
 group them: for example two different infix notations of the same tightness,
 or a non-associative infix notation chained with itself. Such notations can
-only be combined using parentheses.
+only be combined using parentheses. See :ref:`Mixfix notations`.
 
 Neighboring codes: ``E0201`` arises when one of two notations is a prefix of
 the other, that is, when it is ambiguous which one should be read; here both
@@ -539,7 +575,6 @@ argument.
    echo a + a + a
 
    ￫ error[E0207]
-   ￭ command-line exec string
    5 | echo a + a + a
      ^ notations "«_ + _»" and "«_ + _»" have no relative precedence or associativity; they can only be combined with parentheses
 
@@ -549,20 +584,18 @@ argument.
 
 .. raw:: html
 
-   <details class="error-code" id="E0208"><summary><code>E0208</code> Unrecognized_attribute</summary>
+   <details class="error-code" id="E0208"><summary><code>E0208</code> Unrecognized attribute</summary>
 
 This error is reported when an attribute ``#(…)`` is not one that Narya knows
 for the construct it is attached to, or it is missing its value. Attributes
-can be written on a ``data``, ``sig`` or ``codata`` definition, on a ``match``
-or a comatch, and after ``axiom``. Currently the recognized attributes are:
+can be written on a ``data``, ``sig`` or ``codata`` definition, and on a
+``match`` or a comatch. Currently the recognized attributes are:
 
 - ``#(variables ≔ …)`` or ``#(variables ⩲ …)``, with a comma-separated list of
   names, on any of ``data``, ``sig`` and ``codata``;
 - ``#(opaque)``, ``#(transparent)`` and ``#(translucent)``, the last two
   optionally followed by ``labeled`` or ``positional``, on ``sig`` only (see
   :ref:`Eta-expansion and opacity`);
-- ``#(nonparametric)`` on ``axiom`` only (see :ref:`Nonparametric axioms
-  (deprecated)`);
 - ``#(gen)`` on any of ``data``, ``sig``, ``codata``, ``match`` and a comatch.
   Narya writes this attribute itself when it prints a local case tree; parsing
   it back is accepted and gives only the warning ``W0210``. It is the only
@@ -577,7 +610,6 @@ A known attribute without its value:
    def X : Type ≔ data #(variables) [ zero. ]
 
    ￫ error[E0208]
-   ￭ command-line exec string
    1 | def X : Type ≔ data #(variables) [ zero. ]
      ^ unrecognized attribute
 
@@ -588,7 +620,6 @@ A record attribute applied to a datatype or a codatatype:
    def X : Type ≔ data #(transparent) [ zero. ]
 
    ￫ error[E0208]
-   ￭ command-line exec string
    1 | def X : Type ≔ data #(transparent) [ zero. ]
      ^ unrecognized attribute
 
@@ -597,20 +628,10 @@ A record attribute applied to a datatype or a codatatype:
    def X : Type ≔ codata #(opaque) [ ]
 
    ￫ error[E0208]
-   ￭ command-line exec string
    1 | def X : Type ≔ codata #(opaque) [ ]
      ^ unrecognized attribute
 
-An unknown attribute on an ``axiom`` or on a ``match``:
-
-.. code-block:: none
-
-   axiom #(foo) B : Type
-
-   ￫ error[E0208]
-   ￭ command-line exec string
-   1 | axiom #(foo) B : Type
-     ^ unrecognized attribute
+An unknown attribute on a ``match``:
 
 .. code-block:: none
 
@@ -618,7 +639,6 @@ An unknown attribute on an ``axiom`` or on a ``match``:
    def g (n : N) : N ≔ match #(foo) n [ zero. ↦ n ]
 
    ￫ error[E0208]
-   ￭ command-line exec string
    2 | def g (n : N) : N ≔ match #(foo) n [ zero. ↦ n ]
      ^ unrecognized attribute
 
@@ -628,7 +648,7 @@ An unknown attribute on an ``axiom`` or on a ``match``:
 
 .. raw:: html
 
-   <details class="error-code" id="E0209"><summary><code>E0209</code> Display_only_syntax</summary>
+   <details class="error-code" id="E0209"><summary><code>E0209</code> Display only syntax</summary>
 
 This error is reported when the input contains syntax that Narya only produces
 when printing and cannot parse back: the omission mark ``⋯`` (ASCII ``....``),
@@ -639,7 +659,7 @@ pasting it back as input.
 
 Rather than rejecting these marks with a generic ``E0200`` as unrecognized
 syntax, Narya parses them deliberately, just so that it can give an
-informative error.
+informative error. See :ref:`Display`.
 
 **Example**
 
@@ -649,7 +669,6 @@ informative error.
    echo ⋯ → A
 
    ￫ error[E0209]
-   ￭ command-line exec string
    2 | echo ⋯ → A
      ^ display-only syntax can't be parsed: '⋯', which marks a part of a term omitted from display
 
@@ -659,12 +678,13 @@ informative error.
 
 .. raw:: html
 
-   <details class="error-code" id="E0211"><summary><code>E0211</code> Comment_end_in_string</summary>
+   <details class="error-code" id="E0211"><summary><code>E0211</code> Comment end in string</summary>
 
 This warning is reported when a quoted string contains the sequence ```}``,
 which is also the block-comment terminator. If the surrounding code were later
 commented out with ``{` … `}``, the comment would end inside the string. It is
 reported as a warning and does not stop processing.
+See :ref:`Comments and strings`.
 
 **Example**
 
@@ -681,13 +701,13 @@ reported as a warning and does not stop processing.
 
 .. raw:: html
 
-   <details class="error-code" id="E0212"><summary><code>E0212</code> Encoding_error</summary>
+   <details class="error-code" id="E0212"><summary><code>E0212</code> Encoding error</summary>
 
 This error is reported when a Unicode superscript (a degeneracy written in the
 form ``⁽ᵉ⁾``) cannot be decoded as valid UTF-8. The message is ``UTF-8
 encoding error``. Although its severity is an error, in practice it is a
 safeguard: it does not appear to be reachable with ordinary input, including
-input that contains invalid UTF-8 bytes.
+input that contains invalid UTF-8 bytes. See :ref:`Tokens`.
 
 .. raw:: html
 
@@ -699,17 +719,12 @@ input that contains invalid UTF-8 bytes.
 
 .. raw:: html
 
-   <details class="error-code" id="E0300"><summary><code>E0300</code> Unbound_variable</summary>
+   <details class="error-code" id="E0300"><summary><code>E0300</code> Unbound variable</summary>
 
 This error is reported when a name written by the user cannot be resolved: it
 is neither a local variable in scope nor a constant defined in scope. Typical
 causes are a typo, a constant that has not yet been defined or imported, or a
-variable whose scope has ended.
-
-The error is not fatal: Narya reports it immediately, replaces the identifier
-with a term that fails silently (``E0002``) when the typechecker reaches it,
-and goes on to find errors in the other parts of the term that do not depend
-on this name.
+variable whose scope has ended. See :ref:`Imports and scoping`.
 
 Neighboring codes: ``E0301``
 indicates a constant that is found in scope but has no entry in the global
@@ -723,7 +738,6 @@ notation definition.
    echo g
 
    ￫ error[E0300]
-   ￭ command-line exec string
    1 | echo g
      ^ unbound variable: g
 
@@ -733,7 +747,7 @@ notation definition.
 
 .. raw:: html
 
-   <details class="error-code" id="E0301"><summary><code>E0301</code> Undefined_constant</summary>
+   <details class="error-code" id="E0301"><summary><code>E0301</code> Undefined constant</summary>
 
 This is not a user error but a bug in Narya. Narya keeps two separate tables:
 the scope, which maps names to constants, and the global environment, which
@@ -757,7 +771,7 @@ developers.
 
 .. raw:: html
 
-   <details class="error-code" id="E0302"><summary><code>E0302</code> Undefined_metavariable</summary>
+   <details class="error-code" id="E0302"><summary><code>E0302</code> Undefined metavariable</summary>
 
 This code is reserved for a metavariable (a hole left by the user, or an
 unknown generated by Narya itself) that has no entry in the global
@@ -779,12 +793,12 @@ that does not exist are unrelated; they are reported with their own codes.
 
 .. raw:: html
 
-   <details class="error-code" id="E0303"><summary><code>E0303</code> Locked_variable</summary>
+   <details class="error-code" id="E0303"><summary><code>E0303</code> Locked variable</summary>
 
 This code is reserved for the use, inside an external degeneracy, of a local
 variable that is not accessible there. The message is ``variable not available
 inside external degeneracy``. With external parametricity (for example
-``-dtt``), a degeneracy such as ``A⁽ᵈ⁾`` can only be applied to closed terms,
+with ``option dtt``), a degeneracy such as ``A⁽ᵈ⁾`` can only be applied to closed terms,
 that is, terms that do not depend on ordinary variables in the context,
 because no higher-dimensional counterpart of such a variable is available. The
 argument of the degeneracy is therefore checked in a context in which those
@@ -795,9 +809,7 @@ expected to see it. The restriction itself has not gone away: external
 degeneracies are now handled by the modal machinery, so using a variable
 behind such a lock is reported with a modal error from the ``E17xx`` family,
 and variables removed from the context by a ``lock`` clause in ``let only`` or
-by a key application are reported with ``E0306``. The counterpart of the
-restriction for constants is still in use: a constant that relies on a
-nonparametric axiom inside an external degeneracy gives ``E0304``.
+by a key application are reported with ``E0304``.
 
 .. raw:: html
 
@@ -805,76 +817,14 @@ nonparametric axiom inside an external degeneracy gives ``E0304``.
 
 .. raw:: html
 
-   <details class="error-code" id="E0304"><summary><code>E0304</code> Locked_constant</summary>
-
-This error is reported when a constant that is, or depends on, a
-``#(nonparametric)`` axiom is used in a context that is under a modal lock.
-The usual case is an external degeneracy such as ``A⁽ᵈ⁾``, which is what the
-message mentions: nonparametric axioms have no higher-dimensional structure,
-so this is not allowed. But the same error, with the same message, is reported
-under any other nontrivial lock, for instance in the argument of ``♭.`` with
-the ``-coreflector`` flag, where no degeneracy is involved. This error only
-arises in modal type theories such as ``-dtt``. Nonparametric axioms are
-deprecated; see :ref:`Nonparametric axioms (deprecated)`.
-
-**Example**
-
-Run this example with the ``-dtt`` flag. Without it, the degeneracy ``d`` is
-not recognized and the error reported is ``E0206`` instead.
-
-.. code-block:: none
-
-   axiom #(nonparametric) A : Type
-   echo A⁽ᵈ⁾
-
-   ￫ error[E0304]
-   ￭ command-line exec string
-   2 | echo A⁽ᵈ⁾
-     ^ constant A is or uses a nonparametric axiom, can't appear inside an external degeneracy
-
-.. raw:: html
-
-   </details>
-
-.. raw:: html
-
-   <details class="error-code" id="E0305"><summary><code>E0305</code> Axiom_in_parametric_definition</summary>
-
-This error is reported when a command that is required to be parametric uses a
-constant that is, or depends on, a ``#(nonparametric)`` axiom. Every constant
-is either parametric (it can be used under external degeneracies) or not, and
-a parametric constant cannot depend on something nonparametric, because then
-its higher-dimensional counterpart could not be computed either. Unlike
-``E0304``, this error is also reported with the default settings, not only
-with external parametricity (for example ``-dtt``). Nonparametric axioms are
-deprecated; see :ref:`Nonparametric axioms (deprecated)`.
-
-**Example**
-
-.. code-block:: none
-
-   axiom #(nonparametric) A : Type
-   axiom B : A → Type
-
-   ￫ error[E0305]
-   ￭ command-line exec string
-   2 | axiom B : A → Type
-     ^ constant A is or uses a nonparametric axiom, can't be used in a parametric command
-
-.. raw:: html
-
-   </details>
-
-.. raw:: html
-
-   <details class="error-code" id="E0306"><summary><code>E0306</code> Hidden_variable</summary>
+   <details class="error-code" id="E0304"><summary><code>E0304</code> Hidden variable</summary>
 
 This error is reported when, in a modal type theory, a variable is used in a
 place where it is hidden. Some constructs strip the locks at the end of the
 context while checking a subterm, and the variables bound to the right of
 those locks are removed from the context along with them. Such a variable is
 still in scope for the parser, so its name is resolved, but referring to it
-raises this error.
+raises this error. See :ref:`Locks and annotations`.
 
 Neighboring codes: if the lock to be stripped is not found in the context at
 all, ``E1716`` (for a ``let only`` lock) or ``E1707`` (for a key) is reported;
@@ -884,19 +834,19 @@ raised.
 
 **Example**
 
-Run this example with the ``-coreflector`` flag. The argument of ``♭.`` is
+The argument of ``♭.`` is
 checked under a ``♭`` lock, and ``z`` is bound after that lock. While the
 bound term of the ``let only`` is checked, the ``lock ♭`` clause removes that
 lock, and ``z`` with it, so ``z`` cannot be used there.
 
 .. code-block:: none
 
+   option modal ≔ coreflector
    def ♭ (A :♭| Type) : Type ≔ data [ ♭. (x :♭| A) ]
    def k : ♭ (Type → Type) ≔ ♭. (z ↦ let only w : Type ≔ z and lock ♭ in w)
 
-   ￫ error[E0306]
-   ￭ command-line exec string
-   2 | def k : ♭ (Type → Type) ≔ ♭. (z ↦ let only w : Type ≔ z and lock ♭ in w)
+   ￫ error[E0304]
+   3 | def k : ♭ (Type → Type) ≔ ♭. (z ↦ let only w : Type ≔ z and lock ♭ in w)
      ^ variable hidden by lock
 
 .. raw:: html
@@ -921,7 +871,7 @@ The message names the position in parentheses.
 
 If the term does synthesize but its type does not match the expected one, the
 error is ``E0401``; a mode that cannot be synthesized has a separate code
-(``E1703``).
+(``E1703``). See :ref:`Bidirectionality`.
 
 **Examples**
 
@@ -944,7 +894,6 @@ the error carries a source location:
    echo (refl (x |-> x))
 
    ￫ error[E0400]
-   ￭ command-line exec string
    1 | echo (refl (x |-> x))
      ^ non-synthesizing term in synthesizing position (argument of degeneracy)
 
@@ -954,7 +903,7 @@ the error carries a source location:
 
 .. raw:: html
 
-   <details class="error-code" id="E0401"><summary><code>E0401</code> Unequal_synthesized_type</summary>
+   <details class="error-code" id="E0401"><summary><code>E0401</code> Unequal synthesized type</summary>
 
 This error is reported when a term synthesizes one type but is being checked
 against a different one, and the two are not definitionally equal. The message
@@ -971,6 +920,7 @@ not a type where a type is required usually ends up here as well: in
 ``(a : Id A)``, ``Id A`` synthesizes the type ``Type⁽ᵉ⁾ A A`` and cannot be
 checked against ``Type``. For higher-dimensional applications, a mismatch in
 the types of the boundary arguments has a separate code (``E0704``).
+See :ref:`Bidirectionality`.
 
 **Example**
 
@@ -982,7 +932,6 @@ the types of the boundary arguments has a separate code (``E0704``).
    echo (a : B)
 
    ￫ error[E0401]
-   ￭ command-line exec string
    4 | echo (a : B)
      ^ term synthesized type
          A
@@ -999,7 +948,7 @@ the types of the boundary arguments has a separate code (``E0704``).
 
 .. raw:: html
 
-   <details class="error-code" id="E0402"><summary><code>E0402</code> Synthesizing_recursion</summary>
+   <details class="error-code" id="E0402"><summary><code>E0402</code> Synthesizing recursion</summary>
 
 This error is reported when, in a mutual ``def … and …``, a constant defined
 without a declared type is used before its own body has been checked: in the
@@ -1012,6 +961,7 @@ since its type has been synthesized by then. (If the untyped constant is used
 in the declared type or parameters of an earlier constant, or in the body of
 an earlier constant that is itself untyped, or if it refers to itself in its
 own body, the name is not yet in scope and the error is ``E0300`` instead.)
+See :ref:`Mutual recursion`.
 
 **Example**
 
@@ -1021,7 +971,6 @@ own body, the name is not yet in scope and the error is ``E0300`` instead.)
    and g ≔ f
 
    ￫ error[E0402]
-   ￭ command-line exec string
    1 | def f : Type ≔ g
      ^ for 'g' to be recursive, it must have a declared type
 
@@ -1031,7 +980,7 @@ own body, the name is not yet in scope and the error is ``E0300`` instead.)
 
 .. raw:: html
 
-   <details class="error-code" id="E0404"><summary><code>E0404</code> Invalid_synthesized_type</summary>
+   <details class="error-code" id="E0404"><summary><code>E0404</code> Invalid synthesized type</summary>
 
 This error is reported when a ``match`` in a synthesizing position takes its
 type from its first branch that synthesizes, but that type depends on the
@@ -1044,7 +993,8 @@ type synthesized by the first branch whose body synthesizes and checks the
 remaining branches against it. That branch is checked in a context extended by
 its pattern variables, so a type that mentions them is meaningless outside the
 branch. If a dependent result type is wanted, the ``match`` must be in a
-checking position.
+checking position or have an explicit ``return`` clause.
+See :ref:`Explicitly dependent matches`.
 
 Neighboring codes: if no branch synthesizes, ``E0400`` is reported; if the
 synthesized type is valid but other branches do not match it, the errors are
@@ -1065,7 +1015,6 @@ first branch is an abstraction and does not synthesize; the second synthesizes
    def k (n : N) : Bool ≔ (match n [ zero. ↦ y ↦ true. | suc. x ↦ g x ]) zero.
 
    ￫ error[E0404]
-   ￭ command-line exec string
    5 | def k (n : N) : Bool ≔ (match n [ zero. ↦ y ↦ true. | suc. x ↦ g x ]) zero.
      ^ type T x synthesized by synthesizing branch of match is invalid for entire term
 
@@ -1075,7 +1024,7 @@ first branch is an abstraction and does not synthesize; the second synthesizes
 
 .. raw:: html
 
-   <details class="error-code" id="E0405"><summary><code>E0405</code> Type_expected</summary>
+   <details class="error-code" id="E0405"><summary><code>E0405</code> Type expected</summary>
 
 This error is reported when, during typechecking, a value that Narya needs to
 inspect as a type does not have the form of a type at all. The message has the
@@ -1105,7 +1054,7 @@ this error with user input.
 
 .. raw:: html
 
-   <details class="error-code" id="E0500"><summary><code>E0500</code> Dimension_mismatch</summary>
+   <details class="error-code" id="E0500"><summary><code>E0500</code> Dimension mismatch</summary>
 
 This error is reported when two dimensions that Narya expects to be equal turn
 out to be different during an internal operation. The message has the form
@@ -1121,7 +1070,7 @@ should be reported to the developers.
 
 .. raw:: html
 
-   <details class="error-code" id="E0501"><summary><code>E0501</code> Not_enough_lambdas</summary>
+   <details class="error-code" id="E0501"><summary><code>E0501</code> Not enough lambdas</summary>
 
 This error is reported when an ordinary abstraction (``↦``) is checked against
 a higher-dimensional function type but does not bind enough variables. A
@@ -1130,6 +1079,7 @@ each face of that cube needs its own variable: the boundary faces implicitly,
 in braces, and the top face explicitly, as in ``{x₀} {x₁} x₂ ↦ …`` for a
 one-dimensional function. The message says how many more variables are needed.
 A cube abstraction ``x ⤇ …`` binds the whole cube with a single name instead.
+See :ref:`Id of function types`.
 
 Neighboring codes: if the number of variables is right but one of them is
 explicit where an implicit one is expected, or conversely, the error is
@@ -1145,7 +1095,6 @@ explicit where an implicit one is expected, or conversely, the error is
    echo (({x} {y} |-> x) : Id (A -> A) f f)
 
    ￫ error[E0501]
-   ￭ command-line exec string
    3 | echo (({x} {y} |-> x) : Id (A -> A) f f)
      ^ not enough non-cube variables for higher-dimensional abstraction: need 1 more
 
@@ -1155,7 +1104,7 @@ explicit where an implicit one is expected, or conversely, the error is
 
 .. raw:: html
 
-   <details class="error-code" id="E0502"><summary><code>E0502</code> Not_enough_arguments_to_function</summary>
+   <details class="error-code" id="E0502"><summary><code>E0502</code> Not enough arguments to function</summary>
 
 This error is reported when a higher-dimensional function, such as ``refl f``,
 is applied to too few arguments. Such a function takes a cube of arguments at
@@ -1164,6 +1113,7 @@ primary argument, as in ``refl f {a₀} {a₁} a₂``. If the first argument is
 explicit, the boundary is inferred from its type; if it is implicit, Narya
 expects the whole cube to be written out, and this error arises when the
 argument list ends before the cube is complete.
+See :ref:`Id of function types`.
 
 Neighboring codes: ``E0703`` if the primary argument is given explicitly but
 its dimension is too low, ``E0400`` if it does not synthesize, and ``E0702``
@@ -1180,7 +1130,6 @@ is ``E0503`` when instantiating a type and ``E0507`` for a constructor.
    echo (refl f {a})
 
    ￫ error[E0502]
-   ￭ command-line exec string
    4 | echo (refl f {a})
      ^ not enough arguments for a higher-dimensional function application
 
@@ -1190,18 +1139,18 @@ is ``E0503`` when instantiating a type and ``E0507`` for a constructor.
 
 .. raw:: html
 
-   <details class="error-code" id="E0503"><summary><code>E0503</code> Not_enough_arguments_to_instantiation</summary>
+   <details class="error-code" id="E0503"><summary><code>E0503</code> Not enough arguments to instantiation</summary>
 
 This error is reported when a higher-dimensional type is instantiated with too
 few arguments. Each dimension of instantiation needs all of its boundary
 arguments at once: for example ``Id A`` needs two elements of ``A``, so ``Id A
 a`` is incomplete. An uninstantiated type such as ``Id A`` is a valid term on
-its own.
+its own. See :ref:`Higher-dimensional cubes`.
 
 Neighboring codes: ``E0505`` if the type is not higher-dimensional, ``E0701``
 if the head is neither a function nor a type, ``E0502`` for too few arguments
 to a higher-dimensional function, and ``E0708`` if an ordinary argument is
-given under nullary parametricity.
+given for a direction of arity 0.
 
 **Example**
 
@@ -1213,7 +1162,6 @@ given under nullary parametricity.
    echo (Id A a)
 
    ￫ error[E0503]
-   ￭ command-line exec string
    4 | echo (Id A a)
      ^ not enough arguments to instantiate a higher-dimensional type
 
@@ -1223,19 +1171,23 @@ given under nullary parametricity.
 
 .. raw:: html
 
-   <details class="error-code" id="E0504"><summary><code>E0504</code> Type_not_fully_instantiated</summary>
+   <details class="error-code" id="E0504"><summary><code>E0504</code> Type not fully instantiated</summary>
 
 This error is reported when a term is checked against, or a field is projected
 from a term of, a higher-dimensional type that has not been given all of its
 boundary arguments, for instance ``Id A`` rather than ``Id A x y``. Only fully
 instantiated types have elements. The message has the form ``type not fully
-instantiated in … (need … more dimensions)``. A partially instantiated type
-that the user writes where a type is expected is normally rejected earlier, as
-a type mismatch ``E0401``, so this error is rarely seen. Depending on where it
-is detected, it is reported as an error or as a bug in Narya.
+instantiated in … (need … more dimensions)``. Some parts of the typechecker
+report it as an error and others as a bug in Narya. In practice, however, no
+way has been found to reach it with user input: every type that the user
+writes is first checked against a universe, so a partially instantiated type
+is rejected before this point. Seeing this error therefore most likely
+indicates a bug in Narya. See :ref:`Higher-dimensional cubes`.
 
-Neighboring codes: ``E0503`` for an instantiation that is written with too few
-arguments, and ``E0405`` if the value is not a type at all.
+Neighboring codes: a partially instantiated type written where a type is
+expected, such as ``Id A``, is a type mismatch ``E0401``, and an instantiation
+written with too few arguments, such as ``Br Type A`` in a type, is
+``E0503``. ``E0405`` is reported if the value is not a type at all.
 
 .. raw:: html
 
@@ -1243,7 +1195,7 @@ arguments, and ``E0405`` if the value is not a type at all.
 
 .. raw:: html
 
-   <details class="error-code" id="E0505"><summary><code>E0505</code> Instantiating_zero_dimensional_type</summary>
+   <details class="error-code" id="E0505"><summary><code>E0505</code> Instantiating zero dimensional type</summary>
 
 This error is reported when a type that is not higher-dimensional is applied
 to an argument. Application syntax means function application when the head
@@ -1251,6 +1203,7 @@ has a function type, and instantiation with boundary arguments when the head
 is a higher-dimensional type, as in ``Id A a b``. An ordinary zero-dimensional
 type has no boundary to supply and is not a function either. The same error
 arises when a fully instantiated type is given one more argument.
+See :ref:`Id of the universe`.
 
 Neighboring codes: ``E0701`` if the head is neither a function nor a type, as
 in ``a b``; ``E0503`` if the head is a higher-dimensional type but there are
@@ -1266,7 +1219,6 @@ too few arguments.
    echo A a
 
    ￫ error[E0505]
-   ￭ command-line exec string
    4 | echo A a
      ^ can't apply/instantiate a zero-dimensional type A
 
@@ -1276,7 +1228,7 @@ too few arguments.
 
 .. raw:: html
 
-   <details class="error-code" id="E0506"><summary><code>E0506</code> Invalid_variable_face</summary>
+   <details class="error-code" id="E0506"><summary><code>E0506</code> Invalid variable face</summary>
 
 This error is reported when a face suffix such as ``x.0`` is used on a
 variable that has no such face. Face suffixes are meaningful only for cube
@@ -1284,10 +1236,10 @@ variables, which are bound by a cube abstraction ``⤇``, by a
 higher-dimensional ``match`` or ``let only``, or as the self variable of a
 higher field. The suffix must have exactly as many digits as the dimension of
 the variable, so an ordinary zero-dimensional variable has no faces. The
-message gives the dimension of the variable and the face that is asked for.
+message gives the dimension of the variable and the face that is asked for (see :ref:`Dimensions and faces in error messages`).
 
-Neighboring codes: a suffix with a digit beyond the arity is not read as a
-face at all, and gives ``E0300``. Mistakes with ``⤇`` itself are ``E0508``,
+Neighboring codes: a suffix with a digit larger than the arity of every
+direction is not read as a face at all, and gives ``E0300``. Mistakes with ``⤇`` itself are ``E0508``,
 ``E0509`` and ``E0510``.
 
 **Example**
@@ -1298,7 +1250,6 @@ face at all, and gives ``E0300``. Mistakes with ``⤇`` itself are ``E0508``,
    echo ((x ↦ x.0) : A -> A)
 
    ￫ error[E0506]
-   ￭ command-line exec string
    2 | echo ((x ↦ x.0) : A -> A)
      ^ invalid face: variable of dimension 0 has no face '0'
 
@@ -1308,14 +1259,14 @@ face at all, and gives ``E0300``. Mistakes with ``⤇`` itself are ``E0508``,
 
 .. raw:: html
 
-   <details class="error-code" id="E0507"><summary><code>E0507</code> Not_enough_arguments_to_constructor</summary>
+   <details class="error-code" id="E0507"><summary><code>E0507</code> Not enough arguments to constructor</summary>
 
 This error is reported when a constructor is checked against a
 higher-dimensional instance of a datatype, and its optional boundary arguments
 in braces are started, but the argument list ends before all of them are
 given. For each argument of the constructor, either all of its boundary faces
 are given in braces before the explicit top-dimensional argument, or none of
-them.
+them. See :ref:`Id of datatypes`.
 
 Neighboring codes: ``E0702`` if an explicit argument comes before the boundary
 is complete, ``E1004`` if a supplied boundary argument differs from the one
@@ -1330,7 +1281,6 @@ wrong.
    echo (suc. {zero.} : Id ℕ (suc. zero.) (suc. zero.))
 
    ￫ error[E0507]
-   ￭ command-line exec string
    2 | echo (suc. {zero.} : Id ℕ (suc. zero.) (suc. zero.))
      ^ not enough arguments to a higher-dimensional constructor application
 
@@ -1340,20 +1290,28 @@ wrong.
 
 .. raw:: html
 
-   <details class="error-code" id="E0508"><summary><code>E0508</code> Zero_dimensional_cube_abstraction</summary>
+   <details class="error-code" id="E0508"><summary><code>E0508</code> Zero dimensional cube abstraction</summary>
 
 This error is reported when a cube abstraction ``⤇`` is used where nothing is
 higher-dimensional: in an abstraction checked against an ordinary function
 type, in a branch of a zero-dimensional ``match``, or in a clause of a
 zero-dimensional comatch. The last word of the message says which of these is
-the case. The ordinary ``↦`` is used there instead. Checking continues after
-this error, so it can be reported several times, or together with other
-errors.
+the case. The ordinary ``↦`` is used there instead.
 
 In a multiple match that combines a higher-dimensional discriminee with a
-zero-dimensional one, ``⤇`` is meant to be accepted. Narya currently reports
-this error for some branches of such a match when the higher-dimensional
-discriminee comes first; this is a bug in Narya.
+zero-dimensional one, ``⤇`` is meant to be accepted in every branch.
+See :ref:`Cubes of variables`.
+
+.. admonition:: Known issue
+   :class: warning
+
+   In the current version of Narya, when the higher-dimensional discriminee
+   comes first and several branches begin with the same constructor for it,
+   only the first of those branches accepts ``⤇``, and the later ones give
+   this error. Conversely, such a later branch is accepted with ``↦`` even
+   when it binds a cube variable, where ``E0510`` is expected. Putting the
+   zero-dimensional discriminee first avoids the problem. This is expected to
+   be fixed in a future version.
 
 Neighboring codes: the opposite mistakes are ``E0501``, too few variables with
 ``↦`` against a higher-dimensional function type, and ``E0510``, ``↦`` binding
@@ -1369,12 +1327,10 @@ dimensions under one ``⤇`` give ``E0509``.
    def f : prod (A→A) (A→A) ≔ (x ⤇ x, x ⤇ x)
 
    ￫ error[E0508]
-   ￭ command-line exec string
    3 | def f : prod (A→A) (A→A) ≔ (x ⤇ x, x ⤇ x)
      ^ cube abstraction not allowed for zero-dimensional function
 
    ￫ error[E0508]
-   ￭ command-line exec string
    3 | def f : prod (A→A) (A→A) ≔ (x ⤇ x, x ⤇ x)
      ^ cube abstraction not allowed for zero-dimensional function
 
@@ -1384,14 +1340,14 @@ dimensions under one ``⤇`` give ``E0509``.
 
 .. raw:: html
 
-   <details class="error-code" id="E0509"><summary><code>E0509</code> Mismatched_dimensions_in_cube_abstraction</summary>
+   <details class="error-code" id="E0509"><summary><code>E0509</code> Mismatched dimensions in cube abstraction</summary>
 
 This error is reported when several variables are bound by a single cube
 abstraction ``x y ⤇ …``, but the function types they belong to have different
 dimensions. All variables that share one ``⤇`` must be cubes of the same
 dimension; when the dimensions differ, nested abstractions ``x ⤇ y ⤇ …`` can
 be written instead. The message gives the two dimensions, and a second mark
-shows the previous variable. Checking continues after this error.
+shows the previous variable. See :ref:`Cubes of variables`.
 
 Neighboring codes: ``E0508`` if ``⤇`` is used against a zero-dimensional
 function type, ``E0501`` if ``↦`` does not bind enough variables for a
@@ -1408,7 +1364,6 @@ variable.
    echo ((x y ⤇ refl h x.2 y.22) : Id (A → Id (A → A) f f) h h)
 
    ￫ error[E0509]
-   ￭ command-line exec string
    4 | echo ((x y ⤇ refl h x.2 y.22) : Id (A → Id (A → A) f f) h h)
      ^ previous variable
      ^ can't combine cube abstractions of different dimensions: e ≠ ee
@@ -1419,7 +1374,7 @@ variable.
 
 .. raw:: html
 
-   <details class="error-code" id="E0510"><summary><code>E0510</code> Noncube_abstraction_in_higher_dimensional_match</summary>
+   <details class="error-code" id="E0510"><summary><code>E0510</code> Noncube abstraction in higher dimensional match</summary>
 
 This error is reported when a ``match`` on an element of a higher-dimensional
 datatype, for example ``p : Id ℕ x y``, has a branch written with ``↦`` that
@@ -1427,11 +1382,11 @@ leaves a pattern variable as a cube. In such a match each argument of a
 constructor is a cube. A branch names it either with a single cube variable,
 which requires ``⤇``, or by naming all of its faces, with the boundary faces
 in braces, which uses ``↦``. Branches that bind no variables may also use
-``↦``. Checking continues after this error.
+``↦``. See :ref:`Cubes of variables`.
 
 Neighboring codes: the opposite mistake, ``⤇`` in a zero-dimensional match, is
-``E0508``. A wrong number of boundary variables in braces is ``E1311``, and a
-wrong number of patterns for a constructor is ``E1303``.
+``E0508``. A wrong number of boundary variables in braces is ``E1111``, and a
+wrong number of patterns for a constructor is ``E1110``.
 
 **Example**
 
@@ -1443,9 +1398,39 @@ Here ``a2`` is given with its boundary faces, but ``b`` is left as a cube:
    def bad (y0 y1 : P) (y2 : Id P y0 y1) : P ≔ match y2 [ pair. {a0} {a1} a2 b ↦ a0 ]
 
    ￫ error[E0510]
-   ￭ command-line exec string
    2 | def bad (y0 y1 : P) (y2 : Id P y0 y1) : P ≔ match y2 [ pair. {a0} {a1} a2 b ↦ a0 ]
      ^ e-dimensional match requires cube abstraction
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E0511"><summary><code>E0511</code> Invalid higher letonly</summary>
+
+This error is reported when a higher-dimensional ``let only`` binding is not
+valid; the message gives the reason. Most often the declared type of the
+variable is an uninstantiated higher-dimensional type such as ``Id B``, so the
+variable is a cube whose boundary is read off the type of the bound term, but
+that type has too low a dimension, or different directions. See :ref:`Higher-dimensional let-only`.
+
+Neighboring codes: ``E0400`` if the bound term does not synthesize, ``E1500``
+if the declared type does not belong to a universe, and ``E0401`` if the
+dimension suffices but the types differ. The analogous error for an
+application is ``E0703``.
+
+**Example**
+
+.. code-block:: none
+
+   axiom B : Type
+   axiom b0 : B
+   synth let only x : Id B ≔ b0 in x
+
+   ￫ error[E0511]
+   3 | synth let only x : Id B ≔ b0 in x
+     ^ invalid higher-dimensional let-only: bound term has a type of dimension 0, which isn't an instantiation of a type of dimension e
 
 .. raw:: html
 
@@ -1457,13 +1442,18 @@ Here ``a2`` is given with its boundary faces, but ``b`` is left as a cube:
 
 .. raw:: html
 
-   <details class="error-code" id="E0600"><summary><code>E0600</code> Missing_argument_of_degeneracy</summary>
+   <details class="error-code" id="E0600"><summary><code>E0600</code> Missing argument of degeneracy</summary>
 
 This error is reported when a degeneracy such as ``refl`` or ``sym`` is
 written without the term it should act on. Degeneracies are not first-class
 functions: they must always be applied to an argument, and cannot be passed to
-another function. A local variable with the same name takes precedence. Narya
-reports the error and goes on checking the rest of the term.
+another function. A local variable with the same name takes precedence.
+
+The same code is used when the argument is a placeholder ``_`` that cannot be
+determined from the type it is checked against, as in ``sym _``, or ``refl _``
+for a direction of arity 0 or an external direction; the message then says
+``argument of degeneracy … can't be omitted``.
+See :ref:`Symmetries and degeneracies`.
 
 Neighboring codes: ``E0206`` for an invalid degeneracy in a superscript,
 ``E0601`` and ``E0602`` if a degeneracy has an argument but a dimension is too
@@ -1476,7 +1466,6 @@ low, and ``E0400`` if its argument does not synthesize.
    echo refl
 
    ￫ error[E0600]
-   ￭ command-line exec string
    1 | echo refl
      ^ missing argument for degeneracy refl
 
@@ -1486,13 +1475,13 @@ low, and ``E0400`` if its argument does not synthesize.
 
 .. raw:: html
 
-   <details class="error-code" id="E0601"><summary><code>E0601</code> Low_dimensional_argument_of_degeneracy</summary>
+   <details class="error-code" id="E0601"><summary><code>E0601</code> Low dimensional argument of degeneracy</summary>
 
 This error is reported when a degeneracy is applied to a term whose dimension
 is too low for it. For example ``sym`` permutes the two directions of a
 square, so its argument must be at least two-dimensional. The message says
-that the dimension of the argument "does not factor through" the dimension
-that the degeneracy requires. For a symmetry such as ``sym`` applied to a
+that the dimension of the argument "has fewer than" the number of directions
+that the degeneracy acts on (see :ref:`Dimensions and faces in error messages`). For a symmetry such as ``sym`` applied to a
 non-synthesizing term, such as a constructor, the dimension is taken from the
 type that it is checked against, and this error is reported if that type is
 too low-dimensional.
@@ -1513,10 +1502,9 @@ dimension.
    echo sym f
 
    ￫ error[E0601]
-   ￭ command-line exec string
    4 | echo sym f
      ^ insufficient dimension for argument of degeneracy 'sym':
-        0 does not factor through ee
+        0 has fewer than 2 directions
 
 .. raw:: html
 
@@ -1524,15 +1512,21 @@ dimension.
 
 .. raw:: html
 
-   <details class="error-code" id="E0602"><summary><code>E0602</code> Low_dimensional_type_of_degeneracy</summary>
+   <details class="error-code" id="E0602"><summary><code>E0602</code> Low dimensional type of degeneracy</summary>
 
 This error is reported when a dimension-adding degeneracy such as ``refl``,
 applied to a non-synthesizing term such as a constructor, is checked against a
 type whose dimension is too low to be the type of that degeneracy. (For a
 symmetry such as ``sym``, the same situation is reported as ``E0601``.) For
 example ``refl M`` can only be checked against a type of dimension at least
-one, such as ``Id A x y``. If the argument does synthesize, the same mistake
-is reported as an ordinary type mismatch ``E0401``.
+one, such as ``Id A x y``. With several directions of parametricity, the type
+can also have the wrong directions, as when ``refl`` is checked against a type
+of the form ``Br A x y``. The message says that the dimension of the type
+"does not factor through" the dimension that the degeneracy needs, or, for a
+degeneracy written with numbered positions such as ``zero.⁽ᵉ¹⁾``, that it "has
+fewer than" the number of directions it needs (see :ref:`Dimensions and faces in error messages`). If the argument does
+synthesize, the same mistake is reported as an ordinary type mismatch
+``E0401``.
 
 Neighboring codes: ``E0601`` if it is the argument of the degeneracy whose
 dimension is too low, and ``E0600`` if the degeneracy has no argument at all.
@@ -1545,7 +1539,6 @@ dimension is too low, and ``E0600`` if the degeneracy has no argument at all.
    echo (refl zero. : ℕ)
 
    ￫ error[E0602]
-   ￭ command-line exec string
    2 | echo (refl zero. : ℕ)
      ^ insufficient dimension for expected type of degeneracy 'refl':
         0 does not factor through e
@@ -1556,16 +1549,17 @@ dimension is too low, and ``E0600`` if the degeneracy has no argument at all.
 
 .. raw:: html
 
-   <h2 class="error-group">E07xx: Function types</h2>
+   <h2 class="error-group">E07xx: Function types and instantiations</h2>
 
 .. raw:: html
 
-   <details class="error-code" id="E0700"><summary><code>E0700</code> Checking_lambda_at_nonfunction</summary>
+   <details class="error-code" id="E0700"><summary><code>E0700</code> Checking lambda at nonfunction</summary>
 
 This error is reported when an abstraction ``x ↦ M`` is checked against a type
 that is not a function type. This also happens when an abstraction binds more
 variables than the function type has arguments: the remaining abstraction is
 then checked against the codomain, which is the type shown in the message.
+See :ref:`Functions and function-types`.
 
 Neighboring codes: against a higher-dimensional function type, a wrong number
 or implicitness of variables gives ``E0501`` or ``E0702`` instead. The
@@ -1584,7 +1578,6 @@ An abstraction against a type that is not a function type:
    echo ((x ↦ x) : A)
 
    ￫ error[E0700]
-   ￭ command-line exec string
    4 | echo ((x ↦ x) : A)
      ^ checking abstraction against non-function type A
 
@@ -1597,7 +1590,6 @@ One variable too many for a one-dimensional function type:
    echo (({x0} {x1} x2 x3 ↦ refl f x0 x1 x2) : Id (A -> A) f f)
 
    ￫ error[E0700]
-   ￭ command-line exec string
    3 | echo (({x0} {x1} x2 x3 ↦ refl f x0 x1 x2) : Id (A -> A) f f)
      ^ checking abstraction against non-function type Id A (f x0) (f x1)
 
@@ -1607,14 +1599,14 @@ One variable too many for a one-dimensional function type:
 
 .. raw:: html
 
-   <details class="error-code" id="E0701"><summary><code>E0701</code> Applying_nonfunction_nontype</summary>
+   <details class="error-code" id="E0701"><summary><code>E0701</code> Applying nonfunction nontype</summary>
 
 This error is reported when a term is applied to an argument, but its type is
 neither a function type nor a universe, so it can be neither applied as a
 function nor instantiated as a higher-dimensional type. A common cause is
 giving a function more arguments than it accepts. The message shows the term
 that is being applied, which may be only the first part of the application,
-together with its type.
+together with its type. See :ref:`Functions and function-types`.
 
 Neighboring codes: ``E0505`` if the term applied is a type that is not
 higher-dimensional or is already fully instantiated, ``E0707`` if a function
@@ -1633,7 +1625,6 @@ Here ``refl f (refl a)`` is complete, and the last argument is one too many:
    echo (refl f (refl a) a)
 
    ￫ error[E0701]
-   ￭ command-line exec string
    4 | echo (refl f (refl a) a)
      ^ attempt to apply/instantiate
          ap f (refl a)
@@ -1647,7 +1638,7 @@ Here ``refl f (refl a)`` is complete, and the last argument is one too many:
 
 .. raw:: html
 
-   <details class="error-code" id="E0702"><summary><code>E0702</code> Unexpected_implicitness</summary>
+   <details class="error-code" id="E0702"><summary><code>E0702</code> Unexpected implicitness</summary>
 
 This error is reported when an argument, abstraction variable or domain is
 written explicitly where an implicit one, in braces, is required, or
@@ -1655,7 +1646,7 @@ conversely. In higher-dimensional function types, applications and
 constructors, the boundary components are implicit and the top-dimensional
 (primary) one is explicit. Braces are not allowed on the argument of an
 ordinary function or of a zero-dimensional constructor. The message says which
-was expected.
+was expected. See :ref:`Implicit boundaries`.
 
 Neighboring codes: ``E0501``, ``E0502`` and ``E0503`` if there are too few
 variables or arguments; ``E0703`` and ``E0704`` if the boundary is inferred
@@ -1675,7 +1666,6 @@ first variable must be implicit:
    echo ((x ↦ x) : Id (A → A) f f)
 
    ￫ error[E0702]
-   ￭ command-line exec string
    4 | echo ((x ↦ x) : Id (A → A) f f)
      ^ unexpected explicit abstraction: expecting implicit variable
 
@@ -1688,7 +1678,6 @@ An implicit argument for a zero-dimensional constructor:
    def bad : ℕ ≔ suc. {n₀} n₀
 
    ￫ error[E0702]
-   ￭ command-line exec string
    3 | def bad : ℕ ≔ suc. {n₀} n₀
      ^ unexpected implicit argument: expecting explicit primary argument of constructor suc
 
@@ -1698,14 +1687,15 @@ An implicit argument for a zero-dimensional constructor:
 
 .. raw:: html
 
-   <details class="error-code" id="E0703"><summary><code>E0703</code> Insufficient_dimension</summary>
+   <details class="error-code" id="E0703"><summary><code>E0703</code> Insufficient dimension</summary>
 
 This error is reported when a higher-dimensional function is applied to an
 explicit primary argument without its implicit boundary arguments, so Narya
 reads the boundary off the type of that argument, but the dimension of the
-argument is too low for that. For example ``refl f`` expects an element of
+argument is too low, or has different directions, for that. For example ``refl f`` expects an element of
 some ``Id A x y``, not a point of ``A``. The message says that the dimension
-of the argument "does not factor through" the dimension of the application.
+of the argument "does not factor through" the dimension of the application,
+that is, does not end with its directions (see :ref:`Dimensions and faces in error messages`).
 The same error arises when a higher-dimensional type is instantiated in this
 way, as in ``Id (Id A) a a a2 a2 a2`` where the first two arguments should be
 elements of ``Id A a a``; the message then says ``for instantiation``.
@@ -1724,7 +1714,6 @@ argument does not synthesize, and ``E0601`` for the argument of a degeneracy.
    echo refl f a
 
    ￫ error[E0703]
-   ￭ command-line exec string
    4 | echo refl f a
      ^ insufficient dimension of primary argument for higher-dimensional application:
        0 does not factor through e
@@ -1735,13 +1724,13 @@ argument does not synthesize, and ``E0601`` for the argument of a degeneracy.
 
 .. raw:: html
 
-   <details class="error-code" id="E0704"><summary><code>E0704</code> Unequal_synthesized_boundary</summary>
+   <details class="error-code" id="E0704"><summary><code>E0704</code> Unequal synthesized boundary</summary>
 
 This error is reported when a higher-dimensional function is applied to its
 primary argument only, so the boundary arguments are read off the type of that
 argument, but one of these boundary components does not have the type that the
-function expects. The message names the face of the boundary concerned and
-shows the two types that differ. The same error arises when a
+function expects. The message names the face of the boundary concerned (see :ref:`Dimensions and faces in error messages`)
+and shows the two types that differ. The same error arises when a
 higher-dimensional type is instantiated with its boundary arguments left
 implicit.
 
@@ -1761,7 +1750,6 @@ constructors, a wrong boundary argument is ``E1004``.
    echo refl g (refl x)
 
    ￫ error[E0704]
-   ￭ command-line exec string
    5 | echo refl g (refl x)
      ^ the 0-boundary synthesized type
          X
@@ -1778,7 +1766,7 @@ constructors, a wrong boundary argument is ``E1004``.
 
 .. raw:: html
 
-   <details class="error-code" id="E0705"><summary><code>E0705</code> Not_enough_domains</summary>
+   <details class="error-code" id="E0705"><summary><code>E0705</code> Not enough domains</summary>
 
 This error is reported when a higher-dimensional function type written with
 ``→⁽ᵉ⁾``, or a higher superscript, does not list enough domains. Such a type
@@ -1786,7 +1774,7 @@ needs one domain for every face of the cube: for dimension ``e``, two implicit
 domains for the endpoints and then the explicit primary domain, as in ``{x₀ x₁
 : A} (x₂ : Id A x₀ x₁) →⁽ᵉ⁾ …``. Implicit domains are collected up to the
 first explicit one, which closes the group, so writing the endpoints in
-ordinary parentheses also gives this error.
+ordinary parentheses also gives this error. See :ref:`Id of function types`.
 
 Neighboring codes: ``E0706`` if the domains are malformed, for instance with a
 wrong boundary, an extra implicit domain, or a dependence on a variable that
@@ -1802,7 +1790,6 @@ is not available; ``E0702`` if there is no explicit primary domain; and
    echo (x₂ : Id A a a) →⁽ᵉ⁾ Id A a a
 
    ￫ error[E0705]
-   ￭ command-line exec string
    3 | echo (x₂ : Id A a a) →⁽ᵉ⁾ Id A a a
      ^ not enough domains for an e-dimensional function type
 
@@ -1812,7 +1799,7 @@ is not available; ``E0702`` if there is no explicit primary domain; and
 
 .. raw:: html
 
-   <details class="error-code" id="E0706"><summary><code>E0706</code> Invalid_higher_function</summary>
+   <details class="error-code" id="E0706"><summary><code>E0706</code> Invalid higher function</summary>
 
 This error is reported when a higher-dimensional function type written with
 ``→⁽ᵉ⁾`` is not well-formed; the message says which part is at fault. Each
@@ -1821,6 +1808,7 @@ boundary arguments are exactly the previously bound variables. The codomain
 must also be fully instantiated, but its boundary arguments may be arbitrary
 terms. There must not be too many domains, and the domains and the codomain
 may only use the variables that are available to them.
+See :ref:`Id of function types`.
 
 Neighboring codes: ``E0705`` if there are too few domains, and ``E0702`` if
 there is no explicit primary domain.
@@ -1835,7 +1823,6 @@ Here the second boundary argument of the primary domain should be ``x₁``:
    echo {x₀ x₁ : A} (x₂ : Id A x₀ x₀) →⁽ᵉ⁾ Id A x₀ x₁
 
    ￫ error[E0706]
-   ￭ command-line exec string
    2 | echo {x₀ x₁ : A} (x₂ : Id A x₀ x₀) →⁽ᵉ⁾ Id A x₀ x₁
      ^ invalid higher function-type: invalid domain boundary
 
@@ -1845,14 +1832,15 @@ Here the second boundary argument of the primary domain should be ``x₁``:
 
 .. raw:: html
 
-   <details class="error-code" id="E0707"><summary><code>E0707</code> Invalid_nullary_application</summary>
+   <details class="error-code" id="E0707"><summary><code>E0707</code> Invalid nullary application</summary>
 
 This error is reported when the dot ``.`` that denotes zero arguments is used
 where it is not allowed. An application ``M .`` is only meaningful for
-instantiating a higher-dimensional type under nullary parametricity
-(``-parametric -arity 0``), where a dimension has no endpoints. Applying a
-function to it, as in ``f .``, or writing ``Id A .`` when the arity is not
-zero, gives this error.
+instantiating a higher-dimensional type in a direction of arity 0, such as
+``Br A .`` after ``option parametric p (rel, Br) ≔ 0``, since such a direction
+has no endpoints. Applying a function to it, as in ``f .``, or instantiating a
+direction of nonzero arity with it, as in ``Id A .``, gives this error.
+See :ref:`Varying the arity of parametricity`.
 
 Neighboring codes: ``E0708`` is the reverse, an ordinary argument where the
 dot is expected. If the term before the dot cannot be applied at all, the
@@ -1866,7 +1854,6 @@ error is ``E0701``.
    echo Id A .
 
    ￫ error[E0707]
-   ￭ command-line exec string
    2 | echo Id A .
      ^ invalid nullary application
 
@@ -1876,12 +1863,13 @@ error is ``E0701``.
 
 .. raw:: html
 
-   <details class="error-code" id="E0708"><summary><code>E0708</code> Expected_nullary_application</summary>
+   <details class="error-code" id="E0708"><summary><code>E0708</code> Expected nullary application</summary>
 
-This error is reported when, under nullary parametricity (``-parametric -arity
-0``), a higher-dimensional type is applied to an ordinary argument. With arity
-0 a dimension has no endpoints, so an instantiation takes no arguments and is
-written as an application to a dot, as in ``Id A .``.
+This error is reported when a higher-dimensional type in a direction of arity
+0 is applied to an ordinary argument. A direction of arity 0 has no endpoints,
+so an instantiation in that direction takes no arguments and is written as an
+application to a dot, as in ``Br A .`` after ``option parametric p (rel, Br) ≔
+0``. See :ref:`Parametricity`.
 
 Neighboring codes: ``E0707`` is the reverse, a dot where it is not allowed.
 With other arities, too few arguments in an instantiation give ``E0503``, and
@@ -1889,50 +1877,16 @@ an extra argument for a fully instantiated type gives ``E0505``.
 
 **Example**
 
-Run this example with the flags ``-parametric -arity 0``.
-
 .. code-block:: none
 
+   option parametric p (rel, Br) ≔ 0
    axiom A : Type
    axiom a : A
-   echo Id A a
+   echo Br A a
 
    ￫ error[E0708]
-   ￭ command-line exec string
-   3 | echo Id A a
+   4 | echo Br A a
      ^ expected nullary application
-
-.. raw:: html
-
-   </details>
-
-.. raw:: html
-
-   <details class="error-code" id="E0709"><summary><code>E0709</code> Invalid_higher_letonly</summary>
-
-This error is reported when a higher-dimensional ``let only`` binding is not
-valid; the message gives the reason. Most often the declared type of the
-variable is an uninstantiated higher-dimensional type such as ``Id B``, so the
-variable is a cube whose boundary is read off the type of the bound term, but
-that type has too low a dimension. See :ref:`Higher-dimensional let-only`.
-
-Neighboring codes: ``E0400`` if the bound term does not synthesize, ``E1500``
-if the declared type does not belong to a universe, and ``E0401`` if the
-dimension suffices but the types differ. The analogous error for an
-application is ``E0703``.
-
-**Example**
-
-.. code-block:: none
-
-   axiom B : Type
-   axiom b0 : B
-   synth let only x : Id B ≔ b0 in x
-
-   ￫ error[E0709]
-   ￭ command-line exec string
-   3 | synth let only x : Id B ≔ b0 in x
-     ^ invalid higher-dimensional let-only: bound term has a type of dimension 0, which isn't an instantiation of a type of dimension e
 
 .. raw:: html
 
@@ -1944,15 +1898,17 @@ application is ``E0703``.
 
 .. raw:: html
 
-   <details class="error-code" id="E0800"><summary><code>E0800</code> No_such_field</summary>
+   <details class="error-code" id="E0800"><summary><code>E0800</code> No such field</summary>
 
 This error is reported when a field is projected from a term whose type has no
 field of that name. The type may be a record type or codatatype that lacks the
 field, in which case the message names that type, or not a record type or
 codatatype at all, in which case the message names the term instead (``term a
-has no field named …``). For a record type that is itself higher-dimensional,
+has no field named …``), or, if the term is itself a type, says ``type … has
+no field named …``. For a record type that is itself higher-dimensional,
 such as ``Gel``, an instance with a nonidentity degeneracy such as ``sym``
 applied to it is not treated as a record type, and has no fields.
+See :ref:`Accessing fields`.
 
 Neighboring codes: ``E0801`` if the field exists but the numeric suffix does
 not fit it, ``E0802`` if the suffix is not valid for the dimension of the
@@ -1968,7 +1924,6 @@ term, ``E0903`` for a tuple component that is not a field, and ``E1712`` and
    echo (s .third)
 
    ￫ error[E0800]
-   ￭ command-line exec string
    3 | echo (s .third)
      ^ record type R has no field named third
 
@@ -1978,7 +1933,7 @@ term, ``E0903`` for a tuple component that is not a field, and ``E1712`` and
 
 .. raw:: html
 
-   <details class="error-code" id="E0801"><summary><code>E0801</code> Wrong_dimension_of_field</summary>
+   <details class="error-code" id="E0801"><summary><code>E0801</code> Wrong dimension of field</summary>
 
 This error is reported when a field with this name exists, but the numeric
 suffix on the projection does not fit it. The suffix selects which directions
@@ -1987,6 +1942,7 @@ equal the intrinsic dimension of the field: an ordinary field takes no suffix,
 even when it is projected from a higher-dimensional term, while a higher field
 needs one. The only exception is that the suffix ``.1`` of a one-dimensional
 field may be omitted when the term is also one-dimensional.
+See :ref:`Higher coinductive types`.
 
 Neighboring codes: ``E0800`` if there is no field of that name, and ``E0802``
 if the digits of the suffix are not valid for the dimension of the term.
@@ -2001,7 +1957,6 @@ if the digits of the suffix are not valid for the dimension of the term.
    echo c .x.1
 
    ￫ error[E0801]
-   ￭ command-line exec string
    4 | echo c .x.1
      ^ field x of record type
          R⁽ᵉ⁾ a a
@@ -2013,13 +1968,14 @@ if the digits of the suffix are not valid for the dimension of the term.
 
 .. raw:: html
 
-   <details class="error-code" id="E0802"><summary><code>E0802</code> Invalid_field_suffix</summary>
+   <details class="error-code" id="E0802"><summary><code>E0802</code> Invalid field suffix</summary>
 
 This error is reported when the numeric suffix on a field projection is not
 meaningful for the dimension of the term that is projected from. Each digit of
 a suffix refers to a direction of that term, so it must be between 1 and the
 dimension of the term, and no digit may be repeated; a zero-dimensional term
 admits no suffix at all. This is checked before the field name is looked up.
+See :ref:`Higher coinductive types`.
 
 Neighboring codes: ``E0801`` if the suffix is valid for the term but does not
 fit the field, ``E0800`` if there is no field of that name, and ``E0506`` for
@@ -2034,7 +1990,6 @@ face suffixes on variables.
    echo a .x.1
 
    ￫ error[E0802]
-   ￭ command-line exec string
    3 | echo a .x.1
      ^ invalid suffix .1 for field x of 0-dimensional type R
 
@@ -2048,18 +2003,18 @@ face suffixes on variables.
 
 .. raw:: html
 
-   <details class="error-code" id="E0900"><summary><code>E0900</code> Checking_tuple_at_nonrecord</summary>
+   <details class="error-code" id="E0900"><summary><code>E0900</code> Checking tuple at nonrecord</summary>
 
 This error is reported when a tuple ``(…, …)`` is checked against a type that
 is not a record type. Tuples do not synthesize, so they can only be used where
 the expected type is a record type defined with ``sig``. Elements of a
-codatatype are built with a comatch instead.
+codatatype are built with a comatch instead. See :ref:`Tuples`.
 
 Neighboring codes: ``E0400`` if there is no expected type at all, ``E0901`` if
 the expected type is a record type with a nonidentity degeneracy applied, and
 ``E0902`` to ``E0905`` if the components do not match the fields. The
 counterparts for the other checking terms are ``E0700`` for abstractions and
-``E1400`` for comatches.
+``E1400`` for comatches, and for a tuple pattern ``E0906``.
 
 **Example**
 
@@ -2071,7 +2026,6 @@ counterparts for the other checking terms are ``E0700`` for abstractions and
    echo (( fst ≔ a ) : ℕ)
 
    ￫ error[E0900]
-   ￭ command-line exec string
    4 | echo (( fst ≔ a ) : ℕ)
      ^ checking tuple against non-record type ℕ
 
@@ -2081,7 +2035,7 @@ counterparts for the other checking terms are ``E0700`` for abstractions and
 
 .. raw:: html
 
-   <details class="error-code" id="E0901"><summary><code>E0901</code> Checking_tuple_at_degenerated_record</summary>
+   <details class="error-code" id="E0901"><summary><code>E0901</code> Checking tuple at degenerated record</summary>
 
 This error is reported when a tuple is checked against a higher-dimensional
 instance of a record type to which a nonidentity degeneracy, such as ``sym``,
@@ -2095,22 +2049,22 @@ error is ``E0900``.
 
 **Example**
 
-Run this example with the ``-parametric`` flag. The type ``T`` is an instance
-of ``Gel`` with ``sym`` applied to it.
+The type ``T`` is an instance of ``Gel`` with ``sym`` applied to it (see
+:ref:`Parametricity`).
 
 .. code-block:: none
 
-   def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig ( x .ungel : R x.0 x.1 )
+   option parametric p (rel, Br) ≔ 2
+   def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig ( x .ungel : R x.0 x.1 )
    axiom A : Type
    axiom R : A → A → Type
    axiom a : A
    axiom r : R a a
-   def T ≔ sym (refl Gel (refl A) (refl A) (refl R)) {a} {a} (ungel ≔ r) {a} {a} (ungel ≔ r) (refl a) (refl a)
-   def t : T ≔ (ungel ≔ refl r)
+   def T ≔ sym (rel Gel (rel A) (rel A) (rel R)) {a} {a} (ungel ≔ r) {a} {a} (ungel ≔ r) (rel a) (rel a)
+   def t : T ≔ (ungel ≔ rel r)
 
    ￫ error[E0901]
-   ￭ command-line exec string
-   7 | def t : T ≔ (ungel ≔ refl r)
+   8 | def t : T ≔ (ungel ≔ rel r)
      ^ can't check a tuple against a record Gel with a nonidentity degeneracy applied
 
 .. raw:: html
@@ -2119,17 +2073,20 @@ of ``Gel`` with ``sym`` applied to it.
 
 .. raw:: html
 
-   <details class="error-code" id="E0902"><summary><code>E0902</code> Missing_field_in_tuple</summary>
+   <details class="error-code" id="E0902"><summary><code>E0902</code> Missing field in tuple</summary>
 
 This error is reported when a tuple does not supply a value for one of the
-fields of the record type it is checked against. Every field must be given,
-either with a label ``fld ≔ value`` or by position; unlabeled components are
-assigned, in order, to the fields that have no labeled component. The field is
-marked as failed and checking continues, so every missing field is reported.
+fields of the record type it is checked against. Every field that exists at
+the dimension of the tuple must be given, either with a label ``fld ≔ value``
+or by position. Unlabeled components are assigned, in order, to the fields
+that have no labeled component, including fields that vanish at this dimension
+because of a discrete modality, which are written as a dot ``.`` (see
+:ref:`Codiscrete records and codata`).
 
 Neighboring codes: ``E0903`` for an extra component, ``E0904`` for a repeated
-label, ``E0905`` for an invalid label, and ``E1402`` for a missing method in a
-comatch.
+label, ``E0905`` for an invalid label, ``E1714`` for a value given for a field
+that has vanished, ``E1402`` for a missing method in a comatch, and ``E0907``
+for a missing field in a tuple pattern.
 
 **Example**
 
@@ -2141,7 +2098,6 @@ comatch.
    def t : prod A A ≔ (fst ≔ a)
 
    ￫ error[E0902]
-   ￭ command-line exec string
    4 | def t : prod A A ≔ (fst ≔ a)
      ^ record field 'snd' missing in tuple
 
@@ -2151,18 +2107,18 @@ comatch.
 
 .. raw:: html
 
-   <details class="error-code" id="E0903"><summary><code>E0903</code> Extra_field_in_tuple</summary>
+   <details class="error-code" id="E0903"><summary><code>E0903</code> Extra field in tuple</summary>
 
 This error is reported when a tuple has more components than the record type
 it is checked against has fields: either a labeled component whose name is not
 a field of the record type, or more unlabeled components than there are
-remaining fields. Each extra component is reported separately, and checking
-continues. A misspelled label typically gives this error together with
-``E0902`` for the field that is then missing.
+remaining fields. Each extra component is reported separately. A misspelled
+label typically gives this error together with
+``E0902`` for the field that is then missing. See :ref:`Tuples`.
 
 Neighboring codes: ``E0904`` if the same label is given twice, ``E0800`` for
-projecting a field that does not exist, and ``E1403`` for an extra method in a
-comatch.
+projecting a field that does not exist, ``E1403`` for an extra method in a
+comatch, and ``E0908`` for an extra component in a tuple pattern.
 
 **Example**
 
@@ -2174,7 +2130,6 @@ comatch.
    def t : prod A A ≔ (a, a, a)
 
    ￫ error[E0903]
-   ￭ command-line exec string
    4 | def t : prod A A ≔ (a, a, a)
      ^ too many un-labeled fields in tuple
 
@@ -2184,26 +2139,31 @@ comatch.
 
 .. raw:: html
 
-   <details class="error-code" id="E0904"><summary><code>E0904</code> Duplicate_field_in_tuple</summary>
+   <details class="error-code" id="E0904"><summary><code>E0904</code> Duplicate field in tuple</summary>
 
 This error is reported when the same field label appears more than once in a
-tuple. This is detected before typechecking, by looking only at the labels in
-the tuple itself, so it is reported even when the expected type is not a
-record type.
+tuple or a tuple pattern. It is detected while the tuple is checked against
+its record type, so a tuple whose expected type is not a record type gives
+``E0900`` instead. The later components with the repeated label are still
+checked against the type of that field, so that errors in them are reported
+too, and are then discarded. See :ref:`Tuples`.
 
 Neighboring codes: ``E0903`` for too many unlabeled components, ``E0905`` for
-an invalid label, ``E1501`` for a field declared twice in a record type, and
-``E1404`` for a method defined twice in a comatch.
+an invalid label, ``E0907`` and ``E0908`` for other mismatches in a tuple
+pattern, ``E1501`` for a field declared twice in a record type, and ``E1404``
+for a method defined twice in a comatch.
 
 **Example**
 
 .. code-block:: none
 
-   echo (a ↦ ( fst ≔ a, fst ≔ a ))
+   def prod (A B : Type) : Type ≔ sig ( fst : A, snd : B )
+   axiom A : Type
+   axiom a : A
+   def t : prod A A ≔ (fst ≔ a, fst ≔ a, snd ≔ a)
 
    ￫ error[E0904]
-   ￭ command-line exec string
-   1 | echo (a ↦ ( fst ≔ a, fst ≔ a ))
+   4 | def t : prod A A ≔ (fst ≔ a, fst ≔ a, snd ≔ a)
      ^ record field 'fst' appears more than once in tuple
 
 .. raw:: html
@@ -2212,16 +2172,17 @@ an invalid label, ``E1501`` for a field declared twice in a record type, and
 
 .. raw:: html
 
-   <details class="error-code" id="E0905"><summary><code>E0905</code> Invalid_field_in_tuple</summary>
+   <details class="error-code" id="E0905"><summary><code>E0905</code> Invalid field in tuple</summary>
 
-This error is reported when the left-hand side of a ``≔`` inside a tuple is
-not a valid field label. A labeled component has the form ``fld ≔ value``,
+This error is reported when the left-hand side of a ``≔`` inside a tuple or a
+tuple pattern is not a valid field label. A labeled component has the form ``fld ≔ value``,
 where ``fld`` is a single field name, or ``_ ≔ value`` for an unlabeled
 component; a parenthesized term, a dotted name or an application is not a
-label. This is detected before typechecking.
+label. This is detected before typechecking. See :ref:`Tuples`.
 
-Neighboring codes: ``E0903`` if the label is well-formed but is not a field of
-the record type, and ``E0904`` if a label is repeated.
+Neighboring codes: ``E0903`` (``E0908`` in a tuple pattern) if the label is
+well-formed but is not a field of the record type, and ``E0904`` if a label is
+repeated.
 
 **Example**
 
@@ -2233,9 +2194,96 @@ the record type, and ``E0904`` if a label is repeated.
    echo (( (x) ≔ a ) : S)
 
    ￫ error[E0905]
-   ￭ command-line exec string
    4 | echo (( (x) ≔ a ) : S)
      ^ invalid field in tuple
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E0906"><summary><code>E0906</code> Tuple pattern at nonrecord</summary>
+
+This error is reported when a tuple pattern, in a ``let`` or in a branch of a
+``match``, is matched against a term whose type is not a record type. Tuple
+patterns take apart elements of record types, binding a variable to each
+field; see :ref:`Let-binding tuple patterns` and :ref:`Matching against tuple
+patterns`. The message shows the type of the term.
+
+Neighboring codes: ``E0900`` for a tuple checked against a type that is not a
+record type, and ``E1105`` for a constructor pattern used with a term whose
+type is not a datatype.
+
+**Example**
+
+.. code-block:: none
+
+   def f (A : Type) (u : A) : A ≔ let (a, b) ≔ u in a
+
+   ￫ error[E0906]
+   1 | def f (A : Type) (u : A) : A ≔ let (a, b) ≔ u in a
+     ^ matching tuple pattern against non-record type A
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E0907"><summary><code>E0907</code> Missing field in tuple pattern</summary>
+
+This error is reported when a tuple pattern does not bind one of the fields of
+the record type it is matched against. As in a tuple, every field must occur
+in the pattern, either with a label ``fld ≔ x`` or by position, although ``_``
+can be written for a field whose value is not needed. A field whose modality
+makes it disappear at the dimension of the term can be omitted (see
+:ref:`Codiscrete records and codata`).
+
+Neighboring codes: ``E0908`` for an extra component in the pattern, ``E0904``
+if the same label is given twice, and ``E0902`` for a field missing in a
+tuple.
+
+**Example**
+
+.. code-block:: none
+
+   def prod (A B : Type) : Type ≔ sig (fst : A, snd : B)
+   def f (A B : Type) (u : prod A B) : A ≔ let (a,) ≔ u in a
+
+   ￫ error[E0907]
+   2 | def f (A B : Type) (u : prod A B) : A ≔ let (a,) ≔ u in a
+     ^ record field 'snd' missing in tuple pattern
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E0908"><summary><code>E0908</code> Extra field in tuple pattern</summary>
+
+This error is reported when a tuple pattern has a component that does not
+correspond to any field of the record type it is matched against: either a
+labeled component whose name is not a field of the record type, or more
+unlabeled components than there are remaining fields. The message names the
+label, or says that there are too many unlabeled components. A misspelled
+label typically gives this error together with ``E0907`` for the field that is
+then missing. See :ref:`Matching against tuple patterns`.
+
+Neighboring codes: ``E0904`` if the same label is given twice, and ``E0903``
+for an extra component in a tuple.
+
+**Example**
+
+.. code-block:: none
+
+   def prod (A B : Type) : Type ≔ sig (fst : A, snd : B)
+   def f (A B : Type) (u : prod A B) : A ≔ let (a, b, c) ≔ u in a
+
+   ￫ error[E0908]
+   2 | def f (A B : Type) (u : prod A B) : A ≔ let (a, b, c) ≔ u in a
+     ^ too many un-labeled fields in tuple pattern
 
 .. raw:: html
 
@@ -2247,7 +2295,7 @@ the record type, and ``E0904`` if a label is repeated.
 
 .. raw:: html
 
-   <details class="error-code" id="E1000"><summary><code>E1000</code> No_such_constructor</summary>
+   <details class="error-code" id="E1000"><summary><code>E1000</code> No such constructor</summary>
 
 This error is reported when a constructor ``c.`` is checked against a type
 that has no constructor of that name: either a datatype without such a
@@ -2257,10 +2305,10 @@ checked against. Numerals are expanded into ``zero.`` and ``suc.``, so a
 numeral checked against a type that is not a datatype gives this error too.
 Function types are an exception: a constructor checked against a function type
 is treated as a function into the codomain, so the error is then about the
-codomain, or is ``E1001``.
+codomain, or is ``E1001``. See :ref:`Applying constructors`.
 
 Neighboring codes: ``E1001`` if the constructor exists but has the wrong
-number of arguments, and ``E1301`` for a constructor in a ``match`` pattern
+number of arguments, and ``E1108`` for a constructor in a ``match`` pattern
 that does not belong to the datatype.
 
 **Example**
@@ -2271,7 +2319,6 @@ that does not belong to the datatype.
    def t : ℕ ≔ two.
 
    ￫ error[E1000]
-   ￭ command-line exec string
    2 | def t : ℕ ≔ two.
      ^ datatype ℕ has no constructor named two
 
@@ -2281,7 +2328,7 @@ that does not belong to the datatype.
 
 .. raw:: html
 
-   <details class="error-code" id="E1001"><summary><code>E1001</code> Wrong_number_of_arguments_to_constructor</summary>
+   <details class="error-code" id="E1001"><summary><code>E1001</code> Wrong number of arguments to constructor</summary>
 
 This error is reported when a constructor is applied to too many or too few
 arguments compared with its declaration in the datatype. The message says how
@@ -2289,10 +2336,11 @@ many are extra or missing. A constructor with missing arguments is accepted
 where a function type is expected (``suc.`` checks against ``ℕ → ℕ``), so the
 "not enough" form arises when the expected type is the datatype itself. Extra
 arguments are counted whether they are explicit or written in braces.
+See :ref:`Applying constructors`.
 
 Neighboring codes: mistakes in the boundary arguments in braces of a
 higher-dimensional constructor are ``E0507``, ``E0702`` and ``E1004``. The
-same mismatch in a ``match`` pattern is ``E1303``, and a constructor that the
+same mismatch in a ``match`` pattern is ``E1110``, and a constructor that the
 datatype does not have is ``E1000``.
 
 **Example**
@@ -2303,7 +2351,6 @@ datatype does not have is ``E1000``.
    echo ((suc. ) : ℕ)
 
    ￫ error[E1001]
-   ￭ command-line exec string
    2 | echo ((suc. ) : ℕ)
      ^ not enough arguments to constructor suc (need 1 more)
 
@@ -2313,13 +2360,14 @@ datatype does not have is ``E1000``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1002"><summary><code>E1002</code> Missing_instantiation_constructor</summary>
+   <details class="error-code" id="E1002"><summary><code>E1002</code> Missing instantiation constructor</summary>
 
 This error is reported when a constructor is checked against a
 higher-dimensional instance of a datatype, such as ``Id ℕ a b``, whose
 boundary terms are not applications of that same constructor. An element ``c.
 …`` of such a type exists only when every boundary term is also built with
 ``c.``. The message shows the expected constructor and what is found instead.
+See :ref:`Id of datatypes`.
 
 Neighboring codes: ``E1000`` if the datatype has no such constructor, and
 ``E1004`` if the boundary is built with the right constructor but an
@@ -2333,7 +2381,6 @@ explicitly written boundary argument does not match it.
    def id01 : Id ℕ zero. (suc. zero.) := zero.
 
    ￫ error[E1002]
-   ￭ command-line exec string
    2 | def id01 : Id ℕ zero. (suc. zero.) := zero.
      ^ instantiation arguments of datatype must be matching constructors:
        expected
@@ -2347,7 +2394,7 @@ explicitly written boundary argument does not match it.
 
 .. raw:: html
 
-   <details class="error-code" id="E1003"><summary><code>E1003</code> Unequal_indices</summary>
+   <details class="error-code" id="E1003"><summary><code>E1003</code> Unequal indices</summary>
 
 This code is reserved for a constructor application whose indices do not agree
 with those of the datatype instance it is checked against. The message has the
@@ -2362,14 +2409,14 @@ reported as an ordinary type mismatch ``E0401``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1004"><summary><code>E1004</code> Unequal_boundary_argument</summary>
+   <details class="error-code" id="E1004"><summary><code>E1004</code> Unequal boundary argument</summary>
 
 This error is reported when a higher-dimensional constructor is given explicit
 boundary arguments in braces, and one of them is not equal to the
 corresponding boundary that is already determined by the type being checked
 against. These arguments are redundant, so when they are supplied they must
-agree with the type. The message names the face, shows the two terms and says
-why they differ. Checking continues after this error.
+agree with the type. The message names the face (see :ref:`Dimensions and faces in error messages`), shows the two terms and
+says why they differ.
 
 Neighboring codes: ``E0507`` if the argument list ends before the boundary is
 complete, ``E0702`` if an explicit argument appears where a boundary argument
@@ -2387,7 +2434,6 @@ the boundary of the type is not built with the same constructor.
    def bad : Id ℕ (suc. n₀) (suc. n₁) ≔ suc. {n₀} {n₀} n₂
 
    ￫ error[E1004]
-   ￭ command-line exec string
    5 | def bad : Id ℕ (suc. n₀) (suc. n₁) ≔ suc. {n₀} {n₀} n₂
      ^ supplied 1-boundary argument
          n₀
@@ -2404,11 +2450,11 @@ the boundary of the type is not built with the same constructor.
 
 .. raw:: html
 
-   <h2 class="error-group">E11xx: Matches: match variable</h2>
+   <h2 class="error-group">E11xx: Matches</h2>
 
 .. raw:: html
 
-   <details class="error-code" id="E1100"><summary><code>E1100</code> Unnamed_variable_in_match</summary>
+   <details class="error-code" id="E1100"><summary><code>E1100</code> Unnamed variable in match</summary>
 
 This code is reserved for a ``match`` on a variable that has no name. The
 message is ``unnamed match variable``. In the current source code this error
@@ -2422,7 +2468,7 @@ expanded into nested matches.
 
 .. raw:: html
 
-   <details class="error-code" id="E1101"><summary><code>E1101</code> Matching_wont_refine</summary>
+   <details class="error-code" id="E1101"><summary><code>E1101</code> Matching won't refine</summary>
 
 Despite its ``E`` code, this is a hint and does not stop processing. It is
 displayed in interactive mode, and for files and ``-e`` strings only with the
@@ -2431,7 +2477,7 @@ non-dependent match, so the goal type and the types of other variables are not
 specialized in the branches. The message gives the reason in parentheses: for
 example the match is in a synthesizing position, the discriminee is let-bound,
 or an index of its type is not a distinct free variable. Writing ``match M
-return _ ↦ _`` states that this is intended, and silences the hint. See
+return _`` states that this is intended, and silences the hint. See
 :ref:`Non-dependent matches`.
 
 **Example**
@@ -2447,7 +2493,6 @@ Run this example with the ``-v`` flag.
    ￮ constant bool defined
 
    ￫ hint[E1101]
-   ￭ command-line exec string
    2 | def not (b : bool) ≔ match b [ true. ↦ (false. : bool) | false. ↦ true. ]
      ^ match will not refine the goal or context (match in synthesizing position)
 
@@ -2460,29 +2505,34 @@ Run this example with the ``-v`` flag.
 
 .. raw:: html
 
-   <details class="error-code" id="E1102"><summary><code>E1102</code> Nonrefutable_modal_variable</summary>
+   <details class="error-code" id="E1102"><summary><code>E1102</code> Nonrefutable modal variable</summary>
 
 Despite its ``E`` code, this is a hint and does not stop processing. It is
 displayed in interactive mode, and for files and ``-e`` strings only with the
-``-v`` flag. It accompanies a missing-branch error ``E1300`` and explains why
+``-v`` flag. It accompanies a missing-branch error ``E1107`` and explains why
 the branch could not be refuted automatically: the omitted constructor has an
 argument of an empty type, but the modality annotating that argument cannot be
-used as the window of a match, for which it would have to be pellucid or
-transparent.
+used as the window of a match on an empty datatype, for which its transparency
+would have to be at least ``nonrecursive`` (see :ref:`Windowed matches`). The
+message gives the transparency that the modality has.
 
-Neighboring codes: ``E1300`` is the error that follows. For a match that is
+Neighboring codes: ``E1107`` is the error that follows. For a match that is
 written explicitly, an unsuitable window modality is ``E1715``.
 
 **Example**
 
-Run this example with the flags ``-v -spatial``.
+Run this example with the ``-v`` flag.
 
 .. code-block:: none
 
+   option modal ≔ spatial
    def N : Type ≔ data [ zero. | suc. (_ : N) ]
    def Empty : Type ≔ data [ ]
    def D : Type ≔ data [ c0. | c1. (_ :♯| Empty) ]
    def g (x : D) : N ≔ match x [ c0. ↦ zero. ]
+
+   ￫ info[I0100]
+   ￮ options set: modal ≔ spatial
 
    ￫ info[I0000]
    ￮ constant N defined
@@ -2494,13 +2544,11 @@ Run this example with the flags ``-v -spatial``.
    ￮ constant D defined
 
    ￫ hint[E1102]
-   ￭ command-line exec string
-   4 | def g (x : D) : N ≔ match x [ c0. ↦ zero. ]
-     ^ refutation window modality ♯ must be pellucid or transparent
+   5 | def g (x : D) : N ≔ match x [ c0. ↦ zero. ]
+     ^ refutation window modality ♯ has transparency 'singleton', but at least 'nonrecursive' is required
 
-   ￫ error[E1300]
-   ￭ command-line exec string
-   4 | def g (x : D) : N ≔ match x [ c0. ↦ zero. ]
+   ￫ error[E1107]
+   5 | def g (x : D) : N ≔ match x [ c0. ↦ zero. ]
      ^ missing match clause for constructor c1
 
 .. raw:: html
@@ -2509,23 +2557,69 @@ Run this example with the flags ``-v -spatial``.
 
 .. raw:: html
 
-   <h2 class="error-group">E12xx: Matches: match type</h2>
+   <details class="error-code" id="E1103"><summary><code>E1103</code> Split won't refine</summary>
+
+Despite its ``E`` code, this is a hint and does not stop processing. It is
+displayed in interactive mode, and for files and ``-e`` strings only with the
+``-v`` flag. It is the counterpart of ``E1101`` for a ``match`` against a
+tuple pattern: such a match is treated as non-dependent, so the goal type and
+the types of other variables do not see the discriminee replaced by the tuple
+of the pattern variables. The message gives the reason in parentheses, for
+example that the discriminee is not a variable, that it is let-bound, or that
+the match is in a synthesizing position, and suggests using ``let`` instead,
+which binds the pattern variables to the fields of the discriminee in the same
+way. See :ref:`Matching against tuple patterns`.
+
+Neighboring codes: ``E1101`` for the same hint about a ``match`` on a
+datatype.
+
+**Example**
+
+Run this example with the ``-v`` flag.
+
+.. code-block:: none
+
+   def prod (A B : Type) : Type ≔ sig (fst : A, snd : B)
+   def g (A B : Type) (f : A → prod A B) (x : A) : B ≔ match f x [ (a, b) ↦ b ]
+
+   ￫ info[I0000]
+   ￮ constant prod defined
+
+   ￫ hint[E1103]
+   2 | def g (A B : Type) (f : A → prod A B) (x : A) : B ≔ match f x [ (a, b) ↦ b ]
+     ^ match will not refine the goal or context (discriminee is not a variable);
+       to bind the pattern variables to the fields of the discriminee, use 'let' instead
+
+   ￫ info[I0000]
+   ￮ constant g defined
 
 .. raw:: html
 
-   <details class="error-code" id="E1200"><summary><code>E1200</code> Matching_on_nondatatype</summary>
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1105"><summary><code>E1105</code> Matching on nondatatype</summary>
 
 This error is reported when the discriminee of a ``match``, or the argument of
 a pattern-matching abstraction ``[ … ]``, has a type that is not a datatype.
-Only elements of types defined with ``data`` can be matched against: not
-elements of an axiom, of a function type, of ``Type``, or of a record type or
-codatatype, whose components are accessed with field projections. The message
-always says "variable", even when the discriminee is not a variable.
+Only elements of types defined with ``data`` can be matched against with
+constructor patterns: not elements of an axiom, of a function type, of
+``Type``, or of a codatatype. An element of a record type can be matched only
+against a tuple pattern (see :ref:`Matching against tuple patterns`).
+
+.. admonition:: Known issue
+   :class: warning
+
+   In the current version of Narya, the message always says "variable", even
+   when the discriminee is not a variable. This is expected to be fixed in a
+   future version.
 
 Neighboring codes: an empty match on a datatype that has constructors gives
-``E1300`` for each of them, and an explicit refutation that finds no empty
-type gives ``E1309``. A constructor checked against a type that is not a
-datatype is ``E1000``.
+``E1107`` for each of them, and an explicit refutation that finds no empty
+type gives ``E1117``. A constructor checked against a type that is not a
+datatype is ``E1000``, and a tuple pattern against a type that is not a record
+type is ``E0906``.
 
 **Example**
 
@@ -2534,8 +2628,7 @@ datatype is ``E1000``.
    def bool : Type ≔ data [ true. | false. ]
    def foo : Type → bool → bool ≔ [ ]
 
-   ￫ error[E1200]
-   ￭ command-line exec string
+   ￫ error[E1105]
    2 | def foo : Type → bool → bool ≔ [ ]
      ^ can't match on variable belonging to non-datatype Type
 
@@ -2545,13 +2638,13 @@ datatype is ``E1000``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1201"><summary><code>E1201</code> Matching_datatype_has_degeneracy</summary>
+   <details class="error-code" id="E1106"><summary><code>E1106</code> Matching datatype has degeneracy</summary>
 
 This code is reserved for a ``match`` on an element of a datatype instance to
 which a degeneracy is applied. The message has the form ``can't match on
 element of datatype … that has a degeneracy applied``. In the current source
 code this error is not raised anywhere, so users are not expected to see it: a
-discriminee whose type cannot be viewed as a datatype gives ``E1200``.
+discriminee whose type cannot be viewed as a datatype gives ``E1105``.
 
 .. raw:: html
 
@@ -2559,11 +2652,7 @@ discriminee whose type cannot be viewed as a datatype gives ``E1200``.
 
 .. raw:: html
 
-   <h2 class="error-group">E13xx: Matches: match branches and motives</h2>
-
-.. raw:: html
-
-   <details class="error-code" id="E1300"><summary><code>E1300</code> Missing_constructor_in_match</summary>
+   <details class="error-code" id="E1107"><summary><code>E1107</code> Missing constructor in match</summary>
 
 This error is reported when a ``match`` has no branch for one of the
 constructors of the datatype of the discriminee. Every constructor needs a
@@ -2571,13 +2660,13 @@ branch, unless Narya can refute it automatically because one of its arguments
 belongs to an empty datatype. That search is shallow: the type must be a
 datatype with no constructors, and a type whose emptiness would only appear
 after further matching does not count. One error is reported for each missing
-constructor, and checking continues.
+constructor. See :ref:`Matching`.
 
-Neighboring codes: ``E1301`` for a branch whose constructor does not belong to
-the datatype, and ``E1302`` for two branches for the same constructor. If an
+Neighboring codes: ``E1108`` for a branch whose constructor does not belong to
+the datatype, and ``E1109`` for two branches for the same constructor. If an
 argument of an empty type is found but its modality prevents the refutation,
 the hint ``E1102`` precedes this error. A refutation written explicitly with
-``.`` that fails is ``E1309``.
+``.`` that fails is ``E1117``.
 
 **Example**
 
@@ -2586,8 +2675,7 @@ the hint ``E1102`` precedes this error. A refutation written explicitly with
    def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
    def f (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. ]
 
-   ￫ error[E1300]
-   ￭ command-line exec string
+   ￫ error[E1107]
    2 | def f (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. ]
      ^ missing match clause for constructor suc
 
@@ -2597,19 +2685,19 @@ the hint ``E1102`` precedes this error. A refutation written explicitly with
 
 .. raw:: html
 
-   <details class="error-code" id="E1301"><summary><code>E1301</code> No_such_constructor_in_match</summary>
+   <details class="error-code" id="E1108"><summary><code>E1108</code> No such constructor in match</summary>
 
 This error is reported when a branch of a ``match`` uses a constructor that
 does not belong to the datatype of the discriminee. The message names both the
 datatype and the constructor. Constructor names in patterns are resolved only
 during typechecking, once the type of the discriminee is known. The offending
 branch is reported and ignored, and the other branches are still checked; if
-it was meant for another constructor, ``E1300`` is reported for that
-constructor as well.
+it was meant for another constructor, ``E1107`` is reported for that
+constructor as well. See :ref:`Matching`.
 
 Neighboring codes: ``E1000`` is the counterpart for terms, a constructor
 checked against a type that does not have it. If the type of the discriminee
-is not a datatype at all, the error is ``E1200``.
+is not a datatype at all, the error is ``E1105``.
 
 **Example**
 
@@ -2618,8 +2706,7 @@ is not a datatype at all, the error is ``E1200``.
    def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
    def f (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. k ↦ k | two. ↦ n ]
 
-   ￫ error[E1301]
-   ￭ command-line exec string
+   ￫ error[E1108]
    2 | def f (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. k ↦ k | two. ↦ n ]
      ^ datatype ℕ being matched against has no constructor two
 
@@ -2629,17 +2716,18 @@ is not a datatype at all, the error is ``E1200``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1302"><summary><code>E1302</code> Duplicate_constructor_in_match</summary>
+   <details class="error-code" id="E1109"><summary><code>E1109</code> Duplicate constructor in match</summary>
 
 This error is reported when the same constructor has more than one branch in a
 ``match``, with nothing further to distinguish the branches. In a multiple or
 deep match several branches may begin with the same constructor, as long as
 their remaining patterns differ; but there is no first-match rule, so each
-case can be covered by only one branch.
+case can be covered by only one branch. See :ref:`Multiple and deep matches`.
 
-Neighboring codes: ``E1307`` if branches overlap because of variable patterns,
-``E1306`` if the same constructor is written with different numbers of
-arguments, and ``E1300`` for a constructor with no branch at all.
+Neighboring codes: ``E1115`` if branches overlap because of variable patterns,
+or because two branches have tuple patterns with nothing else to tell them
+apart; ``E1114`` if the same constructor is written with different numbers of
+arguments; and ``E1107`` for a constructor with no branch at all.
 
 **Example**
 
@@ -2648,8 +2736,7 @@ arguments, and ``E1300`` for a constructor with no branch at all.
    def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
    def f (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. k ↦ k | zero. ↦ n ]
 
-   ￫ error[E1302]
-   ￭ command-line exec string
+   ￫ error[E1109]
    2 | def f (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. k ↦ k | zero. ↦ n ]
      ^ constructor zero appears twice in match
 
@@ -2659,17 +2746,17 @@ arguments, and ``E1300`` for a constructor with no branch at all.
 
 .. raw:: html
 
-   <details class="error-code" id="E1303"><summary><code>E1303</code> Wrong_number_of_arguments_to_pattern</summary>
+   <details class="error-code" id="E1110"><summary><code>E1110</code> Wrong number of arguments to pattern</summary>
 
 This error is reported when a constructor pattern in a ``match`` branch binds
 too many or too few arguments compared with the declaration of that
 constructor. The message says how many are extra or missing. Every argument of
 the constructor needs a pattern; ``_`` can be written for arguments that are
-not needed. Checking continues after this error.
+not needed. See :ref:`Matching`.
 
-Neighboring codes: ``E1306`` if the same constructor is written with different
+Neighboring codes: ``E1114`` if the same constructor is written with different
 numbers of arguments in different branches, which is detected earlier;
-``E1311`` for a wrong number of boundary variables in braces; and ``E1001``
+``E1111`` for a wrong number of boundary variables in braces; and ``E1001``
 for the wrong number of arguments to a constructor in a term.
 
 **Example**
@@ -2679,8 +2766,7 @@ for the wrong number of arguments to a constructor in a term.
    def bool : Type ≔ data [ true. | false. ]
    def foo (x : bool) : bool ≔ match x [ true. ↦ false. | false. y ↦ true. ]
 
-   ￫ error[E1303]
-   ￭ command-line exec string
+   ￫ error[E1110]
    2 | def foo (x : bool) : bool ≔ match x [ true. ↦ false. | false. y ↦ true. ]
      ^ too many arguments to constructor false in match pattern (1 extra)
 
@@ -2690,216 +2776,7 @@ for the wrong number of arguments to a constructor in a term.
 
 .. raw:: html
 
-   <details class="error-code" id="E1304"><summary><code>E1304</code> Duplicate_pattern_variable</summary>
-
-This error is reported when the same variable name is bound more than once in
-the patterns of a single ``match`` branch. Patterns are linear: each name can
-be bound at most once in a branch, and repeating a name does not mean that the
-two positions must be equal. The placeholder ``_`` may be repeated, different
-branches are independent, and shadowing a variable from outside the match is
-allowed. This is detected before typechecking.
-
-**Example**
-
-.. code-block:: none
-
-   def prod (A B : Type) : Type ≔ data [ pair. (_:A) (_:B) ]
-   def proj1 (A B : Type) (u : prod A B) : A ≔ match u return _ ↦ A [ pair. x x ↦ x ]
-
-   ￫ error[E1304]
-   ￭ command-line exec string
-   2 | def proj1 (A B : Type) (u : prod A B) : A ≔ match u return _ ↦ A [ pair. x x ↦ x ]
-     ^ variable name 'x' used more than once in match patterns
-
-.. raw:: html
-
-   </details>
-
-.. raw:: html
-
-   <details class="error-code" id="E1305"><summary><code>E1305</code> Wrong_number_of_patterns</summary>
-
-This error is reported when a branch of a multiple ``match`` has fewer
-comma-separated patterns than there are discriminees. Every branch gives
-exactly one pattern for each discriminee; ``_`` can be written for those that
-do not matter.
-
-Neighboring codes: a branch with too many patterns is a parse error ``E0200``.
-A wrong number of arguments inside a single constructor pattern is ``E1303``,
-and inconsistent patterns for the same constructor are ``E1306``.
-
-**Example**
-
-.. code-block:: none
-
-   def bool : Type ≔ data [ true. | false. ]
-   def test (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | false. ↦ false. ]
-
-   ￫ error[E1305]
-   ￭ command-line exec string
-   2 | def test (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | false. ↦ false. ]
-     ^ wrong number of patterns for match
-
-.. raw:: html
-
-   </details>
-
-.. raw:: html
-
-   <details class="error-code" id="E1306"><summary><code>E1306</code> Inconsistent_patterns</summary>
-
-This error is reported when different branches of a ``match`` use the same
-constructor with patterns of different shapes: with different numbers of
-arguments, or with explicit boundary variables in braces in one branch but not
-in another. This is detected before typechecking, when the datatype is not yet
-known, so only the consistency of the branches with each other is checked.
-
-Neighboring codes: if all branches agree with each other but not with the
-declaration of the constructor, the error is ``E1303`` or ``E1311``. A
-constructor pattern in one branch and a variable in another at the same
-position is ``E1307``.
-
-**Example**
-
-.. code-block:: none
-
-   def bool : Type ≔ data [ true. | false. ]
-   def foo (x : bool) : bool ≔ match x [ true. ↦ false. | true. y ↦ true. ]
-
-   ￫ error[E1306]
-   ￭ command-line exec string
-   2 | def foo (x : bool) : bool ≔ match x [ true. ↦ false. | true. y ↦ true. ]
-     ^ inconsistent patterns in match
-
-.. raw:: html
-
-   </details>
-
-.. raw:: html
-
-   <details class="error-code" id="E1307"><summary><code>E1307</code> Overlapping_patterns</summary>
-
-This error is reported when two branches of a ``match`` can apply to the same
-value, typically because one branch uses a variable or ``_`` where another
-uses a constructor pattern. There is no first-match rule: at each position,
-the branches that agree on the constructors in all earlier positions must
-either all use constructor patterns or all use variables, so a catch-all
-branch cannot be written. With several discriminees, branches that begin with
-different constructors are independent of each other: ``true., true.``,
-``true., false.`` and ``false., z`` can be the branches of one match.
-
-Neighboring codes: ``E1302`` if two branches for the same constructor cannot
-be told apart, and ``E1306`` if the same constructor is written with different
-numbers of arguments.
-
-**Example**
-
-.. code-block:: none
-
-   def bool : Type ≔ data [ true. | false. ]
-   def bool.and (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | true. , false. ↦ false. | _ , false. ↦ false. ]
-
-   ￫ error[E1307]
-   ￭ command-line exec string
-   2 | def bool.and (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | true. , false. ↦ false. | _ , false. ↦ false. ]
-     ^ overlapping patterns in match
-
-.. raw:: html
-
-   </details>
-
-.. raw:: html
-
-   <details class="error-code" id="E1308"><summary><code>E1308</code> No_remaining_patterns</summary>
-
-This is an internal error, raised while a multiple or deep ``match`` is
-expanded into nested matches, when several branches remain but no patterns are
-left to distinguish them. For a ``match`` it is caught and reported as
-``E1302`` or ``E1307``. For a pattern-matching abstraction ``[ … ]`` whose
-branches consist only of variable patterns it currently reaches the user; this
-is a bug in Narya. The underlying mistake is the one described under
-``E1307``: the branches overlap.
-
-**Example**
-
-.. code-block:: none
-
-   def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
-   def f : ℕ → ℕ ≔ [ x ↦ x | y ↦ y ]
-
-   ￫ bug[E1308]
-   ￭ command-line exec string
-   2 | def f : ℕ → ℕ ≔ [ x ↦ x | y ↦ y ]
-     ^ no remaining patterns while parsing match
-
-.. raw:: html
-
-   </details>
-
-.. raw:: html
-
-   <details class="error-code" id="E1309"><summary><code>E1309</code> Invalid_refutation</summary>
-
-This error is reported when a branch is written as a refutation, with the body
-``.``, but none of the discriminees or pattern variables available to it
-belongs to an empty datatype. The search is shallow: the type must be a
-datatype with no constructors.
-
-Neighboring codes: a branch that is simply omitted and cannot be refuted
-automatically gives ``E1300``. If the type of the discriminee is not a
-datatype at all and the branch contains a constructor pattern, the error is
-``E1200``; if its patterns are only variables, it is still this error.
-
-**Example**
-
-.. code-block:: none
-
-   def bool : Type ≔ data [ true. | false. ]
-   def neg (x : bool) : bool ≔ match x [ true. ↦ false. | false. ↦ . ]
-
-   ￫ error[E1309]
-   ￭ command-line exec string
-   2 | def neg (x : bool) : bool ≔ match x [ true. ↦ false. | false. ↦ . ]
-     ^ invalid refutation: no discriminee has an empty type
-
-.. raw:: html
-
-   </details>
-
-.. raw:: html
-
-   <details class="error-code" id="E1310"><summary><code>E1310</code> Wrong_number_of_arguments_to_motive</summary>
-
-This error is reported when a ``match`` whose ``return`` clause has the body
-``_``, which marks it as explicitly non-dependent, binds the wrong number of
-variables in that clause. There must be one for each index of the datatype
-plus one for the discriminee itself; parameters are not counted. The message
-says how many are required.
-
-Neighboring codes: a genuine motive ``return x ↦ T`` with the wrong number of
-variables is checked as an ordinary abstraction and gives errors such as
-``E0700``. If the type of the discriminee is not a datatype, the error is
-``E1200``.
-
-**Example**
-
-.. code-block:: none
-
-   def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
-   def f (n : ℕ) : ℕ ≔ match n return _ _ ↦ _ [ zero. ↦ n | suc. k ↦ k ]
-
-   ￫ error[E1310]
-   ￭ command-line exec string
-   2 | def f (n : ℕ) : ℕ ≔ match n return _ _ ↦ _ [ zero. ↦ n | suc. k ↦ k ]
-     ^ wrong number of arguments for match motive: should be 1
-
-.. raw:: html
-
-   </details>
-
-.. raw:: html
-
-   <details class="error-code" id="E1311"><summary><code>E1311</code> Wrong_boundary_of_pattern_variable</summary>
+   <details class="error-code" id="E1111"><summary><code>E1111</code> Wrong boundary of pattern variable</summary>
 
 This error is reported when a pattern variable in a higher-dimensional
 ``match`` is given the wrong number of explicit boundary variables in braces.
@@ -2907,11 +2784,11 @@ If any are given, there must be exactly one for each face of the variable's
 cube, the last of them, written without braces, being the top face: two in
 braces and one without in a one-dimensional match. In an ordinary
 zero-dimensional match none may be given. The message says how many are extra
-or missing.
+or missing. See :ref:`Cubes of variables`.
 
-Neighboring codes: ``E1306`` if the same constructor is written with boundary
+Neighboring codes: ``E1114`` if the same constructor is written with boundary
 variables in one branch and without them in another, ``E0510`` and ``E0508``
-for the choice between ``↦`` and ``⤇``, and ``E1303`` for the number of
+for the choice between ``↦`` and ``⤇``, and ``E1110`` for the number of
 arguments of the constructor. For constructors in terms, the corresponding
 errors are ``E0507`` and ``E1004``.
 
@@ -2922,10 +2799,223 @@ errors are ``E0507`` and ``E1004``.
    def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
    def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m0} m2 ↦ m0 ]
 
-   ￫ error[E1311]
-   ￭ command-line exec string
+   ￫ error[E1111]
    2 | def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m0} m2 ↦ m0 ]
      ^ not enough boundary arguments for higher-dimensional pattern variable (need 1 more)
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1112"><summary><code>E1112</code> Duplicate pattern variable</summary>
+
+This error is reported when the same variable name is bound more than once in
+the patterns of a single ``match`` branch. Patterns are linear: each name can
+be bound at most once in a branch, and repeating a name does not mean that the
+two positions must be equal. The placeholder ``_`` may be repeated, different
+branches are independent, and shadowing a variable from outside the match is
+allowed. This is detected before typechecking.
+See :ref:`Multiple and deep matches`.
+
+**Example**
+
+.. code-block:: none
+
+   def prod (A B : Type) : Type ≔ data [ pair. (_:A) (_:B) ]
+   def proj1 (A B : Type) (u : prod A B) : A ≔ match u return _ ↦ A [ pair. x x ↦ x ]
+
+   ￫ error[E1112]
+   2 | def proj1 (A B : Type) (u : prod A B) : A ≔ match u return _ ↦ A [ pair. x x ↦ x ]
+     ^ variable name 'x' used more than once in match patterns
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1113"><summary><code>E1113</code> Wrong number of patterns</summary>
+
+This error is reported when a branch of a multiple ``match`` has fewer
+comma-separated patterns than there are discriminees. Every branch gives
+exactly one pattern for each discriminee; ``_`` can be written for those that
+do not matter. See :ref:`Multiple and deep matches`.
+
+Neighboring codes: a branch with too many patterns is a parse error ``E0200``.
+A wrong number of arguments inside a single constructor pattern is ``E1110``,
+and inconsistent patterns for the same constructor are ``E1114``.
+
+**Example**
+
+.. code-block:: none
+
+   def bool : Type ≔ data [ true. | false. ]
+   def test (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | false. ↦ false. ]
+
+   ￫ error[E1113]
+   2 | def test (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | false. ↦ false. ]
+     ^ wrong number of patterns for match
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1114"><summary><code>E1114</code> Inconsistent patterns</summary>
+
+This error is reported when different branches of a ``match`` use the same
+constructor with patterns of different shapes: with different numbers of
+arguments, or with explicit boundary variables in braces in one branch but not
+in another. It is also reported when tuple patterns at the same position have
+different labels, or a dot ``.`` in different places, and when one branch has
+a tuple pattern where another has a constructor pattern. This is detected
+before typechecking, when the datatype is not yet known, so only the
+consistency of the branches with each other is checked.
+See :ref:`Multiple and deep matches`.
+
+Neighboring codes: if all branches agree with each other but not with the
+declaration of the constructor, the error is ``E1110`` or ``E1111``. A
+constructor pattern in one branch and a variable in another at the same
+position is ``E1115``.
+
+**Example**
+
+.. code-block:: none
+
+   def bool : Type ≔ data [ true. | false. ]
+   def foo (x : bool) : bool ≔ match x [ true. ↦ false. | true. y ↦ true. ]
+
+   ￫ error[E1114]
+   2 | def foo (x : bool) : bool ≔ match x [ true. ↦ false. | true. y ↦ true. ]
+     ^ inconsistent patterns in match
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1115"><summary><code>E1115</code> Overlapping patterns</summary>
+
+This error is reported when two branches of a ``match`` can apply to the same
+value, typically because one branch uses a variable or ``_`` where another
+uses a constructor pattern. There is no first-match rule: at each position,
+the branches that agree on the constructors in all earlier positions must
+either all use constructor patterns, all use tuple patterns, or all use
+variables, so a catch-all branch cannot be written. With several discriminees, branches that begin with
+different constructors are independent of each other: ``true., true.``,
+``true., false.`` and ``false., z`` can be the branches of one match.
+See :ref:`Multiple and deep matches`.
+
+Neighboring codes: ``E1109`` if two branches for the same constructor cannot
+be told apart, and ``E1114`` if the same constructor is written with different
+numbers of arguments.
+
+**Example**
+
+.. code-block:: none
+
+   def bool : Type ≔ data [ true. | false. ]
+   def bool.and (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | true. , false. ↦ false. | _ , false. ↦ false. ]
+
+   ￫ error[E1115]
+   2 | def bool.and (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | true. , false. ↦ false. | _ , false. ↦ false. ]
+     ^ overlapping patterns in match
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1116"><summary><code>E1116</code> No remaining patterns</summary>
+
+This is an internal error, raised while a multiple or deep ``match`` is
+expanded into nested matches, when several branches remain but no patterns are
+left to distinguish them. For a ``match`` it is caught and reported as
+``E1109`` or ``E1115``. See :ref:`Multiple and deep matches`.
+
+.. admonition:: Known issue
+   :class: warning
+
+   In the current version of Narya, for a pattern-matching abstraction
+   ``[ … ]`` whose branches consist only of variable patterns, this error
+   reaches the user and is reported as a bug, as in the example below. The
+   underlying mistake is the one described under ``E1115``: the branches
+   overlap. This is expected to be fixed in a future version.
+
+**Example**
+
+.. code-block:: none
+
+   def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
+   def f : ℕ → ℕ ≔ [ x ↦ x | y ↦ y ]
+
+   ￫ bug[E1116]
+   2 | def f : ℕ → ℕ ≔ [ x ↦ x | y ↦ y ]
+     ^ no remaining patterns while parsing match
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1117"><summary><code>E1117</code> Invalid refutation</summary>
+
+This error is reported when a branch is written as a refutation, with the body
+``.``, but none of the discriminees or pattern variables available to it
+belongs to an empty datatype. The search is shallow: the type must be a
+datatype with no constructors. See :ref:`Empty types and refutation cases`.
+
+Neighboring codes: a branch that is simply omitted and cannot be refuted
+automatically gives ``E1107``. If the type of the discriminee is not a
+datatype at all and the branch contains a constructor pattern, the error is
+``E1105``; if its patterns are only variables, it is still this error.
+
+**Example**
+
+.. code-block:: none
+
+   def bool : Type ≔ data [ true. | false. ]
+   def neg (x : bool) : bool ≔ match x [ true. ↦ false. | false. ↦ . ]
+
+   ￫ error[E1117]
+   2 | def neg (x : bool) : bool ≔ match x [ true. ↦ false. | false. ↦ . ]
+     ^ invalid refutation: no discriminee has an empty type
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1118"><summary><code>E1118</code> Wrong number of arguments to motive</summary>
+
+This error is reported when a ``match`` whose ``return`` clause has the body
+``_``, which marks it as explicitly non-dependent, binds the wrong number of
+variables in that clause. There must be one for each index of the datatype
+plus one for the discriminee itself; parameters are not counted. The message
+says how many are required. See :ref:`Explicitly dependent matches`.
+
+Neighboring codes: a genuine motive ``return x ↦ T`` with the wrong number of
+variables is checked as an ordinary abstraction and gives errors such as
+``E0700``. If the type of the discriminee is not a datatype, the error is
+``E1105``.
+
+**Example**
+
+.. code-block:: none
+
+   def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
+   def f (n : ℕ) : ℕ ≔ match n return _ _ ↦ _ [ zero. ↦ n | suc. k ↦ k ]
+
+   ￫ error[E1118]
+   2 | def f (n : ℕ) : ℕ ≔ match n return _ _ ↦ _ [ zero. ↦ n | suc. k ↦ k ]
+     ^ wrong number of arguments for match motive: should be 1
 
 .. raw:: html
 
@@ -2937,13 +3027,13 @@ errors are ``E0507`` and ``E1004``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1400"><summary><code>E1400</code> Comatching_at_noncodata</summary>
+   <details class="error-code" id="E1400"><summary><code>E1400</code> Comatching at noncodata</summary>
 
 This error is reported when a comatch ``[ .method ↦ … | … ]`` is checked
 against a type that is not a codatatype. Comatches do not synthesize, so they
 can only be used where the expected type is defined with ``codata``. A record
 type defined with ``sig`` is not a codatatype in this sense: its elements are
-written as tuples.
+written as tuples. See :ref:`Copattern matching`.
 
 Neighboring codes: ``E1401`` if the expected type is a codatatype with a
 nonidentity degeneracy applied. The counterparts for the other checking terms
@@ -2958,7 +3048,6 @@ are ``E0900`` for tuples and ``E0700`` for abstractions.
    def t : A ≔ [ .head ↦ a ]
 
    ￫ error[E1400]
-   ￭ command-line exec string
    3 | def t : A ≔ [ .head ↦ a ]
      ^ checking comatch against non-codata type A
 
@@ -2968,7 +3057,7 @@ are ``E0900`` for tuples and ``E0700`` for abstractions.
 
 .. raw:: html
 
-   <details class="error-code" id="E1401"><summary><code>E1401</code> Comatching_at_degenerated_codata</summary>
+   <details class="error-code" id="E1401"><summary><code>E1401</code> Comatching at degenerated codata</summary>
 
 This error is reported when a comatch is checked against a higher-dimensional
 instance of a codatatype to which a nonidentity degeneracy, such as ``sym``,
@@ -2981,22 +3070,22 @@ error is ``E1400``.
 
 **Example**
 
-Run this example with the ``-parametric`` flag. The type ``T`` is an instance
-of ``Gel`` with ``sym`` applied to it.
+The type ``T`` is an instance of ``Gel`` with ``sym`` applied to it (see
+:ref:`Parametricity`).
 
 .. code-block:: none
 
-   def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ codata [ x .ungel : R x.0 x.1 ]
+   option parametric p (rel, Br) ≔ 2
+   def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ codata [ x .ungel : R x.0 x.1 ]
    axiom A : Type
    axiom R : A → A → Type
    axiom a : A
    axiom r : R a a
-   def T ≔ sym (refl Gel (refl A) (refl A) (refl R)) {a} {a} [ .ungel ↦ r ] {a} {a} [ .ungel ↦ r ] (refl a) (refl a)
-   def t : T ≔ [ .ungel ↦ refl r ]
+   def T ≔ sym (rel Gel (rel A) (rel A) (rel R)) {a} {a} [ .ungel ↦ r ] {a} {a} [ .ungel ↦ r ] (rel a) (rel a)
+   def t : T ≔ [ .ungel ↦ rel r ]
 
    ￫ error[E1401]
-   ￭ command-line exec string
-   7 | def t : T ≔ [ .ungel ↦ refl r ]
+   8 | def t : T ≔ [ .ungel ↦ rel r ]
      ^ can't comatch against a codatatype Gel with a nonidentity degeneracy applied
 
 .. raw:: html
@@ -3005,13 +3094,12 @@ of ``Gel`` with ``sym`` applied to it.
 
 .. raw:: html
 
-   <details class="error-code" id="E1402"><summary><code>E1402</code> Missing_method_in_comatch</summary>
+   <details class="error-code" id="E1402"><summary><code>E1402</code> Missing method in comatch</summary>
 
 This error is reported when a comatch does not define one of the methods of
 the codatatype it is checked against. Every method needs a clause, including
-each instance of a higher field. The method is marked as failed and checking
-continues, so every missing method is reported. A misspelled method name gives
-this error together with ``E1403``.
+each instance of a higher field. A misspelled method name gives this error
+together with ``E1403``. See :ref:`Copattern matching`.
 
 Neighboring codes: ``E1403`` for a clause that the codatatype does not have,
 ``E1404`` for a repeated clause, and ``E0902`` for a missing field in a tuple.
@@ -3025,7 +3113,6 @@ Neighboring codes: ``E1403`` for a clause that the codatatype does not have,
    def zeros : Stream ≔ [ .head ↦ zero. ]
 
    ￫ error[E1402]
-   ￭ command-line exec string
    3 | def zeros : Stream ≔ [ .head ↦ zero. ]
      ^ codata method 'tail' missing in comatch
 
@@ -3035,14 +3122,14 @@ Neighboring codes: ``E1403`` for a clause that the codatatype does not have,
 
 .. raw:: html
 
-   <details class="error-code" id="E1403"><summary><code>E1403</code> Extra_method_in_comatch</summary>
+   <details class="error-code" id="E1403"><summary><code>E1403</code> Extra method in comatch</summary>
 
 This error is reported when a comatch has a clause for a method that the
 codatatype it is checked against does not have. For a higher field, a wrong
 dimension suffix has the same effect. The extra clause is reported and
-discarded, and checking continues; a misspelled method name usually gives
-``E1402`` for the intended method as well. In the message the name is followed
-by a dot, which separates it from its dimension suffix.
+discarded. A misspelled method name usually gives ``E1402`` for the intended
+method as well. In the message a dimension suffix, if there is one, is written
+after a dot, as in ``g.1``. See :ref:`Copattern matching`.
 
 Neighboring codes: ``E1404`` if the same method has two clauses, and ``E0903``
 for an extra field in a tuple.
@@ -3056,9 +3143,8 @@ for an extra field in a tuple.
    def zeros : Stream ≔ [ .head ↦ zero. | .tail ↦ zeros | .last ↦ zero. ]
 
    ￫ error[E1403]
-   ￭ command-line exec string
    3 | def zeros : Stream ≔ [ .head ↦ zero. | .tail ↦ zeros | .last ↦ zero. ]
-     ^ method 'last.' in comatch doesn't occur in codata type
+     ^ method 'last' in comatch doesn't occur in codata type
 
 .. raw:: html
 
@@ -3066,12 +3152,13 @@ for an extra field in a tuple.
 
 .. raw:: html
 
-   <details class="error-code" id="E1404"><summary><code>E1404</code> Duplicate_method_in_comatch</summary>
+   <details class="error-code" id="E1404"><summary><code>E1404</code> Duplicate method in comatch</summary>
 
 This error is reported when the same method has more than one clause in a
-comatch. This is detected before typechecking, by comparing the method names
-together with their dimension suffixes, so it is reported whatever the
-expected type is, and the comatch is not processed any further.
+comatch. This is detected when the comatch is checked against a codatatype, by
+comparing the method names together with their dimension suffixes. The later
+clause is still checked at the type of that method, so that errors in it are
+reported too, and is then discarded. See :ref:`Copattern matching`.
 
 Neighboring codes: ``E0904`` for a repeated field in a tuple, and ``E1502``
 for a method declared twice in a ``codata`` definition.
@@ -3085,9 +3172,8 @@ for a method declared twice in a ``codata`` definition.
    def zeros : Stream ≔ [ .head ↦ zero. | .tail ↦ zeros | .head ↦ zero. ]
 
    ￫ error[E1404]
-   ￭ command-line exec string
    3 | def zeros : Stream ≔ [ .head ↦ zero. | .tail ↦ zeros | .head ↦ zero. ]
-     ^ method 'head.' appears more than once in comatch
+     ^ method 'head' appears more than once in comatch
 
 .. raw:: html
 
@@ -3095,7 +3181,7 @@ for a method declared twice in a ``codata`` definition.
 
 .. raw:: html
 
-   <details class="error-code" id="E1405"><summary><code>E1405</code> Invalid_method_in_comatch</summary>
+   <details class="error-code" id="E1405"><summary><code>E1405</code> Invalid method in comatch</summary>
 
 This code is reserved for a clause of a comatch that does not begin with a
 valid method name. The message is ``invalid method in comatch``. In the
@@ -3113,7 +3199,7 @@ error ``E0200``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1500"><summary><code>E1500</code> Universe_expected</summary>
+   <details class="error-code" id="E1500"><summary><code>E1500</code> Universe expected</summary>
 
 This error is reported when a term that must be a type is given a type that is
 not a universe. This happens when a ``data``, ``codata`` or ``sig`` definition
@@ -3121,8 +3207,14 @@ is checked against something that is not a universe (``Type``, or a
 higher-dimensional instance of it such as ``Id Type A B``) or, for an indexed
 datatype, a function type ending in one. It also happens when the type
 ascribed to a ``let only`` variable does not itself have a universe as its
-type. The message says which of these is the case; a ``sig`` written with self
-variables is called a codatatype there.
+type. The message says which of these is the case. See :ref:`The universe`.
+
+.. admonition:: Known issue
+   :class: warning
+
+   In the current version of Narya, a ``sig`` written with self variables is
+   called a codatatype in the message. This is expected to be fixed in a
+   future version.
 
 Neighboring codes: writing something that is not a type where a type is
 expected elsewhere gives an ordinary type mismatch such as ``E0401``.
@@ -3135,7 +3227,6 @@ expected elsewhere gives an ordinary type mismatch such as ``E0401``.
    def D : A ≔ data [ c. ]
 
    ￫ error[E1500]
-   ￭ command-line exec string
    2 | def D : A ≔ data [ c. ]
      ^ checking datatype at non-universe A
 
@@ -3145,11 +3236,13 @@ expected elsewhere gives an ordinary type mismatch such as ``E0401``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1501"><summary><code>E1501</code> Duplicate_field_in_record</summary>
+   <details class="error-code" id="E1501"><summary><code>E1501</code> Duplicate field in record</summary>
 
 This error is reported when a record type declares the same field name twice.
-Every field of a ``sig`` must have a distinct name. This is detected before
-typechecking.
+Every field of a ``sig`` must have a distinct name, also when the ``sig`` is
+written with self variables. The later field is still checked, so that errors
+in it are reported too, and is then discarded.
+See :ref:`Defining record types`.
 
 Neighboring codes: ``E0904`` if the same field is given twice in a tuple,
 ``E1502`` for a method declared twice in a codatatype, and ``E1503`` for a
@@ -3164,7 +3257,6 @@ constructor declared twice in a datatype.
    def S : Type ≔ sig (x y : A, z y : B)
 
    ￫ error[E1501]
-   ￭ command-line exec string
    3 | def S : Type ≔ sig (x y : A, z y : B)
      ^ duplicate field in record type: y
 
@@ -3174,11 +3266,13 @@ constructor declared twice in a datatype.
 
 .. raw:: html
 
-   <details class="error-code" id="E1502"><summary><code>E1502</code> Duplicate_method_in_codata</summary>
+   <details class="error-code" id="E1502"><summary><code>E1502</code> Duplicate method in codata</summary>
 
-This error is reported when a codatatype declares the same method twice, with
-the same name and the same dimension. Every method of a ``codata`` must be
-distinct.
+This error is reported when a codatatype declares two ordinary methods with
+the same name, or two higher-dimensional methods with the same name, even if
+their dimensions or directions differ, since projections and comatches cannot
+tell them apart. The later method is still checked, so that errors in it are
+reported too, and is then discarded. See :ref:`Defining codatatypes`.
 
 Neighboring codes: the same name declared once as an ordinary method and once
 as a higher-dimensional one is ``E1507``. A method defined twice in a comatch
@@ -3192,7 +3286,6 @@ is ``E1404``, and a field declared twice in a record type is ``E1501``.
    def C : Type ≔ codata [ x .f : A | x .f : A ]
 
    ￫ error[E1502]
-   ￭ command-line exec string
    2 | def C : Type ≔ codata [ x .f : A | x .f : A ]
      ^ duplicate method in codatatype: f
 
@@ -3202,14 +3295,16 @@ is ``E1404``, and a field declared twice in a record type is ``E1501``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1503"><summary><code>E1503</code> Duplicate_constructor_in_data</summary>
+   <details class="error-code" id="E1503"><summary><code>E1503</code> Duplicate constructor in data</summary>
 
 This error is reported when a datatype declares the same constructor name
 twice. Only the names are compared, so different lists of arguments do not
 help. The same constructor name may be used in different datatypes, but within
-one datatype it must be unique.
+one datatype it must be unique. The later constructor is still checked, so
+that errors in it are reported too, and is then discarded.
+See :ref:`Defining datatypes`.
 
-Neighboring codes: ``E1302`` for two branches for the same constructor in a
+Neighboring codes: ``E1109`` for two branches for the same constructor in a
 ``match``, ``E1501`` for a repeated field in a record type, and ``E1502`` for
 a repeated method in a codatatype.
 
@@ -3221,7 +3316,6 @@ a repeated method in a codatatype.
    def D : Type ≔ data [ c. | c. (_ : A) ]
 
    ￫ error[E1503]
-   ￭ command-line exec string
    2 | def D : Type ≔ data [ c. | c. (_ : A) ]
      ^ duplicate constructor in datatype: c
 
@@ -3231,18 +3325,21 @@ a repeated method in a codatatype.
 
 .. raw:: html
 
-   <details class="error-code" id="E1504"><summary><code>E1504</code> Wrong_boundary_of_record</summary>
+   <details class="error-code" id="E1504"><summary><code>E1504</code> Wrong boundary of record</summary>
 
 This error is reported when a record type is defined with the wrong number of
 boundary variables. Their number must equal the number of boundary components
-of the type being defined: two for a type in ``Id Type A B``, and none for an
-ordinary record type. The message says how many are extra or missing.
+of the type being defined: two for a type in ``Br Type A B`` for a binary
+direction of parametricity ``p`` with names ``rel`` and ``Br``, and none for
+an ordinary record type. (In the direction ``e`` of :ref:`Higher Observational
+Type Theory`, a record type in ``Id Type A B`` cannot be defined at all; it
+gives ``E0100``.) The message says how many are extra or missing.
 
 In the deprecated ``sig x y ↦ (…)`` syntax, these are the variables named
 before ``↦``; since that syntax is deprecated, the warning ``E0101`` then
 precedes this error. A plain ``sig (…)`` without ``↦`` names no boundary
 variables, so it gives this error, without the warning, when it is checked
-against a higher-dimensional universe such as ``Id Type A B``; a
+against a higher-dimensional universe such as ``Br Type A B``; a
 higher-dimensional record type has to be written with a self variable instead.
 
 Neighboring codes: ``E1500`` if the type that the definition is checked
@@ -3250,20 +3347,17 @@ against is not a universe.
 
 **Example**
 
-Run this example with the ``-parametric`` flag.
-
 .. code-block:: none
 
-   def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig a b c ↦ (ungel : R a b)
+   option parametric p (rel, Br) ≔ 2
+   def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig a b c ↦ (ungel : R a b)
 
    ￫ warning[E0101]
-   ￭ command-line exec string
-   1 | def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig a b c ↦ (ungel : R a b)
+   2 | def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig a b c ↦ (ungel : R a b)
      ^ deprecated: 'sig … ↦' for higher records: use self variables
 
    ￫ error[E1504]
-   ￭ command-line exec string
-   1 | def Gel (A B : Type) (R : A → B → Type) : Id Type A B ≔ sig a b c ↦ (ungel : R a b)
+   2 | def Gel (A B : Type) (R : A → B → Type) : Br Type A B ≔ sig a b c ↦ (ungel : R a b)
      ^ too many variables in boundary of higher-dimensional record (1 extra)
 
 .. raw:: html
@@ -3272,14 +3366,14 @@ Run this example with the ``-parametric`` flag.
 
 .. raw:: html
 
-   <details class="error-code" id="E1505"><summary><code>E1505</code> Invalid_constructor_type</summary>
+   <details class="error-code" id="E1505"><summary><code>E1505</code> Invalid constructor type</summary>
 
 This error is reported when the output type written for a constructor is not a
 valid instance of the datatype being defined. After the colon, the type of a
 constructor must end in the datatype itself, applied to the same parameters
 and to the right number of indices; the message says which of these conditions
 fails. Only that constructor fails, and the other constructors are still
-checked.
+checked. See :ref:`Defining datatypes`.
 
 Neighboring codes: ``E1506`` if a constructor of an indexed datatype has no
 output type at all. Simple mistakes in the number of indices are usually
@@ -3293,7 +3387,6 @@ reported earlier, as ``E0401`` or ``E0505``.
    def D : Type ≔ data [ c. : ℕ ]
 
    ￫ error[E1505]
-   ￭ command-line exec string
    2 | def D : Type ≔ data [ c. : ℕ ]
      ^ invalid output type for constructor c: head must be current datatype
 
@@ -3303,14 +3396,15 @@ reported earlier, as ``E0401`` or ``E0505``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1506"><summary><code>E1506</code> Missing_constructor_type</summary>
+   <details class="error-code" id="E1506"><summary><code>E1506</code> Missing constructor type</summary>
 
 This error is reported when a constructor of an indexed datatype is declared
 without an output type. When a datatype has indices, every constructor must be
 given an explicit type after a colon, since that type determines the values of
-the indices. Parameters, written before the colon of the definition, are not
-indices and do not require this. The error is reported once for each such
-constructor, and checking continues.
+the indices. Parameters, written before the colon of the definition or
+abstracted over before the ``data`` keyword, are not indices, even if they are
+"non-uniform"; a datatype with only parameters does not require explicit
+constructor types. See :ref:`Defining datatypes`.
 
 Neighboring codes: ``E1505`` if an output type is given but is not a valid
 instance of the datatype being defined.
@@ -3323,7 +3417,6 @@ instance of the datatype being defined.
    def D : ℕ → Type ≔ data [ c. ]
 
    ￫ error[E1506]
-   ￭ command-line exec string
    2 | def D : ℕ → Type ≔ data [ c. ]
      ^ missing type for constructor c of indexed datatype
 
@@ -3333,15 +3426,16 @@ instance of the datatype being defined.
 
 .. raw:: html
 
-   <details class="error-code" id="E1507"><summary><code>E1507</code> Lower_and_higher_methods_in_codata</summary>
+   <details class="error-code" id="E1507"><summary><code>E1507</code> Lower and higher methods in codata</summary>
 
 This error is reported when a codatatype declares an ordinary method and a
 higher-dimensional method with the same name, such as ``.f`` and ``.f.e``. A
 name cannot be used both for a zero-dimensional and for a higher-dimensional
-method. The later declaration is ignored, and checking continues.
+method. The later declaration is still checked, so that errors in it are
+reported too, and is then discarded. See :ref:`Higher coinductive types`.
 
-Neighboring codes: ``E1502`` if the two declarations have the same name and
-the same dimension.
+Neighboring codes: ``E1502`` if both declarations are ordinary methods, or both
+are higher-dimensional (of any dimension).
 
 **Example**
 
@@ -3354,9 +3448,6 @@ the same dimension.
    | x .f.e : A → A ]
 
    ￫ error[E1507]
-   ￭ command-line exec string
-   3 | def foo : Type ≔ codata [
-   4 | | x .f : A
    5 | | x .f.e : A → A ]
      ^ codatatype has both lower and higher methods named 'f'
 
@@ -3366,12 +3457,13 @@ the same dimension.
 
 .. raw:: html
 
-   <details class="error-code" id="E1508"><summary><code>E1508</code> Invalid_self_variable_type</summary>
+   <details class="error-code" id="E1508"><summary><code>E1508</code> Invalid self variable type</summary>
 
 This error is reported when the type ascribed to the self variable of a field,
 as in ``(x : T) .f``, is not the record type or codatatype that is being
 defined. If a type is written there, it must be that type itself, applied to
 the same parameters; the message names the field and says what differs.
+See :ref:`Self variables for record types`.
 
 Neighboring codes: ``E1505`` is the analogous error for the output type of a
 constructor. A modal annotation on the self variable that is not allowed is
@@ -3385,19 +3477,16 @@ constructor. A modal annotation on the self variable that is not allowed is
    def S : Type ≔ sig ( (x : A) .f : A )
 
    ￫ error[E1508]
-   ￭ command-line exec string
    2 | def S : Type ≔ sig ( (x : A) .f : A )
      ^ invalid self variable type for field f: head must be current record
 
-Run this example with the ``-coreflection`` flag.
-
 .. code-block:: none
 
+   option modal ≔ coreflection
    def □ (A :□| Type) : Disc ≔ sig ((x :△| Disc) .□ : A)
 
    ￫ error[E1508]
-   ￭ command-line exec string
-   1 | def □ (A :□| Type) : Disc ≔ sig ((x :△| Disc) .□ : A)
+   2 | def □ (A :□| Type) : Disc ≔ sig ((x :△| Disc) .□ : A)
      ^ invalid self variable type for field □: head must be current record
 
 .. raw:: html
@@ -3410,7 +3499,7 @@ Run this example with the ``-coreflection`` flag.
 
 .. raw:: html
 
-   <details class="error-code" id="E1600"><summary><code>E1600</code> Choice_mismatch</summary>
+   <details class="error-code" id="E1600"><summary><code>E1600</code> Choice mismatch</summary>
 
 This error is reported when an internal multiple-choice term, which offers
 several alternative elaborations selected by the shape of the type, has no
@@ -3424,7 +3513,7 @@ terms, so users are not expected to see this error.
 
 .. raw:: html
 
-   <details class="error-code" id="E1601"><summary><code>E1601</code> Calc_error</summary>
+   <details class="error-code" id="E1601"><summary><code>E1601</code> Calc error</summary>
 
 This error is reported when a step of a ``calc`` chain written without a
 ``by`` clause relates two terms that are not definitionally equal. A step ``=
@@ -3434,8 +3523,7 @@ is ``error in calc: unequal term``, and the location is the new term of the
 step. See :ref:`Equational reasoning`.
 
 Neighboring codes: a reason of the wrong type gives ordinary type errors such
-as ``E0401``. Outside HOTT, for instance with ``-parametric``, ``calc`` gives
-``E0100``.
+as ``E0401``.
 
 **Example**
 
@@ -3449,7 +3537,6 @@ as ``E0401``. Outside HOTT, for instance with ``-parametric``, ``calc`` gives
    def bad : Id A x z ≔ calc x = y by p = z ∎
 
    ￫ error[E1601]
-   ￭ command-line exec string
    6 | def bad : Id A x z ≔ calc x = y by p = z ∎
      ^ error in calc: unequal term
 
@@ -3459,7 +3546,7 @@ as ``E0401``. Outside HOTT, for instance with ``-parametric``, ``calc`` gives
 
 .. raw:: html
 
-   <details class="error-code" id="E1602"><summary><code>E1602</code> No_implicit_goal_arg</summary>
+   <details class="error-code" id="E1602"><summary><code>E1602</code> No implicit goal arg</summary>
 
 This error is reported when an internal "implicit application" term, in which
 the first argument of a function is taken from the type being checked against,
@@ -3477,14 +3564,14 @@ terms, so users are not expected to see this error.
 
 .. raw:: html
 
-   <details class="error-code" id="E1700"><summary><code>E1700</code> Mode_mismatch</summary>
+   <details class="error-code" id="E1700"><summary><code>E1700</code> Mode mismatch</summary>
 
 This error is reported when something that belongs to one mode is used where
 another mode is required. Typical causes are a constant or a universe of one
 mode inside a term of another mode, or a modality or 2-cell whose source or
 target mode does not fit the context. The message gives the operation and the
 two modes. When the same mismatch is found by an internal consistency check,
-it is reported as a bug instead.
+it is reported as a bug instead. See :ref:`Modes`.
 
 Neighboring codes: ``E1704`` and ``E1706`` if the name of a modality or 2-cell
 is unknown, ``E1701`` if the modes fit but the modalities differ, and
@@ -3492,17 +3579,16 @@ is unknown, ``E1701`` if the modes fit but the modalities differ, and
 
 **Example**
 
-Run this example with the ``-adjunction`` flag, which has the two modes
-``Type`` and ``Disc``.
+The ``adjunction`` mode theory has the two modes ``Type`` and ``Disc``.
 
 .. code-block:: none
 
+   option modal ≔ adjunction
    axiom A : Disc
    def B : Type ≔ A
 
    ￫ error[E1700]
-   ￭ command-line exec string
-   2 | def B : Type ≔ A
+   3 | def B : Type ≔ A
      ^ mode mismatch in synthesizing constant (Disc ≠ Type)
 
 .. raw:: html
@@ -3511,16 +3597,16 @@ Run this example with the ``-adjunction`` flag, which has the two modes
 
 .. raw:: html
 
-   <details class="error-code" id="E1701"><summary><code>E1701</code> Modality_mismatch</summary>
+   <details class="error-code" id="E1701"><summary><code>E1701</code> Modality mismatch</summary>
 
 This error is reported when a modality annotation written by the user differs
 from the modality that is required at that place. For example the variable of
 an abstraction is annotated with a modality other than that of the function
-type it is checked against, or the window modality written in a ``match`` on a
-variable differs from the annotation of that variable. The message shows the
+type it is checked against, or the binders of a higher-dimensional function
+type are given different modalities. The message shows the
 two modalities; ``id`` is the identity modality, that is, no annotation. When
 the same mismatch is found by an internal consistency check, it is reported as
-a bug instead.
+a bug instead. See :ref:`Modal function-types`.
 
 Neighboring codes: ``E1700`` if the modes do not fit, ``E1704`` if the
 modality name is unknown, and ``E1705`` if a variable is used behind a lock
@@ -3528,17 +3614,15 @@ without a key.
 
 **Example**
 
-Run this example with the ``-coreflector`` flag.
-
 .. code-block:: none
 
+   option modal ≔ coreflector
    axiom A : Type
    def B : Type ≔ data [ t. ]
    def f : (x : A) → B ≔ (x :♭| A) ↦ t.
 
    ￫ error[E1701]
-   ￭ command-line exec string
-   3 | def f : (x : A) → B ≔ (x :♭| A) ↦ t.
+   4 | def f : (x : A) → B ≔ (x :♭| A) ↦ t.
      ^ modality mismatch in checking ascribed lambda (♭ ≠ id)
 
 .. raw:: html
@@ -3547,7 +3631,7 @@ Run this example with the ``-coreflector`` flag.
 
 .. raw:: html
 
-   <details class="error-code" id="E1702"><summary><code>E1702</code> Modalcell_mismatch</summary>
+   <details class="error-code" id="E1702"><summary><code>E1702</code> Modalcell mismatch</summary>
 
 This code is reserved for two modal 2-cells that are expected to be equal but
 differ. The message has the form ``modal cell mismatch in … (α ≠ β)``. In the
@@ -3565,7 +3649,7 @@ context, and ``E1705`` for a missing key.
 
 .. raw:: html
 
-   <details class="error-code" id="E1703"><summary><code>E1703</code> Non_mode_synthesizing</summary>
+   <details class="error-code" id="E1703"><summary><code>E1703</code> Non mode synthesizing</summary>
 
 This error is reported when, in a mode theory with more than one mode, Narya
 cannot determine the mode of a command. The mode of an ``axiom``, ``def``,
@@ -3573,19 +3657,25 @@ cannot determine the mode of a command. The mode of an ``axiom``, ``def``,
 or term, for instance from a universe or a constant that occurs there; if
 nothing determines a mode, as when the type of an ``axiom`` or ``def`` is a
 bare hole, or in ``echo (? : ?)``, this error is reported. The last word of
-the message names the command (``echo`` is also shown for ``synth``). An
-explicit type such as ``: Type`` determines the mode.
+the message names the command. An explicit type such as ``: Type`` determines
+the mode. See :ref:`Modes`.
+
+.. admonition:: Known issue
+   :class: warning
+
+   In the current version of Narya, the message says ``echo`` also for a
+   ``synth`` command. This is expected to be fixed in a future version.
 
 Neighboring codes: ``E0400`` is about a term whose type cannot be synthesized,
 rather than its mode; it is what ``echo ?`` reports.
 
 **Example**
 
-Run this example with the ``-adjunction`` flag, which has the two modes
-``Type`` and ``Disc``.
+The ``adjunction`` mode theory has the two modes ``Type`` and ``Disc``.
 
 .. code-block:: none
 
+   option modal ≔ adjunction
    axiom A : ?
 
    ￫ error[E1703]
@@ -3597,16 +3687,19 @@ Run this example with the ``-adjunction`` flag, which has the two modes
 
 .. raw:: html
 
-   <details class="error-code" id="E1704"><summary><code>E1704</code> Unknown_modality</summary>
+   <details class="error-code" id="E1704"><summary><code>E1704</code> Unknown modality</summary>
 
 This error is reported when a modality name is used that does not exist in the
 selected mode theory. This can happen wherever a modality is written: in an
 annotation ``(x :μ| A)``, in a ``lock`` clause of ``let only``, as the window
 modality of a ``match``, or in the annotation of a field or of a field
-projection. With the default names of the built-in mode theories, modality
-names are single characters and composites are written without separators, so
-the message shows only the character that is not found. Typical causes are a
-typo, the wrong mode-theory flag, or a renaming with ``-modalities``.
+projection, or in a typed binder of a ``notation``. With the default names of
+the built-in mode theories, modality names are single characters and
+composites are written without separators, so the message shows only the
+character that is not found. Typical causes are a typo, the wrong mode theory
+in the ``option`` command, or a renaming with ``modalities ≔`` (see
+:ref:`Option`). An unknown modality in a ``transparent`` clause of the
+``option`` command is ``E2322`` instead.
 
 Neighboring codes: ``E1700`` if the name exists but its source or target mode
 does not fit, ``E1701`` if it differs from the modality required there, and
@@ -3614,16 +3707,16 @@ does not fit, ``E1701`` if it differs from the modality required there, and
 
 **Example**
 
-Run this example with the ``-coreflector`` flag, whose only modality is ``♭``.
+The ``coreflector`` mode theory has only the modality ``♭``.
 
 .. code-block:: none
 
+   option modal ≔ coreflector
    axiom A : Type
    axiom f : (x :♮| A) → A
 
    ￫ error[E1704]
-   ￭ command-line exec string
-   2 | axiom f : (x :♮| A) → A
+   3 | axiom f : (x :♮| A) → A
      ^ unknown modality ♮
 
 .. raw:: html
@@ -3632,7 +3725,7 @@ Run this example with the ``-coreflector`` flag, whose only modality is ``♭``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1705"><summary><code>E1705</code> Missing_key</summary>
+   <details class="error-code" id="E1705"><summary><code>E1705</code> Missing key</summary>
 
 This error is reported when a variable is used at a place where the locks in
 the context do not permit it directly. A variable annotated with a modality
@@ -3642,36 +3735,36 @@ otherwise it reports this error, either because no such 2-cell exists or
 because the key must be written explicitly with ``#``. See :ref:`Keys`.
 
 Neighboring codes: ``E1707`` if a key is written but does not fit the locks of
-the context, ``E0306`` if the variable is hidden altogether, and ``E0304`` for
-a nonparametric constant in a locked context. A window modality that differs
-from the annotation of the variable is ``E1701``.
+the context, and ``E0304`` if the variable is hidden altogether. A window
+modality that differs from the annotation of the variable makes a ``match``
+non-refining (hint ``E1101``), and then gives this error if no key relates the
+annotation to the window.
 
 **Examples**
 
-Run this example with the ``-coreflector`` flag. The argument of ``f`` is
+The argument of ``f`` is
 checked behind a ``♭`` lock, and ``x`` has no annotation.
 
 .. code-block:: none
 
+   option modal ≔ coreflector
    axiom A : Type
    axiom f : (y :♭| A) → A
    def g (x : A) : A ≔ f x
 
    ￫ error[E1705]
-   ￭ command-line exec string
-   3 | def g (x : A) : A ≔ f x
+   4 | def g (x : A) : A ≔ f x
      ^ use of id variable behind ♭ lock requires a key
 
-Run this example with the ``-dtt`` flag, where an external degeneracy locks
-the context:
+With ``option dtt``, an external degeneracy locks the context:
 
 .. code-block:: none
 
+   option dtt
    def foo (X:Type) : Type^^(d) X := X^^(d)
 
    ￫ error[E1705]
-   ￭ command-line exec string
-   1 | def foo (X:Type) : Type^^(d) X := X^^(d)
+   2 | def foo (X:Type) : Type^^(d) X := X^^(d)
      ^ use of id variable behind △□ lock requires a key
 
 .. raw:: html
@@ -3680,13 +3773,13 @@ the context:
 
 .. raw:: html
 
-   <details class="error-code" id="E1706"><summary><code>E1706</code> Unknown_modalcell</summary>
+   <details class="error-code" id="E1706"><summary><code>E1706</code> Unknown modalcell</summary>
 
 This error is reported when a 2-cell name used as a key, with ``#`` or in a
 ``key`` clause of ``let only``, does not exist in the selected mode theory.
 The message may show only a part of the name that is written, or even a single
-character of it. Typical causes are a typo, the wrong mode-theory flag, or a
-renaming with ``-modalcells``.
+character of it. Typical causes are a typo, the wrong mode theory in the
+``option`` command, or a renaming with ``modalcells ≔`` (see :ref:`Option`).
 
 Neighboring codes: ``E1700`` if the 2-cell exists but its modes do not fit the
 context, ``E1707`` if it does not fit the locks of the context, and ``E1704``
@@ -3694,16 +3787,14 @@ for an unknown modality name.
 
 **Example**
 
-Run this example with the ``-coreflector`` flag.
-
 .. code-block:: none
 
+   option modal ≔ coreflector
    axiom A : Type
    def f (x :♭| A) : A ≔ x #η
 
    ￫ error[E1706]
-   ￭ command-line exec string
-   2 | def f (x :♭| A) : A ≔ x #η
+   3 | def f (x :♭| A) : A ≔ x #η
      ^ unknown modal cell η
 
 .. raw:: html
@@ -3712,7 +3803,7 @@ Run this example with the ``-coreflector`` flag.
 
 .. raw:: html
 
-   <details class="error-code" id="E1707"><summary><code>E1707</code> Key_mismatch</summary>
+   <details class="error-code" id="E1707"><summary><code>E1707</code> Key mismatch</summary>
 
 This error is reported when a key is applied where the locks in the context do
 not end with the target modality of the key. A key ``#α`` for a 2-cell ``α : μ
@@ -3725,22 +3816,22 @@ shows the target of the key, the key itself and the locks of the context. See
 Neighboring codes: ``E1706`` if the 2-cell is unknown, ``E1700`` if its modes
 do not fit the context, and ``E1705`` if a key is needed but not written. A
 variable that becomes inaccessible because a key replaces locks gives
-``E0306``, and the corresponding mismatch for a ``lock`` clause is ``E1716``.
+``E0304``, and the corresponding mismatch for a ``lock`` clause is ``E1716``.
 
 **Example**
 
-Run this example with the ``-adjunction`` flag. The key ``η`` has target
+The key ``η`` has target
 ``□△``, but the body is checked in a context with no locks, so there is
 nothing for the key to replace.
 
 .. code-block:: none
 
+   option modal ≔ adjunction
    axiom A : Disc
    def f (x : A) : A ≔ x #η
 
    ￫ error[E1707]
-   ￭ command-line exec string
-   2 | def f (x : A) : A ≔ x #η
+   3 | def f (x : A) : A ≔ x #η
      ^ vertical target □△ of key cell(c0c1) doesn't match any suffix of context locks id
 
 .. raw:: html
@@ -3749,33 +3840,34 @@ nothing for the key to replace.
 
 .. raw:: html
 
-   <details class="error-code" id="E1708"><summary><code>E1708</code> Nonparametric_mode_degeneracy</summary>
+   <details class="error-code" id="E1708"><summary><code>E1708</code> Nonparametric mode degeneracy</summary>
 
-This error is reported when a degeneracy that adds dimensions, such as
-``refl`` or ``Id``, is applied at a mode that is nonparametric. In the
-discrete mode theories some modes are declared nonparametric, and such
-operations are not available on terms at those modes. See :ref:`Modal
-parametric discreteness`.
+This error is reported when a degeneracy in a direction of parametricity,
+such as ``rel`` or ``Br``, is applied at a mode that is discrete
+(nonparametric) for that direction. In the discrete mode theories some modes
+are declared nonparametric for the directions named in the ``discrete``
+clause, and such operations are not available on terms at those modes. The
+degeneracies ``refl`` and ``Id`` of the direction ``e`` are always allowed.
+See :ref:`Modal parametric discreteness`.
 
 Neighboring codes: ``E0601`` and ``E0602`` concern the dimension of a term
-rather than its mode. A nonparametric constant used in a locked context is
-``E0304``.
+rather than its mode.
 
 **Example**
 
-Run this example with the flags ``-discrete-functor -parametric``, where the
-mode ``DomType`` is discrete.
+Here the ``functor`` mode theory is made discrete for the direction ``p``, so
+its mode ``DomType`` is nonparametric for ``p``.
 
 .. code-block:: none
 
+   option parametric p (rel, Br) ≔ 2 and modal ≔ functor (discrete ≔ p)
    axiom A : DomType
    axiom a : A
-   synth refl a
+   synth rel a
 
    ￫ error[E1708]
-   ￭ command-line exec string
-   3 | synth refl a
-     ^ degeneracy refl is not allowed at mode DomType, which is nonparametric
+   4 | synth rel a
+     ^ degeneracy rel is not allowed at mode DomType, which is nonparametric
 
 .. raw:: html
 
@@ -3783,14 +3875,14 @@ mode ``DomType`` is discrete.
 
 .. raw:: html
 
-   <details class="error-code" id="E1709"><summary><code>E1709</code> Intangible_modality</summary>
+   <details class="error-code" id="E1709"><summary><code>E1709</code> Intangible modality</summary>
 
 This error is reported when a modality that is not tangible is used to
 annotate the domain of a function type, a parameter or constructor argument,
 or a ``let`` binding. Only tangible modalities may annotate variables. In most
 mode theories every modality is tangible; some modalities of the discrete mode
-theories, such as ``♯`` in ``-discrete-spatial``, are not, and can only be
-defined negatively, as a codatatype with a modal field.
+theories, such as ``♯`` in a discrete ``spatial``, are not, and can only be
+defined negatively, as a codatatype with a modal field. See :ref:`Modalities`.
 
 Neighboring codes: for the annotation of a field the required property is to
 be sinister, ``E1711``, and for the window of a ``match`` it is ``E1715``. An
@@ -3798,16 +3890,14 @@ unknown modality name is ``E1704``.
 
 **Example**
 
-Run this example with the flags ``-discrete-spatial -parametric``.
-
 .. code-block:: none
 
+   option parametric p (rel, Br) ≔ 2 and modal ≔ spatial (discrete ≔ p)
    axiom A : Type
    axiom f : (x :♯| A) → A
 
    ￫ error[E1709]
-   ￭ command-line exec string
-   2 | axiom f : (x :♯| A) → A
+   3 | axiom f : (x :♯| A) → A
      ^ modality ♯ is not tangible
 
 .. raw:: html
@@ -3816,12 +3906,13 @@ Run this example with the flags ``-discrete-spatial -parametric``.
 
 .. raw:: html
 
-   <details class="error-code" id="E1710"><summary><code>E1710</code> Invalid_mode_theory</summary>
+   <details class="error-code" id="E1710"><summary><code>E1710</code> Invalid mode theory</summary>
 
 This error is reported when the implementation of the selected mode theory
 returns data that violates an invariant on which Narya relies. Seeing it
 indicates a bug in Narya, which should be reported to the developers together
-with the flags in use.
+with the ``option`` commands (or command-line flags) in use.
+See :ref:`List of mode theories`.
 
 .. raw:: html
 
@@ -3829,13 +3920,14 @@ with the flags in use.
 
 .. raw:: html
 
-   <details class="error-code" id="E1711"><summary><code>E1711</code> Modality_not_sinister</summary>
+   <details class="error-code" id="E1711"><summary><code>E1711</code> Modality not sinister</summary>
 
 This error is reported when the self variable of a field in a record type or
 codatatype is annotated with a modality that is not sinister. A modal field is
 declared as ``(x :μ| _) .f : T``, and this requires ``μ`` to be a left
 adjoint, that is, to have a right adjoint in the mode theory. For example,
-with ``-spatial`` the modality ``♭`` is sinister but ``♯`` is not. See
+in the ``spatial`` mode theory the modality ``♭`` is sinister but ``♯`` is
+not. See
 :ref:`Modal records and codata`.
 
 Neighboring codes: ``E1704`` if the modality name is unknown and ``E1700`` if
@@ -3845,15 +3937,13 @@ is ``E1712``.
 
 **Example**
 
-Run this example with the ``-spatial`` flag.
-
 .. code-block:: none
 
+   option modal ≔ spatial
    def Bad : Type ≔ codata [ | (x :♯| _) .f : Type ]
 
    ￫ error[E1711]
-   ￭ command-line exec string
-   1 | def Bad : Type ≔ codata [ | (x :♯| _) .f : Type ]
+   2 | def Bad : Type ≔ codata [ | (x :♯| _) .f : Type ]
      ^ modal field annotation ♯ is not sinister
 
 .. raw:: html
@@ -3862,34 +3952,34 @@ Run this example with the ``-spatial`` flag.
 
 .. raw:: html
 
-   <details class="error-code" id="E1712"><summary><code>E1712</code> Wrong_locking_modality</summary>
+   <details class="error-code" id="E1712"><summary><code>E1712</code> Wrong locking modality</summary>
 
 This error is reported when a field is projected with the wrong locking
-annotation. A modal field declared as ``(x :μ| _) .f`` must be projected as
-``(t :μ| _) .f`` with the same modality ``μ``, because Narya cannot infer it
-from the field name, while an ordinary field must be projected without any
-annotation. The message says which modality is expected and which is given.
+annotation. A modal field declared as ``(x :μ| _) .f`` is projected as
+``(t :μ| _) .f`` with the same modality ``μ``. The annotation can be omitted
+only when ``t`` is a variable or a constant (possibly with keys), whose type
+Narya can find without locking the context. An ordinary field must be
+projected without any annotation. The message says which modality is expected
+and which is given. See :ref:`Modal records and codata`.
 
 Neighboring codes: ``E0800`` if the type has no field of that name, and
 ``E1713`` if the annotation is right but the field does not exist at that
-dimension. Once the annotation is written, the projected term is checked in a
-locked context, where ``E1705`` can arise for its variables.
+dimension. Once the annotation is written or inferred, the projected term is
+checked in a locked context, where ``E1705`` can arise for its variables.
 
 **Example**
 
-Run this example with the ``-spatial`` flag.
-
 .. code-block:: none
 
+   option modal ≔ spatial
    def N : Type ≔ data [ zero. | suc. (_ : N) ]
    def C : Type ≔ codata [ (x :♭| _) .fld : N ]
-   axiom c : C
-   echo c .fld
+   axiom f : N → C
+   echo f zero. .fld
 
    ￫ error[E1712]
-   ￭ command-line exec string
-   4 | echo c .fld
-     ^ field fld is modal with left adjoint ♭, so projecting it requires a locking annotation such as (_ : ♭ | _) .fld
+   5 | echo f zero. .fld
+     ^ field fld is modal with left adjoint ♭, so projecting it from a term other than a variable or constant requires a locking annotation such as (_ : ♭ | _) .fld
 
 .. raw:: html
 
@@ -3897,13 +3987,15 @@ Run this example with the ``-spatial`` flag.
 
 .. raw:: html
 
-   <details class="error-code" id="E1713"><summary><code>E1713</code> Modal_field_filtered_away</summary>
+   <details class="error-code" id="E1713"><summary><code>E1713</code> Modal field filtered away</summary>
 
 This error is reported when a modal field is projected from a
 higher-dimensional element at a dimension where the field does not exist. In a
 discrete mode theory, a field whose modality is discrete vanishes from the
-higher-dimensional versions of its record type or codatatype, so it cannot be
-projected from, for instance, ``refl c``.
+versions of its record type or codatatype that are higher-dimensional in a
+direction for which it is discrete, so it cannot be projected from, for
+instance, ``rel c``. It does not vanish in the direction ``e`` of ``Id`` and
+``refl``. See :ref:`Codiscrete records and codata`.
 
 Neighboring codes: ``E1714`` if such a field is given a value in a tuple or
 comatch, ``E1712`` if the locking annotation is wrong, and ``E0800`` if the
@@ -3911,19 +4003,18 @@ type has no field of that name at all.
 
 **Example**
 
-Run this example with the flags ``-discrete-spatial -parametric``, where ``♭``
-is discrete.
+Here ``♭`` is discrete for the direction ``p``.
 
 .. code-block:: none
 
+   option parametric p (rel, Br) ≔ 2 and modal ≔ spatial (discrete ≔ p)
    def N : Type ≔ data [ zero. | suc. (_ : N) ]
    def C : Type ≔ codata [ (x :♭| _) .fld : N ]
    axiom c : C
-   echo (refl c :♭| _) .fld
+   echo (rel c :♭| _) .fld
 
    ￫ error[E1713]
-   ￭ command-line exec string
-   4 | echo (refl c :♭| _) .fld
+   5 | echo (rel c :♭| _) .fld
      ^ field fld does not exist at this dimension: its modality ♭ is discrete there
 
 .. raw:: html
@@ -3932,34 +4023,37 @@ is discrete.
 
 .. raw:: html
 
-   <details class="error-code" id="E1714"><summary><code>E1714</code> Extra_filtered_field_in_tuple</summary>
+   <details class="error-code" id="E1714"><summary><code>E1714</code> Extra filtered field in tuple</summary>
 
-This error is reported when a tuple or comatch for a higher-dimensional
-element supplies a modal field that does not exist at that dimension. In a
-discrete mode theory, a field whose modality is discrete vanishes from the
-higher-dimensional versions of its type, so it must be left out there. The
-field is discarded and checking continues.
+This error is reported when a tuple, comatch or tuple pattern for an element
+that is higher-dimensional in a discrete direction gives a value for a modal
+field that does not exist at that dimension, either labeled with its name or as
+an unlabeled component that falls in its position. In a discrete mode theory,
+a field whose modality is discrete vanishes from the versions of its type that
+are higher-dimensional in such a direction, so it must be omitted there or
+given as a dot ``.``. The message says which of the two cases it is. The
+component is discarded. See :ref:`Codiscrete records and codata`.
 
-Neighboring codes: ``E1713`` if such a field is projected. A field or method
-that the type does not have at any dimension is ``E0903`` in a tuple and
-``E1403`` in a comatch.
+Neighboring codes: ``E1713`` if such a field is projected, and ``E1718`` if a
+dot is given for a field that has not vanished. A field or method that the type
+does not have at any dimension is ``E0903`` in a tuple and ``E1403`` in a
+comatch.
 
 **Example**
 
-Run this example with the flags ``-discrete-spatial -parametric``, where ``♭``
-is discrete.
+Here ``♭`` is discrete for the direction ``p``.
 
 .. code-block:: none
 
+   option parametric p (rel, Br) ≔ 2 and modal ≔ spatial (discrete ≔ p)
    def N : Type ≔ data [ zero. | suc. (_ : N) ]
    def C : Type ≔ codata [ (x :♭| _) .fld : N ]
    axiom c : C
-   def bad : Id C c c ≔ [ .fld ↦ refl (suc. zero.) ]
+   def bad : Br C c c ≔ [ .fld ↦ rel (suc. zero.) ]
 
    ￫ error[E1714]
-   ￭ command-line exec string
-   4 | def bad : Id C c c ≔ [ .fld ↦ refl (suc. zero.) ]
-     ^ field fld must be omitted at this dimension: its modality ♭ is discrete there
+   5 | def bad : Br C c c ≔ [ .fld ↦ rel (suc. zero.) ]
+     ^ field fld must be omitted or given as '.' at this dimension: its modality ♭ is discrete there
 
 .. raw:: html
 
@@ -3967,36 +4061,40 @@ is discrete.
 
 .. raw:: html
 
-   <details class="error-code" id="E1715"><summary><code>E1715</code> Nontransparent_window_modality</summary>
+   <details class="error-code" id="E1715"><summary><code>E1715</code> Nontransparent window modality</summary>
 
 This error is reported when the window modality of a ``match`` is not
 permitted for the datatype that is matched on. The identity window is always
-allowed, and any datatype can be matched through a pellucid window; a
-transparent window is allowed only for non-recursive datatypes, and a
-translucent one only for non-recursive datatypes with exactly one constructor.
-The message says which property the modality would need. See :ref:`Windowed
-matches`.
+allowed. Otherwise it depends on the transparency of the window modality:
+``any`` allows every datatype; ``finitary`` allows non-recursive datatypes and
+those whose recursive occurrences are all direct; ``nonrecursive`` allows
+non-recursive datatypes; ``singleton`` allows only non-recursive datatypes
+with exactly one constructor; and ``none`` allows nothing. A datatype that
+might be recursive, for instance because its definition contains a hole,
+requires ``any``. The message gives the transparency of the window modality
+and the least transparency that the datatype requires. Transparencies can be
+changed with a ``transparent`` clause of the ``option`` command. See
+:ref:`Windowed matches`.
 
-Neighboring codes: ``E1701`` if the window that is written differs from the
-annotation of the variable. If an unsuitable modality prevents the automatic
-refutation of an omitted branch, the error is ``E1300``, preceded by the hint
+Neighboring codes: if the window that is written differs from the annotation
+of the variable, the match is non-refining (hint ``E1101``). If an unsuitable modality prevents the automatic
+refutation of an omitted branch, the error is ``E1107``, preceded by the hint
 ``E1102`` when hints are displayed (in interactive mode, or with ``-v``).
 
 **Example**
 
-Run this example with the ``-functor`` flag, where ``○`` is only translucent
-and ``B`` has two constructors.
+Here ``○`` has transparency ``singleton``, and ``B`` has two constructors.
 
 .. code-block:: none
 
+   option modal ≔ functor
    def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ]
    def B : DomType ≔ data [ t. | f. ]
    def bad (u : ○ B) : ○ B ≔ match u [ ○. w ↦ match (w :○| _) [ t. ↦ u | f. ↦ u ] ]
 
    ￫ error[E1715]
-   ￭ command-line exec string
-   3 | def bad (u : ○ B) : ○ B ≔ match u [ ○. w ↦ match (w :○| _) [ t. ↦ u | f. ↦ u ] ]
-     ^ window modality ○ must be pellucid or transparent
+   4 | def bad (u : ○ B) : ○ B ≔ match u [ ○. w ↦ match (w :○| _) [ t. ↦ u | f. ↦ u ] ]
+     ^ window modality ○ has transparency 'singleton', but a datatype with more than one constructor requires at least 'nonrecursive'
 
 .. raw:: html
 
@@ -4004,7 +4102,7 @@ and ``B`` has two constructors.
 
 .. raw:: html
 
-   <details class="error-code" id="E1716"><summary><code>E1716</code> Letonly_lock_mismatch</summary>
+   <details class="error-code" id="E1716"><summary><code>E1716</code> Letonly lock mismatch</summary>
 
 This error is reported when a ``lock`` clause in a ``let only`` names a
 modality that does not match the locks of the surrounding context. The clause
@@ -4015,21 +4113,52 @@ lock and the locks of the context. See :ref:`Modal let-only`.
 
 Neighboring codes: ``E1707`` is the same mismatch for a ``key`` clause. An
 unknown modality name is ``E1704``, and using a variable that is hidden by the
-stripped lock is ``E0306``.
+stripped lock is ``E0304``.
 
 **Example**
 
-Run this example with the ``-coreflector`` flag. The body is checked in a
+The body is checked in a
 context with no locks.
 
 .. code-block:: none
 
+   option modal ≔ coreflector
    def k (A : Type) : Type ≔ let only B : Type ≔ A and lock ♭ in B
 
    ￫ error[E1716]
-   ￭ command-line exec string
-   1 | def k (A : Type) : Type ≔ let only B : Type ≔ A and lock ♭ in B
+   2 | def k (A : Type) : Type ≔ let only B : Type ≔ A and lock ♭ in B
      ^ let-only lock ♭ doesn't match any suffix of context locks id
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1718"><summary><code>E1718</code> Dot for existing field</summary>
+
+This error is reported when a dot ``.`` is given, in a tuple, a comatch or a
+tuple pattern, for a field that has not disappeared. A dot is written in place
+of a field whose modality is discrete at the dimension of the term, so that
+the field does not exist there; see :ref:`Codiscrete records and codata`. For
+any other field, a dot is not allowed: a value, or in a tuple pattern a
+variable, must be given.
+
+Neighboring codes: ``E1714`` for the opposite mistake, a value given for a
+field that has disappeared.
+
+**Example**
+
+.. code-block:: none
+
+   def prod (A B : Type) : Type ≔ sig (fst : A, snd : B)
+   axiom A : Type
+   axiom a : A
+   def p : prod A A ≔ (a, .)
+
+   ￫ error[E1718]
+   4 | def p : prod A A ≔ (a, .)
+     ^ '.' given for field snd, which is not modally filtered away at this dimension
 
 .. raw:: html
 
@@ -4041,13 +4170,14 @@ context with no locks.
 
 .. raw:: html
 
-   <details class="error-code" id="E2000"><summary><code>E2000</code> Too_many_commands</summary>
+   <details class="error-code" id="E2000"><summary><code>E2000</code> Too many commands</summary>
 
 In interactive mode and in ProofGeneral mode, each input must consist of
 exactly one command. This error is reported when a single input contains more
 than one command; none of them is executed. The message is ``too many
 commands: enter one at a time``. Files and ``-e`` strings may contain any
 number of commands, so the error cannot arise there.
+See :ref:`Interactive commands`.
 
 Neighboring codes: ``E2001`` is the opposite restriction, a command that is
 only allowed interactively appearing in a file or an ``-e`` string.
@@ -4058,19 +4188,26 @@ only allowed interactively appearing in a file or an ``-e`` string.
 
 .. raw:: html
 
-   <details class="error-code" id="E2001"><summary><code>E2001</code> Forbidden_interactive_command</summary>
+   <details class="error-code" id="E2001"><summary><code>E2001</code> Forbidden interactive command</summary>
 
 The commands ``solve``, ``split``, ``show`` and ``undo`` are only allowed in
 interactive mode, including ProofGeneral mode. This error is reported when one
 of them appears in a file or in an ``-e`` string; the message names the
-command.
+command. See :ref:`Interactive commands`.
 
 Neighboring codes: in interactive mode, an ``undo`` of more commands than can
 be undone is ``E2500``. The commands ``solve`` and ``split`` look up their
 hole while they are parsed, before this restriction is checked, so in a file
 or an ``-e`` string they do not reach this error: if there is no open hole
-with that number they report ``E3001``, and if there is one they currently
-fail with the ``E0000`` anomaly ``timeless hole``, which is a bug in Narya.
+with that number they report ``E3001``.
+
+.. admonition:: Known issue
+   :class: warning
+
+   In the current version of Narya, if there is an open hole with that number,
+   ``solve`` and ``split`` in a file or an ``-e`` string fail with the
+   ``E0000`` anomaly ``timeless hole`` instead of reaching this error. This is
+   expected to be fixed in a future version.
 
 **Example**
 
@@ -4087,12 +4224,12 @@ fail with the ``E0000`` anomaly ``timeless hole``, which is a bug in Narya.
 
 .. raw:: html
 
-   <details class="error-code" id="E2002"><summary><code>E2002</code> No_holes_allowed</summary>
+   <details class="error-code" id="E2002"><summary><code>E2002</code> No holes allowed</summary>
 
 This error is reported when a hole ``?`` is found in a place where holes are
 not permitted. Holes may appear in files given on the command line, in ``-e``
 strings and in interactive input, but not in a file that is loaded with
-``import``. The location is that of the hole.
+``import``. The location is that of the hole. See :ref:`Holes`.
 
 Neighboring codes: ``E3002`` if a command-line input ends while it still
 contains open holes.
@@ -4115,7 +4252,7 @@ contains open holes.
 
 .. raw:: html
 
-   <details class="error-code" id="E2003"><summary><code>E2003</code> Invalid_instant</summary>
+   <details class="error-code" id="E2003"><summary><code>E2003</code> Invalid instant</summary>
 
 This error is reported when the parser is asked to go back to a point in the
 command history, an "instant", that is not available: either it is later than
@@ -4162,27 +4299,16 @@ mistake in the code but the confirmation that the interrupt was carried out.
 
 .. raw:: html
 
-   <details class="error-code" id="E2005"><summary><code>E2005</code> Invalid_flags</summary>
+   <details class="error-code" id="E2005"><summary><code>E2005</code> Invalid flags</summary>
 
-This error is reported when the command-line flags are inconsistent: an arity
-other than 2 is given without ``-parametric``. By default Narya runs higher
-observational type theory, which requires arity 2. The error depends only on
-the flags, shows no source location, and nothing is executed.
+This code is reserved for an inconsistent combination of command-line flags.
+The message is ``invalid combination of command-line flags``. In the current
+source code this error is not raised anywhere, so users are not expected to see
+it.
 
-Neighboring codes: other invalid combinations of flags, such as ``-external``
-without ``-parametric``, are rejected with a plain message that has no error
-code. An arity outside the supported range is ``E0100``.
-
-**Example**
-
-Run this example with the flags ``-arity 1``.
-
-.. code-block:: none
-
-   axiom A : Type
-
-   ￫ error[E2005]
-   ￮ invalid combination of command-line flags
+Neighboring codes: invalid combinations of the deprecated type theory flags are
+``E2328``, and an invalid ``option parametric`` command, for instance one with
+an arity outside the supported range, is ``E2322``.
 
 .. raw:: html
 
@@ -4194,7 +4320,7 @@ Run this example with the flags ``-arity 1``.
 
 .. raw:: html
 
-   <details class="error-code" id="E2100"><summary><code>E2100</code> Redefining_constant</summary>
+   <details class="error-code" id="E2100"><summary><code>E2100</code> Redefining constant</summary>
 
 This warning is reported when a constant is defined or assumed with a name
 that already has a definition that will be exported from the current scope:
@@ -4207,7 +4333,9 @@ earlier definition is known, it is marked as well. The same warning is given
 for a ``notation`` command whose pattern is that of an existing notation.
 
 Neighboring codes: ``E2209`` if a second notation is declared for the same
-constant or constructor, and ``E2101`` if the name itself is not valid.
+constant or constructor, ``E2101`` if the name itself is not valid, and
+``E2102`` if it is the name of a constant that belongs to the type theory,
+which cannot be redefined.
 
 **Example**
 
@@ -4217,7 +4345,6 @@ constant or constructor, and ``E2101`` if the name itself is not valid.
    axiom A : Type
 
    ￫ warning[E2100]
-   ￭ command-line exec string
    1 | axiom A : Type
      ^ previous definition
    2 | axiom A : Type
@@ -4229,17 +4356,22 @@ constant or constructor, and ``E2101`` if the name itself is not valid.
 
 .. raw:: html
 
-   <details class="error-code" id="E2101"><summary><code>E2101</code> Invalid_constant_name</summary>
+   <details class="error-code" id="E2101"><summary><code>E2101</code> Invalid constant name</summary>
 
 This error is reported when the name given to ``def`` or ``axiom`` cannot be
 used for a constant. Either one of its components is not a valid identifier,
 for instance because it begins with an underscore or consists only of digits,
-or the name is reserved for a degeneracy (by default ``refl``, ``Id``, ``ap``
-and ``sym``) or for a mode (such as ``Type``). In the last two cases the
-message says which.
+or the name is reserved for a degeneracy or for a mode. The degeneracy names
+``refl``, ``Id``, ``ap`` and ``sym`` of :ref:`Higher Observational Type Theory`
+are always reserved, and so are the names given to degeneracies by an ``option
+parametric`` command, such as ``rel`` and ``Br`` in ``option parametric p (rel,
+Br) ≔ 2``. The mode names, such as ``Type``, are reserved as well, including
+those of the mode theory chosen with ``option modal``. In the last two cases
+the message says which, and gives no source location.
 
 Neighboring codes: a valid name that is already in use gives the warning
-``E2100``.
+``E2100``, and a name that belongs to the type theory as a constant is
+``E2102``.
 
 **Examples**
 
@@ -4263,16 +4395,43 @@ Neighboring codes: a valid name that is already in use gives the warning
 
 .. raw:: html
 
+   <details class="error-code" id="E2102"><summary><code>E2102</code> Redefining theory name</summary>
+
+This error is reported when a command tries to define a constant with a name
+that belongs to the type theory. Some constants are provided by Narya itself
+as part of :ref:`Higher Observational Type Theory`, currently ``isBisim`` and
+``glue``, and their names cannot be reused, not even inside a section.
+
+Neighboring codes: ``E2100`` when an ordinary constant is redefined, which is
+only a warning.
+
+**Example**
+
+.. code-block:: none
+
+   def glue : Type ≔ sig ()
+
+   ￫ error[E2102]
+   1 | def glue : Type ≔ sig ()
+     ^ can't redefine glue, which belongs to the type theory
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
    <h2 class="error-group">E22xx: Notation definitions</h2>
 
 .. raw:: html
 
-   <details class="error-code" id="E2200"><summary><code>E2200</code> Invalid_tightness</summary>
+   <details class="error-code" id="E2200"><summary><code>E2200</code> Invalid tightness</summary>
 
 This error is reported when the tightness given in parentheses in a
 ``notation`` command is not valid. A tightness must be a finite dyadic
 rational number, that is, one whose denominator is a power of 2, such as
 ``0``, ``1.5`` or ``-2``; so ``0.1`` is not allowed.
+See :ref:`Mixfix notations`.
 
 Neighboring codes: ``E2203`` if a valid tightness is given or omitted where
 the pattern does not allow it.
@@ -4286,7 +4445,6 @@ the pattern does not allow it.
    notation(0.1) x "&" y := f x y
 
    ￫ error[E2200]
-   ￭ command-line exec string
    3 | notation(0.1) x "&" y := f x y
      ^ invalid tightness: 0.1
 
@@ -4296,13 +4454,13 @@ the pattern does not allow it.
 
 .. raw:: html
 
-   <details class="error-code" id="E2201"><summary><code>E2201</code> Invalid_notation_symbol</summary>
+   <details class="error-code" id="E2201"><summary><code>E2201</code> Invalid notation symbol</summary>
 
 This error is reported when a quoted symbol in the pattern of a ``notation``
 command cannot be used as a notation symbol. A symbol must be a single token:
 an operator, an identifier without dots, or one of a few special tokens.
 Parentheses, strings that consist of several tokens and the empty string are
-not allowed.
+not allowed. See :ref:`Mixfix notations`.
 
 Neighboring codes: ``E2202`` if the symbols are valid but the pattern as a
 whole is malformed, and ``E0202`` if a variable of the pattern is not a valid
@@ -4325,18 +4483,26 @@ name.
 
 .. raw:: html
 
-   <details class="error-code" id="E2202"><summary><code>E2202</code> Invalid_notation_pattern</summary>
+   <details class="error-code" id="E2202"><summary><code>E2202</code> Invalid notation pattern</summary>
 
 This error is reported when the pattern of a ``notation`` command is
 malformed: for instance it contains no symbols, has two variables with no
 symbol between them, or uses an ellipsis ``…`` in a way that contradicts the
-shape of the notation. The message gives the reason. The same code is used
-when a built-in notation that has no meaning as a pattern is used in a pattern
-of a ``match``.
+shape of the notation. The message gives the reason. See :ref:`Mixfix
+notations`.
+
+.. admonition:: Known issue
+   :class: warning
+
+   In the current version of Narya, the same code is also used when a
+   built-in notation that has no meaning as a pattern is used in a pattern of
+   a ``match``. These two situations are expected to get separate codes in a
+   future version.
 
 Neighboring codes: ``E2201`` if a single symbol is not valid, and ``E2203`` if
 the tightness does not agree with the pattern. A pattern that is entirely
-empty is a parse error ``E0200``.
+empty is a parse error ``E0200``. In a binding notation, a pattern whose
+variables do not fit the meaning is ``E2211``.
 
 **Example**
 
@@ -4355,13 +4521,19 @@ empty is a parse error ``E0200``.
 
 .. raw:: html
 
-   <details class="error-code" id="E2203"><summary><code>E2203</code> Fixity_mismatch</summary>
+   <details class="error-code" id="E2203"><summary><code>E2203</code> Fixity mismatch</summary>
 
 This error is reported when the presence or absence of a tightness in a
 ``notation`` command does not agree with its pattern. A tightness must be
 given for infix, prefix and postfix notations, and omitted for outfix
-notations, which begin and end with a symbol. A pattern that consists of a
-single symbol is accepted with or without a tightness.
+notations, which begin and end with a symbol. See :ref:`Mixfix notations`.
+
+.. admonition:: Known issue
+   :class: warning
+
+   In the current version of Narya, a pattern that consists of a single
+   symbol, which is an outfix notation, is accepted with or without a
+   tightness. This is expected to be fixed in a future version.
 
 Neighboring codes: ``E2200`` if a tightness is given but its value is not
 valid, and ``E2202`` if the pattern itself is malformed.
@@ -4383,11 +4555,11 @@ valid, and ``E2202`` if the pattern itself is malformed.
 
 .. raw:: html
 
-   <details class="error-code" id="E2204"><summary><code>E2204</code> Duplicate_notation_variable</summary>
+   <details class="error-code" id="E2204"><summary><code>E2204</code> Duplicate notation variable</summary>
 
 This error is reported when the same variable occurs more than once in the
 pattern of a ``notation`` command. Each variable of the pattern must have a
-distinct name.
+distinct name. See :ref:`Mixfix notations`.
 
 Neighboring codes: depending on how often that variable occurs on the
 right-hand side, the same mistake can be reported as ``E2206`` or ``E2207``
@@ -4411,11 +4583,13 @@ instead. A variable on the right-hand side that is not in the pattern is
 
 .. raw:: html
 
-   <details class="error-code" id="E2205"><summary><code>E2205</code> Invalid_notation_head</summary>
+   <details class="error-code" id="E2205"><summary><code>E2205</code> Invalid notation head</summary>
 
 The right-hand side of a ``notation`` command must be a constant or a
-constructor applied to the pattern variables. This error is reported when the
-head is a name that is not a constant in scope. A constructor is not looked
+constructor, its head, applied to arguments that are pattern variables or, in
+a :ref:`binding notation <Binding notations>`, abstractions ``x ↦ …`` over
+them. This error is reported when the head is a name that is not a constant in
+scope. A constructor is not looked
 up, since it is not tied to a particular datatype.
 
 Neighboring codes: an unbound name inside an ordinary term is ``E0300``. A
@@ -4439,18 +4613,19 @@ right-hand side that begins with a parenthesized expression is a parse error
 
 .. raw:: html
 
-   <details class="error-code" id="E2206"><summary><code>E2206</code> Unused_notation_variable</summary>
+   <details class="error-code" id="E2206"><summary><code>E2206</code> Unused notation variable</summary>
 
 This error is reported when a variable of the pattern in a ``notation``
-command does not appear on the right-hand side. The right-hand side is a
-constant or constructor applied to the pattern variables, and each pattern
-variable must be used there exactly once, so that the notation can be both
-parsed and printed.
+command does not appear on the right-hand side. Each pattern variable must be
+used there exactly once, so that the notation can be both parsed and printed:
+either as an argument of the head or, in a :ref:`binding notation <Binding
+notations>`, as the variable of an abstraction ``x ↦ …`` or in its body.
 
 Neighboring codes: ``E2207`` if a pattern variable is used more than once on
 the right-hand side, ``E2204`` if it occurs twice in the pattern, and
 ``E2208`` if the right-hand side contains a variable that is not in the
-pattern.
+pattern. Other ways in which the variables of a binding notation can fail to
+fit its meaning are ``E2211``.
 
 **Example**
 
@@ -4469,17 +4644,20 @@ pattern.
 
 .. raw:: html
 
-   <details class="error-code" id="E2207"><summary><code>E2207</code> Notation_variable_used_twice</summary>
+   <details class="error-code" id="E2207"><summary><code>E2207</code> Notation variable used twice</summary>
 
 This error is reported when a variable of the pattern in a ``notation``
 command appears more than once on the right-hand side. Each pattern variable
-must be used exactly once as an argument of the head, so that a term printed
-with the notation has one place for each argument. A typical cause is a head
-that takes more arguments than the pattern has variables.
+must be used exactly once, so that a term printed with the notation has one
+place for each argument. A typical cause is a head that takes more arguments
+than the pattern has variables. In a :ref:`binding notation <Binding
+notations>`, a variable bound by an abstraction ``x ↦ …`` already counts as a
+use, so it cannot also appear in the body.
 
 Neighboring codes: ``E2206`` if a pattern variable is not used at all,
-``E2204`` if the repetition is in the pattern itself, and ``E2208`` for a
-variable that is not in the pattern.
+``E2204`` if the repetition is in the pattern itself, ``E2208`` for a
+variable that is not in the pattern, and ``E2211`` for other misuses of the
+variables of a binding notation.
 
 **Example**
 
@@ -4498,13 +4676,13 @@ variable that is not in the pattern.
 
 .. raw:: html
 
-   <details class="error-code" id="E2208"><summary><code>E2208</code> Unbound_variable_in_notation</summary>
+   <details class="error-code" id="E2208"><summary><code>E2208</code> Unbound variable in notation</summary>
 
 This error is reported when the right-hand side of a ``notation`` command uses
 a variable that does not occur in the pattern. The names on the right-hand
 side are not terms: each of them must be a pattern variable, so a notation
 cannot fix some of the arguments of its head. The message lists all such
-names.
+names. See :ref:`Mixfix notations`.
 
 Neighboring codes: ``E2206`` and ``E2207`` if a pattern variable is used zero
 times or more than once, and ``E2204`` if it occurs twice in the pattern. An
@@ -4527,13 +4705,14 @@ unbound name inside an ordinary term is ``E0300``.
 
 .. raw:: html
 
-   <details class="error-code" id="E2209"><summary><code>E2209</code> Head_already_has_notation</summary>
+   <details class="error-code" id="E2209"><summary><code>E2209</code> Head already has notation</summary>
 
 This warning is reported when a ``notation`` command declares a notation for a
 constant or constructor that already has one. For a constructor, only
 notations with the same number of arguments count. Despite its ``E`` code this
 is a warning and does not stop processing. Both notations can be used for
 parsing; as the message says, the new one replaces the old one for printing.
+See :ref:`Mixfix notations`.
 
 Neighboring codes: ``E2100`` if the new notation has the same pattern as an
 existing one. When both the pattern and the head are the same, both warnings
@@ -4557,16 +4736,56 @@ are given.
 
 .. raw:: html
 
-   <h2 class="error-group">E23xx: Imports and files</h2>
+   <details class="error-code" id="E2211"><summary><code>E2211</code> Invalid notation binder</summary>
+
+This error is reported when a :ref:`binding notation <Binding notations>`
+binds its variables in a way that does not fit its meaning. A variable that is
+bound by the notation must appear in the meaning as the variable of an
+abstraction ``x ↦ …``, and that abstraction must be an argument of the head
+whose type is a function type with at least as many arguments as the
+abstraction binds. The message gives the reason, for instance:
+
+- the variable of a typed binder ``(x : X)`` is not bound by an abstraction,
+  or its type ``X`` is;
+- the head does not take enough arguments for the notation;
+- the type of the argument is not a function type, or has fewer arguments
+  than the abstraction binds;
+- in a modal type theory, the modality of a typed binder does not match the
+  one with which the head binds that argument (see :ref:`Modal binding
+  notations`).
+
+The error carries no source location.
+
+Neighboring codes: ``E2206`` if a variable of the pattern is not used in the
+meaning, and ``E2207`` if it is used twice.
+
+**Example**
+
+.. code-block:: none
+
+   axiom F : Type → Type
+   notation(0) "∀" x "," P ≔ F (x ↦ P)
+
+   ￫ error[E2211]
+   ￮ invalid binding in notation: argument (x ↦ P) of F must have a function-type
+     with at least 1 argument, but its type is not a function-type
 
 .. raw:: html
 
-   <details class="error-code" id="E2300"><summary><code>E2300</code> Circular_import</summary>
+   </details>
+
+.. raw:: html
+
+   <h2 class="error-group">E23xx: Imports, files and type theory options</h2>
+
+.. raw:: html
+
+   <details class="error-code" id="E2300"><summary><code>E2300</code> Circular import</summary>
 
 This error is reported when a file imports itself, directly or through a chain
 of other files. The message lists the chain of imports that leads back to the
 file. Importing a file that has already been loaded, or the same file from two
-different files, is not an error.
+different files, is not an error. See :ref:`File imports`.
 
 **Example**
 
@@ -4588,10 +4807,11 @@ different files, is not an error.
 
 .. raw:: html
 
-   <details class="error-code" id="E2302"><summary><code>E2302</code> Invalid_filename</summary>
+   <details class="error-code" id="E2302"><summary><code>E2302</code> Invalid filename</summary>
 
 This error is reported when a file given to Narya on the command line does not
 have the ``.ny`` extension. This is checked before the file is opened.
+See :ref:`File imports`.
 
 Neighboring codes: this error arises only for file names on the command line.
 The ``import`` command always appends ``.ny`` to its argument, so ``import
@@ -4614,14 +4834,14 @@ be opened.
 
 .. raw:: html
 
-   <details class="error-code" id="E2304"><summary><code>E2304</code> No_such_file</summary>
+   <details class="error-code" id="E2304"><summary><code>E2304</code> No such file</summary>
 
 This error is reported when a file named on the command line or in an
 ``import`` command cannot be opened, usually because it does not exist. The
 command ``import "name"`` looks for the file ``name.ny`` relative to the
 directory of the importing file; in an ``-e`` string or in interactive input,
 relative to the current directory, which ``chdir`` changes. The message shows
-the full path of the file that Narya tries to open.
+the full path of the file that Narya tries to open. See :ref:`File imports`.
 
 Neighboring codes: ``E2302`` if a file named on the command line does not have
 the ``.ny`` extension.
@@ -4641,14 +4861,295 @@ the ``.ny`` extension.
 
 .. raw:: html
 
-   <details class="error-code" id="E2306"><summary><code>E2306</code> Library_modified</summary>
+   <details class="error-code" id="E2306"><summary><code>E2306</code> Library modified</summary>
 
 This error is reported when a file that was already loaded earlier in the same
 session is imported again, but it, or one of the files it imports, has been
 modified on disk since it was loaded. Narya does not reload files within a
 session, so the session must be restarted to use the new version. The file
 named in the message is the one that has changed. This arises in long-running
-sessions, that is, in interactive mode or ProofGeneral mode.
+sessions, that is, in interactive mode or ProofGeneral mode. A file whose
+loading failed, because it or a file it imports had errors, is not remembered
+as loaded, so after fixing the errors it can be imported again without
+restarting. See :ref:`File imports`.
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E2320"><summary><code>E2320</code> Invalid option</summary>
+
+This error is reported when one setting of an :ref:`option command <Option>`
+is not valid on its own. The message names the setting and the problem, for
+instance an unknown option or mode theory, an invalid letter or arity for a
+direction of parametricity, a direction declared twice, or an unknown clause
+or transparency in a ``modal`` setting. The letter ``e`` cannot be used for a
+``parametric`` setting, since it is the direction of :ref:`Higher
+Observational Type Theory`, which is always present.
+
+Neighboring codes: ``E2322`` if each setting is valid but they do not fit
+together, ``E2324`` for two ``modal`` or ``dtt`` settings, and ``E2325`` for
+an invalid ``discrete`` clause.
+
+**Example**
+
+.. code-block:: none
+
+   option parametric e ≔ 2
+
+   ￫ error[E2320]
+   1 | option parametric e ≔ 2
+     ^ invalid 'option parametric':
+       direction e is that of higher observational type theory
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E2321"><summary><code>E2321</code> Conflicting options</summary>
+
+This error is reported when two sources in the same run of Narya specify
+different type theories. The type theory is fixed by the first file or string
+that is loaded, and every later file, string or command-line flag must
+specify the same one; see :ref:`Option`. A file with no ``option`` command
+specifies the default type theory. The message names the two sources and
+lists the settings in which they differ.
+
+Neighboring codes: ``E2326`` when a file without an ``option`` command
+inherits a type theory instead, and ``E2327`` for an ``option`` command in an
+interactive session after the type theory was fixed by commands that have
+been undone.
+
+**Example**
+
+.. code-block:: none
+
+   $ echo 'option parametric p (rel, Br) ≔ 2' > param.ny
+   $ echo 'axiom A : Type' > plain.ny
+   $ narya param.ny plain.ny
+
+   ￫ error[E2321]
+   ￮ conflicting type theory options between file 'plain.ny' and the options already in force:
+     directions ((none) vs. p)
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E2322"><summary><code>E2322</code> Invalid options</summary>
+
+This error is reported when the settings of an :ref:`option command <Option>`
+are each valid but do not form a valid type theory together. The whole set of
+settings is checked at once, so the message describes the configuration
+rather than one setting. For instance, a name of a direction of parametricity
+may already be used by another direction or by :ref:`Higher Observational
+Type Theory` (``refl``, ``Id`` and ``ap``), a mode theory may require a
+direction of parametricity of a particular arity, or the ``modes``,
+``modalities`` or ``modalcells`` clauses of a ``modal`` setting may give the
+wrong number of names.
+
+Neighboring codes: ``E2320`` for a problem with a single setting.
+
+**Example**
+
+.. code-block:: none
+
+   option parametric p (refl) ≔ 2
+
+   ￫ error[E2322]
+   1 | option parametric p (refl) ≔ 2
+     ^ invalid type theory options:
+       name refl of direction p is a name of higher observational type theory
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E2323"><summary><code>E2323</code> Option not at start</summary>
+
+This error is reported when an ``option`` command is not at the start of its
+file or string, or is the second ``option`` command there. Since the type
+theory cannot change in the middle of a run of Narya, the ``option`` command
+must come before any other command, although comments may precede it. Several
+settings are joined with ``and`` in a single ``option`` command. See
+:ref:`Option`.
+
+Neighboring codes: ``E2327`` for an ``option`` command in an interactive
+session after the commands that fixed the type theory have been undone.
+
+**Example**
+
+.. code-block:: none
+
+   axiom A : Type
+   option modal ≔ spatial
+
+   ￫ error[E2323]
+   2 | option modal ≔ spatial
+     ^ 'option' must precede any other command and be unique
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E2324"><summary><code>E2324</code> Option clause conflict</summary>
+
+This error is reported when an ``option`` command has more than one ``modal``
+or ``dtt`` setting. There can be any number of ``parametric`` settings, each
+adding a direction of parametricity, but only one mode theory; ``dtt`` counts
+as a mode theory, since it is an abbreviation that includes one. The message
+marks the first of the conflicting settings and the second. See
+:ref:`Option`.
+
+Neighboring codes: ``E2320`` for a ``parametric`` setting that declares the
+same direction twice.
+
+**Example**
+
+.. code-block:: none
+
+   option modal ≔ spatial and modal ≔ functor
+
+   ￫ error[E2324]
+   1 | option modal ≔ spatial and modal ≔ functor
+     ^ first clause
+     ^ 'option' clause conflict
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E2325"><summary><code>E2325</code> Discrete direction</summary>
+
+This error is reported when the ``discrete`` clause of a ``modal`` setting
+names a direction that cannot be discrete: either the direction ``e`` of
+:ref:`Higher Observational Type Theory`, or a letter for which the same
+``option`` command has no ``parametric`` setting. A discrete mode theory is
+discrete relative to some directions of parametricity, which must be declared
+first; see :ref:`Modal parametric discreteness`.
+
+Neighboring codes: ``E2320`` for other problems with a ``modal`` setting, and
+``E2322`` if the declared direction does not have the arity that the mode
+theory requires.
+
+**Example**
+
+.. code-block:: none
+
+   option modal ≔ tconn (discrete ≔ p)
+
+   ￫ error[E2325]
+   1 | option modal ≔ tconn (discrete ≔ p)
+     ^ 'discrete' clause names direction p, but there is no 'parametric' setting for it
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E2326"><summary><code>E2326</code> Inherited options</summary>
+
+Despite its ``E`` code, this is a warning and does not stop processing. It is
+reported when a file without an ``option`` command takes a non-default type
+theory from the command-line flags or from the file that imports it. This is
+still allowed for backwards compatibility, but it is deprecated: a file is
+meant to describe its own type theory, so a file that needs a non-default one
+should begin with an ``option`` command. See :ref:`Option`.
+
+Neighboring codes: ``E2321`` when the two type theories differ and the file
+does have an ``option`` command, and ``E0101`` for the deprecated command-line
+flags themselves.
+
+**Example**
+
+.. code-block:: none
+
+   $ echo 'axiom A : Type' > plain.ny
+   $ echo 'option parametric p (rel, Br) ≔ 2 import "plain"' > importer.ny
+   $ narya importer.ny
+
+   ￫ warning[E2326]
+   ￮ deprecated: file 'plain.ny' inherits a parametric or modal type theory:
+     give it an 'option' command
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E2327"><summary><code>E2327</code> Options fixed by undone</summary>
+
+This error can only occur in interactive mode, including ProofGeneral mode.
+The type theory is fixed by the first command that depends on it, and stays
+fixed even if that command is later undone or failed, for instance when
+ProofGeneral retracts a whole buffer. An ``option`` command entered after that
+is accepted if it agrees with the type theory in force; if it does not, this
+error is reported, and the only way to change the type theory is to restart
+Narya. ProofGeneral recognizes this error and offers to restart Narya. The
+message lists the settings that differ. See :ref:`Option`.
+
+Neighboring codes: ``E2323`` for an ``option`` command after commands that
+have not been undone, and ``E2321`` for conflicting type theories between
+files.
+
+**Example**
+
+In interactive mode, after entering ``axiom A : Type`` and then ``undo 1``:
+
+.. code-block:: none
+
+   option parametric p ≔ 2
+
+   ￫ error[E2327]
+   1 | option parametric p ≔ 2
+     ^ the type theory was fixed by commands that have since been undone or that failed,
+       and can only be changed by restarting Narya: directions (p vs. (none))
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E2328"><summary><code>E2328</code> Flags require parametric</summary>
+
+This error is reported when the deprecated command-line flags for
+parametricity are given in an invalid combination. The flags ``-direction``,
+``-arity``, ``-internal`` and ``-external`` describe the direction added by
+``-parametric``, so they require it, unless they describe the direction ``e``
+of :ref:`Higher Observational Type Theory`; and ``-parametric`` requires
+``-direction``, to name the direction that it adds. These flags are
+deprecated: an ``option parametric`` command should be used instead (see
+:ref:`Option` and :ref:`Type theory flags (deprecated)`).
+
+Neighboring codes: ``E0101`` for the deprecation warning that accompanies the
+flags, and ``E2320`` for an invalid ``option parametric`` command.
+
+**Example**
+
+.. code-block:: none
+
+   $ narya -direction p,rel,Br -e 'axiom A : Type'
+
+   ￫ warning[E0101]
+   ￮ deprecated: type theory command line flags (-direction); use 'option' commands
+
+   ￫ error[E2328]
+   ￮ -direction requires -parametric
 
 .. raw:: html
 
@@ -4660,21 +5161,19 @@ sessions, that is, in interactive mode or ProofGeneral mode.
 
 .. raw:: html
 
-   <details class="error-code" id="E2500"><summary><code>E2500</code> Not_enough_to_undo</summary>
+   <details class="error-code" id="E2500"><summary><code>E2500</code> Not enough to undo</summary>
 
 This error is reported when the ``undo`` command is asked to undo more
 commands than have been executed interactively in the current session. Only
 commands entered in interactive mode can be undone, not those loaded from
 files or ``-e`` strings. Commands that failed are not counted, and neither are
 commands that do not change the state, such as ``echo``, ``show`` and
-``solve``.
-
-After this error, later commands in the same session currently fail with an
-``E0000`` anomaly; this is a bug in Narya, and the session has to be
-restarted.
+``solve``, nor ``option`` commands. When there are not enough commands, nothing
+is undone, and the session continues normally. See :ref:`Undo`.
 
 Neighboring codes: ``E2001`` if ``undo`` appears in a file or an ``-e``
-string.
+string. An ``option`` command cannot be undone: the type theory stays fixed
+even when the commands that depended on it are undone (``E2327``).
 
 .. raw:: html
 
@@ -4686,11 +5185,12 @@ string.
 
 .. raw:: html
 
-   <details class="error-code" id="E2600"><summary><code>E2600</code> No_such_section</summary>
+   <details class="error-code" id="E2600"><summary><code>E2600</code> No such section</summary>
 
 This error is reported when an ``end`` command is given when no section is
 open. Every ``end`` closes the most recently opened ``section`` that is still
 open, and sections do not extend from one file into another.
+See :ref:`Namespaces and sections`.
 
 Neighboring codes: an invalid name in a ``section`` command is ``E2601``.
 
@@ -4709,13 +5209,13 @@ Neighboring codes: an invalid name in a ``section`` command is ``E2601``.
 
 .. raw:: html
 
-   <details class="error-code" id="E2601"><summary><code>E2601</code> Invalid_section_name</summary>
+   <details class="error-code" id="E2601"><summary><code>E2601</code> Invalid section name</summary>
 
 This error is reported when the name given to a ``section`` command cannot be
 used as a section prefix. Either one of its components is not a valid
 identifier, for instance because it begins with an underscore or consists only
 of digits, or it contains the component ``notations``, which is used for the
-namespace in which notations are stored.
+namespace in which notations are stored. See :ref:`Namespaces and sections`.
 
 Neighboring codes: ``E2600`` for an ``end`` without an open section.
 
@@ -4738,20 +5238,25 @@ Neighboring codes: ``E2600`` for an ``end`` without an open section.
 
 .. raw:: html
 
-   <details class="error-code" id="E3001"><summary><code>E3001</code> No_such_hole</summary>
+   <details class="error-code" id="E3001"><summary><code>E3001</code> No such hole</summary>
 
 This error is reported when a command refers to a hole number that does not
 correspond to any open hole: the hole never existed, has already been solved,
 or the command that created it has been undone. Hole numbers are not reused.
 The commands concerned are ``solve``, ``split``, ``show hole``, ``echo in``,
-``synth in`` and ``about in``.
+``synth in`` and ``about in``. See :ref:`Solving holes`.
 
 Neighboring codes: these commands are only meaningful interactively, and
 elsewhere ``show hole`` gives ``E2001``. The others look up the hole while
 they are parsed, so in a file or an ``-e`` string they report this error when
-the hole does not exist, as in the example below. When the hole does exist,
-they currently fail there with the ``E0000`` anomaly ``timeless hole``
-instead; this is a bug in Narya.
+the hole does not exist, as in the example below.
+
+.. admonition:: Known issue
+   :class: warning
+
+   In the current version of Narya, when the hole does exist, these commands
+   fail in a file or an ``-e`` string with the ``E0000`` anomaly ``timeless
+   hole``. This is expected to be fixed in a future version.
 
 **Example**
 
@@ -4768,14 +5273,14 @@ instead; this is a bug in Narya.
 
 .. raw:: html
 
-   <details class="error-code" id="E3002"><summary><code>E3002</code> Open_holes_remaining</summary>
+   <details class="error-code" id="E3002"><summary><code>E3002</code> Open holes remaining</summary>
 
 This error is reported when a file, standard input or an ``-e`` string is
 processed completely but still contains unsolved holes ``?``. The definitions
 are checked, but Narya exits with an error. This happens for every
 command-line input, even when ``-i`` or ``-proofgeneral`` is also given: holes
 can be left open only in commands that are entered interactively. The types of
-the holes are shown only with ``-v``.
+the holes are shown only with ``-v``. See :ref:`Holes`.
 
 Neighboring codes: ``E2002`` for a hole in a file that is loaded with
 ``import``.
@@ -4787,7 +5292,7 @@ Neighboring codes: ``E2002`` for a hole in a file that is loaded with
    echo (? : Type)
 
    ?0
-    : Type
+     : Type
 
    ￫ error[E3002]
    ￮ command-line exec string contains open holes
@@ -4821,11 +5326,14 @@ Neighboring codes: ``E3200`` is the other code reserved for such clients.
 
 .. raw:: html
 
-   <details class="error-code" id="E3200"><summary><code>E3200</code> Oracle_failed</summary>
+   <details class="error-code" id="E3200"><summary><code>E3200</code> Oracle failed</summary>
 
 A program that uses Narya as a library can install an oracle, which is
 consulted during typechecking and may reject terms. This code reports such a
-rejection; the message is just ``oracle failed``. The oracle installed by the
+rejection. The oracle describes the failure with a code of its own, which the
+error carries, but Narya cannot interpret the codes of a particular oracle, so
+the message is just ``oracle failed``; a client that wants a more specific
+message reports the failure itself. The oracle installed by the
 ``narya`` executable accepts everything, so the executable never produces this
 error.
 

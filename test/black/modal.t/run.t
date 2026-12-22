@@ -276,7 +276,7 @@ But a ♯-annotated variable cannot be matched against, so it cannot refute a br
    1 | def g (x : D) : N ≔ match x [ c0. ↦ zero. ]
      ^ refutation window modality ♯ has transparency 'singleton', but at least 'nonrecursive' is required
   
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def g (x : D) : N ≔ match x [ c0. ↦ zero. ]
      ^ missing match clause for constructor c1
@@ -934,7 +934,7 @@ The same rules apply to tuple patterns in matches.
   [1]
 
   $ narya dotfields.ny -e 'def e (u : Br S (a0, b0, c0) (a1, b1, c1)) (n : N) : Br C c0 c1 ≔ match u, n [ (x, ., z), zero. ↦ z | (x, _, z), suc. _ ↦ z ]'
-   ￫ error[E1306]
+   ￫ error[E1114]
    ￭ command-line exec string
    1 | def e (u : Br S (a0, b0, c0) (a1, b1, c1)) (n : N) : Br C c0 c1 ≔ match u, n [ (x, ., z), zero. ↦ z | (x, _, z), suc. _ ↦ z ]
      ^ inconsistent patterns in match
