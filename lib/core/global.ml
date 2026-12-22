@@ -279,15 +279,21 @@ let in_command init f =
 let run_command ~holes_allowed f =
   Origin.do_command @@ fun () -> in_command { holes_allowed; current_holes = Emp } f
 
+(* The holes created by a command that is then undone are discarded with it, so although their goals are emitted, we don't return them: the caller must not treat them as holes that can be solved. *)
 let run_command_then_undo ~holes_allowed f =
-  Origin.do_command_then_undo @@ fun () -> in_command { holes_allowed; current_holes = Emp } f
+  let offset, _ =
+    Origin.do_command_then_undo @@ fun () -> in_command { holes_allowed; current_holes = Emp } f
+  in
+  (offset, [])
 
 let rewind_command ~holes_allowed instant f =
   Origin.rewind_command instant @@ fun () -> in_command { holes_allowed; current_holes = Emp } f
 
 let rewind_command_then_undo ~holes_allowed instant f =
-  Origin.rewind_command_then_undo instant @@ fun () ->
-  in_command { holes_allowed; current_holes = Emp } f
+  let offset, _ =
+    Origin.rewind_command_then_undo instant @@ fun () ->
+    in_command { holes_allowed; current_holes = Emp } f in
+  (offset, [])
 
 (* For white box testing *)
 let run f =

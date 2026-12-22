@@ -177,10 +177,12 @@ The start and end regions should include the already-inserted ¿ and ʔ."
 
 (defun narya-create-marked-hole-overlays (start end)
   "Create hole overlays from markers of the form ⁇0¿...ʔ from START to END.
+Holes without a number are ignored: they belong to a command like \"echo\"
+that discards its holes when it finishes, so they can't be solved.
 Return the number of such overlays created."
   (goto-char start)
   (let ((count 0) data)
-    (while (re-search-forward "\\(⁇\\([[:digit:]]+\\)\\)?\\(¿\\)" end 'limit)
+    (while (re-search-forward "\\(⁇\\([[:digit:]]+\\)\\)\\(¿\\)" end 'limit)
       (let* ((number (string-to-number (match-string 2)))
              (hole-start (set-marker (make-marker) (match-beginning 3))))
         (replace-match "" nil nil nil 1)

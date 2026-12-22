@@ -154,12 +154,13 @@ visible.
 
 The holes in an "echo" or "synth" command are discarded when it finishes, but
 their goals are still displayed, including when it is run in the context of
-another hole.
+another hole.  They are not listed as holes in the data, or labeled with numbers
+in the reformatted command, since they can't be solved.
 
   $ printf 'axiom A : Type\n\f\n' > input
   $ printf 'axiom f : A → A\n\f\n' >> input
   $ printf 'synth f ?\n\f\n' >> input
-  $ printf 'echo f ?\n\f\n' >> input
+  $ printf 'echo f ¿ foo ʔ\n\f\n' >> input
   $ printf 'def g (x : A) : A ≔ ?\n\f\n' >> input
   $ printf 'axiom B : Type\n\f\n' >> input
   $ printf 'synth in 2 f ?\n\f\n' >> input
@@ -197,9 +198,8 @@ another hole.
   ^L[data]^L
   unparenthesized
   2
-  0 8 9
   ^L[reformat]^L
-  synth f ⁇0¿ʔ^L[narya]^L
+  synth f ?^L[narya]^L
   f ?1
     : A
   
@@ -212,9 +212,8 @@ another hole.
   ^L[data]^L
   unparenthesized
   2
-  1 7 8
   ^L[reformat]^L
-  echo f ⁇1¿ʔ^L[narya]^L
+  echo f ¿ foo ʔ^L[narya]^L
    ￫ ^[[32minfo[I0000]^[[m
    ￮ ^[[32mconstant g defined, containing 1 hole^[[m
   
@@ -268,9 +267,8 @@ another hole.
   ^L[data]^L
   unparenthesized
   4
-  3 13 14
   ^L[reformat]^L
-  synth in 2 f ⁇3¿ʔ^L[narya]^L
+  synth in 2 f ?^L[narya]^L
   y ↦ ?4
     : A → A
   
@@ -294,9 +292,8 @@ another hole.
   ^L[data]^L
   unparenthesized
   4
-  4 18 19
   ^L[reformat]^L
-  echo in 2 ((y ↦ ⁇4¿ʔ) : A → A)^L[narya]^L
+  echo in 2 ((y ↦ ?) : A → A)^L[narya]^L
    ￫ ^[[33mwarning[W3000]^[[m
    ￮ ^[[33mthere is 1 open hole^[[m
   

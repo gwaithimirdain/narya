@@ -2103,6 +2103,11 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
         (indent, doc, ws)
     | Echo { wsecho; number; wsin; wsnumber; tm = Wrap tm; mode } ->
         let tm, rest = split_ending_whitespace tm in
+        (* The holes in such a command are discarded when it finishes, so we don't label them with their numbers, which would tell ProofGeneral that they can be solved. *)
+        let disp = Display.get () in
+        let ptm =
+          Display.run ~init:{ disp with holes = `Without_number } @@ fun () ->
+          pp_complete_term (Wrap tm) `None in
         ( indent,
           Token.pp
             (match mode with
@@ -2117,7 +2122,7 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
                  ^^ string (string_of_int n)
                  ^^ pp_ws `Nobreak wsnumber)
                number
-          ^^ align (hang 2 (pp_complete_term (Wrap tm) `None)),
+          ^^ align (hang 2 ptm),
           rest )
     | Notation
         {
