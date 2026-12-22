@@ -1095,18 +1095,23 @@ let rec check : type mode a b s.
             (* m is the outer (unfiltered) dimension of the pi-type; k is the filtered dimension at which the bound variables live. *)
             let m = BindCube.dim cods in
             let k = CubeOf.dim doms in
-            (* If the domain was supplied, the lambda must be zero-dimensional, and the supplied domain must match the checking domain, including its modality, or at least contain it as a subtype (contravariance!).  Since the variable is bound at the checking domain anyway, if the supplied one is wrong we can go on to check the body. *)
+            (* If the domain was supplied, the lambda must be zero-dimensional, and the supplied domain must match the checking domain, including its modality, or at least contain it as a subtype (contravariance!).  If only a modality was supplied, we just check that.  Since the variable is bound at the checking domain anyway, if the supplied one is wrong we can go on to check the body. *)
+            let check_dmod (dmod : string located list located) =
+              match Modality.compare_name dmod.value modality with
+              | Ok () -> ()
+              | Error (`Unequal (Wrap m)) ->
+                  fatal ?loc:dmod.loc ~severity:Asai.Diagnostic.Error
+                    (Modality_mismatch (`User, "checking ascribed lambda", m, modality))
+              | Error ((`Not_found _ | `Wrong_tgt _) as e) ->
+                  modality_fatal "checking ascribed lambda" (e :> modality_error) in
             (match (dom, D.compare_zero m) with
-            | Some _, Pos _ -> fatal (Unimplemented "domain-ascribed higher abstractions")
-            | Some (dmod, dom), Zero -> (
+            | None, _ -> ()
+            | Some (dmod, None), _ ->
+                Reporter.mortalize ~fallback:(fun () -> ()) @@ fun () -> check_dmod dmod
+            | Some (_, Some _), Pos _ -> fatal (Unimplemented "domain-ascribed higher abstractions")
+            | Some (dmod, Some dom), Zero -> (
                 Reporter.mortalize ~fallback:(fun () -> ()) @@ fun () ->
-                (match Modality.compare_name dmod.value modality with
-                | Ok () -> ()
-                | Error (`Unequal (Wrap m)) ->
-                    fatal ?loc:dmod.loc ~severity:Asai.Diagnostic.Error
-                      (Modality_mismatch (`User, "checking ascribed lambda", m, modality))
-                | Error ((`Not_found _ | `Wrong_tgt _) as e) ->
-                    modality_fatal "checking ascribed lambda" (e :> modality_error));
+                check_dmod dmod;
                 let (Locked (_, lctx)) = Ctx.lock ctx modality in
                 let cdom = check Kinetic lctx dom (universe (Modality.src modality) D.zero) in
                 let edom = eval_term (Ctx.env lctx) cdom in
@@ -1120,8 +1125,7 @@ let rec check : type mode a b s.
                            expected = PVal (lctx, CubeOf.find_top doms);
                            which = None;
                            why;
-                         }))
-            | _ -> ());
+                         })));
             let Eq = D.plus_uniq (TubeOf.plus tyargs) (D.zero_plus m) in
             (* Extend the context by one variable for each type in doms, instantiated at the appropriate previous ones. *)
             let newargs, newnfs = dom_vars ctx modality doms in
@@ -6022,7 +6026,7 @@ and synth_lam : type mode a b c d n.
           name;
           cube = { value = `Normal; _ };
           implicit = `Explicit;
-          dom = Some (modality, dom);
+          dom = Some (modality, Some dom);
           body;
         },
       _ :: _ ) -> (
@@ -6250,14 +6254,14 @@ let rec synth_mode : type a. a check located -> Modal.Mode.wrapped option =
           | Some mode -> Some mode
           | None -> (
               match dom with
-              | Some (modality, dom) -> (
+              | Some (modality, Some dom) -> (
                   match synth_mode dom with
                   | Some (Wrap dmode) -> (
                       match Modality.of_name_src modality.value dmode with
                       | Ok (Wrap modality) -> Some (Wrap (Modality.tgt modality))
                       | Error _ -> None)
                   | None -> None)
-              | None -> None))
+              | Some (_, None) | None -> None))
       (* We can't tell the mode of a struct from its terms, since they could be modally annotated, and the information about those annotations is contained in the record type it checks against. *)
       | Struct (_, _) -> None
       (* We can't tell the mode of a constructor from those of its arguments, since it might have modal arguments, and that information is contained in the datatype it checks against. *)

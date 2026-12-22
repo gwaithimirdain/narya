@@ -310,7 +310,7 @@ let rec raw_lam : type a b ab.
         | Some (Wrap dom), { value = Synth body; loc } ->
             Synth (AscLam (name, modality, process ctx dom, locate_opt loc body))
         | Some (Wrap dom), _ ->
-            let dom = Some (modality, process ctx dom) in
+            let dom = Some (modality, Some (process ctx dom)) in
             Lam { name; cube; implicit; dom; body } in
       raw_lam ctx cube ab modalities locs { value; loc = Range.merge_opt loc body.loc }
 

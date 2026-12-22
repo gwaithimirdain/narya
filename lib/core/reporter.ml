@@ -288,7 +288,8 @@ module Code = struct
         | `Typed_type_bound of string
         | `Too_few_arguments of printable
         | `Arg_arity of string list * string * printable * int * [ `Only of int | `Higher ]
-        | `Arg_modality of string * string list * string list * string * printable * string list ]
+        | `Arg_modality of string * string list * string list * string * printable * string list
+        | `Named_modality of string * string list * printable ]
         -> t
     | Constant_assumed : { name : printable; holes : int } -> t
     | Constant_defined : { names : printable list; holes : int } -> t
@@ -1302,6 +1303,10 @@ module Code = struct
                 | `Only 0 -> "is not a function-type"
                 | `Only n -> Printf.sprintf "has only %d" n
                 | `Higher -> "has a higher-dimensional argument")
+          | `Named_modality (x, modality, head) ->
+              textf
+                "invalid binding in notation: typed binder %s can't have a specific %s,@ since that isn't determined by the head %a;@ use a placeholder (%s :_| …) to allow any modality"
+                x (show_modality modality) pp_printed (print head) x
           | `Arg_modality (x, binder_modality, xs, body, head, arg_modality) ->
               textf
                 "invalid binding in notation: typed binder %s has %s,@ but the type of argument (%s ↦ %s) of %a binds it with %s"
