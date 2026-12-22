@@ -515,29 +515,56 @@ Placeholder modalities are only for notations.
   
   [1]
 
-A constant whose type is a higher-dimensional function-type doesn't determine a modality either, even if its arguments are zero-dimensional because their modalities are discrete.  Then we also can't eta-expand for display.
+A constant or its argument can have a type that is a higher-dimensional function-type, but whose arguments are nevertheless zero-dimensional because their modalities are discrete.
 
   $ narya higherhead.ny -e "notation(1) (x :♭| X) \"⊗\" Y ≔ H X (x ↦ Y)"
-   ￫ error[E2211]
-   ￮ invalid binding in notation: typed binder x can't have a specific modality ♭,
-     since that isn't determined by the head H;
-     use a placeholder (x :_| …) to allow any modality
-  
-  [1]
 
   $ narya higherhead.ny -e "notation(1) (x :_| X) \"⊗\" Y ≔ H X (x ↦ Y)" -e "echo (x :♭| A) ⊗ B x" -e "echo H A B" -e "echo (x : A) ⊗ C"
   (x :♭| A) ⊗ B x
     : Br C (h A (x ↦ B x)) (h A (x ↦ B x))
   
-  H A B
+  (x :♭| A) ⊗ B x
     : Br C (h A B) (h A B)
   
-   ￫ error[E1701]
+   ￫ error[E0200]
    ￭ command-line exec string
    1 | echo (x : A) ⊗ C
-     ^ modality mismatch in checking ascribed lambda (id ≠ ♭)
+     ^ parse error: identity modality doesn't match binding notation's modality ♭
   
   [1]
+
+  $ narya higherhead.ny -e "notation(1) (x : X) \"⊗\" Y ≔ H X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x has no modality,
+     but the type of argument (x ↦ Y) of H binds it with modality ♭
+  
+  [1]
+
+  $ narya higherhead.ny -e "notation(0) \"λλ\" x \",\" Y ≔ I (x ↦ Y)" -e "echo λλ x, rel g x" -e "echo I (rel g)"
+  λλ x , rel g x
+    : Type
+  
+  λλ x , rel g x
+    : Type
+  
+
+But if an argument is really higher-dimensional, then we can't look past it to determine a modality.
+
+  $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x :♭| X) \",\" Y ≔ K Z X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x can't have a specific modality ♭,
+     since that isn't determined by the head K;
+     use a placeholder (x :_| …) to allow any modality
+  
+  [1]
+
+  $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x :_| X) \",\" Y ≔ K Z X (x ↦ Y)" -e "echo KK D, (x :♭| A), B x" -e "echo K D A B"
+  KK D , (x :♭| A) , B x
+    : Br C (k A A (x ↦ B x)) (k A A (x ↦ B x))
+  
+  K D A B
+    : Br C (k A A B) (k A A B)
+  
 
 Reformatting a notation command
 

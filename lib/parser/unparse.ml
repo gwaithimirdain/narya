@@ -978,7 +978,7 @@ and unparser_of_term : type mode n s. n Names.t -> (mode, n, s) term -> unparser
     unparse = (fun li ri -> unparse vars tm li ri);
   }
 
-(* Peel off 0-dimensional abstractions over the given variables from a term, if it has that many.  If it has fewer and ~eta is set, eta-expand it to supply the rest. *)
+(* Peel off abstractions of 0-dimensional variables over the given variables from a term, if it has that many.  If it has fewer and ~eta is set, eta-expand it to supply the rest. *)
 and peel_lams : type mode n s.
     n Names.t ->
     (mode, n, s) term ->
@@ -988,8 +988,9 @@ and peel_lams : type mode n s.
  fun vars tm ~eta hints ->
   match (hints, tm) with
   | [], _ -> Some ([], unparser_of_term vars tm)
-  | _ :: hints, Lam (boundvars, n, filter, body) -> (
-      match D.compare_zero n with
+  | _ :: hints, Lam (boundvars, _, filter, body) -> (
+      (* As in arg_shape_of_ty, what matters is the dimension of the variable, not that of the function-type. *)
+      match D.compare_zero (dim_variables boundvars) with
       | Zero ->
           let anon =
             match top_variable boundvars with
