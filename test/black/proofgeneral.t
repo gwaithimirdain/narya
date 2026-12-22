@@ -151,3 +151,164 @@ visible.
   ^L[errors]^L
   8
   ^L[narya]^L
+
+The holes in an "echo" or "synth" command are discarded when it finishes, but
+their goals are still displayed, including when it is run in the context of
+another hole.
+
+  $ printf 'axiom A : Type\n\f\n' > input
+  $ printf 'axiom f : A → A\n\f\n' >> input
+  $ printf 'synth f ?\n\f\n' >> input
+  $ printf 'echo f ?\n\f\n' >> input
+  $ printf 'def g (x : A) : A ≔ ?\n\f\n' >> input
+  $ printf 'axiom B : Type\n\f\n' >> input
+  $ printf 'synth in 2 f ?\n\f\n' >> input
+  $ printf 'echo in 2 ((y ↦ ?) : A → A)\n\f\n' >> input
+  $ printf 'show holes\n\f\n' >> input
+  $ narya -proofgeneral < input | sed 's/\x0c/^L/g; s/\x1b/^[/g'
+  ^L[narya]^L
+   ￫ ^[[32minfo[I0001]^[[m
+   ￮ ^[[32maxiom A assumed^[[m
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  1
+  ^L[reformat]^L
+  axiom A : Type^L[narya]^L
+   ￫ ^[[32minfo[I0001]^[[m
+   ￮ ^[[32maxiom f assumed^[[m
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  2
+  ^L[reformat]^L
+  axiom f : A → A^L[narya]^L
+  f ?0
+    : A
+  
+  ^L[goals]^L
+  hole ?0:
+  
+  ----------------------------------------------------------------------
+  A
+  
+  ^L[data]^L
+  unparenthesized
+  2
+  0 8 9
+  ^L[reformat]^L
+  synth f ⁇0¿ʔ^L[narya]^L
+  f ?1
+    : A
+  
+  ^L[goals]^L
+  hole ?1:
+  
+  ----------------------------------------------------------------------
+  A
+  
+  ^L[data]^L
+  unparenthesized
+  2
+  1 7 8
+  ^L[reformat]^L
+  echo f ⁇1¿ʔ^L[narya]^L
+   ￫ ^[[32minfo[I0000]^[[m
+   ￮ ^[[32mconstant g defined, containing 1 hole^[[m
+  
+   ￫ ^[[33mwarning[W3000]^[[m
+   ￮ ^[[33mthere is 1 open hole^[[m
+  
+  ^L[goals]^L
+  hole ?2:
+  
+  x : A
+  ----------------------------------------------------------------------
+  A
+  
+  ^L[data]^L
+  unparenthesized
+  3
+  2 22 23
+  ^L[reformat]^L
+  def g (x : A) : A ≔ ⁇2¿ʔ^L[narya]^L
+   ￫ ^[[32minfo[I0001]^[[m
+   ￮ ^[[32maxiom B assumed^[[m
+  
+   ￫ ^[[33mwarning[W3000]^[[m
+   ￮ ^[[33mthere is 1 open hole^[[m
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  4
+  ^L[reformat]^L
+  axiom B : Type^L[narya]^L
+  f ?3
+    : A
+  
+   ￫ ^[[33mwarning[W3000]^[[m
+   ￮ ^[[33mthere is 1 open hole^[[m
+  
+  ^L[goals]^L
+  hole ?2:
+  
+  x : A
+  ----------------------------------------------------------------------
+  A
+  
+  hole ?3:
+  
+  x : A
+  ----------------------------------------------------------------------
+  A
+  
+  ^L[data]^L
+  unparenthesized
+  4
+  3 13 14
+  ^L[reformat]^L
+  synth in 2 f ⁇3¿ʔ^L[narya]^L
+  y ↦ ?4
+    : A → A
+  
+   ￫ ^[[33mwarning[W3000]^[[m
+   ￮ ^[[33mthere is 1 open hole^[[m
+  
+  ^L[goals]^L
+  hole ?2:
+  
+  x : A
+  ----------------------------------------------------------------------
+  A
+  
+  hole ?4:
+  
+  x : A
+  y : A
+  ----------------------------------------------------------------------
+  A
+  
+  ^L[data]^L
+  unparenthesized
+  4
+  4 18 19
+  ^L[reformat]^L
+  echo in 2 ((y ↦ ⁇4¿ʔ) : A → A)^L[narya]^L
+   ￫ ^[[33mwarning[W3000]^[[m
+   ￮ ^[[33mthere is 1 open hole^[[m
+  
+  ^L[goals]^L
+  hole ?2:
+  
+  x : A
+  ----------------------------------------------------------------------
+  A
+  
+  ^L[data]^L
+  unparenthesized
+  4
+  ^L[reformat]^L
+  ^L[narya]^L
