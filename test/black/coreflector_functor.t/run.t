@@ -360,3 +360,178 @@ So a source that gives a transparency to an overloaded name agrees with one that
        modality transparencies ((♭ : CodType → CodType)=any,(♭ : DomType → DomType)=any vs. (♭ : DomType → DomType)=any)
   
   [1]
+
+A transparency can be given for only one of the modalities with an overloaded name, by qualifying it with its source and target.
+
+  $ narya -v -e "option modal ≔ coreflector functor (transparent (♭ : DomType → DomType) ≔ nonrecursive)" -e "def BD : DomType ≔ data [ t. | f. ]" -e "def gD (x :♭| BD) : BD ≔ match x [ t. ↦ t. | f. ↦ f. ]" -e "def BC : CodType ≔ data [ t. | f. ]" -e "def gC (x :♭| BC) : BC ≔ match x [ t. ↦ t. | f. ↦ f. ]"
+   ￫ info[I0100]
+   ￮ options set: modal ≔ coreflector functor (transparent (♭ : DomType → DomType) ≔ nonrecursive)
+  
+   ￫ info[I0000]
+   ￮ constant BD defined
+  
+   ￫ info[I0000]
+   ￮ constant gD defined
+  
+   ￫ info[I0000]
+   ￮ constant BC defined
+  
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | def gC (x :♭| BC) : BC ≔ match x [ t. ↦ t. | f. ↦ f. ]
+     ^ window modality ♭ has transparency 'singleton', but a datatype with more than one constructor requires at least 'nonrecursive'
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (transparent (♭ : CodType -> CodType) := nonrecursive)" -e "def BC : CodType ≔ data [ t. | f. ]" -e "def gC (x :♭| BC) : BC ≔ match x [ t. ↦ t. | f. ↦ f. ]" -e "def BD : DomType ≔ data [ t. | f. ]" -e "def gD (x :♭| BD) : BD ≔ match x [ t. ↦ t. | f. ↦ f. ]"
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | def gD (x :♭| BD) : BD ≔ match x [ t. ↦ t. | f. ↦ f. ]
+     ^ window modality ♭ has transparency 'singleton', but a datatype with more than one constructor requires at least 'nonrecursive'
+  
+  [1]
+
+Each of them can be given a different one.
+
+  $ narya -v -e "option modal ≔ coreflector functor (transparent (♭ : DomType → DomType) ≔ nonrecursive, transparent (♭ : CodType → CodType) ≔ any)"
+   ￫ info[I0100]
+   ￮ options set: modal ≔ coreflector functor (transparent (♭ : CodType → CodType) ≔ any, transparent (♭ : DomType → DomType) ≔ nonrecursive)
+  
+
+A name that isn't overloaded can also be qualified.  The modes, like the modality, are called by the names that the source gives them.
+
+  $ narya -e "option modal ≔ coreflector functor (modes ≔ D C, transparent (○ : D → C) ≔ nonrecursive)" -e "def B : D ≔ data [ t. | f. ]" -e "def BC : C ≔ data [ t. | f. ]" -e "def g (x :○| B) : BC ≔ match x [ t. ↦ t. | f. ↦ f. ]" -e "echo g"
+  g
+    : (x :○| B) → BC
+  
+
+  $ narya qualified.ny
+
+  $ narya qualified.ny
+
+  $ narya transparent.ny qualified.ny
+   ￫ error[E2321]
+   ￭ $TESTCASE_ROOT/qualified.ny
+   1 | option modal ≔ coreflector functor (transparent (♭ : DomType → DomType) ≔ any)
+     ^ conflicting type theory options between file 'qualified.ny' and the options already in force:
+       modality transparencies ((♭ : DomType → DomType)=any vs. (♭ : CodType → CodType)=any,(♭ : DomType → DomType)=any)
+  
+  [1]
+
+There must be a modality with that name, source, and target.
+
+  $ narya -e "option modal ≔ coreflector functor (transparent (♭ : DomType → CodType) ≔ any)" -e "axiom A : DomType"
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (transparent (♭ : DomType → CodType) ≔ any)
+     ^ invalid type theory options:
+       no generating modality named '♭' from DomType to CodType, so it has no transparency
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (modes ≔ D C, transparent (♭ : DomType → DomType) ≔ any)" -e "axiom A : D"
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (modes ≔ D C, transparent (♭ : DomType → DomType) ≔ any)
+     ^ invalid type theory options:
+       no generating modality named '♭' from DomType to DomType, so it has no transparency
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (transparent (♯ : DomType → DomType) ≔ any)" -e "axiom A : DomType"
+   ￫ error[E2322]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (transparent (♯ : DomType → DomType) ≔ any)
+     ^ invalid type theory options:
+       no generating modality named '♯', so it has no transparency
+  
+  [1]
+
+No modality can be given two transparencies.
+
+  $ narya -e "option modal ≔ coreflector functor (transparent (♭ : DomType → DomType) ≔ any, transparent (♭ : DomType → DomType) ≔ none)"
+   ￫ error[E2320]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (transparent (♭ : DomType → DomType) ≔ any, transparent (♭ : DomType → DomType) ≔ none)
+     ^ invalid 'option modal':
+       duplicate transparency for modality '(♭ : DomType → DomType)'
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (transparent ♭ ≔ any, transparent (♭ : DomType → DomType) ≔ none)"
+   ￫ error[E2320]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (transparent ♭ ≔ any, transparent (♭ : DomType → DomType) ≔ none)
+     ^ invalid 'option modal':
+       duplicate transparency for modality '(♭ : DomType → DomType)'
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (transparent (♭ : DomType → DomType) ≔ none, transparent ♭ ≔ any)"
+   ￫ error[E2320]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (transparent (♭ : DomType → DomType) ≔ none, transparent ♭ ≔ any)
+     ^ invalid 'option modal': duplicate transparency for modality '♭'
+  
+  [1]
+
+Only a "transparent" clause can have a qualified modality, and only one, in place of an unqualified one.
+
+  $ narya -e "option modal ≔ coreflector functor (modalities (♭ : DomType → DomType) ≔ a)"
+   ￫ error[E2320]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (modalities (♭ : DomType → DomType) ≔ a)
+     ^ invalid 'option modal':
+       unknown clause 'modalities (♭ : DomType → DomType)'
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (transparent ♭ (♭ : DomType → DomType) ≔ any)"
+   ￫ error[E2320]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (transparent ♭ (♭ : DomType → DomType) ≔ any)
+     ^ invalid 'option modal':
+       unknown clause 'transparent ♭ (♭ : DomType → DomType)'
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (transparent (♭ : DomType → DomType))"
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (transparent (♭ : DomType → DomType))
+     ^ parse error: invalid syntax
+  
+  [1]
+
+  $ narya -e "option modal ≔ coreflector functor (transparent (♭ : DomType) ≔ any)"
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | option modal ≔ coreflector functor (transparent (♭ : DomType) ≔ any)
+     ^ parse error: invalid syntax
+  
+  [1]
+
+Reformatting preserves comments in a qualified modality.
+
+  $ cat qualcomments.ny > qualcomments2.ny
+
+  $ narya qualcomments2.ny
+
+  $ cat qualcomments2.ny
+  option modal ≔ coreflector functor (transparent {` a `} ( {` b `} ♭ {` c `} : {` d `} DomType {` e `} → {` f `} DomType {` g `} ) {` h `} ≔ {` i `} any {` j `} , transparent ` line 1
+    ( ` line 2
+    ♭ ` line 3
+    : ` line 4
+    CodType ` line 5
+    → ` line 6
+    CodType ` line 7
+    ) ` line 8
+    ≔ singleton)
+  
+  axiom X : DomType
+
+  $ cp qualcomments2.ny qualcomments3.ny
+
+  $ narya qualcomments3.ny
+
+  $ diff qualcomments2.ny qualcomments3.ny

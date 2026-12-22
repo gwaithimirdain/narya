@@ -333,15 +333,30 @@ let conflicting_names (names : Gennames.t) : string list =
         Mode.slot (Gen.tgt g));
     ]
 
-(* The name of a generating modality, among some names, qualified by its source and target modes if those names give the same name to another generating modality. *)
-let qualified_gen_name (names : Gennames.t) (Wrap g : Gen.all_wrapped) : string =
+(* The name of a generating modality, possibly qualified by the names of its source and target modes, to distinguish it from others with the same name.  Unqualified, it denotes all the generating modalities with that name. *)
+type gen_name = { name : string; modes : (string * string) option }
+
+let string_of_gen_name : gen_name -> string = function
+  | { name; modes = None } -> name
+  | { name; modes = Some (src, tgt) } -> Printf.sprintf "(%s : %s → %s)" name src tgt
+
+(* The names of the source and target modes of a generating modality, among some names. *)
+let gen_modes (names : Gennames.t) (Wrap g : Gen.all_wrapped) : string * string =
+  (names.modes.(Mode.slot (Gen.src g)), names.modes.(Mode.slot (Gen.tgt g)))
+
+(* The generating modalities denoted by a possibly-qualified name, among some names. *)
+let gens_of_name (names : Gennames.t) ({ name; modes } : gen_name) : Gen.all_wrapped list =
+  let gens = Gen.with_name names name in
+  match modes with
+  | None -> gens
+  | Some modes -> List.filter (fun g -> gen_modes names g = modes) gens
+
+(* The name of a generating modality, among some names, qualified if those names give the same name to another generating modality. *)
+let qualified_gen_name (names : Gennames.t) (Wrap g as gen : Gen.all_wrapped) : gen_name =
   let name = names.modalities.(Gen.slot g) in
   match Gen.with_name names name with
-  | [ _ ] -> name
-  | _ ->
-      Printf.sprintf "(%s : %s → %s)" name
-        names.modes.(Mode.slot (Gen.src g))
-        names.modes.(Mode.slot (Gen.tgt g))
+  | [ _ ] -> { name; modes = None }
+  | _ -> { name; modes = Some (gen_modes names gen) }
 
 (* The transparency of a composite modality is the minimum of those of its generating factors, taken after normalizing it. *)
 let rec transparency_of_normal : type a m b. (a, m, b) t -> transparency = function

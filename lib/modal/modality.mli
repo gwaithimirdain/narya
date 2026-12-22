@@ -70,7 +70,13 @@ val tangible : ('a, 'm, 'b) t -> bool
 val string_of_transparency : transparency -> string
 val transparency_of_string : string -> transparency option
 val override_transparencies : (Gen.all_wrapped * transparency) list -> unit
-val qualified_gen_name : Gennames.t -> Gen.all_wrapped -> string
+
+(* The name of a generating modality, possibly qualified by the names of its source and target modes, to distinguish it from others with the same name.  Unqualified, it denotes all the generating modalities with that name. *)
+type gen_name = { name : string; modes : (string * string) option }
+
+val string_of_gen_name : gen_name -> string
+val gens_of_name : Gennames.t -> gen_name -> Gen.all_wrapped list
+val qualified_gen_name : Gennames.t -> Gen.all_wrapped -> gen_name
 val conflicting_names : Gennames.t -> string list
 val transparency : ('a, 'm, 'b) t -> transparency
 

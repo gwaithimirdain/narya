@@ -178,12 +178,12 @@ let names_of ?loc (opts : Options.t) =
   | Ok names -> names
   | Error errs -> Reporter.fatal ?loc (Invalid_options errs)
 
-(* The transparencies given by a specification, keyed by the generating modalities, given the names that the specification gives.  A transparency given for a name applies to all the generating modalities with that name. *)
+(* The transparencies given by a specification, keyed by the generating modalities, given the names that the specification gives.  A transparency given for a name applies to all the generating modalities with that name, or if it is qualified by a source and target, to the one with those. *)
 let gen_transparencies (names : Modal.Gennames.t) (opts : Options.t) :
     (Modal.Modality.Gen.all_wrapped * Modal.Modality.transparency) list =
   List.concat_map
     (fun (m, t) ->
-      match Modal.Modality.Gen.with_name names m with
+      match Modal.Modality.gens_of_name names m with
       (* [names_of] has checked that every modality with a transparency exists. *)
       | [] -> fatal (Anomaly "transparency of nonexistent modality")
       | gs -> List.map (fun g -> (g, t)) gs)

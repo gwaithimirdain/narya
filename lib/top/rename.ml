@@ -83,11 +83,15 @@ let check_names (names : Modal.Gennames.t) modes modalities modalcells transpare
             "modal cell name '%s' is a concatenation of modality names, which is ambiguous when modalities are single characters"
             c)
       uniq_cells;
-  (* 8. A transparency can only be given for a modality that the mode theory actually generates. *)
+  (* 8. A transparency can only be given for a modality that the mode theory actually generates, with the source and target that it is qualified by, if any. *)
   List.iter
-    (fun (m, _) ->
-      if not (List.mem m eff_modalities) then
-        err "no generating modality named '%s', so it has no transparency" m)
+    (fun ((m : Modal.Modality.gen_name), _) ->
+      if List.is_empty (Modal.Modality.gens_of_name names m) then
+        match m.modes with
+        | Some (src, tgt) when List.mem m.name eff_modalities ->
+            err "no generating modality named '%s' from %s to %s, so it has no transparency" m.name
+              src tgt
+        | _ -> err "no generating modality named '%s', so it has no transparency" m.name)
     transparencies;
   Bwd.to_list !errors
 

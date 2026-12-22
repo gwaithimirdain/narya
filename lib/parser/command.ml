@@ -189,11 +189,28 @@ module Command = struct
     wsrparen : Whitespace.t list;
   }
 
-  (* One clause of such a list: either a bare list of words, or, like a field of a labeled tuple, a label followed by a ≔ and then words.  Each word is stored with the whitespace that followed it, the label with the whitespace that followed its ≔, and the clause with the whitespace that followed the comma introducing it (empty for the first clause). *)
+  (* One clause of such a list: either a bare list of words, or, like a field of a labeled tuple, a label followed by a ≔ and then words.  Each word is stored with the whitespace that followed it, and the clause with the whitespace that followed the comma introducing it (empty for the first clause). *)
   and option_clause = {
     wscomma : Whitespace.t list;
-    label : ((string located * Whitespace.t list) list * Whitespace.t list) option;
+    label : option_label option;
     words : (string located * Whitespace.t list) list;
+  }
+
+  (* The label of a clause consists of words, which can be followed by a modality qualified by its source and target modes, as in "transparent (♭ : Type → Type)". *)
+  and option_label = {
+    label_words : (string located * Whitespace.t list) list;
+    qualified : option_qualified option;
+    wscoloneq : Whitespace.t list;
+  }
+
+  and option_qualified = {
+    wslparenq : Whitespace.t list;
+    modality : string located * Whitespace.t list;
+    wscolon : Whitespace.t list;
+    src : string located * Whitespace.t list;
+    wsarrow : Whitespace.t list;
+    tgt : string located * Whitespace.t list;
+    wsrparenq : Whitespace.t list;
   }
 end
 
@@ -250,31 +267,47 @@ let interpret_option (o : Options.t) (args : option_setting located) : Options.t
       let discrete = ref None in
       (* Unlike the other clauses, a "transparent" clause names the generating modality it applies to, and there can be one for each of them. *)
       let transparencies = ref [] in
+      let add_transparency (c : option_clause located) (m : Options.Modality.gen_name) xs =
+        (* An unqualified name applies to all the modalities with that name, so it overlaps with any qualified version of itself. *)
+        let overlaps ((n : Options.Modality.gen_name), _) =
+          n.name = m.name && (n.modes = m.modes || n.modes = None || m.modes = None) in
+        if List.exists overlaps !transparencies then
+          invalid c.loc
+            (Printf.sprintf "duplicate transparency for modality '%s'"
+               (Options.Modality.string_of_gen_name m));
+        match xs with
+        | [ x ] -> (
+            match Options.Modality.transparency_of_string x.value with
+            | Some t -> transparencies := (m, t) :: !transparencies
+            | None -> invalid x.loc (Printf.sprintf "unknown transparency '%s'" x.value))
+        | _ ->
+            invalid c.loc
+              "unknown or missing transparency: must be none, singleton, nonrecursive, finitary, or any"
+      in
       List.iter
         (fun (c : option_clause located) ->
           let xs = List.map fst c.value.words in
           match c.value.label with
-          | Some ([ ({ value = "discrete"; _ }, _) ], _) -> discrete := Some (c.loc, xs)
-          | Some ([ ({ value = "modes"; _ }, _) ], _) -> modes := xs
-          | Some ([ ({ value = "modalities"; _ }, _) ], _) -> modalities := xs
-          | Some ([ ({ value = "modalcells"; _ }, _) ], _) -> modalcells := xs
-          | Some ([ ({ value = "transparent"; _ }, _); (m, _) ], _) -> (
-              if List.mem_assoc m.value !transparencies then
-                invalid c.loc (Printf.sprintf "duplicate transparency for modality '%s'" m.value);
-              match xs with
-              | [ x ] -> (
-                  match Options.Modality.transparency_of_string x.value with
-                  | Some t -> transparencies := (m.value, t) :: !transparencies
-                  | None -> invalid x.loc (Printf.sprintf "unknown transparency '%s'" x.value))
-              | _ ->
+          | None -> invalid c.loc "expected a labeled clause, as in '(modes ≔ Type Disc)'"
+          | Some { label_words; qualified; _ } -> (
+              let qualified =
+                Option.map
+                  (fun { modality = m, _; src = src, _; tgt = tgt, _; _ } :
+                       Options.Modality.gen_name ->
+                    { name = m.value; modes = Some (src.value, tgt.value) })
+                  qualified in
+              match (List.map (fun (w, _) -> w.value) label_words, qualified) with
+              | [ "discrete" ], None -> discrete := Some (c.loc, xs)
+              | [ "modes" ], None -> modes := xs
+              | [ "modalities" ], None -> modalities := xs
+              | [ "modalcells" ], None -> modalcells := xs
+              | [ "transparent"; name ], None -> add_transparency c { name; modes = None } xs
+              | [ "transparent" ], Some m -> add_transparency c m xs
+              | words, qualified ->
+                  let qualified =
+                    Option.to_list (Option.map Options.Modality.string_of_gen_name qualified) in
                   invalid c.loc
-                    "unknown or missing transparency: must be none, singleton, nonrecursive, finitary, or any"
-              )
-          | Some (l, _) ->
-              invalid c.loc
-                (Printf.sprintf "unknown clause '%s'"
-                   (String.concat " " (List.map (fun x -> (fst x).value) l)))
-          | None -> invalid c.loc "expected a labeled clause, as in '(modes ≔ Type Disc)'")
+                    (Printf.sprintf "unknown clause '%s'" (String.concat " " (words @ qualified)))))
         (match fields with
         | Some f -> f.clauses
         | None -> []);
@@ -1009,18 +1042,27 @@ module Parse = struct
     let* ws = zero_or_more option_word in
     return (w :: ws)
 
-  (* One clause of a parenthesized list: either a bare list of words, as in "(rel, Br)", or a label and a ≔ followed by words, as in "(modes ≔ Type Disc)".  We parse the words first and only then look for a ≔, so that the two cases don't have to be told apart in advance. *)
+  (* One clause of a parenthesized list: either a bare list of words, as in "(rel, Br)", or a label and a ≔ followed by words, as in "(modes ≔ Type Disc)".  We parse the words first and only then look for a ≔, so that the two cases don't have to be told apart in advance.  The words of a label can be followed by a qualified modality, as in "(transparent (♭ : Type → Type) ≔ any)". *)
+  let option_qualified =
+    let* wslparenq = token LParen in
+    let* modality = option_word in
+    let* wscolon = token Colon in
+    let* src = option_word in
+    let* wsarrow = token Arrow in
+    let* tgt = option_word in
+    let* wsrparenq = token RParen in
+    return { Command.wslparenq; modality; wscolon; src; wsarrow; tgt; wsrparenq }
+
   let option_clause wscomma =
-    let* words = option_words in
-    let* labeled =
-      optional
-        (let* wscoloneq = token Coloneq in
-         let* rest = option_words in
-         return (wscoloneq, rest)) in
-    match labeled with
-    | None -> return { Command.wscomma; label = None; words }
-    | Some (wscoloneq, rest) ->
-        return { Command.wscomma; label = Some (words, wscoloneq); words = rest }
+    let* label_words = option_words in
+    let labeled qualified =
+      let* wscoloneq = token Coloneq in
+      let* words = option_words in
+      return { Command.wscomma; label = Some { label_words; qualified; wscoloneq }; words } in
+    (let* qualified = option_qualified in
+     labeled (Some qualified))
+    </> labeled None
+    </> return { Command.wscomma; label = None; words = label_words }
 
   (* A parenthesized comma-separated list of clauses, such as "(rel, Br)" or "(modes ≔ Type Disc, modalities ≔ tri box)". *)
   let option_parens =
@@ -2222,8 +2264,22 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
                  let label =
                    match c.value.label with
                    | None -> []
-                   | Some (words, wscoloneq) ->
-                       List.map (fun (w, ws) -> (utf8string w.value, ws)) words
+                   | Some { label_words; qualified; wscoloneq } ->
+                       let pp_word (w, ws) = (utf8string w.value, ws) in
+                       let pp_qualified (q : option_qualified) =
+                         let modality, wsmodality = q.modality in
+                         let tgt, wstgt = q.tgt in
+                         [
+                           ( Token.pp LParen ^^ pp_ws `None q.wslparenq ^^ utf8string modality.value,
+                             wsmodality );
+                           (Token.pp Colon, q.wscolon);
+                           pp_word q.src;
+                           (Token.pp Arrow, q.wsarrow);
+                           ( utf8string tgt.value ^^ pp_ws `None wstgt ^^ Token.pp RParen,
+                             q.wsrparenq );
+                         ] in
+                       List.map pp_word label_words
+                       @ Option.fold ~none:[] ~some:pp_qualified qualified
                        @ [ (Token.pp Coloneq, wscoloneq) ] in
                  let m = List.length c.value.words in
                  let words =

@@ -851,7 +851,9 @@ module Code = struct
       @ names "modalities" opts.modalities
       @ names "modalcells" opts.modalcells
       @ List.map
-          (fun (m, t) -> Printf.sprintf "transparent %s ≔ %s" m (Modality.string_of_transparency t))
+          (fun (m, t) ->
+            Printf.sprintf "transparent %s ≔ %s" (Modality.string_of_gen_name m)
+              (Modality.string_of_transparency t))
           opts.transparencies in
     String.concat ", "
       (parametric

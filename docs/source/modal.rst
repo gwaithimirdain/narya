@@ -304,7 +304,15 @@ makes the modality ``○`` in the ``functor`` mode theory preserve non-recursive
 
    option modal ≔ adjunction (transparent △ ≔ any, transparent □ ≔ nonrecursive)
 
-If you also rename the modalities, the ``transparent`` clauses must use the new names.  If several generating modalities have the same name, a ``transparent`` clause for that name applies to all of them; to give them different transparencies, rename them to have different names.  It is up to you to ensure that the transparencies you choose are justified by the semantics you have in mind.
+If you also rename the modalities, the ``transparent`` clauses must use the new names.  If several generating modalities have the same name, a ``transparent`` clause for that name applies to all of them.  To specify the transparency of only one of them, qualify it by its source and target modes, as in
+
+.. code-block:: none
+
+   option modal ≔ coreflector functor (transparent (♭ : DomType → DomType) ≔ nonrecursive)
+
+If you also rename the modes, the qualified name must use their new names.  No modality can be given more than one transparency, so a name can't have both a qualified and an unqualified clause.
+
+It is up to you to ensure that the transparencies you choose are justified by the semantics you have in mind.
 
 The transparency of a composite modality is the smallest transparency of its factors, after first simplifying it according to the isomorphisms in the mode theory.  For instance, in ``spatial`` we have ``♭♯ ≅ ♭``, so ``♭♯`` has the same transparency as ``♭``.  The identity modality can always be a window for any match.
 
