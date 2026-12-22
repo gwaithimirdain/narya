@@ -142,7 +142,7 @@ The heterogeneous Jdentity type also figures in some inconsistencies, such as Ag
    ￫ info[I0000]
    ￮ constant ∅ defined
   
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def notpdf (u : D false.) (e : Hd (D false.) u (D true.) x.) : ∅ ≔ match e [ ]
      ^ missing match clause for constructor rfl

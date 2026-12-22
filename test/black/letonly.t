@@ -152,7 +152,7 @@ The body must synthesize, and its type, with the bound terms substituted, must m
 The variables in the body are free, so we can't match on one belonging to a variable type.
 
   $ narya letonly.ny -e 'def h7 (A : Type) (a : A) : A ≔ let only B : Type ≔ A and b : B ≔ a in (match b [ ] : B)'
-   ￫ error[E1200]
+   ￫ error[E1105]
    ￭ command-line exec string
    1 | def h7 (A : Type) (a : A) : A ≔ let only B : Type ≔ A and b : B ≔ a in (match b [ ] : B)
      ^ can't match on variable belonging to non-datatype B
@@ -317,7 +317,7 @@ If the type of a variable synthesizes a higher-dimensional universe, the variabl
   
 
   $ narya higher.ny -e 'synth let only x : Id B ≔ b0 in x'
-   ￫ error[E0709]
+   ￫ error[E0511]
    ￭ command-line exec string
    1 | synth let only x : Id B ≔ b0 in x
      ^ invalid higher-dimensional let-only: bound term has a type of dimension 0, which isn't an instantiation of a type of dimension e
@@ -391,7 +391,7 @@ It agrees with the degeneration of an ordinary let-only.
   
 
   $ narya higher.ny -e 'synth let⁽ᵉ⁾ only C : Type ≔ B in C'
-   ￫ error[E0709]
+   ￫ error[E0511]
    ￭ command-line exec string
    1 | synth let⁽ᵉ⁾ only C : Type ≔ B in C
      ^ invalid higher-dimensional let-only: bound term has a type of dimension 0, which isn't an instantiation of a type of dimension e
@@ -399,7 +399,7 @@ It agrees with the degeneration of an ordinary let-only.
   [1]
 
   $ narya higher.ny -e 'synth let⁽ᵉᵉ⁾ only c : B ≔ b2 in c'
-   ￫ error[E0709]
+   ￫ error[E0511]
    ￭ command-line exec string
    1 | synth let⁽ᵉᵉ⁾ only c : B ≔ b2 in c
      ^ invalid higher-dimensional let-only: bound term has a type of dimension e, which isn't an instantiation of a type of dimension ee
@@ -716,7 +716,7 @@ The ambient context must have a matching lock, and the bound terms to its left c
   [1]
 
   $ narya locks.ny -e 'def k : ♭ (Type → Type) ≔ ♭. (z ↦ let only w : Type ≔ z and lock ♭ in w)'
-   ￫ error[E0313]
+   ￫ error[E0304]
    ￭ command-line exec string
    1 | def k : ♭ (Type → Type) ≔ ♭. (z ↦ let only w : Type ≔ z and lock ♭ in w)
      ^ variable hidden by lock

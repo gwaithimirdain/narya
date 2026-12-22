@@ -255,7 +255,7 @@ But a higher-dimensional match can follow a variable pattern in a multiple match
   
 
   $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def bool.and (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | true. , false. ↦ false. | _ , false. ↦ false. ]'
-   ￫ error[E1307]
+   ￫ error[E1115]
    ￭ command-line exec string
    1 | def bool.and (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | true. , false. ↦ false. | _ , false. ↦ false. ]
      ^ overlapping patterns in match
@@ -263,7 +263,7 @@ But a higher-dimensional match can follow a variable pattern in a multiple match
   [1]
 
   $ narya -e 'axiom A : Type axiom B : Type def AB : Type ≔ data [ left. (_:A) | right. (_:B) ]' -e 'def foo (x y : AB) : AB ≔ match x,y [ left. a, right. b ↦ left. a | left. a, left. b ↦ left. b | left. a, right. b ↦ left. a | right. b, _ ↦ right. b ]'
-   ￫ error[E1302]
+   ￫ error[E1109]
    ￭ command-line exec string
    1 | def foo (x y : AB) : AB ≔ match x,y [ left. a, right. b ↦ left. a | left. a, left. b ↦ left. b | left. a, right. b ↦ left. a | right. b, _ ↦ right. b ]
      ^ constructor right appears twice in match
@@ -271,7 +271,7 @@ But a higher-dimensional match can follow a variable pattern in a multiple match
   [1]
 
   $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def test (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | false. ↦ false. ]'
-   ￫ error[E1305]
+   ￫ error[E1113]
    ￭ command-line exec string
    1 | def test (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | false. ↦ false. ]
      ^ wrong number of patterns for match
@@ -287,7 +287,7 @@ But a higher-dimensional match can follow a variable pattern in a multiple match
   [1]
 
   $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def neg (x : bool) : bool ≔ match x [ true. ↦ false. | false. ↦ . ]'
-   ￫ error[E1309]
+   ￫ error[E1117]
    ￭ command-line exec string
    1 | def neg (x : bool) : bool ≔ match x [ true. ↦ false. | false. ↦ . ]
      ^ invalid refutation: no discriminee has an empty type
@@ -310,12 +310,12 @@ But a higher-dimensional match can follow a variable pattern in a multiple match
    ￫ info[I0000]
    ￮ constant unit defined
   
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def foo3 (x : bool) (y : unit) : ⊥ ≔ match x, y [ ]
      ^ missing match clause for constructor true
   
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def foo3 (x : bool) (y : unit) : ⊥ ≔ match x, y [ ]
      ^ missing match clause for constructor false
@@ -325,12 +325,12 @@ But a higher-dimensional match can follow a variable pattern in a multiple match
 A refutation only matches against a discriminee whose type is literally an empty datatype; it doesn't perform additional matches to expose a term of empty type.  But discriminees that aren't of empty type, or even of a datatype at all, are skipped over.
 
   $ narya -e 'def ⊥ : Type ≔ data [ ]' -e 'def ⊔ (A B : Type) : Type ≔ data [ inl. (_ : A) | inr. (_ : B) ]' -e 'def abort2 (A : Type) (u : ⊔ ⊥ ⊥) : A ≔ match u [ ]'
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def abort2 (A : Type) (u : ⊔ ⊥ ⊥) : A ≔ match u [ ]
      ^ missing match clause for constructor inl
   
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def abort2 (A : Type) (u : ⊔ ⊥ ⊥) : A ≔ match u [ ]
      ^ missing match clause for constructor inr
@@ -346,7 +346,7 @@ A refutation only matches against a discriminee whose type is literally an empty
   
 
   $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def foo (x : bool) : bool ≔ match x [ true. ↦ false. | false. y ↦ true. ]'
-   ￫ error[E1303]
+   ￫ error[E1110]
    ￭ command-line exec string
    1 | def foo (x : bool) : bool ≔ match x [ true. ↦ false. | false. y ↦ true. ]
      ^ too many arguments to constructor false in match pattern (1 extra)
@@ -355,14 +355,14 @@ A refutation only matches against a discriminee whose type is literally an empty
 
 
   $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def foo (x : bool) : bool ≔ match x [ true. ↦ false. | true. y ↦ true. ]'
-   ￫ error[E1306]
+   ￫ error[E1114]
    ￭ command-line exec string
    1 | def foo (x : bool) : bool ≔ match x [ true. ↦ false. | true. y ↦ true. ]
      ^ inconsistent patterns in match
   
   [1]
   $ narya -e 'def prod (A B : Type) : Type ≔ data [ pair. (_:A) (_:B) ]' -e 'def proj1 (A B C : Type) (u : prod (prod A B) C) : C ≔ match u [ pair. (pair. x x) x ↦ x ]'
-   ￫ error[E1304]
+   ￫ error[E1112]
    ￭ command-line exec string
    1 | def proj1 (A B C : Type) (u : prod (prod A B) C) : C ≔ match u [ pair. (pair. x x) x ↦ x ]
      ^ variable name 'x' used more than once in match patterns
@@ -370,7 +370,7 @@ A refutation only matches against a discriminee whose type is literally an empty
   [1]
 
   $ narya -e 'def prod (A B : Type) : Type ≔ data [ pair. (_:A) (_:B) ]' -e 'def proj1 (A B : Type) (u : prod A B) : A ≔ match u return _ ↦ A [ pair. x x ↦ x ]'
-   ￫ error[E1304]
+   ￫ error[E1112]
    ￭ command-line exec string
    1 | def proj1 (A B : Type) (u : prod A B) : A ≔ match u return _ ↦ A [ pair. x x ↦ x ]
      ^ variable name 'x' used more than once in match patterns
@@ -378,12 +378,12 @@ A refutation only matches against a discriminee whose type is literally an empty
   [1]
 
   $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def foo : bool → bool → bool ≔ [ ]'
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def foo : bool → bool → bool ≔ [ ]
      ^ missing match clause for constructor true
   
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def foo : bool → bool → bool ≔ [ ]
      ^ missing match clause for constructor false
@@ -391,7 +391,7 @@ A refutation only matches against a discriminee whose type is literally an empty
   [1]
 
   $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def foo : Type → bool → bool ≔ [ ]'
-   ￫ error[E1200]
+   ￫ error[E1105]
    ￭ command-line exec string
    1 | def foo : Type → bool → bool ≔ [ ]
      ^ can't match on variable belonging to non-datatype Type
@@ -627,7 +627,7 @@ They must be exactly one for each face of the pattern variable's cube.
   $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc.
   >   {m0}
   >   m2 ↦ m0 ]'
-   ￫ error[E1310]
+   ￫ error[E1111]
    ￭ command-line exec string
    3 |   m2 ↦ m0 ]
      ^ not enough boundary arguments for higher-dimensional pattern variable (need 1 more)
@@ -639,7 +639,7 @@ They must be exactly one for each face of the pattern variable's cube.
   >   {m1}
   >   {m2}
   >   m3 ↦ m0 ]'
-   ￫ error[E1310]
+   ￫ error[E1111]
    ￭ command-line exec string
    4 |   {m2}
      ^ too many boundary arguments for higher-dimensional pattern variable (1 extra)
@@ -651,7 +651,7 @@ In particular, a zero-dimensional match has no boundary variables to name.
   $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (n : ℕ) : ℕ ≔ match n [ zero. ↦ 0 | suc.
   >   {m0}
   >   m ↦ m0 ]'
-   ￫ error[E1310]
+   ￫ error[E1111]
    ￭ command-line exec string
    2 |   {m0}
      ^ too many boundary arguments for higher-dimensional pattern variable (1 extra)
@@ -678,7 +678,7 @@ An argument of a constructor that is modally filtered down to dimension zero has
 Boundary patterns are patterns, so they have the same restrictions on variable names as other patterns.
 
   $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m} {m} _ ↦ 0 ]'
-   ￫ error[E1304]
+   ￫ error[E1112]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m} {m} _ ↦ 0 ]
      ^ variable name 'm' used more than once in match patterns
@@ -706,7 +706,7 @@ A branch that leaves any of its pattern variables as a cube still requires the c
 And all the branches for a single constructor must name the same number of variables, since they all extend the context in the same way.
 
   $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m0} {m1} (zero.) ↦ m0 | suc. n ⤇ n.0 ]'
-   ￫ error[E1306]
+   ￫ error[E1114]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {m0} {m1} (zero.) ↦ m0 | suc. n ⤇ n.0 ]
      ^ inconsistent patterns in match
@@ -714,7 +714,7 @@ And all the branches for a single constructor must name the same number of varia
   [1]
 
   $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {zero.} {_} _ ↦ 1 | suc. {suc. k} _ ↦ k ]'
-   ￫ error[E1306]
+   ￫ error[E1114]
    ￭ command-line exec string
    1 | def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ] def bad (y0 y1 : ℕ) (y2 : Id ℕ y0 y1) : ℕ ≔ match y2 [ zero. ↦ 0 | suc. {zero.} {_} _ ↦ 1 | suc. {suc. k} _ ↦ k ]
      ^ inconsistent patterns in match

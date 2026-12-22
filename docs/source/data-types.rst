@@ -508,7 +508,7 @@ Rewriting this naïvely as as nested match would produce one with *zero* branche
 
    def abort2 (u : ⊥ ⊔ ⊥) : A ≔ match u [ ]
    
-     ￫ error[E1300]
+     ￫ error[E1107]
      1 | def abort2 (u : ⊥ ⊔ ⊥) : A ≔ match u [ ]
       ^ missing match clause for constructor inl
 

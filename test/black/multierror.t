@@ -1025,12 +1025,12 @@ But if the ascribed type fails only because it depends on something that already
 A failed empty pattern-matching lambda in one branch of a match doesn't prevent other branches from being checked.
 
   $ narya -e 'def Bool : Type ≔ data [ true. | false. ]' -e 'def f (b : Bool) : Bool → Bool ≔ match b [ true. ↦ [ ] | false. ↦ x ↦ Type ]'
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def f (b : Bool) : Bool → Bool ≔ match b [ true. ↦ [ ] | false. ↦ x ↦ Type ]
      ^ missing match clause for constructor true
   
-   ￫ error[E1300]
+   ￫ error[E1107]
    ￭ command-line exec string
    1 | def f (b : Bool) : Bool → Bool ≔ match b [ true. ↦ [ ] | false. ↦ x ↦ Type ]
      ^ missing match clause for constructor false
@@ -3321,12 +3321,12 @@ A match branch for a nonexistent constructor, or with the wrong number of patter
   > EOF
 
   $ narya badbranch.ny
-   ￫ error[E1303]
+   ￫ error[E1110]
    ￭ $TESTCASE_ROOT/badbranch.ny
    6 | | suc. k l ↦ k
      ^ too many arguments to constructor suc in match pattern (1 extra)
   
-   ￫ error[E1301]
+   ￫ error[E1108]
    ￭ $TESTCASE_ROOT/badbranch.ny
    7 | | sucs. k ↦ a ]
      ^ datatype ℕ being matched against has no constructor sucs
@@ -3343,7 +3343,7 @@ A match branch for a nonexistent constructor, or with the wrong number of patter
        does not equal
          ℕ
   
-   ￫ error[E1301]
+   ￫ error[E1108]
    ￭ $TESTCASE_ROOT/badbranch.ny
    9 | | sux. k ↦ (zero. : ℕ)
      ^ datatype ℕ being matched against has no constructor sux

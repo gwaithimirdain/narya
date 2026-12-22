@@ -56,7 +56,7 @@ A file with no "option" command inherits the options from command-line flags, wi
 deprecation warning, so the compiled file, which records other options, is recompiled.
 
   $ narya -dtt -v two.ny
-   ￫ warning[E0110]
+   ￫ warning[E0101]
    ￮ deprecated: type theory command line flags (-dtt); use 'option' commands
   
    ￫ warning[E2326]

@@ -56,7 +56,7 @@ if any are given they specify a *complete* set of options, those they don't ment
 their default values.  So they may agree with a file...
 
   $ narya -parametric -direction p,rel,Br param.ny
-   ￫ warning[E0110]
+   ￫ warning[E0101]
    ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
   
   Br A
@@ -64,7 +64,7 @@ their default values.  So they may agree with a file...
   
 
   $ narya -parametric -arity 1 -direction d unary.ny
-   ￫ warning[E0110]
+   ￫ warning[E0101]
    ￮ deprecated: type theory command line flags (-parametric -arity -direction); use 'option' commands
   
   A⁽ᵈ⁾
@@ -75,7 +75,7 @@ their default values.  So they may agree with a file...
 "option" command inherits the options from the flags, with a deprecation warning.
 
   $ narya -parametric -direction p,rel,Br hott.ny
-   ￫ warning[E0110]
+   ￫ warning[E0101]
    ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
   
    ￫ warning[E2326]
@@ -87,7 +87,7 @@ their default values.  So they may agree with a file...
   
 
   $ narya -parametric -direction p param.ny
-   ￫ warning[E0110]
+   ￫ warning[E0101]
    ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
   
    ￫ error[E2321]
@@ -99,7 +99,7 @@ their default values.  So they may agree with a file...
   [1]
 
   $ narya -parametric -direction d unary.ny
-   ￫ warning[E0110]
+   ￫ warning[E0101]
    ￮ deprecated: type theory command line flags (-parametric -direction); use 'option' commands
   
    ￫ error[E2321]
@@ -114,7 +114,7 @@ Flags describing a direction other than that of higher observational type theory
 -parametric, which adds that direction, and -parametric requires -direction to name it.
 
   $ narya -direction p,rel,Br -e 'axiom A : Type'
-   ￫ warning[E0110]
+   ￫ warning[E0101]
    ￮ deprecated: type theory command line flags (-direction); use 'option' commands
   
    ￫ error[E2328]
@@ -123,7 +123,7 @@ Flags describing a direction other than that of higher observational type theory
   [1]
 
   $ narya -parametric -e 'axiom A : Type'
-   ￫ warning[E0110]
+   ￫ warning[E0101]
    ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
    ￫ error[E2328]
@@ -132,7 +132,7 @@ Flags describing a direction other than that of higher observational type theory
   [1]
 
   $ narya -arity 2 -internal -direction e,refl,Id,ap -e 'axiom A : Type'
-   ￫ warning[E0110]
+   ￫ warning[E0101]
    ￮ deprecated: type theory command line flags (-arity -internal -direction); use 'option' commands
   
 
@@ -506,7 +506,7 @@ with no source file at all can also set the type theory by putting an "option" c
 the head of a string -- which is what the deprecated flags should be replaced by.
 
   $ narya -parametric -e 'axiom A : Type echo Id A'
-   ￫ warning[E0110]
+   ￫ warning[E0101]
    ￮ deprecated: type theory command line flags (-parametric); use 'option' commands
   
    ￫ error[E2328]
