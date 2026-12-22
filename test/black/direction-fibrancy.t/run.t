@@ -1,4 +1,4 @@
-Fibrancy in added directions of parametricity.  The bootstrap of a theory with added directions gives their instantiated types fibrancy along e (an 'id' field for each direction), so that transport and lifting along e compute in them.  For common theories it is precompiled, as for one added internal direction of arity at most 2 with its usual letter (w for arity 0, p for arities 1 and 2).  (The 'id' fields are named after the letter of the direction, so with another letter, such as q below, it is generated at startup.)
+Fibrancy in added directions of parametricity.  The bootstrap of a theory with added directions gives their instantiated types fibrancy along e (an 'id' field for each direction), so that transport and lifting along e compute in them.  For common theories it is precompiled, as for one added internal direction of arity at most 2 (with any letter):
 
   $ narya nullary.ny
   A⁽ʷᵉ⁾ . .trr (b .fst)
@@ -74,7 +74,7 @@ Fibrancy in added directions of parametricity.  The bootstrap of a theory with a
          .trr (s .unglue))
   
 
-The same for a direction q, whose bootstrap is generated at startup:
+The precompiled bootstrap applies to a direction with any letter:
 
   $ narya glue-q.ny
   B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) .trr (s .unglue)
@@ -151,6 +151,20 @@ For other theories the bootstrap is generated and checked at startup: an arity g
     .trr (h .fst)
     : A⁽ᵉ𐞥⁾ (qrel v' .fst) (qrel v' .fst) (refl v' .fst) (refl v' .fst)
         (refl v' .fst)
+  
+
+  $ narya glue-ternary.ny
+  B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) (er1 .unglue)
+    .trr (s .unglue)
+    : B⁽ᵉ𐞥⁾ (qrel f (qrel a')) (qrel b) (r' .unglue) (r1' .unglue)
+        (r1' .unglue)
+  
+  B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) (er1 .unglue)
+    .liftr (s .unglue)
+    : B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) (er1 .unglue)
+        (s .unglue)
+        (B⁽ᵉ𐞥ᵉ⁾ (f⁽𐞥ᵉ⁾ ea⁽𐞥¹⁾) b⁽𐞥ᵉ⁾ (er .unglue) (er1 .unglue) (er1 .unglue)
+         .trr (s .unglue))
   
 
   $ narya several.ny

@@ -14,25 +14,25 @@ let modal =
     (3, ([ "DomType"; "CodType"; "Disc" ], [%blob "hott-3modes.nyb"]));
   ]
 
-(* The bootstraps for higher observational type theory with one added internal direction of parametricity, with the usual letter w for arity 0 and p for arities 1 and 2.  Like those without added directions, they mention no modalities, so they depend only on the number of modes, and which of them are discrete for the direction, whose copies of the bootstrap omit its parts (see Bootstrap.sources).  So they are indexed by the letter and arity of the direction and the discreteness of each mode, with the names of the modes that each was checked with.  We include those for one mode, and for two modes of which none or the first is discrete, as in the discrete versions of the two-mode theories. *)
+(* The bootstraps for higher observational type theory with one added internal direction of parametricity, of arity at most 2.  Like those without added directions, they mention no modalities, so they depend only on the number of modes, and which of them are discrete for the direction, whose copies of the bootstrap omit its parts (see Bootstrap.sources).  So they are indexed by the arity of the direction and the discreteness of each mode, with the names of the modes that each was checked with.  We include those for one mode, and for two modes of which none or the first is discrete, as in the discrete versions of the two-mode theories. *)
 let internal =
   let one = [ "Type" ] and two = [ "Disc"; "Type" ] in
   [
-    (('w', 0, [ false ]), (one, [%blob "hott-w0.nyb"]));
-    (('p', 1, [ false ]), (one, [%blob "hott-p1.nyb"]));
-    (('p', 2, [ false ]), (one, [%blob "hott-p2.nyb"]));
-    (('w', 0, [ false; false ]), (two, [%blob "hott-w0-2modes.nyb"]));
-    (('p', 1, [ false; false ]), (two, [%blob "hott-p1-2modes.nyb"]));
-    (('p', 2, [ false; false ]), (two, [%blob "hott-p2-2modes.nyb"]));
-    (('w', 0, [ true; false ]), (two, [%blob "hott-w0-2modes-discrete.nyb"]));
-    (('p', 1, [ true; false ]), (two, [%blob "hott-p1-2modes-discrete.nyb"]));
-    (('p', 2, [ true; false ]), (two, [%blob "hott-p2-2modes-discrete.nyb"]));
+    ((0, [ false ]), (one, [%blob "hott-p0.nyb"]));
+    ((1, [ false ]), (one, [%blob "hott-p1.nyb"]));
+    ((2, [ false ]), (one, [%blob "hott-p2.nyb"]));
+    ((0, [ false; false ]), (two, [%blob "hott-p0-2modes.nyb"]));
+    ((1, [ false; false ]), (two, [%blob "hott-p1-2modes.nyb"]));
+    ((2, [ false; false ]), (two, [%blob "hott-p2-2modes.nyb"]));
+    ((0, [ true; false ]), (two, [%blob "hott-p0-2modes-discrete.nyb"]));
+    ((1, [ true; false ]), (two, [%blob "hott-p1-2modes-discrete.nyb"]));
+    ((2, [ true; false ]), (two, [%blob "hott-p2-2modes-discrete.nyb"]));
   ]
 
-(* The bootstraps for higher observational type theory with one added external direction of parametricity, discrete for it, indexed by its letter and arity, with the mode theories they apply to and the names of the modes they were checked with.  Unlike an internal one, an external direction needs a mode theory with a parametric locker, whose generating modalities and 2-cells appear in the bootstrap.  These are referred to by their position, and the two-mode theories with a parametric locker all generate those of the locker first and in the same order, so that they get the same bootstrap.  We include only the one for display type theory (the "dtt" setting). *)
+(* The bootstraps for higher observational type theory with one added external direction of parametricity, discrete for it, indexed by its arity, with the mode theories they apply to and the names of the modes they were checked with.  Unlike an internal one, an external direction needs a mode theory with a parametric locker, whose generating modalities and 2-cells appear in the bootstrap.  These are referred to by their position, and the two-mode theories with a parametric locker all generate those of the locker first and in the same order, so that they get the same bootstrap.  We include only the one for display type theory (the "dtt" setting). *)
 let external_ =
   [
-    ( ('d', 1),
+    ( 1,
       ( [
           [ "discrete"; "adjunction" ];
           [ "discrete"; "gwpt" ];
@@ -42,20 +42,20 @@ let external_ =
         ([ "Disc"; "Type" ], [%blob "hott-dtt.nyb"]) ) );
   ]
 
-(* The precompiled bootstrap for a type theory, if there is one, with the names of the modes it was checked with, if they may differ from the default names of those of the type theory.  A mode theory with several modes has a bootstrap for each of them (see Bootstrap.modes), so apart from the one for display type theory, we use one only for a mode theory with as many modes as it was checked in, and with an internal direction, also with the same ones discrete for it.  Since the 'id' field of the fibrancy of a direction is named after its letter, as in idp.p, a precompiled bootstrap applies only to a direction with the letter it was checked with. *)
+(* The precompiled bootstrap for a type theory, if there is one, with the names of the modes it was checked with, if they may differ from the default names of those of the type theory.  A mode theory with several modes has a bootstrap for each of them (see Bootstrap.modes), so apart from the one for display type theory, we use one only for a mode theory with as many modes as it was checked in, and with an internal direction, also with the same ones discrete for it.  The letter of the direction doesn't matter: the precompiled bootstraps were checked with the letter p, but their terms refer to directions by position, and the letter appears only in the names of the 'id' field of the fibrancy of the direction and of some lemmas, which are hidden from the user. *)
 let precompiled (options : Options.t) : (string * string list option) option =
   let nmodes = Dynarray.length Modal.Gennames.Defaults.modes in
   match options with
   | { directions = []; _ } ->
       Option.map (fun (names, blob) -> (blob, Some names)) (List.assoc_opt nmodes modal)
-  | { directions = [ { arity; internal = true; letter; _ } ]; _ } ->
+  | { directions = [ { arity; internal = true; _ } ]; _ } ->
       let discrete = List.map snd (Bootstrap.modes ()) in
       Option.map
         (fun (names, blob) -> (blob, Some names))
-        (List.assoc_opt (letter, arity, discrete) internal)
+        (List.assoc_opt (arity, discrete) internal)
   | { directions = [ { arity; internal = false; letter; _ } ]; theory; discrete; _ }
     when List.mem letter discrete -> (
-      match List.assoc_opt (letter, arity) external_ with
+      match List.assoc_opt arity external_ with
       | Some (theories, (names, blob)) when List.mem theory theories -> Some (blob, Some names)
       | _ -> None)
   | _ -> None

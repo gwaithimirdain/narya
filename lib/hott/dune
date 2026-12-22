@@ -45,32 +45,28 @@
 
 (rule
  (deps bootstrap_main.exe)
- (targets hott-w0-2modes.nyb)
+ (targets hott-p0-2modes.nyb)
  (action
   (run
    ./bootstrap_main.exe
    -arity
    0
-   -letter
-   w
    -theory
    "tconn"
-   hott-w0-2modes.nyb)))
+   hott-p0-2modes.nyb)))
 
 (rule
  (deps bootstrap_main.exe)
- (targets hott-w0-2modes-discrete.nyb)
+ (targets hott-p0-2modes-discrete.nyb)
  (action
   (run
    ./bootstrap_main.exe
    -arity
    0
-   -letter
-   w
    -discrete
    -theory
    "discrete adjunction"
-   hott-w0-2modes-discrete.nyb)))
+   hott-p0-2modes-discrete.nyb)))
 
 (rule
  (deps bootstrap_main.exe)
@@ -80,8 +76,6 @@
    ./bootstrap_main.exe
    -arity
    1
-   -letter
-   p
    -theory
    "tconn"
    hott-p1-2modes.nyb)))
@@ -94,8 +88,6 @@
    ./bootstrap_main.exe
    -arity
    1
-   -letter
-   p
    -discrete
    -theory
    "discrete adjunction"
@@ -109,8 +101,6 @@
    ./bootstrap_main.exe
    -arity
    2
-   -letter
-   p
    -theory
    "tconn"
    hott-p2-2modes.nyb)))
@@ -123,8 +113,6 @@
    ./bootstrap_main.exe
    -arity
    2
-   -letter
-   p
    -discrete
    -theory
    "discrete adjunction"
@@ -132,9 +120,9 @@
 
 (rule
  (deps bootstrap_main.exe)
- (targets hott-w0.nyb)
+ (targets hott-p0.nyb)
  (action
-  (run ./bootstrap_main.exe -arity 0 -letter w hott-w0.nyb)))
+  (run ./bootstrap_main.exe -arity 0 hott-p0.nyb)))
 
 (rule
  (deps bootstrap_main.exe)
@@ -154,8 +142,6 @@
  (action
   (run
    ./bootstrap_main.exe
-   -letter
-   d
    -arity
    1
    -external
@@ -173,14 +159,14 @@
   (pps ppx_blob))
  (preprocessor_deps
   (file hott.nyb)
-  (file hott-w0.nyb)
+  (file hott-p0.nyb)
   (file hott-p1.nyb)
   (file hott-p2.nyb)
   (file hott-dtt.nyb)
   (file hott-2modes.nyb)
   (file hott-3modes.nyb)
-  (file hott-w0-2modes.nyb)
-  (file hott-w0-2modes-discrete.nyb)
+  (file hott-p0-2modes.nyb)
+  (file hott-p0-2modes-discrete.nyb)
   (file hott-p1-2modes.nyb)
   (file hott-p1-2modes-discrete.nyb)
   (file hott-p2-2modes.nyb)

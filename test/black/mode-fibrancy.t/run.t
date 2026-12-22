@@ -131,7 +131,7 @@ A mode that is discrete for a direction of parametricity, like Disc in display t
     : Disc.glue X X R trr liftr utrr uliftr trl liftl utrl uliftl x' x
   
 
-With an added direction with its usual letter (w for arity 0, p for arities 1 and 2), it is also precompiled for one mode and for two modes, which depends on which modes are discrete for the direction:
+With an added direction of arity at most 2 (and any letter), it is also precompiled for one mode and for two modes, which depends on which modes are discrete for the direction:
 
   $ narya functor-discrete.ny
   P⁽ᵖᵉ⁾ e2 f0 (refl u1) .trr u2
@@ -165,12 +165,21 @@ With an added direction with its usual letter (w for arity 0, p for arities 1 an
       → CodType⁽ᵉ⁾ A B
   
 
-Otherwise it is generated at startup:
-
   $ narya param.ny
   P⁽𐞥ᵉ⁾ e2 f0 (refl u1) .trr u2
     : Br P x2' u0' u1
   
   P⁽𐞥ᵉ⁾ e2 f0 (refl u1) .liftr u2
     : P⁽𐞥ᵉ⁾ e2 f0 (refl u1) u2 (P⁽𐞥ᵉ⁾ e2 f0 (refl u1) .trr u2)
+  
+
+Otherwise it is generated at startup:
+
+  $ narya param3.ny
+  P⁽𐞥ᵉ⁾ e3 f0 (refl u1) (refl u2) .trr u3
+    : Br P x3' u0' u1 u2
+  
+  P⁽𐞥ᵉ⁾ e3 f0 (refl u1) (refl u2) .liftr u3
+    : P⁽𐞥ᵉ⁾ e3 f0 (refl u1) (refl u2) u3
+        (P⁽𐞥ᵉ⁾ e3 f0 (refl u1) (refl u2) .trr u3)
   

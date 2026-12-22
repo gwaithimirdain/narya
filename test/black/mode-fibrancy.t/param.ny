@@ -1,6 +1,6 @@
 option parametric q (rel, Br) ≔ 2
 
-{` Transport along e in a q-instantiation of a type at the mode Disc, with a bootstrap generated at startup since the letter of the direction is not the usual one. `}
+{` Transport along e in a q-instantiation of a type at the mode Disc. `}
 and modal ≔ tconn
 
 axiom X : Disc
