@@ -72,36 +72,33 @@ let sort_of_val : type mode. mode Mode.t -> (mode, kinetic) value -> [ `Type | `
   Reporter.discard_errors ~fallback:(fun () -> `Other) @@ fun () ->
   sort_of_ty (Ctx.empty mode) (view_type ty "sort_of_val")
 
-(* The shape of the arguments of a function of a given type, as far as it can be seen by descending through its pi-types (evaluating them, so that a definition that unfolds to a pi-type counts as one): for each 0-dimensional pi-type, its modality and the shapes of its domain (if it is not modal) and of its codomain; a higher-dimensional pi-type, whose arguments are cubes that we don't examine; or the end of the pi-types.  This is used to check the definition of a notation against its head, and since that is only a check, if anything goes wrong we say we don't know (though internal errors are still reported).  As in sort_of_ty, we use the context only to create new variables. *)
+(* The shape of the arguments of a function of a given type, as far as it can be seen by descending through its pi-types (evaluating them, so that a definition that unfolds to a pi-type counts as one): for each pi-type, its modality, the shape of its domain (or None if its argument is a higher-dimensional cube, which we don't examine), and the shape of its codomain; or the end of the pi-types.  What matters is the dimension of the argument rather than that of the pi-type: the latter can be larger, if the modality is discrete and thus filters some of it away.  This is used to check the definition of a notation against its head.  As in sort_of_ty, we use the context only to create new variables. *)
 type arg_shape =
-  | Arg_pi of { modality : Modality.any; dom : unit -> arg_shape; cod : unit -> arg_shape }
-  | Arg_higher
+  | Arg_pi of { modality : Modality.any; dom : (unit -> arg_shape) option; cod : unit -> arg_shape }
   | Arg_none
 
 let rec arg_shape_of_ty : type mode a z. (mode, z, a) Ctx.t -> (mode, kinetic) value -> arg_shape =
  fun ctx ty ->
   match view_type ty "arg_shape_of_ty" with
   | Canonical (_, Pi { x = _; filter; doms; cods }, _, tyargs) -> (
-      match
-        (D.compare_zero (BindCube.dim cods), D.compare (TubeOf.inst tyargs) (BindCube.dim cods))
-      with
-      | Pos _, _ -> Arg_higher
-      | Zero, Neq ->
-          fatal (Dimension_mismatch ("arg_shape_of_ty", TubeOf.inst tyargs, BindCube.dim cods))
-      | Zero, Eq ->
+      match D.compare (TubeOf.inst tyargs) (BindCube.dim cods) with
+      | Neq -> fatal (Dimension_mismatch ("arg_shape_of_ty", TubeOf.inst tyargs, BindCube.dim cods))
+      | Eq ->
           let modality = Modality.filter_modality filter in
+          let args, newnfs = dom_vars ctx modality doms in
+          let newctx = Ctx.invis ctx modality newnfs in
           Arg_pi
             {
               modality = Any modality;
               dom =
-                (fun () ->
-                  let (Locked (_, lctx)) = Ctx.lock ctx modality in
-                  arg_shape_of_ty lctx (CubeOf.find_top doms));
-              cod =
-                (fun () ->
-                  let args, newnfs = dom_vars ctx modality doms in
-                  let newctx = Ctx.invis ctx modality newnfs in
-                  arg_shape_of_ty newctx (tyof_app cods tyargs filter args));
+                (match D.compare_zero (CubeOf.dim doms) with
+                | Zero ->
+                    Some
+                      (fun () ->
+                        let (Locked (_, lctx)) = Ctx.lock ctx modality in
+                        arg_shape_of_ty lctx (CubeOf.find_top doms))
+                | Pos _ -> None);
+              cod = (fun () -> arg_shape_of_ty newctx (tyof_app cods tyargs filter args));
             })
   | _ -> Arg_none
 

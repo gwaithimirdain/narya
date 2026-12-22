@@ -92,7 +92,7 @@ let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Con
     let hint_modality =
       match List.assoc_opt x binder_modalities with
       | Some (Exactly (Any modality)) -> Modality.name modality
-      (* If the head is a constant, which it must be for us to eta-expand, the modality of a typed binder was determined from its type when the notation was declared.  Otherwise, we only use this hint for an actual abstraction, which displays its own modality instead. *)
+      (* In these cases the head is a constructor, so we don't eta-expand, and this hint is only used for an actual abstraction, which displays its own modality instead. *)
       | Some (Any_identity | Any_modality) | None -> [] in
     { hint = x; hint_modality } in
   (* There's probably a more efficient way to do this that doesn't involve converting to and from forwards lists, but this way is more natural and easier to understand, and I think this is unlikely to be a performance bottleneck. *)
@@ -972,7 +972,7 @@ and unparser_of_term : type mode n s. n Names.t -> (mode, n, s) term -> unparser
     unparse = (fun li ri -> unparse vars tm li ri);
   }
 
-(* Peel off 0-dimensional abstractions over the given variables from a term, if it has that many.  If it has fewer and ~eta is set, eta-expand it to supply the rest. *)
+(* Peel off abstractions of 0-dimensional variables over the given variables from a term, if it has that many.  If it has fewer and ~eta is set, eta-expand it to supply the rest. *)
 and peel_lams : type mode n s.
     n Names.t ->
     (mode, n, s) term ->
@@ -982,8 +982,9 @@ and peel_lams : type mode n s.
  fun vars tm ~eta hints ->
   match (hints, tm) with
   | [], _ -> Some ([], unparser_of_term vars tm)
-  | _ :: hints, Lam (boundvars, n, filter, body) -> (
-      match D.compare_zero n with
+  | _ :: hints, Lam (boundvars, _, filter, body) -> (
+      (* As in arg_shape_of_ty, what matters is the dimension of the variable, not that of the function-type. *)
+      match D.compare_zero (dim_variables boundvars) with
       | Zero ->
           let anon =
             match top_variable boundvars with

@@ -1559,13 +1559,13 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
             if n >= k then `Enough (Bwd.to_list modalities)
             else
               match shape with
-              | Arg_pi { modality; cod; _ } ->
+              | Arg_pi { dom = None; _ } -> `Higher
+              | Arg_pi { dom = Some _; modality; cod } ->
                   arity k (n + 1) (Snoc (modalities, modality)) (cod ())
-              | Arg_none -> `Only n
-              | Arg_higher -> `Higher in
+              | Arg_none -> `Only n in
           let rec go shape args =
             match (args, shape) with
-            | [], _ | _, Arg_higher -> ()
+            | [], _ -> ()
             | _ :: _, Arg_none ->
                 if List.exists User.is_abs args then
                   fatal (Invalid_notation_binder (`Too_few_arguments (PConstant c)))
@@ -1577,7 +1577,15 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                     let fail found =
                       fatal (Invalid_notation_binder (`Arg_arity (xs, body, PConstant c, k, found)))
                     in
-                    match arity k 0 Emp (dom ()) with
+                    (* An abstraction can't be a higher-dimensional argument, since we would have to synthesize its type to find the boundary of that argument, which can't be given in a notation. *)
+                    let dom =
+                      match dom with
+                      | Some dom -> dom ()
+                      | None ->
+                          fatal
+                            (Invalid_notation_binder (`Higher_abstraction (xs, body, PConstant c)))
+                    in
+                    match arity k 0 Emp dom with
                     | `Enough modalities ->
                         List.iter2
                           (fun x (Modality.Any m as modality) ->
@@ -1587,7 +1595,13 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                                 fatal
                                   (Invalid_notation_binder
                                      (`Arg_modality (x, tm, xs, body, PConstant c, Modality.name m)))
-                            | Some _ -> argument_modalities := (x, modality) :: !argument_modalities
+                            (* A placeholder means that a notation can be used with any modality, which is not the case for a constant. *)
+                            | Some `Any ->
+                                fatal
+                                  (Invalid_notation_binder
+                                     (`Placeholder_modality (x, PConstant c, Modality.name m)))
+                            | Some (`Named _) ->
+                                argument_modalities := (x, modality) :: !argument_modalities
                             | None -> ())
                           xs modalities
                     | (`Only _ | `Higher) as found -> fail found));
@@ -1598,17 +1612,16 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
         List.map
           (fun (var, written) ->
             ( var,
-              match (List.assoc_opt var !argument_modalities, written) with
-              | Some modality, _ -> User.Exactly modality
-              (* This case happens when the head is a constructor, or (rarely) a constant with a higher-dimensional argument, since then there is no known type to deduce a specific modality from.  Then we don't allow one to be named either, since what the name denotes could depend on the mode. *)
-              | None, `Any -> Any_modality
-              | None, `Named ([], _) -> Any_identity
-              | None, `Named (names, _) ->
-                  let head =
-                    match key with
-                    | `Constant c -> PConstant c
-                    | `Constr (c, _) -> PConstr c in
-                  fatal (Invalid_notation_binder (`Named_modality (var, names, head))) ))
+              match (key, written) with
+              | `Constant _, _ ->
+                  User.Exactly
+                    (List.assoc_opt var !argument_modalities
+                    <|> Anomaly "missing modality of typed binder")
+              (* A constructor has no known type to deduce a specific modality from.  Thus we don't allow one to be named either, since what the name denotes could depend on the mode. *)
+              | `Constr _, `Any -> Any_modality
+              | `Constr _, `Named ([], _) -> Any_identity
+              | `Constr (c, _), `Named (names, _) ->
+                  fatal (Invalid_notation_binder (`Named_modality (var, names, PConstr c))) ))
           written_modalities in
       let user =
         User { id = User.Id.make (); name; fixity; pattern; key; val_args; binder_modalities } in

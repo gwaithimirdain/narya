@@ -289,7 +289,9 @@ module Code = struct
         | `Too_few_arguments of printable
         | `Arg_arity of string list * string * printable * int * [ `Only of int | `Higher ]
         | `Arg_modality of string * string list * string list * string * printable * string list
-        | `Named_modality of string * string list * printable ]
+        | `Named_modality of string * string list * printable
+        | `Placeholder_modality of string * printable * string list
+        | `Higher_abstraction of string list * string * printable ]
         -> t
     | Constant_assumed : { name : printable; holes : int } -> t
     | Constant_defined : { names : printable list; holes : int } -> t
@@ -1303,6 +1305,14 @@ module Code = struct
                 | `Only 0 -> "is not a function-type"
                 | `Only n -> Printf.sprintf "has only %d" n
                 | `Higher -> "has a higher-dimensional argument")
+          | `Higher_abstraction (xs, body, head) ->
+              textf
+                "invalid binding in notation: argument (%s ↦ %s) of %a can't be an abstraction,@ since it is higher-dimensional and its boundary can't be inferred"
+                (String.concat " " xs) body pp_printed (print head)
+          | `Placeholder_modality (x, head, arg_modality) ->
+              textf
+                "invalid binding in notation: typed binder %s can't have a placeholder modality,@ since the type of %a binds it with %s"
+                x pp_printed (print head) (show_modality arg_modality)
           | `Named_modality (x, modality, head) ->
               textf
                 "invalid binding in notation: typed binder %s can't have a specific %s,@ since that isn't determined by the head %a;@ use a placeholder (%s :_| …) to allow any modality"

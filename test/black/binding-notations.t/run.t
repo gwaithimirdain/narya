@@ -406,24 +406,19 @@ A bare type at a typed binder means an anonymous variable with identity modality
   
   [1]
 
-A placeholder modality with a constant head becomes the modality in its type.
+A placeholder modality isn't allowed with a constant head, whose type determines the modality.
 
-  $ narya modalprelude.ny -e "notation(1) (x :_| X) \"⊗⊗\" Y ≔ S X (x ↦ Y)" -e "echo (x :♭| A) ⊗⊗ B x"
-   ￫ warning[E2209]
-   ￮ replacing printing notation for S (previous notation will still be parseable)
+  $ narya modalprelude.ny -e "notation(1) (x :_| X) \"⊗⊗\" Y ≔ S X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x can't have a placeholder modality,
+     since the type of S binds it with modality ♭
   
-  (x :♭| A) ⊗⊗ B x
-    : Type
-  
+  [1]
 
-  $ narya modalprelude.ny -e "notation(1) (x :_| X) \"⊗⊗\" Y ≔ S X (x ↦ Y)" -e "echo (x :♯| A) ⊗⊗ B x"
-   ￫ warning[E2209]
-   ￮ replacing printing notation for S (previous notation will still be parseable)
-  
-   ￫ error[E0200]
-   ￭ command-line exec string
-   1 | echo (x :♯| A) ⊗⊗ B x
-     ^ parse error: modality ♯ doesn't match binding notation's modality ♭
+  $ narya prelude.ny -e "notation(1) (x :_| X) \"⊗⊗\" Y ≔ Σ X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x can't have a placeholder modality,
+     since the type of Σ binds it with no modality
   
   [1]
 
@@ -512,6 +507,63 @@ Placeholder modalities are only for notations.
    ￭ command-line exec string
    1 | axiom h : (x :_| A) → C
      ^ parse error: invalid modality
+  
+  [1]
+
+A constant or its argument can have a type that is a higher-dimensional function-type, but whose arguments are nevertheless zero-dimensional because their modalities are discrete.
+
+  $ narya higherhead.ny -e "notation(1) (x :♭| X) \"⊗\" Y ≔ H X (x ↦ Y)" -e "echo (x :♭| A) ⊗ B x" -e "echo H A B" -e "echo (x : A) ⊗ C"
+  (x :♭| A) ⊗ B x
+    : Br C (h A (x ↦ B x)) (h A (x ↦ B x))
+  
+  (x :♭| A) ⊗ B x
+    : Br C (h A B) (h A B)
+  
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo (x : A) ⊗ C
+     ^ parse error: identity modality doesn't match binding notation's modality ♭
+  
+  [1]
+
+  $ narya higherhead.ny -e "notation(1) (x : X) \"⊗\" Y ≔ H X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x has no modality,
+     but the type of argument (x ↦ Y) of H binds it with modality ♭
+  
+  [1]
+
+  $ narya higherhead.ny -e "notation(0) \"λλ\" x \",\" Y ≔ I (x ↦ Y)" -e "echo λλ x, rel g x" -e "echo I (rel g)"
+  λλ x , rel g x
+    : Type
+  
+  λλ x , rel g x
+    : Type
+  
+
+We can also look past an argument that really is higher-dimensional, whose boundary is inferred.
+
+  $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x :♭| X) \",\" Y ≔ K Z X (x ↦ Y)" -e "echo KK D, (x :♭| A), B x" -e "echo K D A B"
+  KK D , (x :♭| A) , B x
+    : Br C (k A A (x ↦ B x)) (k A A (x ↦ B x))
+  
+  KK D , (x :♭| A) , B x
+    : Br C (k A A B) (k A A B)
+  
+
+  $ narya higherhead.ny -e "notation(0) \"KK\" Z \",\" (x : X) \",\" Y ≔ K Z X (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: typed binder x has no modality,
+     but the type of argument (x ↦ Y) of K binds it with modality ♭
+  
+  [1]
+
+But an abstraction can't be such an argument, since its boundary can't be inferred.
+
+  $ narya higherhead.ny -e "notation(0) \"LL\" x \",\" Y ≔ L (x ↦ Y)"
+   ￫ error[E2211]
+   ￮ invalid binding in notation: argument (x ↦ Y) of L can't be an abstraction,
+     since it is higher-dimensional and its boundary can't be inferred
   
   [1]
 
