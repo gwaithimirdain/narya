@@ -1598,7 +1598,9 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
             | Typed (({ names = Else (var, _); _ } as b), _) as slot -> (
                 match List.assoc_opt var !binder_modalities with
                 | Some modality -> Typed (b, [ modality ])
-                | None -> slot)
+                | None ->
+                    (* This case happens when the head is a constructor, since then it doesn't have a known type to deduce the exact binder modality. *)
+                    slot)
             | slot -> slot)
           pattern in
       let user = User { id = User.Id.make (); name; fixity; pattern; key; val_args } in
