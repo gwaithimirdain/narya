@@ -35,7 +35,8 @@
    (run %{exe:modal_closure.exe} adjunction 7)
    (run %{exe:modal_closure.exe} gwpt 4)
    (run %{exe:modal_closure.exe} comonad 4)
-   (run %{exe:modal_closure.exe} monad 4))))
+   (run %{exe:modal_closure.exe} monad 4)
+   (run %{exe:modal_closure.exe} comonad-with-coreflector 4))))
 
 (rule
  (alias runtest)

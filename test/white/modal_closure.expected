@@ -42,3 +42,5 @@ comonad: 126 cells enumerated
 comonad: 5 words up to length 4, 21 cells, 0 violations
 monad: 126 cells enumerated
 monad: 5 words up to length 4, 21 cells, 0 violations
+comonad-with-coreflector: 961 cells enumerated
+comonad-with-coreflector: 31 words up to length 4, 481 cells, 0 violations
