@@ -175,15 +175,6 @@ The start and end regions should include the already-inserted ¿ and ʔ."
       (push ovl narya-hole-overlays)
       ovl)))
 
-(defun narya-skip-block-comment (limit)
-  "Move past the end of the block comment that point is just inside of.
-Block comments can be nested.  If the comment doesn't end before LIMIT,
-move to LIMIT."
-  (let ((nesting 1))
-    (while (and (> nesting 0)
-                (re-search-forward "{`\\|`}" limit 'limit))
-      (setq nesting (if (eq (char-before) ?`) (1+ nesting) (1- nesting))))))
-
 (defun narya-create-marked-hole-overlays (start end)
   "Create hole overlays from markers of the form ⁇0¿...ʔ from START to END.
 Hole delimiters inside comments and strings are ignored.  So are holes
@@ -193,12 +184,11 @@ since the hole numbers are deleted.
 Return the number of such overlays created."
   (goto-char start)
   (let ((count 0) data)
-    ;; We find comments and strings ourselves, as the Narya lexer does,
-    ;; rather than with `syntax-ppss', since the latter would also
-    ;; recognize them inside of holes, where Narya doesn't.
-    (while (re-search-forward "{`\\|[`\"]\\|\\(?:⁇\\([[:digit:]]+\\)\\)?¿" end 'limit)
-      (cond
-       ((match-beginning 1)             ; A numbered hole
+    (while (re-search-forward "⁇\\([[:digit:]]+\\)¿" end 'limit)
+      (unless (save-excursion
+                (save-match-data
+                  (goto-char (match-beginning 0))
+                  (or (nth 8 (syntax-ppss)) (narya-in-hole-p))))
         (let ((number (string-to-number (match-string 1)))
               (hole-start (copy-marker (1- (point)))))
           (delete-region (match-beginning 0) hole-start)
@@ -207,19 +197,7 @@ Return the number of such overlays created."
           (while (and (setq data (narya-next-hole-subdivision end))
                       (nth 0 data)))
           (narya-create-hole-overlay hole-start (nth 2 data) number)
-          (setq count (+ count 1))))
-       ((eq (char-before) ?¿)           ; An unnumbered hole
-        ;; Skip over its contents, which might look like comments or strings.
-        (while (nth 0 (narya-next-hole-subdivision end))))
-       ((eq (char-before) ?\")          ; A string
-        (while (and (re-search-forward "[\"\\]" end 'limit)
-                    (eq (char-before) ?\\))
-          (when (< (point) end)
-            (forward-char 1))))
-       ((eq (char-after (match-beginning 0)) ?\{) ; A block comment
-        (narya-skip-block-comment end))
-       (t                               ; A line comment
-        (skip-chars-forward "^\n" end))))
+          (setq count (+ count 1)))))
     count))
 
 (defun narya-get-hole-overlay (pos)
@@ -280,6 +258,9 @@ was changed."
   "Parse a complete command, not including any comments that follow it.
 For `proof-script-parse-function'.
 Based on `proof-script-generic-parse-cmdstart'."
+  ;; A change can affect the syntax before it, by closing or unclosing a
+  ;; hole, but Emacs would only notice when asked about a later position.
+  (save-excursion (syntax-propertize (point-max)))
   (let ((case-fold-search proof-case-fold-search))
     (if (looking-at proof-script-comment-start-regexp)
 	;; Find end of comment
@@ -290,14 +271,15 @@ Based on `proof-script-generic-parse-cmdstart'."
       ;; We've got at least the beginnings of a command, skip past it
       (goto-char (match-end 0))
       ;; Find next command start or end of buffer, skipping over
-      ;; command keywords that occur inside comments or strings (such
-      ;; as a comment in the middle of a mutual definition that
+      ;; command keywords that occur inside comments, strings, or holes
+      ;; (such as a comment in the middle of a mutual definition that
       ;; contains the word "about" or "end").
       (when (or (let (found)
                   (while (and (setq found
                                     (and (re-search-forward proof-script-command-start-regexp nil 'movetolimit)
                                          (goto-char (match-beginning 0))))
-                              (proof-buffer-syntactic-context))
+                              (or (proof-buffer-syntactic-context)
+                                  (narya-in-hole-p)))
                     (forward-char 1))
                   found)
                 (eq (point) (point-max)))
@@ -842,6 +824,9 @@ shown with this response after all, by the advice
            '(narya-no-startup-output))))
 
 (defun narya-mode-extra-config ()
+  (setq-local syntax-propertize-function #'narya-syntax-propertize)
+  (add-hook 'syntax-propertize-extend-region-functions
+            #'syntax-propertize-multiline nil t)
   (set (make-local-variable 'block-comment-start) "{` ")
   (set (make-local-variable 'block-comment-end) " `}")
   (set (make-local-variable 'comment-insert-comment-function) 'narya-insert-comment)

@@ -627,6 +627,102 @@ Then it isn't shown again with the response to the next command."
             (should (= (how-many (regexp-quote comment) (point-min) (point-max))
                        3))))))))
 
+(ert-deftest narya-pg-solvable-hole-contents ()
+  "The contents of a hole don't affect how the rest of the buffer is split."
+  (dolist (reformat '(nil t))
+    (dolist (hole '("¿ {` ʔ" "¿ \" ʔ" "¿ ( ] ʔ" "¿ a\ndef b ʔ"))
+      (ert-info ((format "reformat %s, hole %S" reformat hole))
+        (narya-pg-test-with-buffer
+            (concat "axiom A : Type\n\ndef x : A ≔ " hole
+                    "\n\n{` def `}\n\ndef y : A ≔ ?\n")
+          (let ((narya-reformat-commands reformat))
+            (narya-pg-test-process)
+            (should-not (string-match-p "error\\|anomaly" (narya-pg-test-response)))
+            (should (= (length (narya-pg-test-holes)) 2))
+            (should (equal (cdr (cadr (narya-pg-test-holes))) "¿ʔ"))))))))
+
+(ert-deftest narya-pg-hole-syntax-after-edits ()
+  "The syntax of holes stays correct when the buffer is edited.
+After each edit, it is the same as if computed from scratch."
+  (cl-labels
+      ((states ()
+         (let (res)
+           (syntax-propertize (point-max))
+           (dotimes (i (1+ (buffer-size)))
+             (let ((s (save-excursion (syntax-ppss (+ (point-min) i)))))
+               (push (list (nth 3 s) (nth 4 s) (nth 9 s)) res)))
+           (nreverse res)))
+       (check ()
+         (let ((incremental (states))
+               (text (buffer-substring-no-properties (point-min) (point-max))))
+           (should (equal incremental
+                          (with-temp-buffer
+                            (insert text)
+                            (delay-mode-hooks (narya-mode))
+                            (narya-mode-extra-config)
+                            (states))))))
+       (edit (from to)
+         (goto-char (point-min))
+         (search-forward from)
+         (replace-match to t t)
+         (check))
+       (comment-p (str)
+         (goto-char (point-min))
+         (search-forward str)
+         (and (nth 4 (save-excursion (syntax-ppss (1- (point))))) t)))
+    (narya-pg-test-with-buffer
+        (concat "def x : A ≔ ¿ one\n {` two\n (three [ ʔ\n"
+                (make-string 1500 ?z) "\n{` four `}\ndef y : A ≔ ¿ five ʔ\n")
+      (check)
+      (should-not (comment-p "two"))
+      (should (comment-p "four"))
+      (should (narya-in-hole-p (progn (goto-char (point-min)) (search-forward "two"))))
+      ;; Deleting and restoring delimiters
+      (edit "¿ one" "one")
+      (should (comment-p "two"))
+      (edit "one" "¿ one")
+      (should-not (comment-p "two"))
+      (edit "[ ʔ" "[")
+      (should (comment-p "two"))
+      (edit "[" "[ ʔ")
+      (should-not (comment-p "two"))
+      (should (comment-p "four"))
+      ;; Closing a hole far away
+      (edit "[ ʔ" "[")
+      (edit "`}\n" "`} ʔ\n")
+      (should-not (comment-p "four"))
+      (edit "`} ʔ" "`}")
+      (edit "[" "[ ʔ")
+      ;; Matched parentheses and nested holes
+      (edit "(three [" "(three) ¿ ` ʔ")
+      (goto-char (point-min))
+      (search-forward "(three")
+      (should (= (scan-sexps (- (point) 6) 1) (1+ (point))))
+      ;; Commenting out a hole
+      (edit "def x" "{` def x")
+      (edit "ʔ\nz" "ʔ `} `}\nz")
+      (should (comment-p "one")))))
+
+(ert-deftest narya-pg-unclosed-hole ()
+  "An unclosed hole doesn't swallow the commands after it."
+  (narya-pg-test-with-buffer
+      "axiom A : Type\n\ndef x : A ≔ ¿ {` a `}\n\ndef y : A ≔ ?\n"
+    (goto-char (point-min))
+    (search-forward "def x")
+    (goto-char (match-beginning 0))
+    (should (eq (narya-parse-cmdstart) 'cmd))
+    (should (looking-back "¿" (point-min)))
+    ;; If the hole is closed further on, the new command is found at once,
+    ;; even though nothing has yet asked for the syntax after the change.
+    (syntax-ppss (point-max))
+    (goto-char (point-max))
+    (insert "ʔ")
+    (goto-char (point-min))
+    (search-forward "def x")
+    (goto-char (match-beginning 0))
+    (should (eq (narya-parse-cmdstart) 'cmd))
+    (should (= (point) (point-max)))))
+
 (ert-deftest narya-pg-fontify-hole-delimiters-in-comments ()
   "Hole delimiters inside comments are fontified as part of the comment."
   (narya-pg-test-with-buffer
@@ -646,7 +742,9 @@ Then it isn't shown again with the response to the next command."
 They are discarded when the command finishes, but their goals are shown."
   (dolist (reformat '(nil t))
     (dolist (query '("synth f ?" "echo f ?" "synth f ¿ a ʔ"
-                     "echo f ¿ ⁇7¿ʔ ʔ"))
+                     "echo f ¿ ⁇7¿ʔ ʔ"
+                     "echo f ¿ {` \" ʔ" "echo f ¿ `} \" ¿ ` ʔ ʔ"
+                     "echo f ¿ ( {` ] ʔ" "echo f ¿ a\ndef ( ʔ"))
       (ert-info ((format "reformat %s, query %S" reformat query))
         (narya-pg-test-with-buffer
             (concat "axiom A : Type\n\naxiom f : A → A\n\n" query

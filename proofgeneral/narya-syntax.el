@@ -61,17 +61,67 @@ END, and moves point to END."
         (list (= nesting 0) (match-beginning 3) (match-end 3))
       nil)))
 
-(defun narya-in-comment-outside-hole-p (pos)
-  "Whether POS is inside a comment that is not itself inside a hole.
-Narya doesn't recognize comments inside of holes, although our syntax
-table does."
+(defun narya-in-hole-p (&optional pos)
+  "Whether POS (by default, point) is inside a hole.
+More precisely, return the beginning of the outermost such hole."
+  ;; Hole delimiters are parentheses in our syntax table, except for
+  ;; those ignored by `narya-syntax-propertize'.
+  (cl-find-if (lambda (p) (eq (char-after p) ?¿))
+              (nth 9 (save-excursion (save-match-data (syntax-ppss pos))))))
+
+(defun narya-propertize-hole (start)
+  "Fix the syntax of the hole whose contents begin at START.
+Narya doesn't recognize comments, strings, or parentheses inside of
+holes, so we make their delimiters into punctuation, except for matched
+parentheses.  Return the end of the hole, or nil (doing nothing) if it
+is never closed.  Holes can be nested."
   (save-excursion
-    (save-match-data
-      (let ((state (syntax-ppss pos)))
-        (and (nth 4 state)
-             ;; Hole delimiters are parentheses in our syntax table.
-             (not (cl-some (lambda (p) (eq (char-after p) ?¿))
-                           (nth 9 state))))))))
+    (goto-char start)
+    (let ((open '(?¿))          ; Currently open delimiters, innermost first
+          (open-pos (list (1- start)))  ; and their positions
+          (ignore nil))                 ; Positions to make into punctuation
+      (while (and open (re-search-forward "[][¿ʔ`\"(){}]" nil t))
+        (let ((char (char-before))
+              (pos (1- (point))))
+          (cl-case char
+            ((?¿ ?\( ?\[ ?\{)
+             (push char open)
+             (push pos open-pos))
+            ((?\) ?\] ?\})
+             (if (eq (car open) (cl-case char (?\) ?\() (?\] ?\[) (?\} ?\{)))
+                 (progn (pop open) (pop open-pos))
+               (push pos ignore)))
+            (?ʔ
+             ;; Any parentheses still open inside this hole are unmatched.
+             (while (not (eq (pop open) ?¿))
+               (push (pop open-pos) ignore))
+             (pop open-pos))
+            (t (push pos ignore)))))
+      (unless open
+        (dolist (pos ignore)
+          (put-text-property pos (1+ pos) 'syntax-table '(1)))
+        (point)))))
+
+(defun narya-syntax-propertize (start end)
+  "Make Emacs parse holes from START to END in the same way as Narya.
+For `syntax-propertize-function'.  This way `syntax-ppss', and everything
+based on it, doesn't mistake the contents of a hole for comments or
+strings.  An unclosed hole is ignored, so that it doesn't affect the
+rest of the buffer."
+  (goto-char start)
+  (while (re-search-forward "¿" end t)
+    (let ((hole-start (1- (point))))
+      (unless (nth 8 (save-excursion (syntax-ppss hole-start)))
+        (let ((hole-end (narya-propertize-hole (point))))
+          ;; If anything in a hole changes, `syntax-propertize-multiline'
+          ;; makes us start again from its beginning.  An unclosed hole
+          ;; could be closed by a change anywhere after it.
+          (put-text-property hole-start (or hole-end (point-max))
+                             'syntax-multiline t)
+          (if hole-end
+              (goto-char hole-end)
+            (put-text-property hole-start (1+ hole-start)
+                               'syntax-table '(1))))))))
 
 (defun narya-highlight-holes (limit)
   "Font-lock search function to find holes.
@@ -83,7 +133,9 @@ subdivisions, and ignores hole delimiters in comments."
   ;; sequence, assuming that it is not nested inside any other hole.
   (when (let (found)
           (while (and (setq found (re-search-forward "\\(⁇[[:digit:]]+\\)?¿\\|!" limit t))
-                      (narya-in-comment-outside-hole-p (match-beginning 0))))
+                      (nth 4 (save-excursion
+                               (save-match-data
+                                 (syntax-ppss (match-beginning 0)))))))
           found)
     (let ((start-start (set-marker (make-marker) (match-beginning 0)))
           (start-end (set-marker (make-marker) (match-end 0))))
