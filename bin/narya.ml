@@ -325,7 +325,9 @@ let rec interact_pg () : unit =
     (* ProofGeneral sets TERM=dumb, but in fact it can display ANSI colors, so we tell Asai to override TERM and use colors unconditionally. *)
       ~emit:(fun d ->
         match d.message with
-        | Hole _ -> holes := Snoc (!holes, d.message)
+        | Hole _ ->
+            (* The goals are printed after the command finishes, but we have to format them now, since a command like "echo" or "synth" is undone when it finishes, and then its holes no longer exist. *)
+            holes := Snoc (!holes, Format.asprintf "%t" (Reporter.Code.default_text d.message))
         | _ -> Reporter.display ~use_ansi:true ~output:stdout d)
       ~mortal:(Reporter.display ~use_ansi:true ~output:stdout)
       ~fatal:(fun errs d ->
@@ -345,11 +347,7 @@ let rec interact_pg () : unit =
               let offset = Option.value ~default:0 offset in
               Global.notify_holes ();
               Format.printf "\x0C[goals]\x0C\n%!";
-              Mbwd.miter
-                (fun [ h ] ->
-                  Reporter.Code.default_text h Format.std_formatter;
-                  Format.printf "\n\n%!")
-                [ !holes ];
+              Mbwd.miter (fun [ h ] -> Format.printf "%s\n\n%!" h) [ !holes ];
               Format.printf "\x0C[data]\x0C\n%!";
               if Parser.Command.parenthesized cmd then Format.printf "parenthesized\n"
               else Format.printf "unparenthesized\n";
