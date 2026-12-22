@@ -465,7 +465,15 @@ On the other hand, the variable in a typed binder can be given a modal annotatio
 
    notation(1) (x :□| A) "⊗" B ≔ Σ A (x ↦ B)
 
-This must then match the modality of the function-type argument of the head (if the head is a constant), and must also be given explicitly and identically whenever the notation is used, as in ``(x :□| A) ⊗ B x``.  As usual, the lack of any annotation is equivalent to annotating by the identity modality.
+This must then match the modality of the function-type argument of the head, and must also be given explicitly and identically whenever the notation is used, as in ``(x :□| A) ⊗ B x``.  As usual, the lack of any annotation is equivalent to annotating by the identity modality.  This includes the non-dependent version, so with the above notation you have to write ``(_ :□| A) ⊗ B`` rather than ``A ⊗ B``, just as a non-dependent modal function-type must be written ``(_ :□| A) → B``.
+
+If the head is a constructor, then there is no particular function-type for the modality to match, since the same constructor name can be used in many datatypes, perhaps at different modes.  Thus, a typed binder for a constructor can't be annotated by a specific modality.  If it is not annotated, then the notation can be used only with identity modalities (at any mode).  Alternatively, it can be annotated by a placeholder:
+
+.. code-block:: none
+
+   notation(1) (x :_| A) "⊗" B ≔ sup. A (x ↦ B)
+
+This notation can be used with any modality, at any mode.  The modality must still be given explicitly whenever the notation is used (unless it is the identity), as in ``(x :□| A) ⊗ B x``, and must match the type of the argument in the datatype that this ``sup.`` belongs to.  When printing terms, a notation without an annotation is used only if the modality is an identity, while one with a placeholder is always used.  (A placeholder can also be used when the head is a constant, but in that case it simply means whatever modality appears in the type of that constant.)
 
 
 Modal HOTT

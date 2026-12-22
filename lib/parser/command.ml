@@ -397,7 +397,11 @@ module Parse = struct
           let* ty = C.term [ RParen ] in
           let* wsrparen = token RParen in
           let (Wrap modality) = modality_or_ty in
-          let modality = (get_modality Fun.id modality).value in
+          let modality =
+            match (multiple, modality) with
+            (* A typed binder in a notation can have a placeholder for its modality. *)
+            | Else _, { value = Placeholder ws; loc } -> [ locate_opt loc (any_modality, ws) ]
+            | _ -> (get_modality Fun.id modality).value in
           return (modality, wsbar, ty, wsrparen) in
     let ty : (wrapped_parse, string * Whitespace.t list, p) Perhaps.or_else =
       match multiple with
@@ -543,20 +547,8 @@ module Parse = struct
   (* A typed binder "(x : A)" or "(x :μ| A)" in a pattern. *)
   let pattern_typed =
     let* b = parameter (Else "typed binder") in
-    (* We record which modalities its modality could be, under the names in force here. *)
-    let m = process_modality b.modality in
-    let modalities =
-      match Modality.of_name_any m.value with
-      | Ok modalities -> modalities
-      | Error (`Not_found m) -> fatal ?loc:m.loc (Unknown_modality m.value)
-      | Error `Noncomposing ->
-          fatal ?loc:m.loc
-            (Noncomposing_modality
-               (String.concat
-                  (if Modality.one_char () then "" else " ")
-                  (List.map (fun (x : string Asai.Range.located) -> x.value) m.value))) in
     (* As for an ordinary variable, we hard code a `Break space after a typed binder. *)
-    return (`Var (User.Pattern.Typed (b, modalities), `Break))
+    return (`Var (User.Pattern.Typed b, `Break))
 
   let pattern_ellipsis =
     let* ws = token Ellipsis in
@@ -1532,14 +1524,32 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       List.iter
         (function
           | User.Pattern.Plain _ -> ()
-          | Typed ({ names = Else (var, _); ty = Else (ty, _); _ }, _) ->
+          | Typed { names = Else (var, _); ty = Else (ty, _); _ } ->
               if List.assoc var uses <> `Binder then
                 fatal (Invalid_notation_binder (`Typed_var_not_bound var));
               if List.assoc ty uses <> `Arg then
                 fatal (Invalid_notation_binder (`Typed_type_bound ty)))
         (User.Pattern.slots pattern);
-      (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype.  This also tells us the actual modality of each typed binder, which its name might not determine since several generating modalities can share a name; we collect these in [binder_modalities]. *)
-      let binder_modalities = ref [] in
+      (* The modality of each typed binder as written: either a placeholder, or a name along with all the modalities that it could denote (where the empty name denotes the identity modality of any mode). *)
+      let written_modalities =
+        List.filter_map
+          (function
+            | User.Pattern.Plain _ -> None
+            | Typed { names = Else (var, _); modality; _ } -> (
+                let m = process_modality modality in
+                match modality_strings modality.value with
+                | [ name ] when name = any_modality -> Some (var, `Any)
+                | names -> (
+                    match Modality.of_name_any m.value with
+                    | Ok modalities -> Some (var, `Named (names, modalities))
+                    | Error (`Not_found m) -> fatal ?loc:m.loc (Unknown_modality m.value)
+                    | Error `Noncomposing ->
+                        fatal ?loc:m.loc
+                          (Noncomposing_modality
+                             (String.concat (if Modality.one_char () then "" else " ") names)))))
+          (User.Pattern.slots pattern) in
+      (* If the head is a constant, each argument that is an abstraction must be given at a function-type with at least as many (0-dimensional) arguments as the variables it binds (if it has more, the body is itself a function).  We can't check a constructor this way, since its name doesn't determine its datatype.  This also tells us the actual modality of each typed binder, which its name might not determine since several generating modalities can share a name; we collect these in [argument_modalities]. *)
+      let argument_modalities = ref [] in
       (match key with
       | `Constant c when List.exists User.is_abs val_args ->
           let (Definition { ty; mode; _ }) = Global.find_const c in
@@ -1553,14 +1563,6 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                   arity k (n + 1) (Snoc (modalities, modality)) (cod ())
               | Arg_none -> `Only n
               | Arg_higher -> `Higher in
-          (* The modality of each typed binder, both as written and as the modalities that it could denote, one of which must be that of the corresponding argument. *)
-          let typed_modalities =
-            List.filter_map
-              (function
-                | User.Pattern.Typed ({ names = Else (var, _); modality; _ }, modalities) ->
-                    Some (var, (modality_strings modality.value, modalities))
-                | Plain _ -> None)
-              (User.Pattern.slots pattern) in
           let rec go shape args =
             match (args, shape) with
             | [], _ | _, Arg_higher -> ()
@@ -1579,31 +1581,37 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                     | `Enough modalities ->
                         List.iter2
                           (fun x (Modality.Any m as modality) ->
-                            match List.assoc_opt x typed_modalities with
-                            | Some (tm, modalities)
+                            match List.assoc_opt x written_modalities with
+                            | Some (`Named (tm, modalities))
                               when not (List.exists (Modality.equal_any modality) modalities) ->
                                 fatal
                                   (Invalid_notation_binder
                                      (`Arg_modality (x, tm, xs, body, PConstant c, Modality.name m)))
-                            | Some _ -> binder_modalities := (x, modality) :: !binder_modalities
+                            | Some _ -> argument_modalities := (x, modality) :: !argument_modalities
                             | None -> ())
                           xs modalities
                     | (`Only _ | `Higher) as found -> fail found));
                 go (cod ()) args in
           go (arg_shape_of_ty ctx (Norm.eval_term (Ctx.env ctx) ty)) val_args
       | _ -> ());
-      let pattern =
-        User.Pattern.map_slots
-          (function
-            | Typed (({ names = Else (var, _); _ } as b), _) as slot -> (
-                match List.assoc_opt var !binder_modalities with
-                | Some modality -> Typed (b, [ modality ])
-                | None ->
-                    (* This case happens when the head is a constructor, since then it doesn't have a known type to deduce the exact binder modality. *)
-                    slot)
-            | slot -> slot)
-          pattern in
-      let user = User { id = User.Id.make (); name; fixity; pattern; key; val_args } in
+      let binder_modalities =
+        List.map
+          (fun (var, written) ->
+            ( var,
+              match (List.assoc_opt var !argument_modalities, written) with
+              | Some modality, _ -> User.Exactly modality
+              (* This case happens when the head is a constructor, or (rarely) a constant with a higher-dimensional argument, since then there is no known type to deduce a specific modality from.  Then we don't allow one to be named either, since what the name denotes could depend on the mode. *)
+              | None, `Any -> Any_modality
+              | None, `Named ([], _) -> Any_identity
+              | None, `Named (names, _) ->
+                  let head =
+                    match key with
+                    | `Constant c -> PConstant c
+                    | `Constr (c, _) -> PConstr c in
+                  fatal (Invalid_notation_binder (`Named_modality (var, names, head))) ))
+          written_modalities in
+      let user =
+        User { id = User.Id.make (); name; fixity; pattern; key; val_args; binder_modalities } in
       let shadow = Scope.define_notation user ?loc notation_name in
       List.iter
         (fun key ->

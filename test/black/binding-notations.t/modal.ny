@@ -4,7 +4,9 @@ import "modalprelude"
 
 ` A modal typed binder
 echo (x :♭| A) ⊗ B x
-echo A ⊗ C
+
+` An anonymous modal variable must still be given its modality, as in a pi-type
+echo (_ :♭| A) ⊗ C
 
 ` A plain binder accepts a modal ascription
 echo ∃ x, B x

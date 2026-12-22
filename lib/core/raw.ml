@@ -103,7 +103,7 @@ module rec Make : functor (I : Indices) -> sig
         name : I.name located;
         cube : [ `Cube of (D.wrapped * Asai.Range.t option) option ref | `Normal ] located;
         implicit : [ `Explicit | `Implicit ];
-        dom : (string located list located * 'a check located) option;
+        dom : (string located list located * 'a check located option) option;
         body : 'a I.suc check located;
       }
         -> 'a check
@@ -326,8 +326,8 @@ functor
           name : I.name located;
           cube : [ `Cube of (D.wrapped * Asai.Range.t option) option ref | `Normal ] located;
           implicit : [ `Explicit | `Implicit ];
-          (* An abstraction can have its variable ascribed to a type.  If in addition the body is synthesizing, then it is a synthesizing term called AscLam.  If the body is only checking, then it's still a Lam, but with a "dom" supplied here. *)
-          dom : (string located list located * 'a check located) option;
+          (* An abstraction can have its variable ascribed to a type.  If in addition the body is synthesizing, then it is a synthesizing term called AscLam.  If the body is only checking, then it's still a Lam, but with a "dom" supplied here.  The "dom" can also specify only a modality, without a type, which happens for the typed binders of user notations: there the type is also an argument of the head of the notation, so we don't want to check it twice. *)
+          dom : (string located list located * 'a check located option) option;
           body : 'a I.suc check located;
         }
           -> 'a check
@@ -683,7 +683,7 @@ module Resolve (R : Resolver) = struct
               name = locate_map (R.rename ctx) name;
               cube;
               implicit;
-              dom = Option.map (fun (mu, dom) -> (mu, check ctx dom)) dom;
+              dom = Option.map (fun (mu, dom) -> (mu, Option.map (check ctx) dom)) dom;
               body = check (R.snoc ctx name.value) body;
             }
       | Struct (eta, fields) ->

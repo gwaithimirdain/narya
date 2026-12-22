@@ -307,6 +307,24 @@ A binding notation declared with an overloaded modality accepts whichever one it
   
   [1]
 
+A notation for a constructor, which allows any modality, is not affected by the names of modalities.
+
+  $ narya nconstruse.ny
+  (x :b| A) ⊘ d
+    : WC
+  
+  (x :a| C) ⊘ c
+    : WD
+  
+
+  $ narya nconstrwrong.ny
+   ￫ error[E1700]
+   ￭ $TESTCASE_ROOT/nconstrwrong.ny
+   17 | echo ((x :a| A) ⊘ d : WC)
+      ^ mode mismatch in checking ascribed lambda (DomType (target of a) ≠ CodType)
+  
+  [1]
+
   $ narya nprelude.ny -e "notation(1) (x :○○| X) \"⊚\" Y … ≔ U X (x ↦ Y)"
    ￫ error[E1719]
    ￭ command-line exec string
