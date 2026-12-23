@@ -1,19 +1,19 @@
 Higher Observational Type Theory
 ================================
 
-Although Narya can be used for various different higher type theories, its primary *raison d'être* is Higher Observational Type Theory (HOTT), a computational version of Homotopy Type Theory (HoTT) in which the identity types are defined "observationally".  HOTT is always present, and the command ``option parametric`` at the beginning of a file adds a direction of :ref:`Parametricity` to it, which coexists with that of HOTT (see :ref:`Several directions of parametricity`).
+Although, as we have seen, Narya implements various different higher type theories, its original *raison d'être* has Higher Observational Type Theory (HOTT), a computational version of Homotopy Type Theory (HoTT) in which the identity types are defined "observationally".  Unlike directions of parametricity, HOTT is always enabled, and we have already seen its notation and basic behavior in :ref:`Observational higher dimensions`.  We now describe the two special features of the HOTT direction that make its ``Id`` types behave like equality.
 
 Transport and lifting
 ^^^^^^^^^^^^^^^^^^^^^
 
-In HOTT mode, types can be treated also like codata, with four one-dimensional higher fields (as in :ref:`Higher coinductive types`):
+The first special feature of HOTT is that higher-dimensional types can be treated also like codata, with four one-dimensional higher fields (as in :ref:`Higher coinductive types`):
 
 - ``trr``: transport left to right
 - ``liftr``: path-lifting left to right
 - ``trl``: transport right to left
 - ``liftl``: path-lifting right to left
 
-Saying that these are one-dimensional higher fields means that they can only be projected out of a higher-dimensional type, and more generally that each of them has *n* instances when applied to an *n*-dimensional type.  The simplest and most common case is a one-dimensional type, that is an equality in the universe.  In this case, the types of these fields are as follows: given ``A₂ : Id Type A₀ A₁``, we have
+Saying that these are one-dimensional higher fields means that they can only be projected out of a higher-dimensional type, and more generally that each of them has *n* instances when applied to a type with *n* ``e`` dimensions.  The simplest and most common case is a one-dimensional type, that is an equality in the universe.  In this case, the types of these fields are as follows: given ``A₂ : Id Type A₀ A₁``, we have
 
 .. code-block:: none
 
@@ -39,15 +39,17 @@ In theory, these operations should all compute based on the type ``A₂`` or ``A
 Glue types and univalence
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The final change in HOTT mode is that gel types are replaced by glue types.  Specifically, it is no longer possible to define elements of ``Id Type A B`` as explicit record or codata types: all user-defined record and codata types are zero-dimensional.  Instead, there is a built-in constant ``glue`` with the following type:
+The second special feature of HOTT is that gel types are replaced by glue types.  Unlike for ``Br Type A B``, it is not possible to define elements of ``Id Type A B`` as explicit record or codata types.  Instead, there is a built-in constant ``glue`` with the following type:
 
 .. code-block:: none
 
    glue : (A B : Type) (R : A → B → Type)
-     (trr : A → B) (liftr : (a : A) → R a (trr a))
+     (trr : A → B)
+     (liftr : (a : A) → R a (trr a))
      (utrr : (a : A) (b : B) (r : R a b) → Id B b (trr a))
      (uliftr : (a : A) (b : B) (r : R a b) → Id (R a) (utrr a b r) r (liftr a))
-     (trl : B → A) (liftl : (b : B) → R (trl b) b)
+     (trl : B → A)
+     (liftl : (b : B) → R (trl b) b)
      (utrl : (a : A) (b : B) (r : R a b) → Id A a (trl b))
      (uliftl : (a : A) (b : B) (r : R a b) → Id R (utrl a b r) (refl b) r (liftl b))
      → Id Type A B
@@ -84,8 +86,6 @@ The built-in ``glue`` simply takes all the components separately so that constan
 
 It is possible to prove that any equivalence gives rise to a 1-1 correspondence, and thereby deduce univalence; this can be found in `test/black/hott.t/univalence.ny <https://github.com/gwaithimirdain/narya/tree/master/test/black/hott.t/univalence.ny>`_.  The arguments of ``glue`` are then used to compute the built-in operations such as ``trr`` on ``glue`` types, making univalence computational: for instance, ``glue A B R trr ⋯ .trr a`` computes to ``trr a``.  In higher dimensions, the operations on ``glue`` use the fact that a 1-1 correspondence induces 1-1 correspondences on identity types, which is where the uniqueness arguments ``utrr``, ``uliftr``, ``utrl`` and ``uliftl`` come in.
 
-Since ``glue`` asks only for functions, rather than an inhabitant of some special type, its type doesn't depend on the directions of parametricity that are present (see :ref:`Several directions of parametricity`).
-
 The syntax of ``glue`` is provisional and may change in the future.  Since it belongs to the type theory, the name ``glue`` can't be redefined, although it can still be used as the name of a field, constructor, or local variable.
 
 
@@ -108,7 +108,7 @@ In HOTT mode, elements of ``Id`` are equalities, hence in particular are not jus
 
 An unmarked reason ``by r`` is checked against the forward equality, from the previous term to the next one.  To apply a reason backwards, write ``by ← r`` (or ``by <- r``); Narya then checks ``r`` against the reversed equality.  Since ``←`` is an identifier-constituent, it needs a space afterwards if ``r`` starts with an identifier.
 
-Apply congruences explicitly, for example with ``refl``.  If two subsequent terms are definitionally equal, you can omit the ``by`` clause.
+Congruences must be applied explicitly with ``ap``.  If two subsequent terms are definitionally equal, you can omit the ``by`` clause.
 
 
 HOTT inside parametricity
