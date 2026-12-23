@@ -2,6 +2,7 @@ open Util
 open Tlist
 open Signatures
 open Singleton
+open Perm
 open Deg
 open Insertion
 open Shuffle
@@ -256,6 +257,31 @@ let rec ins_plus_of_pbij : type n s h r i rn.
   | Left (g, shuf') ->
       let (Insert_plus (rn', x)) = D.insert_plus Now rn in
       Suc (ins_plus_of_pbij ins shuf' rn', g, x)
+
+(* Since a partial bijection decomposes its evaluation dimension as 'result plus 'shared, and its intrinsic dimension as 'remaining shuffled with 'shared, it induces a permutation between 'remaining plus 'evaluation and 'result plus 'intrinsic. *)
+let deg_of_pbij_plus : type n s h r i rn si.
+    (n, s, h) insertion ->
+    (r, h, i) shuffle ->
+    (r, n, rn) D.plus ->
+    (s, i, si) D.plus ->
+    (si, rn) deg =
+ fun ins shuf r_n s_i ->
+  let r = left_shuffle shuf in
+  let s = cod_left_ins ins in
+  let h = cod_right_ins ins in
+  let (Plus sh) = D.plus h in
+  let (Plus rh) = D.plus h in
+  let (Plus rs) = D.plus s in
+  let (Plus sr) = D.plus r in
+  let (Plus r_sh) = D.plus (D.plus_out s sh) in
+  let rs_h = D.plus_assocl rs sh r_sh in
+  let (Plus sr_h) = D.plus h in
+  let s_rh = D.plus_assocr sr rh sr_h in
+  (* First the inverse of the insertion, then swap the result and remaining dimensions, then the shuffle. *)
+  let insdeg = plus_deg r r_n r_sh (deg_of_perm (perm_inv (perm_of_ins_plus ins sh))) in
+  let swapdeg = deg_plus (swap_deg sr rs) rs_h sr_h in
+  let shuffledeg = plus_deg s s_rh s_i (deg_of_shuffle shuf rh) in
+  comp_deg insdeg (comp_deg swapdeg shuffledeg)
 
 (* Two insertions, into dimensions 'e1 and 'e2 that are placed side by side as 'e12, can be combined into a single insertion into 'e12, once we are told how to shuffle together the two inserted dimensions 'sh1 and 'sh2.  The un-inserted dimension of the result is the concatenation of those of the inputs, but since it is existential anyway we don't bother to record that. *)
 
