@@ -17,20 +17,27 @@ let other = (`Other, `Other)
 let ([ ftrr; fliftr; ftrl; fliftl ] : (Hott.dim Field.t, Fwn.four) Vec.t) =
   Vec.map (fun x -> Field.intern x Hott.dim) [ "trr"; "liftr"; "trl"; "liftl" ]
 
-(* The corecursive fibrancy fields, one for each direction that has fibrancy: the field of a direction gives the fibrancy of the instantiations of a type in that direction.  The transport and lifting fields are only in the direction of higher observational type theory, but fibrancy is preserved by instantiation in every direction.  These are read off from the definition of isFibrant when it is bootstrapped: they are its higher fields other than the four above, each of which has the dimension of a single direction. *)
+(* The corecursive fibrancy fields, one for each direction: the field of a direction gives the fibrancy of the instantiations of a type in that direction.  The transport and lifting fields are only in the direction of higher observational type theory, but fibrancy is preserved by instantiation in every direction.  These are read off from the definition of isFibrant when it is bootstrapped: they are its higher fields other than the four above, each of which has the dimension of a single direction. *)
 type id_field = Id_field : 'k is_singleton * 'k Field.t -> id_field
 
 let id_fields : id_field list ref = ref []
 
-(* The 'id' field whose dimension is the given one, if any. *)
-let id_field : type k. k D.t -> k Field.t option =
+(* Whether the bootstrap defining these fields has been installed.  In a run of Narya it always is, but applications that don't supply a bootstrap, such as jsNarya and some white-box tests, have no fibrancy fields. *)
+let installed () = not (List.is_empty !id_fields)
+
+(* The 'id' field whose dimension is the given one, which must be a single direction.  Once the bootstrap is installed, every direction has one. *)
+let id_field : type k. k D.t -> k Field.t =
  fun k ->
-  List.find_map
-    (fun (Id_field (_, f)) : k Field.t option ->
-      match D.compare (Field.dim f) k with
-      | Eq -> Some f
-      | Neq -> None)
-    !id_fields
+  match
+    List.find_map
+      (fun (Id_field (_, f)) : k Field.t option ->
+        match D.compare (Field.dim f) k with
+        | Eq -> Some f
+        | Neq -> None)
+      !id_fields
+  with
+  | Some f -> f
+  | None -> Reporter.fatal (Anomaly "direction has no fibrancy id field")
 
 (* Whether a field of isFibrant is one of the 'id' fields. *)
 let is_id_field : type i. i Field.t -> bool =
@@ -38,17 +45,6 @@ let is_id_field : type i. i Field.t -> bool =
   List.exists
     (fun (Id_field (_, f')) ->
       match Field.equal f f' with
-      | Eq -> true
-      | Neq -> false)
-    !id_fields
-
-(* Whether a direction has fibrancy, i.e. an 'id' field. *)
-let has_id_field : type g. g Dir.t -> bool =
- fun g ->
-  List.exists
-    (fun (Id_field (one, _)) ->
-      let (Wrap g') = singleton_dir one in
-      match Dir.compare g g' with
       | Eq -> true
       | Neq -> false)
     !id_fields

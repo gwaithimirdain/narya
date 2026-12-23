@@ -1879,8 +1879,8 @@ and inst_fibrancy_fields : type mode m n mn.
     (m, n, mn, mode normal) TubeOf.t ->
     (mode * m * potential * no_eta) Value.StructfieldAbwd.t option =
  fun mode fields tyargs ->
-  (* Fibrancy is only active in higher observational type theory, and not while bootstrapping it. *)
-  if not (Dir.hott_on ()) then None
+  (* Fibrancy is only active in higher observational type theory, and not while bootstrapping it, nor when no bootstrap is installed. *)
+  if not (Dir.hott_on () && Fibrancy.installed ()) then None
   else
     match D.compare_zero (TubeOf.inst tyargs) with
     | Zero ->
@@ -1890,47 +1890,40 @@ and inst_fibrancy_fields : type mode m n mn.
         let m = TubeOf.uninst tyargs in
         let m_n1 = TubeOf.plus tyargs in
         let (Is_suc (n, n_1, one)) = suc_pos n in
-        (* A type instantiated in a direction with no 'id' field (such as one with no fibrancy) has no fibrancy fields. *)
-        match Fibrancy.id_field (D.plus_right n_1) with
-        | None -> None
-        | Some fid -> (
-            let (Has_singleton_len l) = singleton_len one in
-            let (Plus m_n) = D.plus n in
-            let middle, outer = TubeOf.split m_n n_1 tyargs in
-            (* TODO: Is it always correct to use the identity fldins? *)
-            let mn_1 = D.plus_assocl m_n n_1 m_n1 in
-            let fldins = id_ins (D.plus_out m m_n) mn_1 in
-            let idfld =
-              struct_field ~unset_ok:true "fibrancy" Potential (Modality.id mode) fields fid fldins
-            in
-            (* Apply the 'id' field to the boundary in that direction, one cube for each endpoint. *)
-            let applied =
-              Bwv.fold_left
-                (fun acc xcube ->
-                  app_eval_entry acc
-                    (Arg
-                       ( Modality.filter_id mode (CubeOf.dim xcube),
-                         xcube,
-                         ins_zero (CubeOf.dim xcube) )))
-                idfld (TubeOf.to_cube_bwv l outer) in
-            let v =
-              match applied with
+        let fid = Fibrancy.id_field (D.plus_right n_1) in
+        let (Has_singleton_len l) = singleton_len one in
+        let (Plus m_n) = D.plus n in
+        let middle, outer = TubeOf.split m_n n_1 tyargs in
+        (* TODO: Is it always correct to use the identity fldins? *)
+        let mn_1 = D.plus_assocl m_n n_1 m_n1 in
+        let fldins = id_ins (D.plus_out m m_n) mn_1 in
+        let idfld =
+          struct_field ~unset_ok:true "fibrancy" Potential (Modality.id mode) fields fid fldins
+        in
+        (* Apply the 'id' field to the boundary in that direction, one cube for each endpoint. *)
+        let applied =
+          Bwv.fold_left
+            (fun acc xcube ->
+              app_eval_entry acc
+                (Arg (Modality.filter_id mode (CubeOf.dim xcube), xcube, ins_zero (CubeOf.dim xcube))))
+            idfld (TubeOf.to_cube_bwv l outer) in
+        let v =
+          match applied with
+          | Val v -> Some v
+          | Realize (Neu { value; _ }) -> (
+              match force_eval value with
               | Val v -> Some v
-              | Realize (Neu { value; _ }) -> (
-                  match force_eval value with
-                  | Val v -> Some v
-                  | _ -> None)
-              | _ -> None in
-            match v with
-            | Some (Struct { fields; ins; energy = Potential; eta = Noeta }) -> (
-                match (is_id_ins ins, D.compare (cod_left_ins ins) (TubeOf.out middle)) with
-                | Some _, Eq -> inst_fibrancy_fields mode fields middle
-                | Some _, Neq ->
-                    fatal
-                      (Dimension_mismatch ("inst_fibrancy", cod_left_ins ins, TubeOf.out middle))
-                | None, _ -> fatal (Anomaly "nonidentity insertion on evaluation of fibrancy id"))
-            | Some _ -> fatal (Anomaly "fibrancy id didn't yield a struct")
-            | None -> Some Emp))
+              | _ -> None)
+          | _ -> None in
+        match v with
+        | Some (Struct { fields; ins; energy = Potential; eta = Noeta }) -> (
+            match (is_id_ins ins, D.compare (cod_left_ins ins) (TubeOf.out middle)) with
+            | Some _, Eq -> inst_fibrancy_fields mode fields middle
+            | Some _, Neq ->
+                fatal (Dimension_mismatch ("inst_fibrancy", cod_left_ins ins, TubeOf.out middle))
+            | None, _ -> fatal (Anomaly "nonidentity insertion on evaluation of fibrancy id"))
+        | Some _ -> fatal (Anomaly "fibrancy id didn't yield a struct")
+        | None -> Some Emp)
 
 and get_fibrancy_fields : type mode m k mk e n.
     (mode, m, k, mk, e, n) inst_canonical -> (mode * m * potential * no_eta) Value.StructfieldAbwd.t

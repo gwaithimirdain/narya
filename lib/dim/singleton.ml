@@ -9,9 +9,6 @@ type _ is_suc = Is_suc : 'n D.t * ('n, 'one, 'm) D.plus * 'one is_singleton -> '
 (* Any positive word is a successor. *)
 let suc_pos : type n. n D.pos -> n is_suc = fun (Pos (n, g)) -> Is_suc (n, Suc (Zero, g), One g)
 
-(* The direction of a singleton dimension. *)
-let singleton_dir : type k. k is_singleton -> Dir.wrapped = fun (One g) -> Wrap g
-
 let zero_nonsingleton : type c. D.zero is_singleton -> c = function
   | _ -> .
 

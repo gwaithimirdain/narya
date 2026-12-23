@@ -233,18 +233,6 @@ let install_options ?(check = fun _ -> ()) loc install_hott (opts : Options.t) =
        (List.init (Array.length names.modes) (fun i ->
             (Dynarray.get Modal.Gennames.Defaults.modes i, names.modes.(i))))
        (install_hott ()));
-  (* The bootstrap installed gives fibrancy to some of the added directions of parametricity (see Hott.install), namely those that have an 'id' field.  We warn about the others.  This doesn't apply when there is no bootstrap, as while bootstrapping and in some white-box tests. *)
-  (if Fibrancy.has_id_field Dim.Dir.hott then
-     match
-       List.filter_map
-         (fun (Dim.Dir.Wrap d) ->
-           match Dim.Dir.compare d Dim.Dir.hott with
-           | Eq -> None
-           | Neq -> if Fibrancy.has_id_field d then None else Some (Dim.Dir.letter d))
-         (Dim.Dir.all ())
-     with
-     | [] -> ()
-     | ds -> emit ?loc (Unfibrant_directions ds));
   names
 
 (* The options in force, in canonical form, for recording in compiled files. *)

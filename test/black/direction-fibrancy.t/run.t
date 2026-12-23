@@ -186,15 +186,10 @@ For other theories the bootstrap is generated and checked at startup: an arity g
     : Qr A (v' .fst) (u .fst)
   
 
-If the bootstrap can't be generated, Narya warns and falls back to that of higher observational type theory alone, in which the added directions have no fibrancy.
+If the bootstrap can't be generated, that is a fatal error.
 
-  $ TMPDIR=/nonexistent narya ternary.ny 2>&1 | sed -e 's/narya[0-9a-f]*[.]options/narya.options/' | head -9
-   ￫ warning[E2330]
+  $ TMPDIR=/nonexistent narya ternary.ny 2>&1 | sed -e 's/narya[0-9a-f]*[.]options/narya.options/'
+   ￫ error[E2329]
    ￮ failed to bootstrap the fibrancy of the type theory:
      /nonexistent/narya.options: No such file or directory
   
-   ￫ warning[E2329]
-   ￭ $TESTCASE_ROOT/ternary.ny
-   1 | option parametric q (qrel, Qr) ≔ 3
-     ^ direction q of parametricity has no fibrancy yet:
-       transport and lifting along e don't compute in types instantiated in it

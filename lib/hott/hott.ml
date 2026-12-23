@@ -72,51 +72,43 @@ let child () =
       exit 0
   | _ -> ()
 
-(* Run the bootstrap of a type theory in a child process, which keeps it apart from the state of this run.  We return the result if it succeeds, and otherwise warn with the output of the child. *)
-let generate (options : Options.t) : string option =
-  let options_file = Filename.temp_file "narya" ".options" in
-  let ofile = Filename.temp_file "narya" ".nyb" in
-  let log_file = Filename.temp_file "narya" ".log" in
-  Fun.protect ~finally:(fun () ->
-      List.iter
-        (fun f -> try Sys.remove f with Sys_error _ -> ())
-        [ options_file; ofile; log_file ])
-  @@ fun () ->
-  Out_channel.with_open_bin options_file (fun chan -> Marshal.to_channel chan options []);
-  let null = Unix.openfile Filename.null [ O_RDONLY ] 0 in
-  let log = Unix.openfile log_file [ O_WRONLY; O_TRUNC ] 0o600 in
-  let pid =
+(* Run the bootstrap of a type theory in a child process, which keeps it apart from the state of this run.  If it fails, that is a fatal error, reported with the output of the child, since without the bootstrap the added directions would have no fibrancy. *)
+let generate (options : Options.t) : string =
+  try
+    let options_file = Filename.temp_file "narya" ".options" in
+    let ofile = Filename.temp_file "narya" ".nyb" in
+    let log_file = Filename.temp_file "narya" ".log" in
     Fun.protect ~finally:(fun () ->
-        Unix.close null;
-        Unix.close log)
+        List.iter
+          (fun f -> try Sys.remove f with Sys_error _ -> ())
+          [ options_file; ofile; log_file ])
     @@ fun () ->
-    Unix.create_process Sys.executable_name
-      [| Sys.executable_name; child_flag; options_file; ofile |]
-      null log log in
-  match Unix.waitpid [] pid with
-  | _, WEXITED 0 -> Some (In_channel.with_open_bin ofile In_channel.input_all)
-  | _ ->
-      Reporter.emit (Bootstrap_failed (In_channel.with_open_bin log_file In_channel.input_all));
-      None
+    Out_channel.with_open_bin options_file (fun chan -> Marshal.to_channel chan options []);
+    let null = Unix.openfile Filename.null [ O_RDONLY ] 0 in
+    let log = Unix.openfile log_file [ O_WRONLY; O_TRUNC ] 0o600 in
+    let pid =
+      Fun.protect ~finally:(fun () ->
+          Unix.close null;
+          Unix.close log)
+      @@ fun () ->
+      Unix.create_process Sys.executable_name
+        [| Sys.executable_name; child_flag; options_file; ofile |]
+        null log log in
+    match Unix.waitpid [] pid with
+    | _, WEXITED 0 -> In_channel.with_open_bin ofile In_channel.input_all
+    | _ ->
+        Reporter.fatal (Bootstrap_failed (In_channel.with_open_bin log_file In_channel.input_all))
+  with
+  | Sys_error msg | Failure msg -> Reporter.fatal (Bootstrap_failed msg)
+  | Unix.Unix_error (err, fn, _) ->
+      Reporter.fatal (Bootstrap_failed (fn ^ ": " ^ Unix.error_message err))
 
 let install () =
   let options = Options.get () in
-  (* If the bootstrap can't be generated, we fall back to that of higher observational type theory alone in a mode theory with the same number of modes, if there is one. *)
-  let fallback () =
-    Option.value ~default:(base, None) (precompiled { options with directions = [] }) in
   let blob, names =
     match precompiled options with
     | Some x -> x
-    | None -> (
-        match generate options with
-        | Some blob -> (blob, None)
-        | None -> fallback ()
-        | exception (Sys_error msg | Failure msg) ->
-            Reporter.emit (Bootstrap_failed msg);
-            fallback ()
-        | exception Unix.Unix_error (err, fn, _) ->
-            Reporter.emit (Bootstrap_failed (fn ^ ": " ^ Unix.error_message err));
-            fallback ()) in
+    | None -> (generate options, None) in
   let trie = Io.unmarshal (Istream.string blob) in
   (* Rename the prefixes of the names of the constants from the names of the modes that the bootstrap was checked with to their default names in this mode theory, which the caller renames further to those in force. *)
   match names with
