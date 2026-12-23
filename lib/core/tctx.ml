@@ -299,6 +299,11 @@ let plus_lock_suc : type ctx mode modality dom newctx x m.
  fun (Plus_lock (lock, comp)) m ->
   Plus_lock (Suc (lock, Inject (Lock_lock m), Suc (Zero, Lock m)), Suc (comp, Lock m))
 
+(* Extend a tctx by locks. *)
+let lock_tctx : type ctx mode modality dom newctx.
+    (mode, ctx) Tctx.t -> (ctx, mode, modality, dom, newctx) plus_lock -> (dom, newctx) Tctx.t =
+ fun ctx (Plus_lock (_, comp)) -> Tctx.comp_out ctx comp
+
 let plus_lock_modality : type ctx mode modality dom newctx.
     (ctx, mode, modality, dom, newctx) plus_lock -> (dom, modality, mode) Modality.t =
  fun (Plus_lock (l, _)) -> Lock.dom l

@@ -304,6 +304,12 @@ Transport and lifting in a codatatype with higher fields, in directions of param
   Id A .trr (s0 .a)
     : A
   
+  Id A .trr ((s0 :♭| _) .g)
+    : A
+  
   A⁽ᵖᵉ⁾ (Id A .liftr (s0 .a)) (Id A .liftr (s1 .a)) .trr (s2 .r)
+    : Br A (Id A .trr (s0 .a)) (Id A .trr (s1 .a))
+  
+  A⁽ᵖᵉ⁾ (Id A .liftr (s0 .a)) (Id A .liftr (s1 .a)) .trr ((s2 :♭| _) .k)
     : Br A (Id A .trr (s0 .a)) (Id A .trr (s1 .a))
   
