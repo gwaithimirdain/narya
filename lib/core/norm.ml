@@ -1092,9 +1092,11 @@ and tyof_lower_codatafield : type amode m n mn a f g gmode ag.
   (* Since the self variable is annotated by the left adjoint, its dimensions are filtered by it.  But a field whose left adjoint filters the substitution dimension m nontrivially "disappears" at that dimension, so all callers have already discarded it; and we reject at definition time a modal field of a codatatype whose own dimension n is filtered nontrivially.  Thus both filters here are trivial. *)
   let (Has_filter mfilter) = Modality.filter left m in
   let (Has_filter nfilter) = Modality.filter left n in
-  match (Modality.filter_is_trivial m mfilter, Modality.filter_is_trivial n nfilter) with
-  | None, _ | _, None -> fatal (Anomaly "filtered self variable in tyof_lower_codatafield")
-  | Some Eq, Some Eq ->
+  match (fldty, Modality.filter_is_trivial m mfilter, Modality.filter_is_trivial n nfilter) with
+  (* If the field was rejected, perhaps for exactly that reason, then its type is failed, so that anything that needs to inspect it fails silently. *)
+  | Failed _, _, _ -> failed_type (Modality.tgt left)
+  | _, None, _ | _, _, None -> fatal (Anomaly "filtered self variable in tyof_lower_codatafield")
+  | _, Some Eq, Some Eq ->
       let env = Value.Ext { env; plus = mn; filter = mfilter; values = `Ok values } in
       (* This type is m-dimensional, hence must be instantiated at a full m-tube. *)
       let insttm = eval_term env fldty in
