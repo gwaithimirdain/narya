@@ -19,6 +19,7 @@
 (executable
  (libraries core bootstrap)
  (name bootstrap_main)
+ (public_name bootstrap)
  (modules bootstrap_main))
 
 (rule

@@ -9,8 +9,6 @@ open Value
 open Variables
 open Reporter
 
-(* Here we bootstrap the HOTT fibrancy data using definitions that are parsed and checked.  The Narya code for this is stored in the following three source files, dropped here with ppx_blob, with markers that are filled by the parts for the added directions of parametricity of the type theory (see Template). *)
-
 (* The type theory in which to bootstrap a given one.  The bootstrap refers to the added directions only by their letters, and to the modes and modalities of the mode theory only by their default names, so we discard their renamings, which could otherwise clash with the names that the bootstrap defines.  We also discard the overrides of the transparencies of modalities, which are keyed by their names and don't affect the bootstrap (and are applied when it is loaded anyway). *)
 let bootstrap_options (options : Options.t) : Options.t =
   {
@@ -34,10 +32,7 @@ let modes () =
     (Modal.Mode.all ())
 
 (* In a mode theory with several modes, the constants of the bootstrap at each mode are prefixed by its name (see Template.at_mode).  In one with a single mode, which is Type, they are not. *)
-let prefixed () = List.length (Modal.Mode.all ()) > 1
-
-(* The name of a constant of the bootstrap at a mode. *)
-let at_mode mode name = if prefixed () then mode :: name else name
+let at_mode mode name = if List.length (Modal.Mode.all ()) > 1 then mode :: name else name
 
 (* The bootstrap files for a type theory with the given modes: a copy of each for each mode, with the parts for the directions of parametricity that it isn't discrete for. *)
 let sources (modes : (string * bool) list) (options : Options.t) =
@@ -53,12 +48,14 @@ let sources (modes : (string * bool) list) (options : Options.t) =
   match
     List.map
       (fun blob ->
-        if prefixed () then
-          String.concat "\n\n"
-            (List.map
-               (fun (mode, discrete) -> Template.at_mode defined mode (fill discrete blob))
-               modes)
-        else fill false blob)
+        (* In a mode theory with several modes, the constants of the bootstrap at each mode are prefixed by its name (see Template.at_mode).  In one with a single mode, which is Type, they are not. *)
+        match modes with
+        | [ (_, discrete) ] -> fill discrete blob
+        | _ ->
+            String.concat "\n\n"
+              (List.map
+                 (fun (mode, discrete) -> Template.at_mode defined mode (fill discrete blob))
+                 modes))
       blobs
   with
   | [ visible; isfibrant; fibrancy ] -> (visible, isfibrant, fibrancy)
@@ -236,7 +233,7 @@ let run (options : Options.t) (ofile : string) : unit =
             with
             | Zero, Zero, Zero, Eq ->
                 let Eq = D.plus_uniq plusdim (D.zero_plus dim) in
-                (* The higher fields other than transport and lifting are the corecursive 'id' fields, one for each direction that has fibrancy.  A mode that is discrete for a direction has none for it, so we collect them from all the modes. *)
+                (* The higher fields other than transport and lifting are the corecursive 'id' fields, one for each direction.  A mode that is discrete for a direction has none for it, so we collect them from all the modes. *)
                 let transport = [ "trr"; "liftr"; "trl"; "liftl" ] in
                 Fibrancy.id_fields :=
                   !Fibrancy.id_fields
@@ -244,7 +241,7 @@ let run (options : Options.t) (ofile : string) : unit =
                       (fun (Term.CodatafieldAbwd.Entry (f, _)) acc ->
                         if List.mem (Field.to_string f) transport || Fibrancy.is_id_field f then acc
                         else
-                          match Fibrancy.singleton_of_dim (Field.dim f) with
+                          match singleton_of_dim (Field.dim f) with
                           | Some one -> Fibrancy.Id_field (one, f) :: acc
                           | None -> acc)
                       fields [];

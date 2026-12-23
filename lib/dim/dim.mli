@@ -38,6 +38,7 @@ type _ has_singleton_len = Has_singleton_len : ('k, 'l) singleton_len -> 'k has_
 
 val singleton_len : 'k is_singleton -> 'k has_singleton_len
 val singleton_len_out : ('k, 'l) singleton_len -> 'l N.t
+val singleton_of_dim : 'k D.t -> 'k is_singleton option
 
 type _ is_suc = Is_suc : 'n D.t * ('n, 'one, 'm) D.plus * 'one is_singleton -> 'm is_suc
 

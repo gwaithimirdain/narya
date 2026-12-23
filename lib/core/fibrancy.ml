@@ -32,19 +32,6 @@ let id_field : type k. k D.t -> k Field.t option =
       | Neq -> None)
     !id_fields
 
-(* The direction of a dimension that consists of a single one. *)
-let singleton_of_dim : type k. k D.t -> k is_singleton option =
- fun k ->
-  match D.compare_zero k with
-  | Zero -> None
-  | Pos p -> (
-      let (Is_suc (n, n_1, one)) = suc_pos p in
-      match D.compare_zero n with
-      | Pos _ -> None
-      | Zero ->
-          let Eq = D.plus_uniq n_1 (D.zero_plus (D.plus_right n_1)) in
-          Some one)
-
 (* Whether a field of isFibrant is one of the 'id' fields. *)
 let is_id_field : type i. i Field.t -> bool =
  fun f ->
