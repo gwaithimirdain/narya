@@ -67,23 +67,7 @@ let fields : unit FieldsMap.t ref = ref FieldsMap.empty
 
 (* The dimension 'n of these Structfields is almost always 0, since it is the substitution dimension of the type being checked against, and canonical types are almost always defined to belong to the 0-dimensional universe.  The one exception, of course, is Gel/glue, where this is the gel dimension.  When n=0, we are proving isFibrant; when n is larger we're proving "refl isFibrant" or some higher version of it.  *)
 
-(* Pi-types *)
-
-(* In the case of pi-types, we can literally write the definition in Narya, typecheck it, and insert it here.  That makes it easier to get correct.  Thus, for now we leave this empty; it will be filled in after the parser is loaded. *)
-
-module PiValues = struct
-  type ('a, 'dom, 'modality, 'mode) t =
-    ('mode
-    * (D.zero
-      * (('mode emp, ('modality, D.zero) dim_entry) snoc, ('mode id, D.zero) dim_entry) snoc
-      * potential
-      * no_eta))
-    StructfieldAbwd.t
-end
-
-module PiValuesMap = Modality.Map.Make (PiValues)
-
-let pi : unit PiValuesMap.t ref = ref PiValuesMap.empty
+(* The fibrancy of pi-types is computed in Fibrancy_pi. *)
 
 (* Glue types *)
 
