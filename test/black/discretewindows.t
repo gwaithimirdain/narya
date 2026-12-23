@@ -223,8 +223,8 @@ A window that is also pellucid allows recursion.
 In arity zero, there are no boundaries.
 
   $ cat >nullary.ny <<EOF
-  > option parametric w (rel, Br) ≔ 0
-  > and modal ≔ spatial (discrete ≔ w)
+  > option parametric p (rel, Br) ≔ 0
+  > and modal ≔ spatial (discrete ≔ p)
   > def prod (A B : Type) : Type ≔ data [ pair. (a : A) (b : B) ]
   > def bfst (A B :♭| Type) (u :♭| Br (prod A B) .) : Br A . ≔ match u [ pair. a b ⤇ a ]
   > about bfst
@@ -236,7 +236,7 @@ In arity zero, there are no boundaries.
 
   $ narya -v nullary.ny
    ￫ info[I0100]
-   ￮ options set: parametric w (rel, Br) ≔ 0, modal ≔ spatial (discrete ≔ w)
+   ￮ options set: parametric p (rel, Br) ≔ 0, modal ≔ spatial (discrete ≔ p)
   
    ￫ info[I0000]
    ￮ constant prod defined
@@ -245,7 +245,7 @@ In arity zero, there are no boundaries.
    ￮ constant bfst defined
   
   A B u ↦ match (u :♭| _) [ pair. a b ⤇ a.0 ]
-    : (A :♭| Type) (B :♭| Type) (u :♭| prod⁽ʷ⁾ (Br A) (Br B) .) → Br A .
+    : (A :♭| Type) (B :♭| Type) (u :♭| prod⁽ᵖ⁾ (Br A) (Br B) .) → Br A .
   
    ￫ info[I0000]
    ￮ constant apb defined

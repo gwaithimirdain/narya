@@ -514,14 +514,14 @@ However, a discrete modality doesn't remove the dimension of the type itself.
 In arity zero, a cube variable has no boundary.
 
   $ cat >arity0.ny <<EOF
-  > option parametric w (Br) ≔ 0
+  > option parametric p (Br) ≔ 0
   > axiom A : Type
   > axiom a2 : Br A .
   > EOF
 
-  $ narya -v arity0.ny -e 'synth let only x : Br A ≔ a2 in x' -e 'synth let⁽ʷ⁾ only B : Type ≔ Br A and y : B ≔ a2 in y' -e 'def h : Br A . ≔ let only x : Br A ≔ a2 in (? : Br A .)'
+  $ narya -v arity0.ny -e 'synth let only x : Br A ≔ a2 in x' -e 'synth let⁽ᵖ⁾ only B : Type ≔ Br A and y : B ≔ a2 in y' -e 'def h : Br A . ≔ let only x : Br A ≔ a2 in (? : Br A .)'
    ￫ info[I0100]
-   ￮ options set: parametric w (Br) ≔ 0, modal ≔ trivial
+   ￮ options set: parametric p (Br) ≔ 0, modal ≔ trivial
   
    ￫ info[I0001]
    ￮ axiom A assumed
@@ -532,7 +532,7 @@ In arity zero, a cube variable has no boundary.
   let only x : Br A ≔ a2 in x.0
     : Br A .
   
-  let⁽ʷ⁾ only B : Type ≔ Br A and y : B ≔ a2 in y
+  let⁽ᵖ⁾ only B : Type ≔ Br A and y : B ≔ a2 in y
     : Br A .
   
    ￫ info[I0000]

@@ -317,12 +317,12 @@ The same goes for higher function-types, both instantiated and not.
 
 With arity zero, a cube has no boundary, so an instantiated higher function-type can bind a group of explicit variables sharing a domain, each forming its own one-domain function-type.
 
-  $ narya -e 'option parametric w (rel, Br) ≔ 0 axiom A : Type  axiom B : A → Type  axiom f : (x : A) (y : A) → B x  echo (A y : Br A .) →⁽ʷ⁾ Br B y .  def q : (x y : Br A .) →⁽ʷ⁾ Br B x . ≔ rel f  echo q'
-  (A′ : Br A .) (y : Br A .) →⁽ʷ⁾ Br B y .
+  $ narya -e 'option parametric p (rel, Br) ≔ 0 axiom A : Type  axiom B : A → Type  axiom f : (x : A) (y : A) → B x  echo (A y : Br A .) →⁽ᵖ⁾ Br B y .  def q : (x y : Br A .) →⁽ᵖ⁾ Br B x . ≔ rel f  echo q'
+  (A′ : Br A .) (y : Br A .) →⁽ᵖ⁾ Br B y .
     : Type
   
   rel f
-    : (x : Br A .) (y : Br A .) →⁽ʷ⁾ Br B x .
+    : (x : Br A .) (y : Br A .) →⁽ᵖ⁾ Br B x .
   
 
 Otherwise that isn't allowed, since the later variables would have no boundaries.

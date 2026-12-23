@@ -1,20 +1,20 @@
 Fibrancy in added directions of parametricity.  The bootstrap of a theory with added directions gives their instantiated types fibrancy along e (an 'id' field for each direction), so that transport and lifting along e compute in them.  For common theories it is precompiled, as for one added internal direction of arity at most 2 (with any letter):
 
   $ narya nullary.ny
-  A⁽ʷᵉ⁾ . .trr (b .fst)
-    : Wk A .
+  A⁽ᵖᵉ⁾ . .trr (b .fst)
+    : Br A .
   
-  A⁽ʷᵉ⁾ . .liftr (b .snd)
-    : A⁽ʷᵉ⁾ . (b .snd) (A⁽ʷᵉ⁾ . .trr (b .snd))
+  A⁽ᵖᵉ⁾ . .liftr (b .snd)
+    : A⁽ᵖᵉ⁾ . (b .snd) (A⁽ᵖᵉ⁾ . .trr (b .snd))
   
-  A⁽ʷᵉ⁾ . .trl (A⁽ʷᵉ⁾ . .trr (b .fst))
-    : Wk A .
+  A⁽ᵖᵉ⁾ . .trl (A⁽ᵖᵉ⁾ . .trr (b .fst))
+    : Br A .
   
-  a ⤇ A⁽ʷᵉ⁾ . .trr (g (C⁽ʷᵉ⁾ et⁽ʷ¹⁾ . .trl a.0))
-    : (x₀ : Wk C (wk t') .) →⁽ʷ⁾ Wk A .
+  a ⤇ A⁽ᵖᵉ⁾ . .trr (g (C⁽ᵖᵉ⁾ et⁽ᵖ¹⁾ . .trl a.0))
+    : (x₀ : Br C (rel t') .) →⁽ᵖ⁾ Br A .
   
-  A⁽ᵉʷᵉ⁾ (e⁽ʷ¹⁾ .fst) (e⁽ʷ¹⁾ .fst) . .trr (h .fst)
-    : A⁽ᵉʷ⁾ (wk v' .fst) (wk v' .fst) .
+  A⁽ᵉᵖᵉ⁾ (e⁽ᵖ¹⁾ .fst) (e⁽ᵖ¹⁾ .fst) . .trr (h .fst)
+    : A⁽ᵉᵖ⁾ (rel v' .fst) (rel v' .fst) .
   
 
   $ narya unary.ny
