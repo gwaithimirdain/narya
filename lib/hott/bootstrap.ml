@@ -90,25 +90,6 @@ let get name =
   | Some const -> const
   | None -> fatal (Anomaly (String.concat "." name ^ " not in scope"))
 
-(* Modify the body of a case tree under all its lambda abstractions. *)
-type ('mode, 's) under_lams = { under : 'a. ('mode, 'a, 's) Term.term -> ('mode, 'a, 's) Term.term }
-
-let rec under_lams : type mode a s.
-    (mode, a, s) Term.term -> (mode, s) under_lams -> (mode, a, s) Term.term =
- fun tm f ->
-  match tm with
-  | Lam (x, d, m, body) -> Lam (x, d, m, under_lams body f)
-  | _ -> f.under tm
-
-(* Move the boundary of a case tree consisting of lambda abstractions ending in a leaf up to the start, making it a kinetic abstraction. *)
-let rec unrealize : type mode a.
-    (mode, a, potential) Term.term -> (mode, a, kinetic) Term.term option =
- fun tm ->
-  match tm with
-  | Realize tm -> Some tm
-  | Lam (x, d, m, body) -> Option.map (fun body -> Term.Lam (x, d, m, body)) (unrealize body)
-  | _ -> None
-
 (* glue, and the bootstrapped constants about it, abstract over zero-dimensional unmodal parameters (see Term.glue_scope).  We walk through such abstractions, recording their scope in a witness, to modify or extract the term inside them. *)
 type ('mode, 's) under_zero = {
   under : 'a. ('mode, 'a) Term.zero_params -> ('mode, 'a, 's) Term.term -> ('mode, 'a, 's) Term.term;
@@ -153,7 +134,7 @@ let rec zero_params_body : type mode a s.
 (* The number of parameters of glue (see Term.glue_scope). *)
 let glue_arity = 11
 
-(* We do all of this separately for each mode.  MODALTODO: In the case of pi-types we should do it separately for each modality.  At present, we only bootstrap the fibrancy of non-modal pi-types. *)
+(* We do all of this separately for each mode.  (The fibrancy of pi-types depends on a modality as well, so it is not bootstrapped but computed in Fibrancy_pi.) *)
 
 (* Print the source of the bootstrap of a type theory. *)
 let print (options : Options.t) : unit =
@@ -272,7 +253,6 @@ let run (options : Options.t) (ofile : string) : unit =
         let id_rtr = get [ "Id_rtr" ] in
         let fib_rtr = get [ "fib_rtr" ] in
         let glue_rtr = get [ "glue_rtr" ] in
-        let fib_pi = get [ "fib_pi" ] in
         let fib_glue = get [ "fib_glue" ] in
 
         (* We remove the eq.trr's from the definition of fib_rtr, and the eq.trr2's from id_rtr, since they are always unnecessary computationally.  This doesn't seem to materially affect performance, but it's cleaner. *)
@@ -576,49 +556,7 @@ let run (options : Options.t) (ofile : string) : unit =
                                                      ) ) ) ) ) ) ) ) ) ))
         | _ -> ());
 
-        (* We adjust the case tree boundary for id_pi_rtr, and for the br_pi_rtr of a template, to avoid exposing that constant to the user when a higher fibrancy field is applied only to a function but not a further argument. *)
-        List.iter
-          (fun name ->
-            match Parser.Scope.lookup (at_mode mode name) with
-            | None -> ()
-            | Some pi_rtr -> (
-                match Global.find_const pi_rtr with
-                | Definition
-                    (type mode)
-                    ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
-                    Global.set pi_rtr mode
-                      (under_lams tm
-                         {
-                           under =
-                             (function
-                             | Struct s ->
-                                 let fields =
-                                   Bwd.map
-                                     Term.StructfieldAbwd.(
-                                       function
-                                       | Entry (fld, Lower (adj, plst, Lam (f, fd, fm, body), l))
-                                         -> (
-                                           match unrealize body with
-                                           | Some tm ->
-                                               Entry
-                                                 ( fld,
-                                                   Lower (adj, plst, Lam (f, fd, fm, Realize tm), l)
-                                                 )
-                                           | None ->
-                                               Entry
-                                                 (fld, Lower (adj, plst, Lam (f, fd, fm, body), l)))
-                                       | s -> s)
-                                     s.fields in
-                                 Struct { s with fields }
-                             | _ -> fatal (Anomaly (String.concat "." name ^ " has wrong shape")));
-                         })
-                | _ -> fatal (Anomaly (String.concat "." name ^ " undefined"))))
-          ([ "id_pi_rtr" ]
-          :: List.map
-               (fun (d : Options.direction) -> [ "dir" ^ String.make 1 d.letter ^ "_pi_rtr" ])
-               options.directions);
-
-        (* As with id_pi_rtr, so with glue_rtr, whose parameters are those of glue and then a and b. *)
+        (* We adjust the case tree boundary for glue_rtr, to avoid exposing that constant to the user when a higher fibrancy field is applied only to an element of the glue type.  Its parameters are those of glue and then a and b. *)
         (match Global.find_const glue_rtr with
         | Definition (type mode) ({ tm = `Defined tm; mode; _ } : mode Global.definition_args) ->
             let realize : type a.
@@ -671,57 +609,11 @@ let run (options : Options.t) (ofile : string) : unit =
               (under_zero_params "glue_rtr" (glue_arity + 2) Zero_params tm { under = realize })
         | _ -> fatal (Anomaly "glue_rtr undefined"));
 
-        (* Now we pull out the fields from the definition of fib_pi to insert them in Fibrancy.pi. *)
-        (match Global.find_const fib_pi with
-        | Definition
-            {
-              tm =
-                `Defined
-                  (Lam
-                     ( a,
-                       ad,
-                       am,
-                       Lam (b, bd, bm, Struct { dim; fields; eta = Noeta; energy = Potential }) ));
-              _;
-            } -> (
-            let _ = (ad, bd) in
-            match
-              ( D.compare_zero (dim_variables a),
-                D.compare_zero (dim_variables b),
-                D.compare_zero dim,
-                (* The type of fib_pi is "(A : Type) (B : A → Type) → isFibrant ((x : A) → B x)", which in the modal case becomes "(A :: Type) (B : (x :: A) → Type) → isFibrant ((x :: A) → B x)".  So the modality of A can be nontrivial, but that of B should be trivial. *)
-                Modality.compare_id (Modality.filter_modality bm) )
-            with
-            | Zero, Zero, Zero, Eq ->
-                (* We rearrange the end of the case trees for tr and lift so that after applying to a single function argument they compute to an abstraction.  This is actually not what we'd want in principle, but we do it for consistency with the higher-dimensional case where we don't seem to have another option. *)
-                let fields =
-                  Bwd.map
-                    (function
-                      | Term.StructfieldAbwd.Entry (f, Higher (adj, plus_lock, tms)) ->
-                          let tms =
-                            Term.PlusPbijmap.mmap
-                              {
-                                map =
-                                  (fun _ [ x ] ->
-                                    Option.map
-                                      (function
-                                        | Term.PlusFam.PlusFam
-                                            (p, Lam (f, fd, fm, Lam (a, ad, am, Realize tm))) ->
-                                            Term.PlusFam.PlusFam
-                                              (p, Lam (f, fd, fm, Realize (Lam (a, ad, am, tm))))
-                                        | y -> y)
-                                      x);
-                              }
-                              [ tms ] in
-                          Term.StructfieldAbwd.Entry (f, Higher (adj, plus_lock, tms))
-                      | s -> s)
-                    fields in
-                Fibrancy.pi :=
-                  Fibrancy.PiValuesMap.add (Modality.filter_modality am) fields !Fibrancy.pi
-            | _ -> fatal (Anomaly "fib_pi has wrong dimension or mode"))
-        | _ -> fatal (Anomaly "fib_pi has wrong shape"));
+        (* The fibrancy of pi-types is computed for each modality from fib_rtr (see Fibrancy_pi). *)
+        let (Definition { mode; _ }) = Global.find_const fib_rtr in
+        Fibrancy_pi.fib_rtr := Fibrancy_pi.ConstMap.add mode fib_rtr !Fibrancy_pi.fib_rtr;
 
-        (* And similarly for Fibrancy.glue. *)
+        (* We pull out the fields from the definition of fib_glue to insert them in Fibrancy.glue. *)
         match Global.find_const fib_glue with
         | Definition { tm = `Defined tm; mode; _ } -> (
             let (Zero_body (params, body)) = zero_params_body "fib_glue" glue_arity Zero_params tm in
