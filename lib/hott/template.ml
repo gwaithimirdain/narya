@@ -174,68 +174,6 @@ let parts (letter : char) (n : int) : (string * string) list =
         ^ ")\n      ("
         ^ sp ((nm "rtr" :: fall "A") @ fall "B" @ fall "e" @ vs "b")
         ^ ")") in
-  let pi_former = "((X Y ↦ (x : X) → Y x) : (X : Type) → (X → Type) → Type)" in
-  let pi_rtr =
-    "def "
-    ^ nm "pi_rtr"
-    ^ "\n  : "
-    ^ pis
-        (typebinders "A"
-        @ [ "(" ^ vt "A" ^ " : " ^ br "Type" ^ " " ^ inst (vs "A") ^ ")" ]
-        @ bnd (fun i -> Printf.sprintf "(B%d : A%d → Type)" i i)
-        @ [
-            "("
-            ^ vt "B"
-            ^ "\n    : "
-            ^ br pi_former
-            ^ " "
-            ^ vt "A"
-            ^ "\n        "
-            ^ sp (bnd (fun _ -> "{_ ↦ Type}") @ [ "(_ ⤇ " ^ br "Type" ^ ")"; inst (vs "B") ])
-            ^ ")";
-          ]
-        @ bnd (fun i -> Printf.sprintf "(f%d : (a%d : A%d) → B%d a%d)" i i i i i))
-        ("rtr\n        ("
-        ^ pis
-            (bnd (fun i -> Printf.sprintf "(a%d : A%d)" i i)
-            @ [ "(" ^ vt "a" ^ " : " ^ ap (vt "A") (vs "a") ^ ")" ])
-            (ap (vt "B" ^ " " ^ vt "a") (bnd (fun i -> Printf.sprintf "(f%d a%d)" i i)))
-        ^ ")\n        ("
-        ^ br pi_former
-        ^ " "
-        ^ vt "A"
-        ^ " "
-        ^ vt "B"
-        ^ " "
-        ^ inst (vs "f")
-        ^ ")")
-    ^ "\n  ≔ "
-    ^ lam
-        (vall "A" @ vall "B" @ vs "f")
-        ("(\n  to ≔ f ↦ a ⤇ "
-        ^ sp ("f" :: fall "a")
-        ^ ",\n  fro ≔ g ↦ "
-        ^ lam (vall "a") ("g " ^ vt "a")
-        ^ ",\n  to_fro ≔ _ ↦ rfl.)") in
-  let fib_pi =
-    idclause
-    ^ lam (vs "f")
-        ("\n    fib_rtr\n      ("
-        ^ pis
-            (bnd (fun i -> Printf.sprintf "(a%d : A.%d)" i i)
-            @ [ "(" ^ vt "a" ^ " : " ^ ap (ft "A") (vs "a") ^ ")" ])
-            (ap (ft "B" ^ " " ^ vt "a") (bnd (fun i -> Printf.sprintf "(f%d a%d)" i i)))
-        ^ ")\n      ("
-        ^ br pi_former
-        ^ " "
-        ^ ft "A"
-        ^ " "
-        ^ ft "B"
-        ^ " "
-        ^ inst (vs "f")
-        ^ ")\n      ("
-        ^ sp ((nm "pi_rtr" :: fall "A") @ fall "B" @ vs "f")
-        ^ ")") in
   let is11 =
     (* One of the two sides of the 1-1 correspondence, the right one if right is true.  On the right, the given element is a of A and the contractible type is that of b in B with r : R a b, on the left the other way around. *)
     let side right =
@@ -452,8 +390,6 @@ let parts (letter : char) (n : int) : (string * string) list =
     ("eq", eq);
     ("rtr", rtr);
     ("fib_rtr", fib_rtr);
-    ("pi_rtr", pi_rtr);
-    ("fib_pi", fib_pi);
     ("is11", is11);
     ("fib_any", fib_any);
     ("pre_univalence", pre_univalence);
