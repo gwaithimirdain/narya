@@ -44,5 +44,6 @@ Most tests are **cram tests**: each test directory under `test/black/` has `.ny`
 
 - **Removing a feature that will be replaced.** Leave the now-failing tests in place: don't delete them and don't `dune promote` their degraded output (e.g. new parse errors). They are a checklist for the replacement. Only delete or promote them if told the feature is gone permanently.
 - **Run `narya` only on copies of tracked `.ny` files.** It reformats the source file in place and writes `.nyo` and `.ny.bak.N` files next to it. For benchmarks or experiments, copy inputs to a scratch directory (re-copy before each run), and check `git status` after any run inside the repository.
+- **Shell commands in tests must be portable to macOS/BSD**, not just GNU/Linux. In particular, write `sed -i.bak '…' file`, never bare `sed -i`, and avoid other GNU-only options such as `grep -P`.
 
 ERT tests of the ProofGeneral mode are in `test/proofgeneral/`, run in batch Emacs (some start a real narya); disabled without Emacs, skipped without ProofGeneral or with `NARYA_SKIP_PG_TESTS` set. `nix develop .#proofgeneral` provides both.

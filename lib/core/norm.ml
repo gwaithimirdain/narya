@@ -446,33 +446,36 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
           Pi { x = subx; filter = ufilter; doms = subdoms; cods = subcods } in
         (* We don't need fibrancy fields for all the boundary types, since once something "is a type" we don't need it to be in Fib any more. *)
         let fields : (mode * u * potential * no_eta) Value.StructfieldAbwd.t =
-          match (is_id_sface fab, Fibrancy.PiValuesMap.find_opt modality !Fibrancy.pi) with
-          | None, _ | _, None -> Bwd.Emp
-          | Some Eq, Some fields ->
-              (* For the top face, we compute its fibrancy fields by evaluating the generic "fibrancy fields of a pi" at the evaluated domains and codomains.  *)
-              let values =
-                let build : type ij. (ij, mn) sface -> (mode, kinetic) value =
-                 fun fa ->
-                  let (BindFam b) = BindCube.find cods fa in
-                  let (Filter_sface (fa', filter')) = Modality.filter_sface filter fa in
-                  Lam (sub_variables fa' (plus_variables k k_l x), filter', b) in
-                `Ok (CubeOf.build (BindCube.dim cods) { build }) in
-              let pi_env =
-                Ext
-                  {
-                    env =
-                      Ext
-                        {
-                          env = Emp (codmode, mn);
-                          plus = D.plus_zero (D.plus_out k k_l);
-                          filter;
-                          values = `Ok doms;
-                        };
-                    plus = D.plus_zero mn;
-                    filter = Modality.filter_id codmode mn;
-                    values;
-                  } in
-              eval_structfield_abwd pi_env mn (D.plus_zero mn) mn fields in
+          match is_id_sface fab with
+          | None -> Bwd.Emp
+          | Some Eq -> (
+              match Fibrancy_pi.fields modality with
+              | None -> Bwd.Emp
+              | Some fields ->
+                  (* For the top face, we compute its fibrancy fields by evaluating the generic "fibrancy fields of a pi" at the evaluated domains and codomains.  *)
+                  let values =
+                    let build : type ij. (ij, mn) sface -> (mode, kinetic) value =
+                     fun fa ->
+                      let (BindFam b) = BindCube.find cods fa in
+                      let (Filter_sface (fa', filter')) = Modality.filter_sface filter fa in
+                      Lam (sub_variables fa' (plus_variables k k_l x), filter', b) in
+                    `Ok (CubeOf.build (BindCube.dim cods) { build }) in
+                  let pi_env =
+                    Ext
+                      {
+                        env =
+                          Ext
+                            {
+                              env = Emp (codmode, mn);
+                              plus = D.plus_zero (D.plus_out k k_l);
+                              filter;
+                              values = `Ok doms;
+                            };
+                        plus = D.plus_zero mn;
+                        filter = Modality.filter_id codmode mn;
+                        values;
+                      } in
+                  eval_structfield_abwd pi_env mn (D.plus_zero mn) mn fields) in
         let value =
           ready
             (Val
@@ -1092,9 +1095,11 @@ and tyof_lower_codatafield : type amode m n mn a f g gmode ag.
   (* Since the self variable is annotated by the left adjoint, its dimensions are filtered by it.  But a field whose left adjoint filters the substitution dimension m nontrivially "disappears" at that dimension, so all callers have already discarded it; and we reject at definition time a modal field of a codatatype whose own dimension n is filtered nontrivially.  Thus both filters here are trivial. *)
   let (Has_filter mfilter) = Modality.filter left m in
   let (Has_filter nfilter) = Modality.filter left n in
-  match (Modality.filter_is_trivial m mfilter, Modality.filter_is_trivial n nfilter) with
-  | None, _ | _, None -> fatal (Anomaly "filtered self variable in tyof_lower_codatafield")
-  | Some Eq, Some Eq ->
+  match (fldty, Modality.filter_is_trivial m mfilter, Modality.filter_is_trivial n nfilter) with
+  (* If the field was rejected, perhaps for exactly that reason, then its type is failed, so that anything that needs to inspect it fails silently. *)
+  | Failed _, _, _ -> failed_type (Modality.tgt left)
+  | _, None, _ | _, _, None -> fatal (Anomaly "filtered self variable in tyof_lower_codatafield")
+  | _, Some Eq, Some Eq ->
       let env = Value.Ext { env; plus = mn; filter = mfilter; values = `Ok values } in
       (* This type is m-dimensional, hence must be instantiated at a full m-tube. *)
       let insttm = eval_term env fldty in

@@ -31,8 +31,8 @@ and so on.  In addition, by instantiating ``A₂₂`` we get a one-dimensional t
 
 In theory, these operations should all compute based on the type ``A₂`` or ``A₂₂``, making HOTT a fully computational theory.  However, this is not yet fully implemented; currently they compute only for:
 
-- Function types
-- Zero-dimensional record types and codatatypes, including higher fields (which in HOTT can only be in a direction of parametricity; see :ref:`Several directions of parametricity`) and :ref:`modal fields<Modal HOTT>`
+- Function types, including modal ones
+- Zero-dimensional record types and codatatypes, including higher fields and modal fields
 - Glue types (see below)
 
 

@@ -11,7 +11,7 @@ let marshal chan isfibrant_file fibrancy_file =
   Global.to_channel_origin chan (File fibrancy_file) [];
   Marshal.to_channel chan !Fibrancy.fields [];
   Marshal.to_channel chan !Fibrancy.id_fields [];
-  Marshal.to_channel chan !Fibrancy.pi [];
+  Marshal.to_channel chan !Fibrancy_pi.fib_rtr [];
   Marshal.to_channel chan !Fibrancy.glue [];
   Scope.to_channel chan (Scope.get_visible ()) []
 
@@ -27,7 +27,7 @@ let unmarshal chan =
   let _ = Global.from_istream_origin f chan (File File.fibrancy_bootstrap) in
   Fibrancy.fields := Istream.unmarshal chan;
   Fibrancy.id_fields := Istream.unmarshal chan;
-  Fibrancy.pi := Istream.unmarshal chan;
+  Fibrancy_pi.install (Istream.unmarshal chan);
   Fibrancy.glue := Istream.unmarshal chan;
   (* The names defined by the visible bootstrap file, which each source sees when it enters the type theory (see Top.enter_theory). *)
   Scope.from_istream chan f
