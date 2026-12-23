@@ -28,6 +28,8 @@ def Id_eq
   ≔ A0 A1 A2 a00 a01 a02 a10 a11 a12 a20 a21 a22 ↦ match a22 [
 | rfl. ⤇ rfl.]
 
+{` direction eq `}
+
 def Id_rtr
   : (A0 : Type) (A1 : Type) (A2 : Id Type A0 A1) (B0 : Type) (B1 : Type)
     (B2 : Id Type B0 B1) (e0 : rtr A0 B0) (e1 : rtr A1 B1)
@@ -43,6 +45,8 @@ def Id_rtr
       (e2 .to (e2 .fro b2)) b0 b1 b2 (e0 .to_fro b0) (e1 .to_fro b1)
       (e2 .to_fro b2))
 
+{` direction rtr `}
+
 {` Here we can cheat a little: since we're already in HOTT, we don't need to assume an explicit witness of fibrancy for the given type A, we can just use its intrinsic one. `}
 def fib_rtr : (A B : Type) (e : rtr A B) → isFibrant B ≔ A B e ↦ [
 | .trr.e ↦ b0 ↦ e.1 .to (A.2 .trr (e.0 .fro b0))
@@ -55,9 +59,10 @@ def fib_rtr : (A B : Type) (e : rtr A B) → isFibrant B ≔ A B e ↦ [
     eq.trr B.1 (b ↦ B.2 (e.0 .to (A.2 .trl (e.1 .fro b1))) b)
       (e.1 .to (e.1 .fro b1)) b1 (e.1 .to_fro b1)
       (e.2 .to (A.2 .liftl (e.1 .fro b1)))
-| .id.e ↦ b0 b1 ↦
+| .ide.e ↦ b0 b1 ↦
     fib_rtr (A.2 (e.0 .fro b0) (e.1 .fro b1)) (B.2 b0 b1)
-      (Id_rtr A.0 A.1 A.2 B.0 B.1 B.2 e.0 e.1 e.2 b0 b1)]
+      (Id_rtr A.0 A.1 A.2 B.0 B.1 B.2 e.0 e.1 e.2 b0 b1)
+{` direction fib_rtr `}]
 
 def id_pi_rtr
   : (A0 : Type) (A1 : Type) (A2 : Id Type A0 A1) (B0 : A0 → Type)
@@ -74,6 +79,8 @@ def id_pi_rtr
   fro ≔ g ↦ a0 a1 a2 ↦ g a2,
   to_fro ≔ _ ↦ rfl.)
 
+{` direction pi_rtr `}
+
 def fib_pi : (A : Type) (B : A → Type) → isFibrant ((x : A) → B x)
   ≔ A B ↦ [
 | .trr.e ↦ f0 ↦ a1 ↦ B.2 (A.2 .liftl a1) .trr (f0 (A.2 .trl a1))
@@ -88,11 +95,12 @@ def fib_pi : (A : Type) (B : A → Type) → isFibrant ((x : A) → B x)
         (refl (B.2 (A.2 .liftr a.0) .trl (f1 (A.2 .trr a.0))))
         (refl f1 (A.2⁽ᵉ¹⁾ a.2 (A.2 .liftr a.0) .trr (refl a.0)))
       .trl (B.2 (A.2 .liftr a.0) .liftl (f1 (A.2 .trr a.0)))
-| .id.e ↦ f0 f1 ↦
+| .ide.e ↦ f0 f1 ↦
     fib_rtr
       ((a0 : A.0) (a1 : A.1) (a2 : A.2 a0 a1) → B.2 a2 (f0 a0) (f1 a1))
       (Id ((X Y ↦ (x : X) → Y x) : (X : Type) → (X → Type) → Type) A.2 B.2
-         f0 f1) (id_pi_rtr A.0 A.1 A.2 B.0 B.1 B.2 f0 f1)]
+         f0 f1) (id_pi_rtr A.0 A.1 A.2 B.0 B.1 B.2 f0 f1)
+{` direction fib_pi `}]
 
 def Σ (A : Type) (B : A → Type) : Type ≔ sig ( fst : A, snd : B fst )
 
@@ -166,6 +174,8 @@ def is11_Id (A0 A1 : Type) (A2 : Id Type A0 A1) (B0 B1 : Type)
            (refl S p0 p1 q0 q1 .liftl u)
          .trl (refl u)))
 
+{` direction is11 `}
+
 {` The 1-1 correspondence given by the arguments of glue. `}
 def glue_is11 (A B : Type) (R : A → B → Type) (trr : A → B)
   (liftr : (a : A) → R a (trr a))
@@ -199,7 +209,8 @@ def fib_any : (A : Type) → isFibrant A ≔ A ↦ [
 | .liftr.e ↦ A.2 .liftr
 | .trl.e ↦ A.2 .trl
 | .liftl.e ↦ A.2 .liftl
-| .id.e ↦ x₀ x₁ ↦ fib_any (A.2 x₀ x₁)]
+| .ide.e ↦ x₀ x₁ ↦ fib_any (A.2 x₀ x₁)
+{` direction fib_any `}]
 
 {` We keep the 1-1 correspondence on R.  At each identity step, pull the endpoints back along e, apply is11_Id to R, and carry the retraction on evidence forward through identity and transposition.  The same retraction gives pointwise fibrancy from R, without asking G for the fibrancy we are constructing. `}
 def pre_univalence (A : Type) (B : Type) (G : Id Type A B)
@@ -213,7 +224,7 @@ def pre_univalence (A : Type) (B : Type) (G : Id Type A B)
     e a (Re .contrr a .center .fst) .to (Re .contrr a .center .snd)
 | .liftl.1 ↦ b ↦
     e (Re .contrl b .center .fst) b .to (Re .contrl b .center .snd)
-| .id.1 ↦ a b ↦ fib_rtr (R a b) (G a b) (e a b)
+| .ide.1 ↦ a b ↦ fib_rtr (R a b) (G a b) (e a b)
 | .trr.e ↦ {a0} {b0} r0 ↦
     refl fib_rtr (R.2 (A.2 .liftr a0) (B.2 .liftr b0))
         (G.2 (A.2 .liftr a0) (B.2 .liftr b0))
@@ -236,7 +247,7 @@ def pre_univalence (A : Type) (B : Type) (G : Id Type A B)
            (G.2 (A.2 .liftl a1) (B.2 .liftl b1))
            (e.2 (A.2 .liftl a1) (B.2 .liftl b1))
          .liftl r1)
-| .id.e ↦ {a0} {b0} r0 {a1} {b1} r1 ↦
+| .ide.e ↦ {a0} {b0} r0 {a1} {b1} r1 ↦
     pre_univalence (A.2 a0 a1) (B.2 b0 b1) (sym G.2 r0 r1)
       (a2 b2 ↦ R.2 a2 b2 (e.0 a0 b0 .fro r0) (e.1 a1 b1 .fro r1))
       (is11_Id A.0 A.1 A.2 B.0 B.1 B.2 R.0 Re.0 R.1 Re.1 R.2 Re.2
@@ -247,7 +258,8 @@ def pre_univalence (A : Type) (B : Type) (G : Id Type A B)
          (Id_rtr (R.0 a0 b0) (R.1 a1 b1) (R.2 a2 b2) (G.0 a0 b0)
             (G.1 a1 b1) (G.2 a2 b2) (e.0 a0 b0) (e.1 a1 b1) (e.2 a2 b2)
             r0 r1)
-         (x ↦ sym x, x ↦ sym x, _ ↦ rfl.))]
+         (x ↦ sym x, x ↦ sym x, _ ↦ rfl.))
+{` direction pre_univalence `}]
 
 def glue_rtr
   (A B : Type) (R : A → B → Type) (trr : A → B)
@@ -281,7 +293,7 @@ def fib_glue
 | .liftl.1 ↦ b ↦
     glue_rtr A B R trr liftr utrr uliftr trl liftl utrl uliftl (trl b) b
       .to (liftl b)
-| .id.1 ↦ a b ↦ fib_rtr (R a b) (glue A B R trr liftr utrr uliftr trl liftl utrl uliftl a b) (glue_rtr A B R trr liftr utrr uliftr trl liftl utrl uliftl a b)
+| .ide.1 ↦ a b ↦ fib_rtr (R a b) (glue A B R trr liftr utrr uliftr trl liftl utrl uliftl a b) (glue_rtr A B R trr liftr utrr uliftr trl liftl utrl uliftl a b)
 | .trr.e ↦ {a0} {b0} r0 ↦
     refl fib_rtr (R.2 (A.2 .liftr a0) (B.2 .liftr b0))
         (refl glue A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2 (A.2 .liftr a0) (B.2 .liftr b0))
@@ -304,7 +316,7 @@ def fib_glue
            (refl glue A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2 (A.2 .liftl a1) (B.2 .liftl b1))
            (refl glue_rtr A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2 (A.2 .liftl a1) (B.2 .liftl b1))
        .liftl r1)
-| .id.e ↦ {a0} {b0} r0 {a1} {b1} r1 ↦
+| .ide.e ↦ {a0} {b0} r0 {a1} {b1} r1 ↦
     pre_univalence (A.2 a0 a1) (B.2 b0 b1)
       (sym (refl glue A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2) r0 r1)
       (a2 b2 ↦ R.2 a2 b2 (r0 .unglue) (r1 .unglue))
@@ -313,4 +325,5 @@ def fib_glue
          R.1 (glue_is11 A.1 B.1 R.1 trr.1 liftr.1 utrr.1 uliftr.1 trl.1 liftl.1 utrl.1 uliftl.1)
          R.2 (refl glue_is11 A.2 B.2 R.2 trr.2 liftr.2 utrr.2 uliftr.2 trl.2 liftl.2 utrl.2 uliftl.2)
          a0 a1 b0 b1 (r0 .unglue) (r1 .unglue))
-      (a2 b2 ↦ (x ↦ sym (x,), y ↦ sym y .unglue, _ ↦ rfl.))]
+      (a2 b2 ↦ (x ↦ sym (x,), y ↦ sym y .unglue, _ ↦ rfl.))
+{` direction fib_glue `}]

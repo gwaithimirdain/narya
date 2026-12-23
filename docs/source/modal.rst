@@ -487,7 +487,9 @@ This notation can be used with any modality, at any mode.  The modality must sti
 Modal HOTT
 ----------
 
-The interaction of modal features with :ref:`Higher Observational Type Theory` is not yet fully implemented.  About all that can be relied on is that the HOTT primitives should work *in single-mode theories* for *types not involving modal features*.
+The interaction of modal features with :ref:`Higher Observational Type Theory` is not yet fully implemented.  About all that can be relied on is that the HOTT primitives should work for *types not involving modal features*.
+
+In a mode theory with several modes, the HOTT primitives work at each of them.  Types at every mode have transport and lifting, and each mode has its own ``glue``, for its own universe.  These are prefixed by the mode's name, as in ``Type.glue`` and ``Disc.glue : (A B : Disc) (R : A → B → Disc) ⋯ → Id Disc A B``, and if the mode is renamed with a ``modes`` clause, the prefix follows the renaming.  (In a mode theory with only one mode, it is just ``glue``.)
 
 
 List of mode theories

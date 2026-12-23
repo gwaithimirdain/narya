@@ -1,27 +1,33 @@
 Observational higher dimensions
 ===============================
 
-There are many ways in which a type theory can be "higher-dimensional", by which we include homotopy type theory (specifically, Higher Observational Type Theory, a.k.a. HOTT), internally parametric type theories, and `displayed type theory <https://arxiv.org/abs/2311.18781>`_.  The internal architecture of Narya is set up to eventually permit the user to mix and match multiple such "directions" of higher-dimensionality, but currently this is not realized.  At the moment, there is only one built-in direction, although its behavior can be customized to any of the above-mentioned theories.
+The type theory implemented by Narya can be "higher-dimensional" in many different ways, including:
 
-In this section we describe the common features of all these theories; more details will be discussed under :ref:`Parametricity` and :ref:`Higher Observational Type Theory`.  We use the notation of HOTT.
+- `Homotopy type theory <https://homotopytypetheory.org/>`_.  Narya's version is :ref:`Higher Observational Type Theory` (a.k.a. HOTT).
+
+- Internally parametric type theories, in which every type is equipped with a relation, and every construction preserves these relations.  This will be described in :ref:`Parametricity`.
+
+- Externally parametric type theories, such as `displayed type theory <https://arxiv.org/abs/2311.18781>`_, in which these relations are only available on closed types, or more generally modal types.  This will be described in :ref:`Modal parametric discreteness`.
+
+Narya implements all of these features in a similar "observational" way, and allows the user to mix and match multiple such "directions" of higher-dimensionality.  Here we describe the behavior shared by all of these directions, using the notation and intuition of HOTT.  The features specific to different kinds of directions will be described in later sections.  The HOTT direction is always available; other directions must be enabled with an ``option`` command.
 
 
 Observational primitives
 ------------------------
 
-The fundamental aspect of all these higher-dimensional type theories is that each type comes with a specified type family indexed by some copies of itself.  By default, this type family is called ``Id`` (intended to suggest the identity type of HOTT) and depends on two copies of the base type.  That is, for any type ``A`` and two elements ``x:A`` and ``y:A`` we have a type ``Id A x y``.  Under internal parametricity these types are more precisely called *bridge* types, but in this section we will refer to them as identity types and denote them by ``Id``.
+The fundamental aspect of all these higher-dimensional type theories is that each type comes with a specified type family indexed by some copies of itself.  Each direction of higher-dimensionality gives a different name to this family; in HOTT it is called ``Id``, the *identity type*, and depends on two copies of the base type.  That is, for any type ``A`` and two elements ``x:A`` and ``y:A`` we have a type ``Id A x y``, whose elements are "proofs" or "witnesses" that ``x`` is equal to (or "can be identified with") ``y``.  (In parametric type theories we usually speak of *bridge* types instead, and use other notations such as ``Br``.)
 
-Until we get to :ref:`Higher Observational Type Theory` these types do not have all the structure of equality; in particular they are missing *symmetry* and *transitivity*.  However, they do always have *reflexivity*: any element ``x:A`` gives rise to ``refl x : Id A x x``.
+As befits a notion of equality, these types are reflexive, symmetric, and transitive.  However, symmetry and transitivity are not shared by the bridge types of parametricity, so we postpone discussion of them to :ref:`Higher Observational Type Theory`.  Thus, here we discuss only *reflexivity*: any element ``x:A`` gives rise to ``refl x : Id A x x``.  (In parametricity the analogous operation has different names, and has restricted applicability in the case of modal external parametricity.)
 
-Specifically, if ``x`` synthesizes a type ``A``, then ``refl x`` synthesizes ``Id A x x``.  Whereas ``refl x`` can always check against a type of the form ``Id A x x`` in which case it suffices for ``x`` to check against ``A``.  In fact, since the type ``Id A x x`` determines not only the type ``A`` but the element ``x``, in a checking context you can even write ``refl _`` and the element will be inferred.
+Specifically, if ``x`` synthesizes a type ``A``, then ``refl x`` synthesizes ``Id A x x``.  Whereas ``refl x`` can always check against a type of the form ``Id A x x``, in which case it suffices for ``x`` to check against ``A``.  In fact, since the type ``Id A x x`` determines not only the type ``A`` but the element ``x``, in a checking context you can even write ``refl _`` and the element will be inferred.
 
-In addition to reflexivity, these "identity types" types satisfy *congruence*, which is to say that every function preserves them.  Specifically, given ``f : A → B`` and ``a₂ : Id A a₀ a₁``, we have
+In addition to reflexivity, identity types (and bridge type) satisfy *congruence*, which is to say that every function preserves them.  Specifically, given ``f : A → B`` and ``a₂ : Id A a₀ a₁``, we have
 
 .. code-block:: none
 
    ap f a₂ : Id B (f a₀) (f a₁)
 
-The notation ``ap`` for this is traditional in homotopy type theory, standing for "apply" or "action on paths", so it is Narya's default; but as we will see later it can be customized.  This also works for curried multi-argument functions: if ``g : A → B → C`` and ``a₂ : Id A a₀ a₁`` and ``b₂ : Id B b₀ b₁`` we have
+The notation ``ap`` for this is traditional in homotopy type theory, standing for "apply" or "action on paths"; in parametricity theories other notations are used.  This also works for curried multi-argument functions: if ``g : A → B → C`` and ``a₂ : Id A a₀ a₁`` and ``b₂ : Id B b₀ b₁`` we have
 
 .. code-block:: none
 
@@ -51,7 +57,7 @@ Finally, the operations ``refl`` and ``ap`` also satisfy various intuitive laws.
 Id of record types
 ------------------
 
-The property of identity types that makes them *observational* is that they *compute* based on the type, to another type of the same kind.  That is, the identity types of a record type compute to another record type, the identity types of a data type compute to another data type, etc.  Similarly, ``refl`` and ``ap`` also compute on introduction and elimination forms.
+The property of identity types that makes them *observational* is that they *compute* based on the type, to another type of the same kind.  That is, the identity types of a :ref:`record type <Record types and tuples>` compute to another record type, the identity types of a data type compute to another data type, etc.  Similarly, ``refl`` and ``ap`` also compute on introduction and elimination forms.
 
 For example, consider a binary product:
 
@@ -125,7 +131,7 @@ The other operations ``refl`` and ``ap`` also compute when applied to terms asso
 Id of codatatypes
 -----------------
 
-Similarly, identity types of codatatypes compute to types of bisimulations.  For instance, if we have ``Stream`` defined as usual:
+Similarly, identity types of :ref:`codatatypes <Coodatatypes and comatching>` compute to types of bisimulations.  For instance, if we have ``Stream`` defined as usual:
 
 .. code-block:: none
 
@@ -164,7 +170,7 @@ Thus, we can see that it is defined as a comatch similarly to ``nats`` itself.  
 Id of datatypes
 ---------------
 
-As with records and codatatypes, the identity types of a datatype are again datatypes, whose constructors have types involving the identity types of those of the original.  In this case, the *endpoints* of the identity type behave like *indices* of its definition rather than parameters.  For instance, consider the usual sum type:
+As with records and codatatypes, the identity types of a :ref:`datatype <Inductive datatypes and matching>` are again datatypes, whose constructors have types involving the identity types of those of the original.  In this case, the *endpoints* of the identity type behave like *indices* of its definition rather than parameters.  For instance, consider the usual sum type:
 
 .. code-block:: none
 

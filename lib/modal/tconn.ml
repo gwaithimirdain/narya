@@ -119,6 +119,7 @@ struct
        box_unit : id_Disc ⇒ □△ (iso)        box_unit_inv : □△ ⇒ id_Disc
        diamond_counit : ◇△ ⇒ id_Disc (iso)  diamond_counit_inv : id_Disc ⇒ ◇△
        box_to_dia : □ ⇒ ◇ *)
+  (* The 2-cell of the parametric locker, the counit △□ ⇒ 1, is generated first, as in every two-mode theory with a parametric locker.  The terms of a precompiled bootstrap for an external direction refer to generating modalities and 2-cells by their position, so this lets such theories share one (see Hott.external_).  Don't change this order. *)
   let box_counit = Modalcell.of_gen (Modalcell.generate "ε△□" tribox (Modality.id typ))
   let diamond_unit = Modalcell.of_gen (Modalcell.generate "η△◇" (Modality.id typ) tridia)
   let box_unit = Modalcell.of_gen (Modalcell.generate "η□△" (Modality.id disc) boxtri)
@@ -350,6 +351,7 @@ let install (module V : Variant) () =
   let module Tri = TriangleGen (V) (Disc) (Type) in
   let module Box = BoxGen (V) (Disc) (Type) in
   let module Dia = DiamondGen (V) (Disc) (Type) in
+  (* △ and □, which make up the parametric locker, are generated first and in this order, as in every two-mode theory with a parametric locker, so that they can share a precompiled bootstrap (see the generating 2-cells).  Don't change this order. *)
   let module Triangle = Modality.Generate (Tri) in
   let module Box = Modality.Generate (Box) in
   let module Diamond = Modality.Generate (Dia) in

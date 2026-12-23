@@ -1,7 +1,9 @@
 Parametricity
 =============
 
-Narya's support for parametricity builds on the primitives discussed in :ref:`Observational higher dimensions`.  It adds new *directions* of higher-dimensionality to the direction ``e`` of :ref:`Higher Observational Type Theory`, which is always present.  The defining feature of parametricity is then that a higher-dimensional type such as ``A₂ : Id Type A₀ A₁`` is *completely characterized* by its instantiations ``A₂ a₀ a₁``, so that ``Id Type A₀ A₁`` is *equivalent* to the type ``A₀ → A₁ → Type`` of correspondences.  For this reason we usually use a different notation.
+Narya's support for parametricity builds on the primitives discussed in :ref:`Observational higher dimensions`.  It adds new *directions* of higher-dimensionality to the direction of :ref:`Higher Observational Type Theory`, which is always present.  Each direction is identified by a single lowercase letter, which is used in its superscript notations: for HOTT this is ``e``, while parametricity directions are declared together with a different letter, as well as the names for their operations, such as ``Br`` for bridge types replacing ``Id`` for identity types.
+
+The defining feature of parametricity, as compared to HOTT, is then that a higher-dimensional type such as ``A₂ : Br Type A₀ A₁`` is *completely characterized* by its instantiations ``A₂ a₀ a₁``.  Thus, ``Br Type A₀ A₁`` is *equivalent* to the type ``A₀ → A₁ → Type`` of correspondences.
 
 Names for parametricity
 -----------------------
@@ -14,15 +16,13 @@ A direction of parametricity is added by starting a file with an :ref:`option` c
 
 This also chooses the notation for the direction of parametricity, analogous to the primitives ``refl``, ``Id``, and ``ap``, and the superscript letter ``e``, of the HOTT notation that we used in :ref:`Observational higher dimensions`, which remain available for the direction of HOTT.  The ``LETTER``, which is required, must be a single lowercase letter other than ``e``, and is used in generic degeneracies.  The ``NAMES``, which are optional, are a comma-separated list of formally-synonymous prefix names for the basic degeneracy.  The first name, corresponding to ``refl``, is used as the default for 1-dimensional degeneracies.  If there is a second name, corresponding to ``Id``, it is used for 1-dimensional degeneracies of types and type families.  And if there is a third name, corresponding to ``ap``, it is used for 1-dimensional degeneracies of other functions.  If the parenthesized list is omitted, there are no such names, and only generic degeneracies can be used.  The names can't be those of HOTT, or of other directions.  (The name of ``sym`` cannot be changed or removed, and likewise for the digits used in generic degeneracies to indicate permuted dimensions.)
 
-Finally, the ``ARITY``, which is also required, is the number of endpoints of a bridge.  This is usually 2, and we will assume so until :ref:`Varying the arity of parametricity`.  Until then, will assume the command
+Finally, the ``ARITY``, which is also required, is the number of endpoints of a bridge.  We will assume it is 2, as it is for HOTT, until :ref:`Varying the arity of parametricity`.  Thus, for now we assume the command
 
 .. code-block:: none
 
    option parametric p (rel, Br) ≔ 2
 
-where ``p`` stands for *parametricity*, ``rel`` for *relation* or *relatedness*, and ``Br`` for *bridge* types.  In this notation, we now restate the defining feature of parametricity: a higher-dimensional type such as ``A₂ : Br Type A₀ A₁`` is completely characterized by its instantiations ``A₂ a₀ a₁``, so that ``Br Type A₀ A₁`` is equivalent to the type ``A₀ → A₁ → Type`` of correspondences.
-
-Remember that this command must appear in *every* file of a development that uses parametricity, since files can only import other files that use the same type theory.
+where ``p`` stands for *parametricity*, ``rel`` for *relation* or *relatedness*, and ``Br`` for *bridge* types.  Remember that this command must appear in *every* file of a development that uses parametricity, since files can only import other files that use the same type theory.
 
 
 Bridge types of the universe
@@ -82,8 +82,13 @@ The direction ``e`` of :ref:`Higher Observational Type Theory` is always present
 
 gives, in addition to HOTT's ``refl a : Id A a a``, also ``rel a : Br A a a``, ``dr a : dr A a``, and ``cr a : cr A .``.  The order of the settings doesn't matter.
 
-A higher dimension is now a list of directions, which can be mixed.  Applying a degeneracy outside another adds its direction at the end of the superscript.  For instance, ``refl (rel a) : A⁽ᵖᵉ⁾ (refl a) (refl a) (rel a) (rel a)``, while ``rel (refl a) : A⁽ᵉᵖ⁾ (rel a) (rel a) (refl a) (refl a)``.  These are different types, since a symmetry can permute the positions of a dimension but each position keeps its direction.  Thus ``sym`` relates them: ``sym (refl (rel a)) : A⁽ᵉᵖ⁾ (rel a) (rel a) (refl a) (refl a)``.  Similarly, in a generic degeneracy the letters denote the directions that are degenerated, while the digits denote positions of the dimension of the term it acts on, each with its direction; for instance ``(rel a)⁽ᵉ¹⁾ : A⁽ᵉᵖ⁾ (rel a) (rel a) (refl a) (refl a)``.
+In general, a higher dimension is now a list of directions, which can be mixed.  Applying a degeneracy outside another adds its direction at the end of the superscript.  For instance:
+
+.. code-block:: none
+
+   refl (rel a) : A⁽ᵖᵉ⁾ (refl a) (refl a) (rel a) (rel a)
+   rel (refl a) : A⁽ᵉᵖ⁾ (rel a) (rel a) (refl a) (refl a)
+
+These are different types, since a symmetry can permute the positions of a dimension but each position keeps its direction.  Thus ``sym`` relates them: ``sym (refl (rel a)) : A⁽ᵉᵖ⁾ (rel a) (rel a) (refl a) (refl a)``.  Similarly, in a generic degeneracy the letters denote the directions that are degenerated, while the digits denote positions of the dimension of the term it acts on, each with its direction; for instance ``(rel a)⁽ᵉ¹⁾ : A⁽ᵉᵖ⁾ (rel a) (rel a) (refl a) (refl a)``.
 
 A cube variable of a mixed dimension has faces numbered according to the arities of its directions, in the same order as the superscript.  For instance, a variable ``x`` of dimension ``pd`` (where ``p`` has arity 2 and ``d`` arity 1) has faces ``x.00``, ``x.01``, ``x.10``, ``x.11``, ``x.20``, and ``x.21``, of which ``x.21`` is the top one; and a variable of dimension ``ec`` (where ``c`` has arity 0) has faces ``x.00``, ``x.10``, and ``x.20``.
-
-Currently, fibrancy is only defined in the direction ``e`` of HOTT: a type instantiated in any other direction has no fibrancy (transport and lifting) operations, even in mixed dimensions involving ``e``.  (In the future, each direction may have its own fibrancy.)  Conversely, :ref:`higher-dimensional record types and codatatypes <Bridge types of the universe>` can be defined only in dimensions that don't involve ``e``, since types in the direction of HOTT must be fibrant; there such types must be defined with ``glue``.

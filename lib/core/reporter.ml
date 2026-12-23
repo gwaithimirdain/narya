@@ -365,6 +365,7 @@ module Code = struct
     | Option_clause_conflict : t
     | Discrete_direction : char * [ `Hott | `Undeclared ] -> t
     | Flags_require_parametric : string list -> t
+    | Bootstrap_failed : string -> t
     | No_such_hole : int -> t
     | Invalid_split : [ `Term | `Goal ] * string -> t
     | Forbidden_interactive_command : string -> t
@@ -570,6 +571,7 @@ module Code = struct
     | Option_clause_conflict -> Error
     | Discrete_direction _ -> Error
     | Flags_require_parametric _ -> Error
+    | Bootstrap_failed _ -> Error
     | No_such_hole _ -> Error
     | Invalid_split _ -> Error
     | Hole_solved _ -> Info
@@ -790,6 +792,7 @@ module Code = struct
     | Inherited_options _ -> "E2326"
     | Options_fixed_by_undone _ -> "E2327"
     | Flags_require_parametric _ -> "E2328"
+    | Bootstrap_failed _ -> "E2329"
     (* chdir *)
     | Directory_changed _ -> "I2310"
     (* echo *)
@@ -1479,6 +1482,8 @@ module Code = struct
       | Flags_require_parametric flags ->
           textf "%s require%s -parametric" (String.concat ", " flags)
             (if List.length flags = 1 then "s" else "")
+      | Bootstrap_failed output ->
+          textf "failed to bootstrap the fibrancy of the type theory:@ %s" (String.trim output)
       | No_such_hole i -> textf "no open hole numbered %d" i
       | Invalid_split (which, str) ->
           textf "invalid split: %s belongs to a %s"

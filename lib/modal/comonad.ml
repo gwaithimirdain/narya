@@ -67,6 +67,8 @@ struct
   let typ = Testmode.mode
   let flat = Modality.of_gen Flat.modality
   let flatflat = Modality.Path (Suc (Suc (Zero, Flat.modality), Flat.modality), typ)
+
+  (* The 2-cell of the parametric locker, the counit ♭ ⇒ 1, is generated first, as in every one-mode theory with a parametric locker.  The terms of a precompiled bootstrap for an external direction refer to generating modalities and 2-cells by their position, so this lets such theories share one (see Hott.external_).  Don't change this order. *)
   let counit_gen = Modalcell.generate "ε" flat (Modality.id typ)
   let comult_gen = Modalcell.generate "δ" flat flatflat
   let counit = Modalcell.of_gen counit_gen

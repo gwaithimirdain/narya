@@ -348,7 +348,7 @@ module rec Term : sig
     plusmap : (Hott.dim, 'b, 'hb, 'mode) plusmap;
     eta : (potential, 'et) eta;
     ty : ('mode, 'b, kinetic) term;
-    dimh : ('n, Hott.dim, 'nh) D.plus;
+    dimh : (Hott.dim, 'n, 'nh) D.plus;
     trr :
       ('mode * ('n * ('hb, ('mode id, D.zero) dim_entry) snoc * potential * 'et)) StructfieldAbwd.t;
     trl :
@@ -757,7 +757,7 @@ end = struct
     eta : (potential, 'et) eta;
     (* The codatatype itself. *)
     ty : ('mode, 'b, kinetic) term;
-    dimh : ('n, Hott.dim, 'nh) D.plus;
+    dimh : (Hott.dim, 'n, 'nh) D.plus;
     (* The fields of the struct that is the output of the transport and lifting operations. *)
     trr :
       ('mode * ('n * ('hb, ('mode id, D.zero) dim_entry) snoc * potential * 'et)) StructfieldAbwd.t;

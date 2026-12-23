@@ -4,10 +4,11 @@
  (libraries util core parser)
  (modules io))
 
-(executable
- (libraries core parser top io)
+(library
  (name bootstrap)
- (modules bootstrap)
+ (public_name narya.bootstrap)
+ (libraries core parser top io str)
+ (modules bootstrap template)
  (preprocess
   (pps ppx_blob))
  (preprocessor_deps
@@ -15,18 +16,159 @@
   (file isfibrant.ny)
   (file fibrancy.ny)))
 
+(executable
+ (libraries core bootstrap)
+ (name bootstrap_main)
+ (public_name bootstrap)
+ (modules bootstrap_main))
+
 (rule
- (deps bootstrap.exe)
+ (deps bootstrap_main.exe)
  (targets hott.nyb)
  (action
-  (run ./bootstrap.exe hott.nyb)))
+  (run ./bootstrap_main.exe hott.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-2modes.nyb)
+ (action
+  (run ./bootstrap_main.exe -theory "tconn" hott-2modes.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-3modes.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -theory
+   "left factored coreflection"
+   hott-3modes.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p0-2modes.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   0
+   -theory
+   "tconn"
+   hott-p0-2modes.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p0-2modes-discrete.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   0
+   -discrete
+   -theory
+   "discrete adjunction"
+   hott-p0-2modes-discrete.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p1-2modes.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   1
+   -theory
+   "tconn"
+   hott-p1-2modes.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p1-2modes-discrete.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   1
+   -discrete
+   -theory
+   "discrete adjunction"
+   hott-p1-2modes-discrete.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p2-2modes.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   2
+   -theory
+   "tconn"
+   hott-p2-2modes.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p2-2modes-discrete.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   2
+   -discrete
+   -theory
+   "discrete adjunction"
+   hott-p2-2modes-discrete.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p0.nyb)
+ (action
+  (run ./bootstrap_main.exe -arity 0 hott-p0.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p1.nyb)
+ (action
+  (run ./bootstrap_main.exe -arity 1 hott-p1.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-p2.nyb)
+ (action
+  (run ./bootstrap_main.exe -arity 2 hott-p2.nyb)))
+
+(rule
+ (deps bootstrap_main.exe)
+ (targets hott-dtt.nyb)
+ (action
+  (run
+   ./bootstrap_main.exe
+   -arity
+   1
+   -external
+   -theory
+   "discrete tconn"
+   -discrete
+   hott-dtt.nyb)))
 
 (library
  (name hott)
  (public_name narya.hott)
  (modules hott)
- (libraries io)
+ (libraries io bootstrap unix)
  (preprocess
   (pps ppx_blob))
  (preprocessor_deps
-  (file hott.nyb)))
+  (file hott.nyb)
+  (file hott-p0.nyb)
+  (file hott-p1.nyb)
+  (file hott-p2.nyb)
+  (file hott-dtt.nyb)
+  (file hott-2modes.nyb)
+  (file hott-3modes.nyb)
+  (file hott-p0-2modes.nyb)
+  (file hott-p0-2modes-discrete.nyb)
+  (file hott-p1-2modes.nyb)
+  (file hott-p1-2modes-discrete.nyb)
+  (file hott-p2-2modes.nyb)
+  (file hott-p2-2modes-discrete.nyb)))

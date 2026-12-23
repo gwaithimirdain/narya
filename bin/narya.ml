@@ -170,6 +170,9 @@ let speclist =
   ]
   @ theory_flags
 
+(* Act as a child process bootstrapping a type theory, if we are one (see Hott.generate). *)
+let () = Hott.child ()
+
 (* Parse the command-line arguments and ensure that we have something to do. *)
 let () =
   Arg.parse speclist anon_arg usage_msg;
