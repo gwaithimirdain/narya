@@ -446,33 +446,36 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
           Pi { x = subx; filter = ufilter; doms = subdoms; cods = subcods } in
         (* We don't need fibrancy fields for all the boundary types, since once something "is a type" we don't need it to be in Fib any more. *)
         let fields : (mode * u * potential * no_eta) Value.StructfieldAbwd.t =
-          match (is_id_sface fab, lazy (Fibrancy_pi.fields modality)) with
-          | None, _ | _, (lazy None) -> Bwd.Emp
-          | Some Eq, (lazy (Some fields)) ->
-              (* For the top face, we compute its fibrancy fields by evaluating the generic "fibrancy fields of a pi" at the evaluated domains and codomains.  *)
-              let values =
-                let build : type ij. (ij, mn) sface -> (mode, kinetic) value =
-                 fun fa ->
-                  let (BindFam b) = BindCube.find cods fa in
-                  let (Filter_sface (fa', filter')) = Modality.filter_sface filter fa in
-                  Lam (sub_variables fa' (plus_variables k k_l x), filter', b) in
-                `Ok (CubeOf.build (BindCube.dim cods) { build }) in
-              let pi_env =
-                Ext
-                  {
-                    env =
-                      Ext
-                        {
-                          env = Emp (codmode, mn);
-                          plus = D.plus_zero (D.plus_out k k_l);
-                          filter;
-                          values = `Ok doms;
-                        };
-                    plus = D.plus_zero mn;
-                    filter = Modality.filter_id codmode mn;
-                    values;
-                  } in
-              eval_structfield_abwd pi_env mn (D.plus_zero mn) mn fields in
+          match is_id_sface fab with
+          | None -> Bwd.Emp
+          | Some Eq -> (
+              match Fibrancy_pi.fields modality with
+              | None -> Bwd.Emp
+              | Some fields ->
+                  (* For the top face, we compute its fibrancy fields by evaluating the generic "fibrancy fields of a pi" at the evaluated domains and codomains.  *)
+                  let values =
+                    let build : type ij. (ij, mn) sface -> (mode, kinetic) value =
+                     fun fa ->
+                      let (BindFam b) = BindCube.find cods fa in
+                      let (Filter_sface (fa', filter')) = Modality.filter_sface filter fa in
+                      Lam (sub_variables fa' (plus_variables k k_l x), filter', b) in
+                    `Ok (CubeOf.build (BindCube.dim cods) { build }) in
+                  let pi_env =
+                    Ext
+                      {
+                        env =
+                          Ext
+                            {
+                              env = Emp (codmode, mn);
+                              plus = D.plus_zero (D.plus_out k k_l);
+                              filter;
+                              values = `Ok doms;
+                            };
+                        plus = D.plus_zero mn;
+                        filter = Modality.filter_id codmode mn;
+                        values;
+                      } in
+                  eval_structfield_abwd pi_env mn (D.plus_zero mn) mn fields) in
         let value =
           ready
             (Val
