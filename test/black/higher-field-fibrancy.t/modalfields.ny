@@ -1,7 +1,6 @@
-option parametric p (rel, Br) ≔ 2
-and modal ≔ spatial
+option parametric p (rel, Br) ≔ 2 and modal ≔ spatial
 
-{` Fibrancy ignores modal fields, but still computes on the others. `}
+{` Modal fields, both lower and higher, alongside ordinary ones. `}
 
 axiom A : Type
 
@@ -21,7 +20,11 @@ def T : S → S ≔ x ↦ refl S .trr x
 
 echo T s0 .a
 
+echo (T s0 :♭| _) .g
+
 echo rel T s2 .r
+
+echo (rel T s2 :♭| _) .k
 
 {` The computed values are the expected ones, with the expected types. `}
 
@@ -31,9 +34,22 @@ def v0 : ty0 ≔ Id A .trr (s0 .a)
 
 def ck0 : Id ty0 (T s0 .a) v0 ≔ refl v0
 
-def ty1 : Type ≔ Br A (Id A .trr (s0 .a)) (Id A .trr (s1 .a))
+def ty1 : Type ≔ A
 
-def v1 : ty1
+def v1 : ty1 ≔ Id A .trr ((s0 :♭| _) .g)
+
+def ck1 : Id ty1 ((T s0 :♭| _) .g) v1 ≔ refl v1
+
+def ty2 : Type ≔ Br A (Id A .trr (s0 .a)) (Id A .trr (s1 .a))
+
+def v2 : ty2
   ≔ A⁽ᵖᵉ⁾ (Id A .liftr (s0 .a)) (Id A .liftr (s1 .a)) .trr (s2 .r)
 
-def ck1 : Id ty1 (rel T s2 .r) v1 ≔ refl v1
+def ck2 : Id ty2 (rel T s2 .r) v2 ≔ refl v2
+
+def ty3 : Type ≔ Br A (Id A .trr (s0 .a)) (Id A .trr (s1 .a))
+
+def v3 : ty3
+  ≔ A⁽ᵖᵉ⁾ (Id A .liftr (s0 .a)) (Id A .liftr (s1 .a)) .trr ((s2 :♭| _) .k)
+
+def ck3 : Id ty3 ((rel T s2 :♭| _) .k) v3 ≔ refl v3
