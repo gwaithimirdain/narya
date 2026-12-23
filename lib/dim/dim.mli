@@ -738,6 +738,7 @@ val out_shuffle : ('a, 'b, 'c) shuffle -> 'c D.t
 val shuffle_zero : 'a D.t -> ('a, D.zero, 'a) shuffle
 val zero_shuffle : 'a D.t -> (D.zero, 'a, 'a) shuffle
 val eq_of_zero_shuffle : (D.zero, 'a, 'b) shuffle -> ('a, 'b) Eq.t
+val eq_of_shuffle_zero : ('a, D.zero, 'b) shuffle -> ('a, 'b) Eq.t
 
 val equal_shuffle :
   ('a1, 'b1, 'c1) shuffle ->
@@ -837,6 +838,13 @@ val unplus_pbij :
 
 val ins_plus_of_pbij :
   ('n, 's, 'h) insertion -> ('r, 'h, 'i) shuffle -> ('r, 'n, 'rn) D.plus -> ('rn, 's, 'i) insertion
+
+val deg_of_pbij_plus :
+  ('n, 's, 'h) insertion ->
+  ('r, 'h, 'i) shuffle ->
+  ('r, 'n, 'rn) D.plus ->
+  ('s, 'i, 'si) D.plus ->
+  ('si, 'rn) deg
 
 val plus_comp_pbij :
   ('e1, 'e2, 'e12) D.plus -> ('e2, 'i, 'r2) pbij -> ('e1, 'r2, 'r12) pbij -> ('e12, 'i, 'r12) pbij
