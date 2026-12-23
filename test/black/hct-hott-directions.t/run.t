@@ -3,9 +3,9 @@ The univalence proof of hct-hott.t (trimmed to what it uses), in a theory with a
 We make external copies of each version before running anything, since running narya reformats the files in place.
 
   $ cp -r binary binary-external
-  $ sed -i 's/^and parametric q (qrel, Qr) ≔ 2$/and parametric q (qrel, Qr) ≔ 2 (external) and modal ≔ adjunction (discrete ≔ q)/' binary-external/*.ny
+  $ sed -i.bak 's/^and parametric q (qrel, Qr) ≔ 2$/and parametric q (qrel, Qr) ≔ 2 (external) and modal ≔ adjunction (discrete ≔ q)/' binary-external/*.ny
   $ cp -r unary unary-external
-  $ sed -i 's/^and parametric q (qrel, Qr) ≔ 1$/and parametric q (qrel, Qr) ≔ 1 (external) and modal ≔ adjunction (discrete ≔ q)/' unary-external/*.ny
+  $ sed -i.bak 's/^and parametric q (qrel, Qr) ≔ 1$/and parametric q (qrel, Qr) ≔ 1 (external) and modal ≔ adjunction (discrete ≔ q)/' unary-external/*.ny
 
 A binary direction q:
 
