@@ -3620,3 +3620,46 @@ A later discriminee of a multiple match is checked only once, outside the match,
          B'
   
   [1]
+
+A field whose modality is discrete in the direction of a higher-dimensional codatatype is rejected, but the codatatype is still defined with that field failed.  Thus using that field later fails silently, while the other fields can be used as usual and later errors are still reported.
+
+  $ cat >discfield.ny <<EOF
+  > option parametric p (rel, Br) ≔ 2 and modal ≔ spatial (discrete ≔ p)
+  > axiom X : Type
+  > axiom A : Type
+  > axiom B : Type
+  > def G : Br Type A B ≔ codata [ (z :♭| _) .g : X | z .h : X ]
+  > axiom a : A
+  > axiom b : B
+  > axiom z : G a b
+  > axiom x : X
+  > echo (z :♭| _) .g
+  > def y : X ≔ (z :♭| _) .g
+  > def w : G a b ≔ [ .g ↦ x | .h ↦ x ]
+  > echo (w :♭| _) .g
+  > echo w .h
+  > def bad : A ≔ x
+  > EOF
+
+  $ narya discfield.ny
+   ￫ error[E0100]
+   ￭ $TESTCASE_ROOT/discfield.ny
+   5 | def G : Br Type A B ≔ codata [ (z :♭| _) .g : X | z .h : X ]
+     ^ unimplemented: nonparametric modal fields of higher-dimensional codatatypes
+  
+  x
+    : X
+  
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/discfield.ny
+   15 | def bad : A ≔ x
+      ^ term synthesized type
+          X
+        but is being checked against type
+          A
+        unequal head constants:
+          X
+        does not equal
+          A
+  
+  [1]
