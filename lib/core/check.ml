@@ -4080,22 +4080,27 @@ and check_codata : type mode a b n et.
           check_codata status ctx opacity eta hints tyargs checked_fields fibrancy raw_fields
       | Pos _, Zero, Noeta ->
           (* Higher-dimensional field, currently requires a zero-dimensional codatatype (non-Gel). *)
-          let add_field entry =
-            if duplicate then checked_fields else Bwd.Snoc (checked_fields, entry) in
-          (* If the field fails to typecheck, we record its type as Failed. *)
+          let add_field ?(fibrant = true) entry =
+            if duplicate then (checked_fields, fibrancy)
+            else
+              ( Bwd.Snoc (checked_fields, entry),
+                if fibrant then Fibrancy.Codata.add_field (Ctx.mode ctx) fibrancy entry
+                else fibrancy ) in
+          (* If the field fails to typecheck, we record its type as Failed.  We omit it from the fibrancy, since it may have failed because it involves the direction of higher observational type theory. *)
           let failed : type f g gmode.
               (mode, f, g, gmode) Modalcell.adjunction ->
-              (mode * b * D.zero * n * et) Term.CodatafieldAbwd.t =
+              (mode * b * D.zero * n * et) Term.CodatafieldAbwd.t
+              * (mode, n, n, b, et) Fibrancy.Codata.t =
            fun adj ->
             let (Adjunction { left; right; _ }) = adj in
             let (Locked (plus_lock, lctx)) = Ctx.lock ctx right in
             let newctx = Ctx.cube_vis lctx left x (self adj) in
             let (Degctx (plusmap, _, _)) = degctx newctx (Field.dim fld) in
             let fldty = singleton_fieldtype (Field.dim fld) plusmap (Term.Failed Kinetic) in
-            add_field
+            add_field ~fibrant:false
               (Entry (fld, Codatafield (x, adj, plus_lock, Higher (readback_ctx lctx, fldty))))
           in
-          let checked_fields =
+          let checked_fields, fibrancy =
             match
               Reporter.mortalize ~fallback:(fun () -> None) (fun () -> Some (get_adjunction ()))
             with

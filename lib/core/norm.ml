@@ -1152,11 +1152,6 @@ and tyof_higher_codatafield : type mode f g gmode c n rn h s r i d ag iagx.
   let h =
     cod_right_ins fldins
     (* = right_shuffle fldshuf *) in
-  let (Plus rh) = D.plus h in
-  let (Plus rs) = D.plus s in
-  let (Plus sh) = D.plus h in
-  let (Plus r_sh) = D.plus (D.plus_out s sh) in
-  let rs_h = D.plus_assocl rs sh r_sh in
   let (Adjunction { left; counit; _ }) = adj in
   (* The field type lives behind a lock by the right adjoint, so we lock the environment by it (one Lock per generator), getting an (n, ag) env.  Note that we do *not* extend it by the self variable yet: the degeneration below must be applied to the parameters alone, so that its eval-readback happens in the ambient context locked by the right adjoint, whether the self is an ambient value or the self variable of a codatatype being displayed. *)
   let env = lock_env codataenv plus_lock in
@@ -1176,29 +1171,18 @@ and tyof_higher_codatafield : type mode f g gmode c n rn h s r i d ag iagx.
   | None -> fatal (Anomaly "filtered self variable in tyof_higher_codatafield")
   | Some Eq ->
       let env = Value.Ext { env; plus = D.plus_zero rn; filter = rnfilter; values = `Ok values } in
-      (* Now we act by the inverse of the insertion, in the last n of the r+n dimensions, to get an (r+s+h, agx) env. *)
-      let insdeg = plus_deg r r_n r_sh (deg_of_perm (perm_inv (perm_of_ins_plus fldins sh))) in
+      (* Now we permute it to get an (s+i, agx) env, and shift that to get an (s, i+agx) env. *)
       let env =
         match shuf with
-        (* When r=0 and h=i, we can just shift this to get an (s, h+agx) env, which is the same as (s, i+agx), so it matches the context of fldty. *)
+        (* When r=0 and h=i, this only requires acting by the inverse of the insertion. *)
         | Trivial ->
-            let Eq = D.plus_uniq r_sh (D.zero_plus (D.plus_out s sh)) in
-            Shift (Act (env, opt_op_of_deg insdeg), sh, ic0)
-        (* In the general case... *)
+            let (Plus sh) = D.plus h in
+            let Eq = D.plus_uniq r_n (D.zero_plus n) in
+            let insdeg = deg_of_perm (perm_inv (perm_of_ins_plus fldins sh)) in
+            Value.Shift (Act (env, opt_op_of_deg insdeg), sh, ic0)
         | Nontrivial { shuffle; _ } ->
-            (* First we do some dimension arithmetic. *)
-            let i = out_shuffle shuffle in
-            let (Plus si) = D.plus i in
-            let (Plus sr) = D.plus r in
-            let (Plus sr_h) = D.plus h in
-            let s_rh = D.plus_assocr sr rh sr_h in
-            (* Then we permute it to get an (s+r+h, agx) env, and act by the shuffle to get (s+i, agx) *)
-            let swapdeg = deg_plus (swap_deg sr rs) rs_h sr_h in
-            let shuffledeg = plus_deg s s_rh si (deg_of_shuffle shuffle rh) in
-            let env =
-              Value.Act (env, opt_op_of_deg (comp_deg insdeg (comp_deg swapdeg shuffledeg))) in
-            (* Finally, now we can shift this to get a (s, i+agx) env. *)
-            Shift (env, si, ic0) in
+            let (Plus si) = D.plus (out_shuffle shuffle) in
+            Shift (Act (env, opt_op_of_deg (deg_of_pbij_plus fldins shuffle r_n si)), si, ic0) in
       (* Now this matches the context of fldty, so we can evaluate it. *)
       let insttm = eval_term env fldty in
       (* The type of a field projection is keyed by the adjunction counit, to put it in the ambient context (where the term being projected lives behind a lock by the left adjoint).  For ordinary fields the counit is the identity and this is a no-op. *)
