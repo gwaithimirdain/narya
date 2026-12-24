@@ -169,6 +169,7 @@ let to_string = function
   | Constr (c, strs) ->
       if List.fold_right (fun s m -> max (String.length s) m) strs 0 > 1 then
         c ^ ".." ^ String.concat "." strs ^ "."
+      else if strs = [] then c ^ "."
       else c ^ "." ^ String.concat "" strs ^ "."
   | LParen -> "("
   | RParen -> ")"

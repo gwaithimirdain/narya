@@ -206,11 +206,13 @@ module Act = struct
             fields in
         let fields = act_structfield_abwd deg0 c fields in
         Struct { fields; ins = new_ins; energy; eta }
-    | Constr (name, dim, args) ->
-        let (Of fa) = deg_plus_to s dim ~on:"constr" in
+    | Constr (name, ins, args) ->
+        (* The degeneracy acts on the insertion, leaving a residual degeneracy to act on the arguments. *)
+        let (Of fa) = deg_plus_to s (dom_ins ins) ~on:"constr" in
+        let (Insfact_comp (fa, newins)) = insfact_comp ins fa in
         Constr
           ( name,
-            dom_deg fa,
+            newins,
             List.map
               (fun (Value.Modal (filter, tm)) ->
                 let (Filter_deg (fa, filter)) = Modality.filter_deg filter fa in
@@ -434,9 +436,22 @@ module Act = struct
       (m, n) deg ->
       (mode, mu1, mu2, cod) Modalcell.t ->
       (mode, m) dataconstr =
-   fun (Dataconstr { env; ty; fnty }) s cell ->
+   fun (Dataconstr { env; intrinsic; raising; ty; fntys }) s cell ->
     let env = act_env_deg env s cell in
-    Dataconstr { env; ty; fnty = act_lazy_eval fnty s cell }
+    match raising with
+    | Unraised ->
+        let fnty = act_lazy_eval (InsmapOf.find (ins_zero (cod_deg s)) fntys) s cell in
+        let fntys =
+          InsmapOf.build (dom_deg s) intrinsic
+            {
+              build =
+                (fun (type s) (ins : (m, s, D.zero) insertion) ->
+                  let Eq = eq_of_ins_zero ins in
+                  fnty);
+            } in
+        Dataconstr { env; intrinsic; raising; ty; fntys }
+    (* In the higher-dimensional case, not all of the new insertions come from old ones, so we just re-evaluate. *)
+    | Raised _ -> make_dataconstr env intrinsic raising ty
 
   (* act_binder assumes that the degeneracy has exactly the correct codomain.  So if it doesn't, the caller should call deg_plus_to first. *)
   and act_binder : type mode modality dom mn kn s mu1 mu2 cod.

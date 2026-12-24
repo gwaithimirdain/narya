@@ -15,7 +15,7 @@ let pp_var : string option -> document = function
   | None -> Token.pp Underscore
 
 (* Print constructors and fields *)
-let pp_constr (c : string) : document = utf8string c ^^ char '.'
+let pp_constr (c : string) (p : string list) : document = Token.pp (Constr (c, p))
 
 let pp_field (c : string) (p : string list) : document =
   char '.'
@@ -168,7 +168,7 @@ let rec pp_term : type lt ls rt rs.
       (group doc, ws <|> Anomaly "missing ws in pp_term")
   | Placeholder w -> (Token.pp Underscore, w)
   | Ident (x, w) -> (separate_map (char '.') utf8string x, w)
-  | Constr (c, w) -> (pp_constr c, w)
+  | Constr (c, p, w) -> (pp_constr c p, w)
   | Field (f, p, w) -> (pp_field f p, w)
   | Key (parts, w) -> (utf8string ("#" ^ String.concat "." parts.value), w)
   | Superscript (Some x, s, w) ->

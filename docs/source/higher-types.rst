@@ -6,7 +6,128 @@ There are many possible kinds of datatypes and codatatypes that make use of high
 Higher inductive types
 ----------------------
 
-These are not implemented yet.
+By a "higher inductive type" we mean a datatype with constructors whose *output* is a higher-dimensional version of itself.  At present, these higher dimensions can only be in directions of :ref:`Parametricity`, not in the direction ``e`` of :ref:`Higher Observational Type Theory` or in mixed dimensions involving it.  (This restriction may be lifted in the future.)  Thus, in this section we assume ``option parametric p (rel, Br) ≔ 2``.
+
+A simple example is an "interval" with two points and a bridge connecting them:
+
+.. code-block:: none
+
+   option parametric p (rel, Br) ≔ 2
+
+   def I : Type ≔ data [
+   | zero.
+   | one.
+   | seg.p. : Br I zero. one.
+   ]
+
+The name of the third constructor is just ``seg``, and the suffix ``p`` is a marker indicating that it is a 1-dimensional constructor in the direction ``p``.  A higher constructor must always be given an explicit output type, which must be a fully instantiated version of the datatype being defined, of the dimension indicated by the suffix.  The boundary appearing in this type can use the previously declared constructors.
+
+Applying higher constructors
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A higher constructor can only be used to construct elements of a higher-dimensional version of the datatype.  When it is applied, the suffix is replaced by digits indicating which dimensions of that type correspond to those of the constructor.  Thus, just as a 0-dimensional constructor also constructs elements of all higher-dimensional versions of its datatype (see :ref:`Id of datatypes`), a 1-dimensional constructor like ``seg`` has one version ``seg.1.`` at the 1-dimensional type ``Br I``, two versions ``seg.1.`` and ``seg.2.`` at the 2-dimensional type ``I⁽ᵖᵖ⁾``, and so on:
+
+.. code-block:: none
+
+   def s1 : I⁽ᵖᵖ⁾ {zero.} {zero.} (rel (zero. : I)) {one.} {one.} (rel (one. : I)) seg. seg.
+     ≔ seg.1.
+   def s2 : I⁽ᵖᵖ⁾ {zero.} {one.} seg. {zero.} {one.} seg. (rel (zero. : I)) (rel (one. : I))
+     ≔ seg.2.
+
+As this example shows, if the constructor and the type are both 1-dimensional, so that ``1`` is the only possible suffix, then it can be omitted.  In all other cases the suffix is required.  The two squares above are symmetric to each other: ``sym s1`` is equal to ``seg.2.`` and ``sym s2`` to ``seg.1.``, while ``rel (seg. : Br I zero. one.)`` is equal to ``seg.2.``.
+
+A 2-dimensional constructor is declared with a suffix like ``pp``, and used with a suffix of two distinct digits.  For instance, here is a torus:
+
+.. code-block:: none
+
+   def T : Type ≔ data [
+   | pt.
+   | a.p. : Br T pt. pt.
+   | b.p. : Br T pt. pt.
+   | s.pp. : T⁽ᵖᵖ⁾ {pt.} {pt.} a. {pt.} {pt.} a. b. b.
+   ]
+
+Then ``s.12.`` belongs to the type with which ``s`` was declared, while ``s.21.`` belongs to its transpose.  As for fields, if any of the numbers goes above ``9``, then the suffix can start instead with ``..`` and the numbers be separated by additional periods, so that ``s.12.`` is equivalent to ``s..1.2.``.
+
+Parameters of higher datatypes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When typechecking the type of a higher constructor, all the parameters in the context are made higher-dimensional.  We can see this by leaving a hole:
+
+.. code-block:: none
+
+   def W (A : Type) : Type ≔ data [
+   | in. (a : A)
+   | seg.p. (a : ?) : W⁽ᵖ⁾ A.2 ? ?
+   ]
+
+     ￫ info[I3003]
+     ￮ hole ?0:
+       
+       A.0 : Type
+       A.1 : Type
+       A.2 : Type⁽ᵖ⁾ A.0 A.1
+       ----------------------------------------------------------------------
+       Type
+
+The output type must be the higher-dimensional version of the datatype applied to these higher-dimensional parameters, here ``W⁽ᵖ⁾ A.2``.  The reason is that higher constructors are also available for the version of the datatype at a general bridge of types.  A sensible way to complete this definition is therefore
+
+.. code-block:: none
+
+   def W (A : Type) : Type ≔ data [
+   | in. (a : A)
+   | seg.p. (a0 : A.0) (a1 : A.1) (a2 : A.2 a0 a1) : W⁽ᵖ⁾ A.2 (in. a0) (in. a1)
+   ]
+
+As usual, indices behave differently from parameters: their values are specified by each constructor.  Thus, if ``A`` is instead an index, a constructor can use an ordinary ``A``, and belong to the version of the datatype at its reflexivity bridge:
+
+.. code-block:: none
+
+   def V : Type → Type ≔ data [
+   | in. (A : Type) (a : A) : V A
+   | seg.p. (A : Type) (a : A) : V⁽ᵖ⁾ (rel A) (in. A a) (in. A a)
+   ]
+
+Matching on higher datatypes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A match against an element of a higher datatype must have a branch for each higher constructor, in which the constructor is written with the same suffix as in its declaration.  As when comatching against a higher coinductive type, the context is made higher-dimensional in such a branch:
+
+.. code-block:: none
+
+   def f (x : I) : I ≔ match x [
+   | zero. ↦ zero.
+   | one. ↦ one.
+   | seg.p. ↦ ?
+   ]
+
+     ￫ info[I3003]
+     ￮ hole ?0:
+       
+       x.0 ≔ 0 : I
+       x.1 ≔ 1 : I
+       x.2 ≔ seg. : I⁽ᵖ⁾ 0 1
+       ----------------------------------------------------------------------
+       I⁽ᵖ⁾ 0 1
+
+(Here ``0`` and ``1`` are how the constructors ``zero.`` and ``one.`` are displayed.)  Note that the value given in such a branch must have the correct boundary, namely the values of the function being defined on the boundary of the constructor.  In this case, the boundary of the goal is ``f zero.`` and ``f one.``, which have been computed using the first two branches.  For this reason, the branches are always typechecked in the order that the constructors were declared, even if they are written in a different order.  We could complete this definition with ``seg.``, and then ``rel f (seg. : Br I zero. one.)`` would compute to ``seg.``.
+
+When matching against an element of a higher-dimensional version of a higher datatype, there must be a branch for all instances of each constructor whose dimensions may be only *partially* specified.  For instance, a match against an element of ``Br I x0 x1`` requires two branches for ``seg``:
+
+.. code-block:: none
+
+   def f (x0 x1 : I) (x2 : Br I x0 x1) : Br I x0 x1 ≔ match x2 [
+   | zero. ⤇ zero.
+   | one. ⤇ one.
+   | seg.1. ⤇ seg.
+   | seg.p. ⤇ seg.2.
+   ]
+
+In the branch ``seg.1.``, the variable ``x2`` is itself the constructor ``seg.1.`` and the context is unchanged.  In the branch ``seg.p.``, ``x2`` has become a cube of variables, of which ``x2.2`` is the constructor ``seg.2.`` of the 2-dimensional type ``I⁽ᵖᵖ⁾``.
+
+The boundaries of these branches make sense because a match against a variable can be applied to other values of that variable.  If the discriminee is not a free variable, Narya instead defines an auxiliary function by matching against a variable, and applies it to the discriminee.  In this case the match must either be checked against a known type or be given an explicit motive (see :ref:`Explicitly dependent matches`).
+
+Finally, although a higher datatype has versions in the direction ``e`` like any other type, currently its elements in dimensions involving ``e`` cannot be matched against.
 
 
 Higher coinductive types

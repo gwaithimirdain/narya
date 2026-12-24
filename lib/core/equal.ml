@@ -213,29 +213,38 @@ and equal_at_data : type mode m a b.
     unit Err.t =
  fun ctx constrs ty tyargs x y ->
   match (x, y) with
-  | Constr (xconstr, xn, xargs), Constr (yconstr, yn, yargs) -> (
-      let (Dataconstr { env = _; ty = _; fnty }) =
+  | Constr (xconstr, xins, xargs), Constr (yconstr, yins, yargs) -> (
+      let dataconstr =
         match Abwd.find_opt xconstr constrs with
         | Some x -> x
         | None -> fatal (Anomaly "constr not found in equality-check") in
-      let* () = guard (xconstr = yconstr) (Unequal.Constrs (xconstr, yconstr)) in
+      let* () = guard (xconstr = yconstr) (Unequal.Constrs ((xconstr, []), (yconstr, []))) in
+      let xn, yn = (dom_ins xins, dom_ins yins) in
       match (D.compare xn yn, D.compare xn (TubeOf.inst tyargs)) with
       | Neq, _ -> fatal (Dimension_mismatch ("equality of constrs", xn, yn))
       | _, Neq -> fatal (Dimension_mismatch ("equality of constrs", xn, TubeOf.inst tyargs))
-      | Eq, Eq ->
-          let (Wrap xargs) = Vec.of_list xargs in
-          let lgth = Vec.length xargs in
-          let yargs =
-            Vec.of_list_length lgth yargs
-            <|> Anomaly "wrong number of constructor arguments in equality-check" in
-          (* The instantiation must be at other instances of the same constructor; we take its arguments as in 'check'. *)
-          let tyarg_args =
-            find_tyarg_args ~check_dim:"equality of constrs" xconstr lgth tyargs
-              ~wrong_arity:(fun () -> Anomaly "inst arg wrong num args in readback at datatype")
-              ~wrong_constr:(fun _ -> Anomaly "inst arg wrong constr in equality at datatype")
-              ~not_constr:(fun _ -> Anomaly "inst arg not constr in equality at datatype") in
-          (* It suffices to compare the top-dimensional faces of the cubes; the others are only there for evaluating case trees. *)
-          equal_at_pi ctx xn (lazy (force_eval_term fnty)) xargs yargs tyarg_args)
+      | Eq, Eq -> (
+          (* Different versions of the same higher constructor are different. *)
+          match equal_ins xins yins with
+          | None -> fail (Unequal.Constrs (Constr.label xconstr xins, Constr.label yconstr yins))
+          | Some Eq ->
+              let (Wrap xargs) = Vec.of_list xargs in
+              let lgth = Vec.length xargs in
+              let yargs =
+                Vec.of_list_length lgth yargs
+                <|> Anomaly "wrong number of constructor arguments in equality-check" in
+              (* The instantiation must be at other instances of the same constructor; we take its arguments as in 'check'. *)
+              let tyarg_args =
+                find_tyarg_args ~check_dim:"equality of constrs" xconstr xins lgth tyargs
+                  ~wrong_arity:(fun () -> Anomaly "inst arg wrong num args in readback at datatype")
+                  ~wrong_constr:(fun ~expected:_ _ ->
+                    Anomaly "inst arg wrong constr in equality at datatype")
+                  ~not_constr:(fun ~expected:_ _ ->
+                    Anomaly "inst arg not constr in equality at datatype") in
+              (* It suffices to compare the top-dimensional faces of the cubes; the others are only there for evaluating case trees. *)
+              equal_at_pi ctx (cod_left_ins xins)
+                (lazy (force_eval_term (dataconstr_fnty "equality of constrs" dataconstr xins)))
+                xargs yargs tyarg_args))
   | Neu _, Neu _ -> (
       (* Two neutrals are first compared as spines; a mismatch is inconclusive if either side unfolds, in which case we retry (once) on the unfoldings, which may now be constructors. *)
       match equal_neu ctx x y with

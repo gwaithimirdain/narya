@@ -20,7 +20,7 @@ type printable +=
   | PMeta : ('mode, 'x, 'b, 's) Meta.t -> printable
   | PField : 'i Field.t -> printable
   | PModality : ('dom, 'mode, 'cod) Modality.t -> printable
-  | PConstr : Constr.t -> printable
+  | PConstr : Constr.label -> printable
   | PAnd : printable * printable -> printable
 
 (* Similarly, an oracle installed with Check.Oracle reports its failures with a code of its own, but
@@ -83,7 +83,7 @@ let record_or_codata : type s et. (s, et) eta -> string = function
 module Unequal = struct
   type t =
     | Constants of Constant.t * Constant.t
-    | Constrs of Constr.t * Constr.t
+    | Constrs of Constr.label * Constr.label
     | Metas : ('m1, 'a1, 'b1, 's1) Meta.t * ('m2, 'a2, 'b2, 's2) Meta.t -> t
     | Fields : 'i1 Field.t * 'i2 Field.t -> t
     | Variables of printable * printable
@@ -145,8 +145,8 @@ module Code = struct
     | Invalid_nullary_application : t
     | Expected_nullary_application : t
     | Checking_tuple_at_degenerated_record : printable -> t
-    | Missing_field_in_tuple : 'i Field.t * ('e, 'i, 'r) pbij option -> t
-    | Missing_method_in_comatch : 'i Field.t * ('e, 'i, 'r) pbij option -> t
+    | Missing_field_in_tuple : 'i Field.t * ('e, 's, 'i, 'r) pbij option -> t
+    | Missing_method_in_comatch : 'i Field.t * ('e, 's, 'i, 'r) pbij option -> t
     | Extra_field_in_tuple : string option -> t
     | Extra_method_in_comatch : (string * string list) -> t
     | Invalid_field_in_tuple : t
@@ -159,7 +159,7 @@ module Code = struct
     | Duplicate_field_in_record : 'i Field.t -> t
     | Invalid_method_in_comatch : t
     | Duplicate_method_in_comatch : string * string list -> t
-    | Missing_constructor_in_match : Constr.t -> t
+    | Missing_constructor_in_match : Constr.label -> t
     | Unnamed_variable_in_match : t
     | Checking_lambda_at_nonfunction : printable -> t
     | Checking_tuple_at_nonrecord : printable -> t
@@ -180,7 +180,7 @@ module Code = struct
         | `Degenerated_record of ('s, 'et) eta ]
         (* We don't require the i's to match, since that might be part of the error. *)
         * [ `Ins of 'i Field.t * ('n, 't, 'i2) insertion
-          | `Pbij of 'i Field.t * ('n, 'i, 'r) pbij
+          | `Pbij of 'i Field.t * ('n, 's, 'i, 'r) pbij
           | `Strings of string * int list
           | `Int of int ]
         -> t
@@ -190,11 +190,18 @@ module Code = struct
         * [ `Field of 'i Field.t | `String of string ]
         * 'used_at D.t
         * 'intrinsic D.t
-        * [ `Ins of ('n, 't, 'h) insertion | `Pbij of ('n, 'i2, 'r) pbij | `Ints of int list ]
+        * [ `Ins of ('n, 't, 'h) insertion | `Pbij of ('n, 's, 'i2, 'r) pbij | `Ints of int list ]
         -> t
     | Invalid_field_suffix : printable * string * int list * 'evaluation D.t -> t
+    | Wrong_dimension_of_constructor : {
+        label : Constr.label;
+        data : printable;
+        intrinsic : 'i D.t;
+        used_at : 'n D.t;
+      }
+        -> t
     | Missing_instantiation_constructor :
-        Constr.t * [ `Constr of Constr.t | `Nonconstr of printable ]
+        Constr.label * [ `Constr of Constr.label | `Nonconstr of printable ]
         -> t
     | Unequal_indices : printable * printable * Unequal.t -> t
     | Unequal_boundary_argument : {
@@ -226,8 +233,8 @@ module Code = struct
     | Wrong_number_of_arguments_to_pattern : Constr.t * int -> t
     | Wrong_boundary_of_pattern_variable : int -> t
     | Wrong_number_of_arguments_to_motive : int -> t
-    | No_such_constructor_in_match : printable * Constr.t -> t
-    | Duplicate_constructor_in_match : Constr.t -> t
+    | No_such_constructor_in_match : printable * Constr.label -> t
+    | Duplicate_constructor_in_match : Constr.label -> t
     | Duplicate_constructor_in_data : Constr.t -> t
     | Matching_on_nondatatype : printable -> t
     | Matching_wont_refine : string * printable option -> t
@@ -308,7 +315,10 @@ module Code = struct
     | Invalid_constructor_type : Constr.t * (string, Unequal.t) Either.t -> t
     | Invalid_self_variable_type : 'i Field.t * (string, Unequal.t) Either.t -> t
     | Higher_field_in_hott_direction : 'i Field.t -> t
+    | Higher_constructor_in_hott_direction : Constr.t * 'i D.t -> t
+    | Matching_on_higher_datatype_in_hott_direction : printable * 'n D.t -> t
     | Missing_constructor_type : Constr.t -> t
+    | Missing_higher_constructor_type : Constr.t * 'i D.t -> t
     | Locked_variable : t
     | Hidden_variable : [ `Key | `Lock ] -> t
     | Missing_key : ('dom1, 'mu1, 'cod1) Modality.t * ('dom2, 'mu2, 'cod2) Modality.t -> t
@@ -445,6 +455,7 @@ module Code = struct
     | Comatching_at_noncodata _ -> Error
     | Comatching_at_degenerated_codata _ -> Error
     | No_such_constructor _ -> Error
+    | Wrong_dimension_of_constructor _ -> Error
     | Missing_instantiation_constructor _ -> Error
     | Unequal_indices _ -> Error
     | Unequal_boundary_argument _ -> Error
@@ -525,7 +536,10 @@ module Code = struct
     | Invalid_constructor_type _ -> Error
     | Invalid_self_variable_type _ -> Error
     | Higher_field_in_hott_direction _ -> Error
+    | Higher_constructor_in_hott_direction _ -> Error
+    | Matching_on_higher_datatype_in_hott_direction _ -> Error
     | Missing_constructor_type _ -> Error
+    | Missing_higher_constructor_type _ -> Error
     | Locked_variable -> Error
     | Hidden_variable _ -> Error
     | Missing_key _ -> Error
@@ -685,6 +699,7 @@ module Code = struct
     | Missing_instantiation_constructor _ -> "E1002"
     | Unequal_indices _ -> "E1003"
     | Unequal_boundary_argument _ -> "E1004"
+    | Wrong_dimension_of_constructor _ -> "E1005"
     (* Matches *)
     (* - Match variable *)
     | Unnamed_variable_in_match -> "E1100"
@@ -707,6 +722,7 @@ module Code = struct
     | Overlapping_patterns -> "E1115"
     | No_remaining_patterns -> "E1116"
     | Invalid_refutation -> "E1117"
+    | Matching_on_higher_datatype_in_hott_direction _ -> "E1119"
     (* - Match motive *)
     | Wrong_number_of_arguments_to_motive _ -> "E1118"
     (* Comatches *)
@@ -724,9 +740,11 @@ module Code = struct
     | Wrong_boundary_of_record _ -> "E1504"
     | Invalid_constructor_type _ -> "E1505"
     | Missing_constructor_type _ -> "E1506"
+    | Missing_higher_constructor_type _ -> "E1511"
     | Lower_and_higher_methods_in_codata _ -> "E1507"
     | Invalid_self_variable_type _ -> "E1508"
     | Higher_field_in_hott_direction _ -> "E1509"
+    | Higher_constructor_in_hott_direction _ -> "E1510"
     (* Tactics *)
     | Choice_mismatch _ -> "E1600"
     | Calc_error _ -> "E1601"
@@ -964,7 +982,7 @@ module Code = struct
       | Duplicate_method_in_comatch (f, p) ->
           textf "method '%s' appears more than once in comatch" (Field.strings_to_string f p)
       | Missing_constructor_in_match c ->
-          textf "missing match clause for constructor %s" (Constr.to_string c)
+          textf "missing match clause for constructor %s" (Constr.label_to_string c)
       | Unnamed_variable_in_match -> text "unnamed match variable"
       | Checking_lambda_at_nonfunction ty ->
           textf "@[<hv 0>checking abstraction against non-function type@;<1 2>%a@]" pp_printed
@@ -1035,6 +1053,14 @@ module Code = struct
       | Invalid_field_suffix (ty, f, p, evaldim) ->
           textf "invalid suffix %s for field %s of %s-dimensional type %a" (string_of_ins_ints p) f
             (string_of_dim0 evaldim) pp_printed (print ty)
+      | Wrong_dimension_of_constructor { label = c, suffix; data; intrinsic; used_at } ->
+          textf
+            "@[<hv 0>constructor %s of datatype@;<1 2>%a@ has intrinsic dimension %s and used at dimension %s, can't have %s@]"
+            (Constr.to_string c) pp_printed (print data) (string_of_dim0 intrinsic)
+            (string_of_dim0 used_at)
+            (match suffix with
+            | [] -> "empty suffix"
+            | _ -> "suffix " ^ Constr.suffix_to_string suffix)
       | Missing_instantiation_constructor (exp, got) ->
           let pp_got =
             match got with
@@ -1043,7 +1069,7 @@ module Code = struct
           fun ppf ->
             fprintf ppf
               "@[<hv 0>instantiation arguments of datatype must be matching constructors:@ expected@;<1 2>%s@ but got@;<1 2>"
-              (Constr.to_string exp);
+              (Constr.label_to_string exp);
             pp_printed ppf pp_got;
             pp_close_box ppf ()
       | Unequal_indices (t1, t2, why) ->
@@ -1128,9 +1154,9 @@ module Code = struct
           textf "wrong number of arguments for match motive: should be %d" n
       | No_such_constructor_in_match (d, c) ->
           textf "datatype %a being matched against has no constructor %s" pp_printed (print d)
-            (Constr.to_string c)
+            (Constr.label_to_string c)
       | Duplicate_constructor_in_match c ->
-          textf "constructor %s appears twice in match" (Constr.to_string c)
+          textf "constructor %s appears twice in match" (Constr.label_to_string c)
       | Matching_on_nondatatype ty ->
           textf "@[<hv 0>can't match on variable belonging to non-datatype@;<1 2>%a@]" pp_printed
             (print ty)
@@ -1394,10 +1420,19 @@ module Code = struct
               textf
                 "invalid self variable type for field %s:@ unequal %s:@;<1 2>%a@ does not equal@;<1 2>%a"
                 (Field.to_string f) str pp_printed (print p1) pp_printed (print p2))
+      | Higher_constructor_in_hott_direction (c, i) ->
+          textf "higher constructor %s.%s. may not involve the HOTT direction %c"
+            (Constr.to_string c) (string_of_dim i) (Dir.letter Dir.hott)
+      | Matching_on_higher_datatype_in_hott_direction (d, n) ->
+          textf
+            "datatype %a has higher constructors, so its %s-dimensional version can't be matched against, since that involves the HOTT direction %c"
+            pp_printed (print d) (string_of_dim n) (Dir.letter Dir.hott)
       | Higher_field_in_hott_direction f ->
           textf "higher field %s.%s may not involve the HOTT direction %c" (Field.to_string f)
             (string_of_dim (Field.dim f))
             (Dir.letter Dir.hott)
+      | Missing_higher_constructor_type (c, i) ->
+          textf "missing type for higher constructor %s.%s." (Constr.to_string c) (string_of_dim i)
       | Missing_constructor_type c ->
           textf "missing type for constructor %s of indexed datatype" (Constr.to_string c)
       | Locked_variable -> text "variable not available inside external degeneracy"
@@ -1587,7 +1622,7 @@ let duplicate_field_in_struct : type s et. (s, et) eta -> string * string list -
   | Noeta -> Duplicate_method_in_comatch (fst fld, snd fld)
 
 let missing_field_in_struct : type s et i n r.
-    (s, et) eta -> ?pbij:(n, i, r) pbij -> i Field.t -> Code.t =
+    (s, et) eta -> ?pbij:(n, s, i, r) pbij -> i Field.t -> Code.t =
  fun eta ?pbij fld ->
   match eta with
   | Eta -> Missing_field_in_tuple (fld, pbij)

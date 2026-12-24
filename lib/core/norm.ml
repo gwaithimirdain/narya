@@ -363,10 +363,12 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
       let ins = ins_zero mn in
       let fields = eval_structfield_abwd env m m_n mn fields in
       Val (Struct { fields; ins; energy; eta })
-  | Constr (type n) ((constr, n, args) : _ * n D.t * _) ->
-      let m = dim_env env in
+  | Constr (type n s i) ((constr, ins, args) : _ * (n, s, i) insertion * _) ->
+      (* The dimension of the environment is added to the result dimension of the insertion, which is the dimension of the arguments. *)
+      let m, n = (dim_env env, cod_left_ins ins) in
+      let (Plus m_e) = D.plus (dom_ins ins) in
       let (Plus m_n) = D.plus n in
-      let mn = D.plus_out m m_n in
+      let newins = plus_ins m m_e m_n ins in
       let eargs =
         List.map
           (fun (Term.Modal (lfilter, al, tm)) ->
@@ -381,7 +383,7 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
             let flenv = act_env lenv (opt_op_of_opt_sface (Modality.sface_of_filter m kfilter)) in
             Value.Modal (filter, eval_args flenv k_l kl tm))
           args in
-      Val (Constr (constr, mn, eargs))
+      Val (Constr (constr, newins, eargs))
   | Pi
       (type l n dom modality)
       ({ x; filter = lfilter; doms; cods } : (l, n, dom, modality, mode, b) Term.pi_args) ->
@@ -528,25 +530,54 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
       (* Get the argument being inspected *)
       match view_term (eval_term akenv tm) with
       (* To reduce nontrivially, the discriminee must be an application of a constructor. *)
-      | Constr (name, constr_dim, dargs) -> (
+      | Constr (name, constr_ins, dargs) -> (
           match Constr.Map.find_opt name branches with
-          (* Matches are constructed to contain all the constructors of the datatype being matched on, and this constructor belongs to that datatype, so it ought to be in the match. *)
-          | None ->
-              fatal
-                (Anomaly
-                   (Printf.sprintf "constructor %s missing from compiled match"
-                      (Constr.to_string name)))
-          (* A branch that failed to typecheck has already reported its error, so it realizes to a failed value (whose type is unknown), which fails silently if it is ever inspected. *)
-          | Some Failed_branch -> Realize (failed_untyped (mode_env env))
-          | Some (Branch { annotate; comp; perm; tm }) -> (
-              let total_dim = D.plus_out (Modality.filtered env_dim fw) plus_dim in
-              match D.compare constr_dim total_dim with
-              | Neq -> fatal (Dimension_mismatch ("evaluating match", constr_dim, total_dim))
-              | Eq ->
-                  (* If we have a branch with a matching constructor, then our constructor must be applied to exactly the right number of elements (in dargs).  In that case, we pick them out and add them to the environment. *)
-                  let env = take_args env plus_dim dargs window fw annotate comp in
-                  (* Then we proceed recursively with the body of that branch. *)
-                  eval (Permute (perm, env)) tm))
+          (* A completed match contains all the constructors of the datatype being matched on.  But while checking the branches of a match for higher constructors, the constant being defined is temporarily defined by a match containing only the branches checked so far, and so it is stuck on the others. *)
+          | None -> Unrealized None
+          | Some (Branches brs) -> (
+              let filtered_dim = Modality.filtered env_dim fw in
+              let total_dim = D.plus_out filtered_dim plus_dim in
+              let constr_dim, constr_intrinsic = (dom_ins constr_ins, cod_right_ins constr_ins) in
+              let intrinsic = Term.BranchPbijmap.intrinsic brs in
+              match (D.compare constr_dim total_dim, D.compare constr_intrinsic intrinsic) with
+              | Neq, _ -> fatal (Dimension_mismatch ("evaluating match", constr_dim, total_dim))
+              | _, Neq ->
+                  fatal
+                    (Dimension_mismatch
+                       ("evaluating match on constructor", constr_intrinsic, intrinsic))
+              | Eq, Eq -> (
+                  (* Removing the dimension of the environment from the insertion of the constructor leaves a partial bijection from the dimension of the match, which selects the branch.  Some of the dimension of the environment may be matched with that of the constructor; those become the remaining dimensions of the partial bijection, and are separated out by mtr. *)
+                  let (Unplus_ins (newins, newshuf, mtr, t_s)) =
+                    unplus_ins filtered_dim plus_dim constr_ins in
+                  match Term.BranchPbijmap.find (Pbij (newins, newshuf)) brs with
+                  | Unchecked_branch -> Unrealized None
+                  (* A branch that failed to typecheck has already reported its error, so it realizes to a failed value (whose type is unknown), which fails silently if it is ever inspected. *)
+                  | Failed_branch -> Realize (failed_untyped (mode_env env))
+                  | Branch { raising = Unraised; annotate; comp; perm; tm } ->
+                      let Eq = eq_of_ins_zero mtr in
+                      (* If we have a branch with a matching constructor, then our constructor must be applied to exactly the right number of elements (in dargs).  In that case, we pick them out and add them to the environment. *)
+                      let env = take_args env t_s dargs window fw annotate comp in
+                      (* Then we proceed recursively with the body of that branch. *)
+                      eval (Permute (perm, env)) tm
+                  | Branch { raising = Raised ra; annotate; comp; perm; tm } -> (
+                      match Modality.compare_id window with
+                      | Neq -> fatal (Anomaly "match on higher constructor with nontrivial window")
+                      | Eq ->
+                          let Eq =
+                            Modality.filter_uniq fw (Modality.filter_id (mode_env env) env_dim)
+                          in
+                          (* Such a branch lives in the context degenerated by the remaining dimensions r, so we have to permute the dimension of the environment to t+r and shift r over to the context before adding the arguments. *)
+                          let (Plus tr) = D.plus (cod_right_ins mtr) in
+                          let mtrp = perm_of_ins_plus mtr tr in
+                          let env = act_env env (opt_op_of_deg (deg_of_perm (perm_inv mtrp))) in
+                          let env = Shift (env, tr, ra) in
+                          let filter = Modality.filter_id (mode_env env) (dim_env env) in
+                          let env = take_args env t_s dargs window filter annotate comp in
+                          (* The body is an r-dimensional term, so its value is (t+r)-dimensional, and we have to permute it back to the dimension of the original environment. *)
+                          act_evaluation
+                            (eval (Permute (perm, env)) tm)
+                            (deg_of_perm mtrp)
+                            (Modalcell.id2 (mode_env env))))))
       (* A match on a failed term also realizes to a failed value. *)
       | Neu { head = Failed _; _ } -> Realize (failed_untyped (mode_env env))
       (* Otherwise, the case tree doesn't reduce.  If the match has display data, we remember where it got stuck, for display by "about". *)
@@ -1483,12 +1514,20 @@ and eval_canonical : type mode m a.
     (mode, m, a) env -> (mode, a) Term.canonical -> (mode, potential) evaluation =
  fun env can ->
   match can with
-  | Data { indices; evaldim = _; constrs; recursive; hints; tyfam } ->
+  | Data { indices; evaldim; constrs; recursive; hints; tyfam } ->
       let dim, mode = (dim_env env, mode_env env) in
       (* The type family (the datatype applied to its parameters, e.g. "Vec A") was read back when this datatype was checked; we now evaluate it, lazily to avoid the circularity of re-entering this same evaluation eagerly.  Its type we take from the resulting neutral, since that is computed fully-instantiated at the current dimension (whereas re-evaluating a read-back type term would not be). *)
       let tyfam = lazy_eval env tyfam in
       let constrs =
-        Abwd.map (fun ty -> Value.Dataconstr { env; ty; fnty = lazy_eval env ty }) constrs in
+        match D.compare_zero evaldim with
+        | Zero ->
+            Abwd.map
+              (fun (Term.Dataconstr tys) ->
+                let (Constrtype (raising, ty)) = declared_constrtype tys in
+                make_dataconstr env (ConstrtypePbijmap.intrinsic tys) raising ty)
+              constrs
+        (* Only readback for display produces a datatype of positive evaluation dimension. *)
+        | Pos _ -> fatal (Evaluating_display_term "degenerate datatype") in
       let canonical =
         Data { dim; tyfam; indices = Fillvec.empty indices; constrs; recursive; hints } in
       let tyargs = TubeOf.empty (dim_env env) in
@@ -2259,40 +2298,155 @@ let modal_boundary_tube : type dom modality mode k n.
     }
 
 (* To typecheck, equality-check, or read back a higher-dimensional instance of a datatype constructor, its instantiation arguments (a tube of lower-dimensional terms) must all be applications of the same constructor, at the dimension appropriate to their face of the tube.  We extract their arguments to use as the boundaries of the arguments of the constructor being checked/compared/read back.  What we naturally have is a *tube of lists* (one list of arguments for each face of the tube), but what the callers want is a *vector of tubes*, one tube of boundary arguments for each of the constructor's own arguments; we do the conversion with a multiple-output traversal.  The three "wrong_*" callbacks build the errors to report for a mismatched constructor, an instantiation argument that isn't a constructor application at all, or one with the wrong number of arguments; check_dim labels the (bug-level) error for a dimension mismatch. *)
-let find_tyarg_args : type mode mn b.
+let find_tyarg_args : type mode mn s i b.
     check_dim:string ->
     Constr.t ->
+    (mn, s, i) insertion ->
     b Fwn.t ->
     (D.zero, mn, mn, mode normal) TubeOf.t ->
     wrong_arity:(unit -> Code.t) ->
-    wrong_constr:(Constr.t -> Code.t) ->
-    not_constr:(mode normal -> Code.t) ->
-    ((D.zero, mn, mn, (mode, kinetic) modal_value) TubeOf.t, b) Vec.t =
- fun ~check_dim constr lgth tyargs ~wrong_arity ~wrong_constr ~not_constr ->
+    wrong_constr:(expected:Constr.label -> Constr.label -> Code.t) ->
+    not_constr:(expected:Constr.label -> mode normal -> Code.t) ->
+    ((D.zero, s, s, (mode, kinetic) modal_value) TubeOf.t, b) Vec.t =
+ fun ~check_dim constr ins lgth tyargs ~wrong_arity ~wrong_constr ~not_constr ->
   let (Conses (cs, bs)) = Tlist.Tlist.conses lgth in
+  (* First we collect the vector of arguments at each face. *)
+  let argvecs =
+    TubeOf.build D.zero
+      (D.zero_plus (cod_left_ins ins))
+      {
+        build =
+          (fun (type k) (fa : (k, s) pface) : ((mode, kinetic) modal_value, b) Vec.t ->
+            (* The arguments of the constructor have only the result dimension of its insertion.  The corresponding instantiation argument is at the face obtained by lifting along the insertion, and is an instance of the same constructor with the lifted insertion.  The other instantiation arguments, whose faces belong to the intrinsic dimension of the constructor, are not our concern here: they are determined by the constructor's declared output type. *)
+            let (Pface_lift_ins (type mk) ((fains, faplus) : (mk, k, i) insertion * (mk, mn) pface))
+                =
+              pface_lift_ins fa ins in
+            let tm = TubeOf.find tyargs faplus in
+            match view_term tm.tm with
+            | Constr (tmname, tmins, tmargs) -> (
+                if tmname <> constr then
+                  fatal
+                    (wrong_constr ~expected:(Constr.label constr fains) (Constr.label tmname tmins));
+                match D.compare (dom_ins tmins) (dom_tface faplus) with
+                | Neq -> fatal (Dimension_mismatch (check_dim, dom_ins tmins, dom_tface faplus))
+                | Eq -> (
+                    match equal_ins tmins fains with
+                    | None ->
+                        fatal
+                          (wrong_constr ~expected:(Constr.label constr fains)
+                             (Constr.label tmname tmins))
+                    | Some Eq ->
+                        Vec.of_list_length_map
+                          (fun (Value.Modal (xfilt, x)) : (_, _) modal_value ->
+                            Modal (Modality.filter_modality xfilt, CubeOf.find_top x))
+                          lgth tmargs
+                        <|> wrong_arity ()))
+            | _ -> fatal (not_constr ~expected:(Constr.label constr fains) tm));
+      } in
   TubeOf.Heter.vec_of_hgt cs
-  @@ TubeOf.pmap
-       {
-         map =
-           (fun (type k)
-             (fa : (k, D.zero, mn, mn) tface)
-             ([ tm ] : (k, (mode normal, Tlist.nil) Tlist.cons) CubeOf.Heter.hft)
-           ->
-             match view_term tm.tm with
-             | Constr (tmname, n, tmargs) ->
-                 if tmname = constr then
-                   match D.compare n (dom_tface fa) with
-                   | Neq -> fatal (Dimension_mismatch (check_dim, n, dom_tface fa))
-                   | Eq -> (
-                       match
-                         Vec.of_list_length_map
-                           (fun (Value.Modal (xfilt, x)) : (_, _) modal_value ->
-                             Modal (Modality.filter_modality xfilt, CubeOf.find_top x))
-                           lgth tmargs
-                       with
-                       | Some ys -> CubeOf.Heter.hft_of_vec cs ys
-                       | None -> fatal (wrong_arity ()))
-                 else fatal (wrong_constr tmname)
-             | _ -> fatal (not_constr tm));
-       }
-       [ tyargs ] bs
+  @@ TubeOf.pmap { map = (fun _ [ ys ] -> CubeOf.Heter.hft_of_vec cs ys) } [ argvecs ] bs
+
+(* The codomain of the function-type of a constructor at an insertion (n,s,i), applied to s-dimensional arguments, is an (s+i)-dimensional version of the datatype that is already instantiated at the boundary declared for the constructor, but not along s.  To get the type of the constructor application, we have to instantiate it along s, at the lower-dimensional versions of the same constructor, and then permute it to dimension n by the insertion.  Here we are given the latter permutation of those lower-dimensional versions, namely the instantiation arguments of the type being checked against, so we have to un-permute them first. *)
+let instantiate_constr_output : type mode n s i.
+    mode Mode.t ->
+    (n, s, i) insertion ->
+    (mode, kinetic) value ->
+    (D.zero, n, n, mode normal) TubeOf.t ->
+    (mode, kinetic) value =
+ fun mode ins out tyargs ->
+  let i = cod_right_ins ins in
+  match D.compare_zero i with
+  | Zero ->
+      let Eq = eq_of_ins_zero ins in
+      inst out tyargs
+  | Pos _ ->
+      let (Plus si) = D.plus i in
+      let args =
+        TubeOf.build D.zero
+          (D.zero_plus (cod_left_ins ins))
+          {
+            build =
+              (fun fa ->
+                let (Pface_lift_ins (fains, faplus)) = pface_lift_ins fa ins in
+                let nf = TubeOf.find tyargs faplus in
+                let (Plus ki) = D.plus i in
+                act_normal nf
+                  (deg_of_perm (perm_inv (perm_of_ins_plus fains ki)))
+                  (Modalcell.id2 mode));
+          } in
+      let ty = inst out args in
+      (* Since this is only a permutation, we don't need to supply the term. *)
+      gact_ty None ty (deg_of_ins_plus ins si) (Modalcell.id2 mode)
+
+(* Find the function-type of the version of a constructor corresponding to some insertion. *)
+let dataconstr_fnty : type mode m n s i.
+    string -> (mode, m) dataconstr -> (n, s, i) insertion -> (mode, kinetic) lazy_eval =
+ fun err (Dataconstr { env; intrinsic; fntys; raising = _; ty = _ }) ins ->
+  match (D.compare (dom_ins ins) (dim_env env), D.compare (cod_right_ins ins) intrinsic) with
+  | Neq, _ -> fatal (Dimension_mismatch (err, dom_ins ins, dim_env env))
+  | _, Neq -> fatal (Dimension_mismatch (err ^ " (intrinsic)", cod_right_ins ins, intrinsic))
+  | Eq, Eq -> InsmapOf.find ins fntys
+
+(* Apply an uninstantiated n-dimensional version of the function-type of a constructor to a list of argument cubes, getting its codomain. *)
+let rec apply_constr_type : type mode n.
+    n D.t ->
+    (mode, kinetic) value ->
+    (n, mode, kinetic) modal_value_cube list ->
+    (mode, kinetic) value =
+ fun n fnty args ->
+  match args with
+  | [] -> fnty
+  | Modal (argfilter, arg) :: args -> (
+      let (Viewed_pi { filter; cods; _ }) = view_pi "apply_constr_type" n fnty in
+      let argmod, modality = (Modality.filter_modality argfilter, Modality.filter_modality filter) in
+      match Modality.compare argmod modality with
+      | Neq -> fatal (Modality_mismatch (`Internal, "apply_constr_type", argmod, modality))
+      | Eq ->
+          let Eq = Modality.filter_uniq argfilter filter in
+          let (BindFam b) = BindCube.find_top cods in
+          apply_constr_type n (apply_binder_term b filter arg) args)
+
+(* Given a constructor of an n-dimensional version of a datatype, an insertion, and cubes of values for its arguments, compute the application of the constructor along with its type.  The boundary of the constructor application can then be found as the instantiation arguments of its type. *)
+let constr_normal : type mode n s i a ia.
+    Constr.t ->
+    (mode, n, a) env ->
+    (n, s, i) insertion ->
+    (i, a, ia, mode) raising ->
+    (mode, ia, kinetic) term ->
+    (s, mode, kinetic) modal_value_cube list ->
+    mode normal =
+ fun constr env ins raising ty args ->
+  let mode = mode_env env in
+  let s, i = (cod_left_ins ins, cod_right_ins ins) in
+  let (Plus si) = D.plus i in
+  let senv = dataconstr_env env ins raising in
+  (* We compute first the application of the constructor with the trivial insertion of i into s+i, for all the faces of s in order, since the type of each is instantiated at the previous ones. *)
+  let tbl = Hashtbl.create 10 in
+  let nfs =
+    CubeOf.build s
+      {
+        build =
+          (fun fa ->
+            let k = dom_sface fa in
+            let faargs =
+              List.map
+                (fun (Value.Modal (mu, x)) ->
+                  let (Filter_sface (fb, mu)) = Modality.filter_sface mu fa in
+                  Value.Modal (mu, CubeOf.subcube fb x))
+                args in
+            let fnty = eval_term (act_env senv (opt_op_of_sface fa)) ty in
+            let out = apply_constr_type k fnty faargs in
+            let ty =
+              inst out
+                (TubeOf.build D.zero (D.zero_plus k)
+                   {
+                     build =
+                       (fun fb -> Hashtbl.find tbl (SFace_of (comp_sface fa (sface_of_tface fb))));
+                   }) in
+            let (Plus ki) = D.plus i in
+            let nf = { tm = Constr (constr, ins_of_plus k ki, faargs); ty = Lazy.from_val ty } in
+            Hashtbl.add tbl (SFace_of fa) nf;
+            nf);
+      } in
+  (* Then we permute the top one by the given insertion. *)
+  act_normal (CubeOf.find_top nfs) (deg_of_ins_plus ins si) (Modalcell.id2 mode)

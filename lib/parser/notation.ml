@@ -157,7 +157,8 @@ and (_, _, _, _) parse =
   (* These all store the whitespace occurring after them. *)
   | Placeholder : Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
   | Ident : string list * Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
-  | Constr : string * Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
+  (* A constructor can have a suffix, like a field: when declaring it, this is its intrinsic dimension; when applying it, it represents an insertion; and when matching against it, a partial bijection. *)
+  | Constr : string * string list * Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
   | Field : string * string list * Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
   (* A modal key operation "#a.b.c", applied postfix to a synthesizing term.  The dot-separated pieces of the key name are stored as strings, to be resolved into a 2-cell at typechecking time. *)
   | Key : string list located * Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
@@ -191,7 +192,7 @@ type wrapped_identity = Wrap : ('left, 'tight, 'right) identity -> wrapped_ident
 module Matchpattern = struct
   type t =
     | Var : string option located -> t
-    | Constr : Constr.t located * (arg, 'n) Vec.t -> t
+    | Constr : Constr.label located * (arg, 'n) Vec.t -> t
     (* A tuple pattern, whose components have optional labels.  A component that is a dot "." (None) binds nothing, asserting that its field is modally filtered away at the dimension of the discriminee. *)
     | Tuple : (string option located * t option) list located -> t
 
@@ -525,9 +526,9 @@ let rec split_ending_whitespace : type lt ls rt rs.
       | Ident (x, ws) ->
           let first, rest = Whitespace.split ws in
           ({ value = Ident (x, first); loc }, rest)
-      | Constr (c, ws) ->
+      | Constr (c, p, ws) ->
           let first, rest = Whitespace.split ws in
-          ({ value = Constr (c, first); loc }, rest)
+          ({ value = Constr (c, p, first); loc }, rest)
       | Field (f, b, ws) ->
           let first, rest = Whitespace.split ws in
           ({ value = Field (f, b, first); loc }, rest)

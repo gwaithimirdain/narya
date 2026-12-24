@@ -128,7 +128,8 @@ let rec process : type n lt ls rt rs.
               Reporter.mortal_diagnostic d;
               failed
           | _ -> fatal_diagnostic d)
-  | Constr (ident, _) -> { value = Raw.Constr ({ value = Constr.intern ident; loc }, []); loc }
+  | Constr (ident, suffix, _) ->
+      { value = Raw.Constr ({ value = (Constr.intern ident, suffix); loc }, []); loc }
   | Field _ ->
       (* This can happen if the user tries to project a field from a constructor. *)
       fatal (Parse_error "invalid location for field projection")
@@ -262,10 +263,10 @@ and process_apps_head : type n lt ls rt rs.
 and process_head : type n lt ls rt rs.
     (string option, n) Bwv.t ->
     (lt, ls, rt, rs) parse located ->
-    [ `Deg of string located * deg_spec | `Constr of Constr.t | `Fn of n check located ] =
+    [ `Deg of string located * deg_spec | `Constr of Constr.label | `Fn of n check located ] =
  fun ctx tm ->
   match tm.value with
-  | Constr (ident, _) -> `Constr (Constr.intern ident)
+  | Constr (ident, suffix, _) -> `Constr (Constr.intern ident, suffix)
   | Ident ([ str ], _) -> (
       match deg_of_name str with
       | Some s -> `Deg (locate_opt tm.loc str, s)
@@ -382,7 +383,7 @@ let get_pattern : type lt1 ls1 rt1 rs1. (lt1, ls1, rt1, rs1) parse located -> Ma
         match pats.value with
         | [] -> Var (locate_opt pat.loc None)
         | _ -> fatal ?loc:pat.loc (Parse_error "invalid pattern placeholder"))
-    | Constr (c, _) -> Constr (locate_opt pat.loc (Constr.intern c), pats.value)
+    | Constr (c, suffix, _) -> Constr (locate_opt pat.loc (Constr.intern c, suffix), pats.value)
     | App { fn; arg; _ } -> (
         (* Since we accumulate the arguments from right to left, a boundary pattern is prepended to the boundary of the argument we've already seen. *)
         match arg.value with

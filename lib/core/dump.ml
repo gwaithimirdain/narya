@@ -75,7 +75,7 @@ module F = struct
         let n = cod_left_ins ins in
         fprintf ppf "Struct %s (%a)" (string_of_dim n) (fields depth n) f
     | Constr (c, d, args) ->
-        fprintf ppf "Constr (%s, %a, (%a))" (Constr.to_string c) dim d
+        fprintf ppf "Constr (%s, %a, (%a))" (Constr.to_string c) dim (dom_ins d)
           (pp_print_list
              ~pp_sep:(fun ppf () -> pp_print_string ppf ", ")
              (fun ppf (Value.Modal (_, c)) -> value ppf (CubeOf.find_top c)))
@@ -310,7 +310,7 @@ module F = struct
         fprintf ppf "Data (%d, (%a))" (Fwn.to_int indices)
           (pp_print_list
              ~pp_sep:(fun ppf () -> pp_print_string ppf " | ")
-             (fun ppf (c, d) -> fprintf ppf "%s %a" (Constr.to_string c) term d))
+             (fun ppf (c, _) -> fprintf ppf "%s ?" (Constr.to_string c)))
           (Bwd.to_list constrs)
     | Codata { eta; fields; _ } ->
         fprintf ppf "Codata (%s, (%s))"
@@ -375,7 +375,7 @@ module F = struct
           [ flds ];
         fprintf ppf ")"
     | Constr (c, args) ->
-        fprintf ppf "Constr(%s,(%a))" (Constr.to_string c.value)
+        fprintf ppf "Constr(%s,(%a))" (Constr.label_to_string c.value)
           (fun ppf ->
             List.iter (fun ((x : a check Asai.Range.located), (i : _ Asai.Range.located)) ->
                 match i.value with
@@ -446,7 +446,7 @@ module F = struct
           (pp_print_option synth) arg
     | Calc _ -> fprintf ppf "Calc(?)"
 
-  and branches : type a. formatter -> (Constr.t, a branch) Abwd.t -> unit =
+  and branches : type a. formatter -> (Constr.label, a branch) Abwd.t -> unit =
    fun ppf brs ->
     match brs with
     | Emp -> ()
@@ -456,7 +456,7 @@ module F = struct
         if not (Bwd.is_empty brs) then fprintf ppf ", ";
         branch ppf br
 
-  and branch : type a. formatter -> Constr.t * a branch -> unit =
+  and branch : type a. formatter -> Constr.label * a branch -> unit =
    fun ppf (c, Branch (vars, cube, body)) ->
     let strvar : string option -> string = function
       | Some x -> x
@@ -476,7 +476,8 @@ module F = struct
       match cube with
       | `Normal _ -> "↦"
       | `Cube _ -> "⤇" in
-    fprintf ppf "%s %s %s %a" (Constr.to_string c) (strvars vars.value) mapsto check body.value
+    fprintf ppf "%s %s %s %a" (Constr.label_to_string c) (strvars vars.value) mapsto check
+      body.value
 
   let ctx : type mode a b. formatter -> (mode, a, b) Ctx.t -> unit =
    fun ppf (Permute { ctx; _ }) -> fprintf ppf "Ctx (?, ?, %a)" ordered_ctx ctx

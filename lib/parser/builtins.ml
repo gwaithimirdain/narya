@@ -2021,7 +2021,7 @@ type ('a, 'm, 'n) cbranch =
 
 (* An ('a, 'n) cbranches is a Bwd of branches that start with the same constructor, which always has the same number of arguments, along with a scope of 'a variables common to those branches. *)
 type (_, _) cbranches =
-  | CBranches : Constr.t located * ('a, 'm, 'n) cbranch Bwd.t -> ('a, 'n) cbranches
+  | CBranches : Constr.label located * ('a, 'm, 'n) cbranch Bwd.t -> ('a, 'n) cbranches
 
 (* A discriminee of a match that is already a variable in the match scope, identified by its level (see Matchscope), possibly with a face.  This includes the pattern variables, which become discriminees for deep matching, and also the later discriminees of a match with several of them, which we process only once (see bind_discriminees).  It is "generated" if it is a variable let-bound by the parser to a discriminee that is not a variable, so that matching against it is explicitly non-dependent.  It also remembers the window modality of the discriminee, if any, which is also the modality with which a generated variable is let-bound. *)
 type disc_var = {
@@ -3330,12 +3330,16 @@ let rec data_constrs bar_ok =
 let rec constr_tel :
     observation ->
     (string option located list * string located list located * wrapped_parse) list ->
-    Constr.t located
+    Constr.label located
     * (string option located list * string located list located * wrapped_parse) list =
  fun tel accum ->
   match tel with
   (* Found all the arguments and reached the constructor. *)
-  | Term { value = Constr (c, _); loc } -> ({ value = Constr.intern c; loc }, accum)
+  | Term { value = Constr (c, suffix, _); loc } ->
+      (* The suffix of a constructor in its declaration is its intrinsic dimension. *)
+      if Option.is_none (dim_of_string (String.concat "" suffix)) then
+        fatal ?loc (Parse_error "invalid dimension of higher constructor");
+      ({ value = (Constr.intern c, suffix); loc }, accum)
   (* Each argument set is given with its type in parentheses. *)
   | Term { value = App { fn; arg = { value = Notn ((AscVar, _), n); loc = _ }; _ }; loc = _ } -> (
       match args n with
@@ -3428,7 +3432,7 @@ and process_dataconstr_vars : type n.
 
 let rec process_data : type n.
     Variables.hints ->
-    (Constr.t located * n Raw.dataconstr located) Bwd.t ->
+    (Constr.label located * n Raw.dataconstr located) Bwd.t ->
     (string option, n) Bwv.t ->
     observation list ->
     Asai.Range.t option ->

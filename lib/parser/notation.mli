@@ -88,7 +88,7 @@ and (_, _, _, _) parse =
       -> ('lt, 'ls, 'rt, 'rs) parse
   | Placeholder : Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
   | Ident : string list * Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
-  | Constr : string * Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
+  | Constr : string * string list * Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
   | Field : string * string list * Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
   | Key : string list located * Whitespace.t list -> ('lt, 'ls, 'rt, 'rs) parse
   | Superscript :
@@ -114,7 +114,7 @@ and ('left, 'tight, 'right) notation =
 module Matchpattern : sig
   type t =
     | Var : string option located -> t
-    | Constr : Constr.t located * (arg, 'n) Vec.t -> t
+    | Constr : Constr.label located * (arg, 'n) Vec.t -> t
     | Tuple : (string option located * t option) list located -> t
 
   and arg = { boundary : t list; pat : t }

@@ -150,8 +150,8 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
               (step (fun state _ (tok, w) ->
                    match tok with
                    | Ident x -> Some ((`Ident x, w), state)
-                   (* Constructor names have already been validated by the lexer.  No higher constructors are allowed yet. *)
-                   | Constr (x, []) -> Some ((`Constr x, w), state)
+                   (* Constructor names have already been validated by the lexer. *)
+                   | Constr (x, p) -> Some ((`Constr (x, p), w), state)
                    | Underscore -> Some ((`Placeholder, w), state)
                    | Hole { number; contents } ->
                        let open Monad.Ops (Monad.Maybe) in
@@ -166,7 +166,7 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
                     (locate loc
                        (match tm with
                        | `Ident x -> Ident (x, w)
-                       | `Constr x -> Constr (x, w)
+                       | `Constr (x, p) -> Constr (x, p, w)
                        | `Placeholder -> Placeholder w
                        | `Hole (number, contents) ->
                            Hole
@@ -350,8 +350,8 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
                        (step (fun state _ (tok, w) ->
                             match tok with
                             | Ident x -> Some ((`Ident x, w), state)
-                            (* Constructor and field names have already been validated by the lexer.  No higher constructors are allowed yet. *)
-                            | Constr (x, []) -> Some ((`Constr x, w), state)
+                            (* Constructor and field names have already been validated by the lexer. *)
+                            | Constr (x, p) -> Some ((`Constr (x, p), w), state)
                             | Underscore -> Some ((`Placeholder, w), state)
                             | Field (x, p) -> Some ((`Field (x, p), w), state)
                             | Key parts -> Some ((`Key parts, w), state)
@@ -379,7 +379,7 @@ module Combinators (Final : Fmlib_std.Interfaces.ANY) = struct
                                                (locate arg_loc
                                                   (match arg with
                                                   | `Ident x -> Ident (x, w)
-                                                  | `Constr x -> Constr (x, w)
+                                                  | `Constr (x, p) -> Constr (x, p, w)
                                                   | `Placeholder -> Placeholder w
                                                   | `Field (x, p) -> Field (x, p, w)
                                                   | `Key parts -> Key (locate arg_loc parts, w)

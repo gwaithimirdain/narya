@@ -74,13 +74,16 @@ let print_notation (key : Situation.PrintKey.t) : User.notation option =
   | `Hide -> None
 
 (* If the head of an application spine is a constant or constructor, and it has an associated notation, and there are enough of the supplied arguments to instantiate the notation, split off that many arguments and return the notation, those arguments permuted to match the order of the slots in the notation, the symbols to intersperse with them, and the remaining arguments.  The arguments split off must all be explicit.  An argument that the notation abstracts over some of its variables is displayed as an abstraction over that many variables, whose body is the argument of the notation and whose variables are displayed at the slots of those variables.  If the head is a constant, an argument with fewer abstractions is eta-expanded to have enough: this is safe because when the notation was defined we checked that the constant's type has enough 0-dimensional pi-types at that argument, and it ensures that definitionally equal terms are displayed alike.  But a constructor can belong to many datatypes in which its arguments have different types, so we only peel off abstractions that are actually there, and if there aren't enough the notation doesn't apply. *)
-let get_notation : type mode n s. [> `Term of (mode, n, s) term | `Constr of Constr.t ] -> _ -> _ =
+let get_notation : type mode n s.
+    [> `Term of (mode, n, s) term | `Constr of Constr.label ] -> _ -> _ =
  fun head args ->
   let open Monad.Ops (Monad.Maybe) in
   let* { keys = _; notn; pat_slots; val_args; binder_modalities; inner_symbols } =
     match head with
     | `Term (Const c) -> print_notation (`Constant c)
-    | `Constr c -> print_notation (`Constr (c, Bwd.length args))
+    | `Constr (c, []) -> print_notation (`Constr (c, Bwd.length args))
+    (* Notations can only be associated to a constructor without a suffix. *)
+    | `Constr (_, _ :: _) -> None
     (* TODO: Can we associate notations to Fields too? *)
     | _ -> None in
   let eta =
@@ -469,8 +472,18 @@ let rec synths : type mode n s. (mode, n, s) term -> bool =
       | `Nondep ->
           Constr.Map.exists
             (fun _ -> function
-              | Branch { tm; _ } -> synths tm
-              | Failed_branch -> false)
+              | Branches brs ->
+                  let found = ref false in
+                  Term.BranchPbijmap.miter
+                    {
+                      it =
+                        (fun _ [ br ] ->
+                          match br with
+                          | Branch { tm; _ } -> if synths tm then found := true
+                          | Failed_branch | Unchecked_branch -> ());
+                    }
+                    [ brs ];
+                  !found)
             branches
       | `Implicit -> false)
   (* A match against a tuple pattern synthesizes only if it has an explicit motive. *)
@@ -478,7 +491,14 @@ let rec synths : type mode n s. (mode, n, s) term -> bool =
   (* An omitted subterm prints as an atom. *)
   | Overflow -> true
 
-(* If the insertion on a field is (1,0,1), we omit the numeric annotation. *)
+(* Degenerate the names in a context, if necessary, for displaying an instance or a branch of a higher constructor. *)
+let raise_names : type r b rb mode. r D.t -> (r, b, rb, mode) raising -> b Names.t -> rb Names.t =
+ fun r raising vars ->
+  match raising with
+  | Unraised -> vars
+  | Raised plusmap -> Names.degenerate r plusmap vars
+
+(* If the insertion on a field (or a constructor) is (1,0,1), we omit the numeric annotation. *)
 let show_ins : type nk n k. (nk, n, k) insertion -> int list =
  fun ins ->
   match (D.compare_zero (cod_left_ins ins), D.compare_zero (cod_right_ins ins)) with
@@ -877,8 +897,8 @@ let rec unparse : type mode n lt ls rt rs s.
             [ fields ]))
         .unparse
         li ri
-  | Constr (c, _, args) -> (
-      (* TODO: This doesn't print the dimension.  This is correct since constructors don't have to (and in fact *can't* be) written with their dimension, but it could also be somewhat confusing, e.g. printing "refl (0:N)" yields just "0", and similarly "refl (nil. : List N)" yields "nil.". *)
+  | Constr (c, ins, args) -> (
+      (* TODO: This doesn't print the dimension at which an ordinary constructor is applied.  This is correct since constructors don't have to (and in fact *can't* be) written with their dimension, but it could also be somewhat confusing, e.g. printing "refl (0:N)" yields just "0", and similarly "refl (nil. : List N)" yields "nil.". *)
       match unparse_numeral vars tm li ri with
       | Some res -> res
       | None ->
@@ -908,7 +928,8 @@ let rec unparse : type mode n lt ls rt rs s.
                       [ x ];
                     !s)
                   Emp args in
-          unparse_spine vars (`Constr c) args li ri)
+          let suffix = List.map string_of_int (show_ins ins) in
+          unparse_spine vars (`Constr (c, suffix)) args li ri)
   | Realize tm -> unparse vars tm li ri
   | Canonical c -> unparse_canonical vars c li ri
   | Struct { eta = Noeta; dim; fields; energy = _ } -> unparse_comatch vars dim fields li ri
@@ -1341,14 +1362,16 @@ and unparse_codata : type mode m n a et lt ls rt rs.
 
 (* Assemble the display of a constructor "constr. (x:A) ...", optionally ascribed by an output type "constr. (x:A) ... : OUT". *)
 and unparse_constr_display : type lt ls rt rs.
-    Constr.t ->
+    Constr.label ->
     unparser Bwd.t ->
     unparser option ->
     (lt, ls) No.iinterval ->
     (rt, rs) No.iinterval ->
     (lt, ls, rt, rs) parse located =
  fun c argunps output li ri ->
-  let head = unparser_of_fn { unparse = (fun _ _ -> unlocated (Constr (Constr.to_string c, []))) } in
+  let head =
+    unparser_of_fn
+      { unparse = (fun _ _ -> unlocated (Constr (Constr.to_string (fst c), snd c, []))) } in
   match output with
   | None -> unparse_spine Names.empty (`Unparser head) argunps li ri
   | Some output -> (
@@ -1363,7 +1386,7 @@ and unparse_constr_display : type lt ls rt rs.
 and unparse_data : type mode a m lt ls rt rs.
     a Names.t ->
     m D.t ->
-    (Constr.t, (mode, a, kinetic) term) Abwd.t ->
+    (Constr.t, (mode, a, m) Term.dataconstr) Abwd.t ->
     outputs:bool ->
     (lt, ls) No.iinterval ->
     (rt, rs) No.iinterval ->
@@ -1372,10 +1395,24 @@ and unparse_data : type mode a m lt ls rt rs.
   MetaDefs.with_gen @@ fun gen ->
   let inner =
     Bwd.fold_left
-      (fun acc (c, ty) ->
-        let cterm =
-          unparse_dataconstr vars c ty ~output:outputs No.Interval.entire No.Interval.entire in
-        acc <: mktok (Op "|") <: Term cterm)
+      (fun acc (c, Term.Dataconstr tys) ->
+        (* An ordinary constructor has only one instance, but a higher one, like a higher field of a codatatype, has one for each partial bijection between the evaluation dimension of the datatype and its intrinsic dimension.  The output type of a higher constructor must always be displayed, since it includes its boundary. *)
+        let intrinsic = Term.ConstrtypePbijmap.intrinsic tys in
+        let outputs =
+          match D.compare_zero intrinsic with
+          | Zero -> outputs
+          | Pos _ -> true in
+        Seq.fold_left
+          (fun acc (Pbij_between pbij) ->
+            let (Term.ConstrtypeFam.Constrtype (raising, ty)) =
+              Term.ConstrtypePbijmap.find pbij tys in
+            let vars = raise_names (remaining pbij) raising vars in
+            let cterm =
+              unparse_dataconstr vars (Constr.label_of_pbij c pbij) ty ~output:outputs
+                No.Interval.entire No.Interval.entire in
+            acc <: mktok (Op "|") <: Term cterm)
+          acc
+          (all_pbij_between evaldim intrinsic))
       (gen <: mktok LBracket)
       constrs in
   unlocated (outfix ~notn:data ~inner:(Multiple (dimtok Data evaldim, inner, wstok RBracket)))
@@ -1383,7 +1420,7 @@ and unparse_data : type mode a m lt ls rt rs.
 (* Display a constructor from its stored function-type: its arguments as pi-domains, "constr. (x : A) (y : B) : D …", with the output type after the colon if ~output is true.  Otherwise (as is the case for a zero-dimensional datatype with no indices, where the output can only be the datatype itself) it displays without an ascription, as "constr. (x : A)".  Each domain displays exactly as the domain of a dependent pi-type does. *)
 and unparse_dataconstr : type mode a lt ls rt rs.
     a Names.t ->
-    Constr.t ->
+    Constr.label ->
     (mode, a, kinetic) term ->
     output:bool ->
     (lt, ls) No.iinterval ->
@@ -1432,7 +1469,7 @@ and unparse_match : type mode window dom n aw m lt ls rt rs.
     (dom, aw, kinetic) term ->
     m D.t ->
     (mode, n) match_motive ->
-    (mode, n, m) Term.branch Constr.Map.t ->
+    (mode, n, m) Term.branches Constr.Map.t ->
     (lt, ls) No.iinterval ->
     (rt, rs) No.iinterval ->
     (lt, ls, rt, rs) parse located =
@@ -1454,21 +1491,40 @@ and unparse_match : type mode window dom n aw m lt ls rt rs.
     | `Implicit | `Nondep -> (implicit_mtch, gen <: Term disc <: mktok LBracket) in
   let ubranches =
     Constr.Map.fold
-      (fun c br acc ->
-        match br with
-        | Term.Branch { annotate; comp; perm; tm = body } ->
-            (* Extend the name context by the branch's pattern variables (named via the stored "annotate" witness), then permute it to the body's context. *)
-            let abvars, xs = Names.add_match_vars vars annotate comp in
-            let bodyvars = Names.permute perm abvars in
-            let args = List.fold_left unparse_pattern_var Emp xs in
-            let pat = unparse_spine vars (`Constr c) args No.Interval.entire No.Interval.entire in
-            let ubody = unparse bodyvars body No.Interval.entire No.Interval.entire in
-            let is_cube = function
-              | Names.Cube_var _ -> true
-              | Names.Boundary_var _ -> false in
-            acc <: (pat, ubody, List.exists is_cube xs, List.exists (fun x -> not (is_cube x)) xs)
-        (* A failed branch can only be displayed in an error message of the command whose checking failed.  We don't have names for its pattern variables, so we just omit it. *)
-        | Term.Failed_branch -> acc)
+      (fun c (Term.Branches brs) acc ->
+        let acc = ref acc in
+        Term.BranchPbijmap.miter
+          {
+            it =
+              (fun pbij [ br ] ->
+                acc :=
+                  let acc = !acc in
+                  match br with
+                  | Branch { raising; annotate; comp; perm; tm = body } ->
+                      (* A branch for a higher constructor lives in the context degenerated by the remaining dimensions of its partial bijection. *)
+                      let vars = raise_names (remaining pbij) raising vars in
+                      (* Extend the name context by the branch's pattern variables (named via the stored "annotate" witness), then permute it to the body's context. *)
+                      let abvars, xs = Names.add_match_vars vars annotate comp in
+                      let bodyvars = Names.permute perm abvars in
+                      let args = List.fold_left unparse_pattern_var Emp xs in
+                      let pat =
+                        unparse_spine vars
+                          (`Constr (Constr.label_of_pbij c pbij))
+                          args No.Interval.entire No.Interval.entire in
+                      let ubody = unparse bodyvars body No.Interval.entire No.Interval.entire in
+                      let is_cube = function
+                        | Names.Cube_var _ -> true
+                        | Names.Boundary_var _ -> false in
+                      acc
+                      <: ( pat,
+                           ubody,
+                           List.exists is_cube xs,
+                           List.exists (fun x -> not (is_cube x)) xs )
+                  (* A failed branch can only be displayed in an error message of the command whose checking failed.  We don't have names for its pattern variables, so we just omit it. *)
+                  | Failed_branch | Unchecked_branch -> acc);
+          }
+          [ brs ];
+        !acc)
       branches Emp in
   (* A higher-dimensional match displays with the cube abstraction ⤇, unless some of its pattern variables were given explicit boundaries and none of them are cube variables, in which case it displays with the ordinary abstraction ↦.  (A branch with no pattern variables at all, such as that of a constant constructor, says nothing about which of these to use, so it follows the other branches.) *)
   let mapsto =
@@ -1591,7 +1647,7 @@ and unparse_comatch : type mode n a s et lt ls rt rs.
     (* Each field body lives behind the lock by the right adjoint (trivial for a non-modal field), so we expose that lock in the names-context before degenerating and unparsing. *)
     let lockedvars = Names.add_lock vars plus_lock in
     Seq.fold_left
-      (fun acc (Pbij_between (pbij : (n, i, _) pbij)) ->
+      (fun acc (Pbij_between (pbij : (n, _, i, _) pbij)) ->
         match Term.PlusPbijmap.find pbij pbijmap with
         | None -> acc
         | Some (Term.PlusFam.PlusFam (plusmap, body)) ->
@@ -1632,7 +1688,7 @@ and unparse_spine : type mode n lt ls rt rs s.
     ?more:bool ->
     n Names.t ->
     [ `Term of (mode, n, s) term
-    | `Constr of Constr.t
+    | `Constr of Constr.label
     | `Field of (mode, n, s) term * string * int list
     | `Degen of string
     | `Unparser of unparser ] ->
@@ -1665,7 +1721,7 @@ and unparse_spine : type mode n lt ls rt rs s.
           head_parens
             (match head with
             | `Term tm -> unparse vars tm li ri
-            | `Constr c -> unlocated (Constr (Constr.to_string c, []))
+            | `Constr (c, suffix) -> unlocated (Constr (Constr.to_string c, suffix, []))
             | `Field (tm, fld, ins) -> unparse_field vars tm fld ins li ri
             | `Degen s -> unlocated (Ident ([ s ], []))
             | `Unparser tm -> tm.unparse li ri)
@@ -1934,8 +1990,8 @@ and unparse_numeral : type mode n lt ls rt rs.
       c Names.t -> (mode, c, kinetic) term -> int -> (lt, ls, rt, rs) parse located option =
    fun vars tm k ->
     match tm with
-    | Term.Constr (c, dim, []) when c = zero -> make_numeral dim k
-    | Term.Constr (c, dim, []) when c = one -> make_numeral dim (k + 1)
+    | Term.Constr (c, ins, []) when c = zero -> make_numeral (cod_left_ins ins) k
+    | Term.Constr (c, ins, []) when c = one -> make_numeral (cod_left_ins ins) (k + 1)
     | Term.Constr (c, _, [ Modal (filter, plus, arg) ]) when c = suc -> (
         (* Currently, only "suc" constructors with non-modal argument can be displayed as (generalized) numerals. *)
         match Modality.compare_id (Modality.filter_modality filter) with
@@ -2704,7 +2760,7 @@ let () =
       | PInt i -> string (string_of_int i)
       | PString str -> utf8string str
       | PField f -> utf8string (Field.to_string f)
-      | PConstr c -> utf8string (Constr.to_string c)
+      | PConstr c -> utf8string (Constr.label_to_string c)
       | PLevel i -> string (Printf.sprintf "(%d,%d)" (fst i) (snd i))
       | PTerm (ctx, tm) ->
           pp_complete_term

@@ -353,7 +353,7 @@ let make_user : prenotation -> notation =
             | `Constr (c, _) ->
                 let args = List.map process_arg val_args in
                 Raw.Constr
-                  ( { value = c; loc },
+                  ( { value = (c, []); loc },
                     List.map
                       (fun (arg : _ Raw.check Asai.Range.located) ->
                         (arg, Asai.Range.locate_opt arg.loc `Explicit))
@@ -384,7 +384,7 @@ let make_user : prenotation -> notation =
                 | Arg k -> Matchpattern.explicit (StringMap.find k args)
                 | Abs _ -> fatal (Anomaly "abstraction in pattern") in
               let (Wrap args) = Vec.of_list_map explicit val_args in
-              Matchpattern.Constr ({ value = c; loc }, args)
+              Matchpattern.Constr ({ value = (c, []); loc }, args)
           | `Constant _ -> fatal ?loc (Parse_error "invalid pattern"));
       (* We define this function inline here so that it can match against the constructor New.User that was generated above by the inline Make functor application.  The only way I can think of to factor this function out (and, for instance, put it in user.ml instead of this file) would be to pass it a first-class module as an argument.  At the moment, that seems like unnecessary complication. *)
       print_term =

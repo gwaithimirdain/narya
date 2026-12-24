@@ -287,10 +287,10 @@
   
   [1]
   $ narya errors.ny -e "echo (f (con.str. x))"
-   ￫ error[E0100]
+   ￫ error[E1000]
    ￭ command-line exec string
    1 | echo (f (con.str. x))
-     ^ unimplemented: higher constructors
+     ^ non-datatype A has no constructor named con
   
   [1]
   $ narya errors.ny -e "echo (x |-> f 0.1.2 x)"

@@ -262,10 +262,49 @@ type (_, _, _) checkable_branch =
       xs : ('a, 'c, 'ac) Patternvars.t;
       (* If the body is None, that means the user omitted this branch.  (That might be ok, if it can be refuted by a pattern variable belonging to an empty type.) *)
       body : 'ac check located option;
+      (* If the constructor is higher-dimensional, it has one branch for each partial bijection. *)
+      pbij : ('m, 's, 'i, 'r) pbij;
+      env : ('mode, 'm, 'b) env;
+      raising : ('i, 'b, 'ib, 'mode) raising;
+      ty : ('mode, 'ib, kinetic) term;
+    }
+      -> ('mode, 'a, 'm) checkable_branch
+
+(* A match other than a variable match treats only ordinary constructors, whose branches have only one possible partial bijection. *)
+type (_, _, _) ordinary_branch =
+  | Ordinary_branch : {
+      xs : ('a, 'c, 'ac) Patternvars.t;
+      body : 'ac check located option;
       env : ('mode, 'm, 'b) env;
       ty : ('mode, 'b, kinetic) term;
     }
-      -> ('mode, 'a, 'm) checkable_branch
+      -> ('mode, 'a, 'm) ordinary_branch
+
+let ordinary_branch : type mode a m. (mode, a, m) checkable_branch -> (mode, a, m) ordinary_branch =
+  function
+  | Checkable_branch { xs; body; env; raising = Unraised; ty; pbij = _ } ->
+      Ordinary_branch { xs; body; env; ty }
+  | Checkable_branch { raising = Raised _; _ } ->
+      fatal (Anomaly "higher constructor in non-variable match")
+
+(* Add an ordinary branch to a match. *)
+let add_ordinary_branch : type mode a n.
+    Constr.t ->
+    n D.t ->
+    (n, D.zero, mode * a) BranchFam.t ->
+    (mode, a, n) branches Constr.Map.t ->
+    (mode, a, n) branches Constr.Map.t =
+ fun constr n br branches -> add_branch constr (pbij_of_ins (ins_zero n)) br branches
+
+(* Whether a datatype has any higher constructors. *)
+let has_higher_constructors : type mode m. (Constr.t, (mode, m) Value.dataconstr) Abwd.t -> bool =
+ fun constrs ->
+  Bwd.exists
+    (fun (_, Value.Dataconstr { intrinsic; _ }) ->
+      match D.compare_zero intrinsic with
+      | Zero -> false
+      | Pos _ -> true)
+    constrs
 
 (* A "synthable branch" is similar, but records the fact that the user gave a synthesizing term.  *)
 type (_, _, _) synthable_branch =
@@ -304,68 +343,250 @@ let rec single_face_boundaries : type a c ac.
   | _ :: faces, x :: xs -> x :: single_face_boundaries faces xs
   | [], _ | _, [] -> xs
 
+(* Interpret the suffix of a constructor supplied by the user as an insertion of its intrinsic dimension i into the dimension n of the datatype.  As with higher fields, if both of these are one-dimensional then the suffix can be omitted. *)
+let insertion_of_suffix : type n i. n D.t -> i D.t -> string list -> n ins_of option =
+ fun n i suffix ->
+  match (D.compare_zero i, suffix) with
+  | Zero, [] -> Some (Ins_of (ins_zero n))
+  | Zero, _ :: _ -> None
+  | Pos _, _ -> (
+      let ints =
+        match (suffix, singleton_of_dim n, singleton_of_dim i) with
+        | [], Some _, Some _ -> Some [ 1 ]
+        | [], _, _ -> None
+        | _ :: _, _, _ ->
+            List.fold_right
+              (fun x xs ->
+                match (int_of_string_opt x, xs) with
+                | Some x, Some xs -> Some (x :: xs)
+                | _ -> None)
+              suffix (Some []) in
+      match Option.bind ints (ins_of_ints n) with
+      | Some (Ins_of ins) -> (
+          match D.compare (cod_right_ins ins) i with
+          | Eq -> Some (Ins_of ins)
+          | Neq -> None)
+      | None -> None)
+
+(* For now, we don't allow matching on a version of a datatype with higher constructors that is degenerated in the HOTT direction.  Its elements include, for instance, reflexivities of all its points, but if there were independent branches for those and for the higher constructors then we could distinguish between them, contradicting univalence and path induction.  We also don't yet implement matches on such datatypes inside a nontrivial window. *)
+let check_higher_match : type hmode dom window mode m n.
+    (hmode, kinetic) head ->
+    n D.t ->
+    (dom, window, mode) Modality.t ->
+    (Constr.t, (dom, m) Value.dataconstr) Abwd.t ->
+    unit =
+ fun head dim window constrs ->
+  if has_higher_constructors constrs then (
+    (match (Hott.occurs dim, Endpoints.hott ()) with
+    | true, Some _ -> fatal (Matching_on_higher_datatype_in_hott_direction (phead head, dim))
+    | _ -> ());
+    match Modality.compare_id window with
+    | Eq -> ()
+    | Neq -> fatal (Unimplemented "modal matches on datatypes with higher constructors"))
+
+(* One of the branches that a match ought to have, as determined by the constructors of the datatype. *)
+type (_, _) expected_branch =
+  | Expected_branch :
+      ('m, 's, 'i, 'r) pbij * ('mode, 'm) Value.dataconstr
+      -> ('mode, 'm) expected_branch
+
+let constr_of_label ((c, _) : Constr.label) : Constr.t = c
+
 (* This preprocesssing step pairs each user-provided branch with the corresponding constructor information from the datatype.  Curiously, the only mode parameter that appears here is the *source* of the window modality, i.e. the mode at which the datatype and discriminee live. *)
 let merge_branches : type hmode dom a m.
     (hmode, kinetic) head ->
-    (Constr.t, a branch) Abwd.t ->
+    m D.t ->
+    (Constr.label, a branch) Abwd.t ->
     (Constr.t, (dom, m) Value.dataconstr) Abwd.t ->
     (Constr.t * (dom, a, m) checkable_branch) list =
- fun head user_branches data_constrs ->
+ fun head dim user_branches data_constrs ->
+  (* First we list all the branches that there should be: one for each constructor and partial bijection from the dimension of the match to its intrinsic dimension. *)
+  let expected =
+    Bwd.fold_left
+      (fun (expected : (Constr.label, (dom, m) expected_branch) Abwd.t)
+           (constr, (Value.Dataconstr { intrinsic; _ } as data_constr)) ->
+        Seq.fold_left
+          (fun (expected : (Constr.label, (dom, m) expected_branch) Abwd.t) (Pbij_between pbij) ->
+            Bwd.Snoc
+              (expected, (Constr.label_of_pbij constr pbij, Expected_branch (pbij, data_constr))))
+          expected (all_pbij_between dim intrinsic))
+      Bwd.Emp data_constrs in
   let user_branches, leftovers =
     Bwd.fold_left
       (fun ((userbrs, databrs) :
-             (Constr.t, (dom, a, m) checkable_branch) Abwd.t
-             * (Constr.t, (dom, m) Value.dataconstr) Abwd.t)
-           (constr, Branch ({ value = xs; loc }, cube, body)) ->
+             (Constr.label, (dom, a, m) checkable_branch) Abwd.t
+             * (Constr.label, (dom, m) expected_branch) Abwd.t)
+           (label, Branch ({ value = xs; loc }, cube, body)) ->
         (* We check at the preprocessing stage that there are no duplicate constructors in the match.  A duplicate branch, or one for a constructor that the datatype doesn't have, is reported and ignored, so that the other branches can still be checked. *)
-        if Abwd.mem constr userbrs then (
-          mortal ?loc (Duplicate_constructor_in_match constr);
+        if Abwd.mem label userbrs then (
+          mortal ?loc (Duplicate_constructor_in_match label);
           (userbrs, databrs))
         else
-          let databrs, databr = Abwd.extract constr databrs in
+          let databrs, databr = Abwd.extract label databrs in
           match databr with
           | None ->
-              mortal ?loc (No_such_constructor_in_match (phead head, constr));
+              mortal ?loc (No_such_constructor_in_match (phead head, label));
               (userbrs, databrs)
-          | Some (Value.Dataconstr { env; ty; fnty = _ }) -> (
-              (* Check that the abstraction symbol matches the dimension of the discriminee.  A non-cube abstraction ↦ is allowed in a higher-dimensional match as long as none of the pattern variables it binds is a cube variable, i.e. all of them come with explicit boundaries.  If it is wrong, the branch can still be checked, since the variables it binds are determined by the constructor. *)
-              let xs =
-                match (cube, D.compare_zero (dim_env env)) with
-                | `Normal _, Pos _ when not (is_failed ty) ->
-                    single_face_boundaries (pattern_faces (dim_env env) ty) xs
-                | _ -> xs in
-              (match (cube, D.compare_zero (dim_env env)) with
-              | `Normal loc, Pos _ ->
-                  if not (Patternvars.all_boundary xs) then
-                    mortal ?loc (Noncube_abstraction_in_higher_dimensional_match (dim_env env))
-              | `Normal _, Zero -> ()
-              (* Cube abstractions ⤇ can be used with 0-dimensional discriminees if they're generated as part of a multiple/deep match clause that also includes some higher discriminess.  We check for errors in that when the outer match finishes. *)
-              | `Cube _, Zero -> ()
-              | `Cube bs, Pos _ -> List.iter (fun b -> b.value := true) bs);
-              (* We also check during preprocessing that the user has supplied the right number of pattern variable arguments to the constructor, which is the constructor's arity (the pi-depth of its stored function-type).  But if the constructor failed to typecheck, it has no known arity, and the branch will fail dependently when it is checked.  If the number is wrong, we report it and treat the branch like one for a constructor that failed, so that it fails dependently too. *)
-              let (Wrap arity) =
-                if is_failed ty then Fwn.Wrap (Patternvars.length xs) else pi_arity ty in
-              match Fwn.compare (Patternvars.length xs) arity with
-              | Neq ->
-                  mortal ?loc
-                    (Wrong_number_of_arguments_to_pattern
-                       (constr, Fwn.to_int (Patternvars.length xs) - Fwn.to_int arity));
-                  let br =
-                    Checkable_branch { xs; body = Some body; env; ty = Term.Failed Kinetic } in
-                  (Snoc (userbrs, (constr, br)), databrs)
-              | Eq ->
-                  let br = Checkable_branch { xs; body = Some body; env; ty } in
-                  (Snoc (userbrs, (constr, br)), databrs)))
-      (Bwd.Emp, data_constrs) user_branches in
-  (* If there are any constructors in the datatype left over that the user didn't supply branches for, we add them to the list at the end.  They will be tested for refutability. *)
-  Bwd.prepend user_branches
-    (Bwd_extra.to_list_map
-       (fun (c, Value.Dataconstr { env; ty; fnty = _ }) ->
-         let (Wrap arity) = if is_failed ty then Fwn.Wrap Zero else pi_arity ty in
-         let (Bplus plus_args) = Raw.Indexed.bplus arity in
-         let xs = Patternvars.none plus_args in
-         (c, Checkable_branch { xs; body = None; env; ty }))
-       leftovers)
+          | Some (Expected_branch (pbij, Dataconstr { env; intrinsic; raising; ty; fntys = _ }))
+            -> (
+              match D.compare (cod_pbij pbij) intrinsic with
+              | Neq -> fatal (Anomaly "dimension mismatch in merge_branches")
+              | Eq -> (
+                  (* The variables bound by the branch have the result dimension of the partial bijection. *)
+                  let (Pbij (fins, _)) = pbij in
+                  let s = cod_left_ins fins in
+                  (* Check that the abstraction symbol matches the dimension of the discriminee.  A non-cube abstraction ↦ is allowed in a higher-dimensional match as long as none of the pattern variables it binds is a cube variable, i.e. all of them come with explicit boundaries.  If it is wrong, the branch can still be checked, since the variables it binds are determined by the constructor. *)
+                  let xs =
+                    match (cube, D.compare_zero s) with
+                    | `Normal _, Pos _ when not (is_failed ty) ->
+                        single_face_boundaries (pattern_faces s ty) xs
+                    | _ -> xs in
+                  (match (cube, D.compare_zero s) with
+                  | `Normal loc, Pos _ ->
+                      if not (Patternvars.all_boundary xs) then
+                        mortal ?loc (Noncube_abstraction_in_higher_dimensional_match s)
+                  | `Normal _, Zero -> ()
+                  (* Cube abstractions ⤇ can be used with 0-dimensional discriminees if they're generated as part of a multiple/deep match clause that also includes some higher discriminess.  We check for errors in that when the outer match finishes. *)
+                  | `Cube bs, Zero -> (
+                      (* However, a branch for a higher constructor may bind only zero-dimensional variables even if the match is higher-dimensional. *)
+                      match D.compare_zero dim with
+                      | Zero -> ()
+                      | Pos _ -> List.iter (fun b -> b.value := true) bs)
+                  | `Cube bs, Pos _ -> List.iter (fun b -> b.value := true) bs);
+                  (* We also check during preprocessing that the user has supplied the right number of pattern variable arguments to the constructor, which is the constructor's arity (the pi-depth of its stored function-type).  But if the constructor failed to typecheck, it has no known arity, and the branch will fail dependently when it is checked.  If the number is wrong, we report it and treat the branch like one for a constructor that failed, so that it fails dependently too. *)
+                  let (Wrap arity) =
+                    if is_failed ty then Fwn.Wrap (Patternvars.length xs) else pi_arity ty in
+                  match Fwn.compare (Patternvars.length xs) arity with
+                  | Neq ->
+                      mortal ?loc
+                        (Wrong_number_of_arguments_to_pattern
+                           ( constr_of_label label,
+                             Fwn.to_int (Patternvars.length xs) - Fwn.to_int arity ));
+                      let br =
+                        Checkable_branch
+                          { xs; body = Some body; pbij; env; raising; ty = Term.Failed Kinetic }
+                      in
+                      (Snoc (userbrs, (label, br)), databrs)
+                  | Eq ->
+                      let br = Checkable_branch { xs; body = Some body; pbij; env; raising; ty } in
+                      (Snoc (userbrs, (label, br)), databrs))))
+      (Bwd.Emp, expected) user_branches in
+  let omitted (Expected_branch (pbij, Value.Dataconstr { env; intrinsic; raising; ty; fntys = _ }))
+      : (dom, a, m) checkable_branch =
+    match D.compare (cod_pbij pbij) intrinsic with
+    | Neq -> fatal (Anomaly "dimension mismatch in merge_branches")
+    | Eq ->
+        let (Wrap arity) = if is_failed ty then Fwn.Wrap Zero else pi_arity ty in
+        let (Bplus plus_args) = Raw.Indexed.bplus arity in
+        let xs = Patternvars.none plus_args in
+        Checkable_branch { xs; body = None; pbij; env; raising; ty } in
+  let unlabel (label, br) = (constr_of_label label, br) in
+  if has_higher_constructors data_constrs then
+    (* The type of a branch for a higher constructor depends on the values of the match on the constructors in its boundary, so we have to check the branches in the order that the constructors were declared, rather than the order that the user wrote them in. *)
+    Bwd_extra.to_list_map
+      (fun (label, exp) ->
+        match Abwd.find_opt label user_branches with
+        | Some br -> unlabel (label, br)
+        | None -> unlabel (label, omitted exp))
+      expected
+  else
+    (* If there are any constructors in the datatype left over that the user didn't supply branches for, we add them to the list at the end.  They will be tested for refutability. *)
+    Bwd.prepend (Bwd.map unlabel user_branches)
+      (Bwd_extra.to_list_map (fun (label, exp) -> unlabel (label, omitted exp)) leftovers)
+
+(* When part of a higher comatch or match is checked in a degenerated context, the arguments of the constant or metavariable being defined must be raised to that context by readback and evaluation, and for that to make sense the head must become higher-dimensional also.  The latter happens at the bottom of the recursion on the spine, where the accumulated locks from any modal field projections put the contexts at the head's mode. *)
+let rec degenerate_spine : type hm aa mode any a b r.
+    (mode, a, b) Ctx.t ->
+    (mode, r, b) env ->
+    (hm, aa) potential_head ->
+    (hm, mode, any, live, kinetic) apps ->
+    (hm, aa) potential_head * (hm, mode, any, live, kinetic) apps =
+ fun ctx degenv head apps ->
+  let r = dim_env degenv in
+  match apps with
+  | Emp ->
+      let (head : (hm, aa) potential_head) =
+        match head with
+        | Constant (c, cmode, n) ->
+            let (Plus rn) = D.plus n in
+            Constant (c, cmode, D.plus_out r rn)
+        | Meta (meta, metaenv) ->
+            let (Plus rn) = D.plus (dim_env metaenv) in
+            let d = Global.find_meta meta in
+            (* In the case of a metavariable, we eval-readback its stored environment to raise it to degctx. *)
+            Meta (meta, eval_env degenv rn (readback_env ctx metaenv d.termctx)) in
+      (head, Emp)
+  | Snoc (apps, Field (filter, fldname, nk, appins)) ->
+      let fm = Modality.filter_modality filter in
+      let n = cod_left_ins appins in
+      let (Plus rn) = D.plus n in
+      let (Plus rn_k) = D.plus (D.plus_right nk) in
+      let (Plus r_nz) = D.plus (dom_ins appins) in
+      let newins = plus_ins r r_nz rn appins in
+      (* The result dimension of the projection is raised by r, so we recompute the field's filter at the new (outer) result dimension; the inner spine is raised correspondingly.  MODALTODO: for a nonparametric field this raising can interact nontrivially with the filter (only reachable when constructing (co)matches of modal higher fields, which is not yet implemented; modal higher fields are required to be parametric anyway). *)
+      let (Has_filter newfilter) = Modality.filter fm (cod_left_ins newins) in
+      (* The spine inside a modal field projection lives behind a lock by the left adjoint. *)
+      let (Locked (plus, lctx)) = Ctx.lock ctx fm in
+      let ldegenv = lock_env degenv plus in
+      let head, newapps = degenerate_spine lctx ldegenv head apps in
+      (head, Snoc (newapps, Field (newfilter, fldname, rn_k, newins)))
+  | Snoc
+      ( apps,
+        Arg
+          (type dom modality n m mz z)
+          ((filter_nm, arg, appins) :
+            (dom, modality, mode, n, m) Modality.filter_dim
+            * (n, dom normal) CubeOf.t
+            * (mz, m, z) insertion) ) ->
+      let n = CubeOf.dim arg in
+      let m = cod_left_ins appins in
+      let (Plus rm) = D.plus m in
+      let (Plus r_mz) = D.plus (dom_ins appins) in
+      let newins = plus_ins r r_mz rm appins in
+      let modality = Modality.filter_modality filter_nm in
+      let (Has_filter filter_sr) = Modality.filter modality r in
+      let s = Modality.filtered r filter_sr in
+      let (Plus sn) = D.plus n in
+      let filter_sn_rm = Modality.filter_plus sn rm filter_sr filter_nm in
+      (* First we readback the terms and types. *)
+      let (Locked (plus, lctx)) = Ctx.lock ctx modality in
+      let [ tms; tys ] =
+        CubeOf.pmap
+          { map = (fun _ [ x ] -> [ readback_nf lctx x; readback_val lctx (Lazy.force x.ty) ]) }
+          [ arg ] (Cons (Cons Nil)) in
+      let ldegenv = lock_env degenv plus in
+      (* Now we evaluate them in degenv to increase the dimension.  *)
+      let sldegenv = act_env ldegenv (opt_op_of_opt_sface (Modality.sface_of_filter r filter_sr)) in
+      let etms = eval_args sldegenv sn (D.plus_out s sn) tms in
+      let etys = eval_args sldegenv sn (D.plus_out s sn) tys in
+      (* Now we have to reassociate the terms with the types to make a new cube of normals.  This is like norm_of_vals_cube, except that the types are already instantiated to dimension n, and we have only to instantiate them the rest of the way at dimension r. *)
+      let new_tm_tbl = Hashtbl.create 10 in
+      let newarg =
+        CubeOf.mmap
+          {
+            map =
+              (fun fab [ tm; ty ] ->
+                let (SFace_of_plus (ml, fa, fb)) = sface_of_plus sn fab in
+                let instargs =
+                  TubeOf.build D.zero
+                    (D.zero_plus (dom_sface fa))
+                    {
+                      build =
+                        (fun fc ->
+                          let (Plus kl) = D.plus (D.plus_right ml) in
+                          Hashtbl.find new_tm_tbl
+                            (SFace_of
+                               (sface_plus_sface (comp_sface fa (sface_of_tface fc)) sn kl fb)));
+                    } in
+                let ty = inst ty instargs in
+                let newtm = { tm; ty = Lazy.from_val ty } in
+                Hashtbl.add new_tm_tbl (SFace_of fab) newtm;
+                newtm);
+          }
+          [ etms; etys ] in
+      let head, newapps = degenerate_spine ctx degenv head apps in
+      (head, Snoc (newapps, Arg (filter_sn_rm, newarg, newins)))
+  | Snoc (_, Inst _) -> fatal (Anomaly "inst in eval-readback in degenerate_spine")
 
 (* The output of checking a telescope includes an extended context. *)
 type (_, _, _, _, _) checked_tel =
@@ -527,7 +748,7 @@ type (_, _, _, _, _) match_motive =
         (* the motive of the match (or failure) -- note this is an abstract type, only unpackable by "use" below. *)
         'motive option
         (* a map of branches that were typechecked in the process of looking for the motive *)
-        * ('mode, 'b, 'm) Term.branch Constr.Map.t
+        * ('mode, 'b, 'm) Term.branches Constr.Map.t
         (* and a list of branches that haven't yet been typechecked. *)
         * (Constr.t * ('dom, 'a, 'm) checkable_branch) list;
       (* GIVEN *)
@@ -785,12 +1006,22 @@ let check_window_transparency : type dom window mode k a.
       | t, r -> fatal (Nontransparent_window_modality (window, t, single, r)))
 
 (* Report every constructor of a datatype as missing from an empty match that failed to refute anything, as a non-empty match would report each constructor it lacks. *)
-let missing_constructors : type a b. (Constr.t, a) Abwd.t -> b =
+let constructor_labels : type mode m.
+    m D.t -> (Constr.t, (mode, m) Value.dataconstr) Abwd.t -> Constr.label Bwd.t =
+ fun dim constrs ->
+  Bwd.fold_left
+    (fun labels (c, Value.Dataconstr { intrinsic; _ }) ->
+      Seq.fold_left
+        (fun labels (Pbij_between pbij) -> Bwd.Snoc (labels, Constr.label_of_pbij c pbij))
+        labels (all_pbij_between dim intrinsic))
+    Bwd.Emp constrs
+
+let missing_constructors : type b. Constr.label Bwd.t -> b =
  fun constrs ->
   match constrs with
   | Emp -> fatal (Anomaly "no constructors to report missing")
   | Snoc _ ->
-      Mbwd.miter (fun [ (c, _) ] -> mortal (Missing_constructor_in_match c)) [ constrs ];
+      Mbwd.miter (fun [ c ] -> mortal (Missing_constructor_in_match c)) [ constrs ];
       fatal (Fatalize "missing_constructors")
 
 (* A component of a tuple or comatch supplied by the user, while checking it: either given, as a term or a dot ".", and not yet assigned to a field, or already taken by a field.  In the former case we also have the list of any later components with the same label, which are erroneous, but which we check too so as to report any errors in them. *)
@@ -1247,10 +1478,10 @@ let rec check : type mode a b s.
           | Canonical (_, Data { constrs; _ }, _, _) -> Abwd.mem (Constr.intern "one") constrs
           | _ -> false in
         (* TODO: It would be better not to hardcode the constructor names.  It might also be nice to represent numerals more efficiently in syntax, as I think Agda does, rather than insisting on expanding them out completely into constructors. *)
-        let zero = { value = Constr.intern "zero"; loc = tm.loc } in
-        let one = { value = Constr.intern "one"; loc = tm.loc } in
-        let suc = { value = Constr.intern "suc"; loc = tm.loc } in
-        let quot = { value = Constr.intern "quot"; loc = tm.loc } in
+        let zero = { value = (Constr.intern "zero", []); loc = tm.loc } in
+        let one = { value = (Constr.intern "one", []); loc = tm.loc } in
+        let suc = { value = (Constr.intern "suc", []); loc = tm.loc } in
+        let quot = { value = (Constr.intern "quot", []); loc = tm.loc } in
         let expl tm : _ * [ `Implicit | `Explicit ] located = (tm, locate_opt tm.loc `Explicit) in
         let rec process_nat (n : Z.t) =
           if n = Z.zero then { value = Raw.Constr (zero, []); loc = tm.loc }
@@ -1518,11 +1749,11 @@ and check_constr : type mode a b s.
     (mode, a, b) Ctx.t ->
     (* The location of the entire constructor application, used for eta-expansion. *)
     Asai.Range.t option ->
-    Constr.t located ->
+    Constr.label located ->
     (a check located * [ `Implicit | `Explicit ] located) list ->
     (mode, kinetic) value ->
     (mode, b, s) term =
- fun status ctx loc { value = constr; loc = constr_loc } args ty ->
+ fun status ctx loc { value = (constr, suffix) as label; loc = constr_loc } args ty ->
   match view_type ~severity:Asai.Diagnostic.Error ty "typechecking constr" with
   | Canonical
       (type hmode mn m n)
@@ -1533,29 +1764,36 @@ and check_constr : type mode a b s.
       (* We don't need the *types* of the parameters or indices, which are stored in the type of the constant name.  The variable ty_indices (defined above) contains the *values* of the indices of this instance of the datatype, while tyargs (defined by view_type, above) contains the instantiation arguments of this instance of the datatype.  We check that the dimensions agree, and find our current constructor in the datatype definition. *)
       match Abwd.find_opt constr constrs with
       | None -> fatal ?loc:constr_loc (No_such_constructor (`Data (phead name), constr))
-      | Some (Dataconstr { env; ty = constr_ty; fnty = _ }) ->
+      | Some (Dataconstr { intrinsic; ty = constr_ty; _ } as dataconstr) ->
+          (* If the constructor is higher-dimensional, the suffix supplied by the user represents an insertion of its intrinsic dimension into the dimension of the datatype. *)
+          let (Ins_of (type s i) (constr_ins : (mn, s, i) insertion)) =
+            insertion_of_suffix dim intrinsic suffix
+            <|> Wrong_dimension_of_constructor
+                  { label; data = phead name; intrinsic; used_at = dim } in
           (* We recover the constructor's arity from the pi-depth of its stored function-type, to drive the conversion of the instantiation arguments below. *)
           let (Wrap lgth) = pi_arity constr_ty in
           (* To typecheck a higher-dimensional instance of our constructor constr at the datatype, all the instantiation arguments must also be applications of lower-dimensional versions of that same constructor.  We check this, and extract the arguments of those lower-dimensional constructors.  What we naturally have is a *tube of lists*, but what check_at_pi wants is a *vector of tubes*, one per constructor argument; we do the conversion with a multiple-output traversal, as in readback and equality. *)
           let tyarg_args =
-            find_tyarg_args ~check_dim:"checking constr" constr lgth tyargs
+            find_tyarg_args ~check_dim:"checking constr" constr constr_ins lgth tyargs
               ~wrong_arity:(fun () -> Anomaly "inst arg wrong num args in checking constr")
-              ~wrong_constr:(fun tmname ->
-                Missing_instantiation_constructor (constr, `Constr tmname))
-              ~not_constr:(fun tm ->
-                Missing_instantiation_constructor (constr, `Nonconstr (PNormal (ctx, tm)))) in
+              ~wrong_constr:(fun ~expected got ->
+                Missing_instantiation_constructor (expected, `Constr got))
+              ~not_constr:(fun ~expected tm ->
+                Missing_instantiation_constructor (expected, `Nonconstr (PNormal (ctx, tm)))) in
           (* Now we walk the evaluation of the constructor's function-type, checking each user-supplied argument against the current domain (instantiated at the corresponding arguments of the lower-dimensional constructors, from tyarg_args) and applying the codomain to the checked argument to continue.  The final codomain is then the constructor's output type (the datatype applied to the parameters and indices) evaluated at all the checked arguments. *)
           let out, newargs =
-            check_at_pi constr ctx (dim_env env) (eval_term env constr_ty) args tyarg_args in
+            check_at_pi constr ctx (cod_left_ins constr_ins)
+              (force_eval_term (dataconstr_fnty "checking constr" dataconstr constr_ins))
+              args tyarg_args in
           (* The last thing to do is check that this output type is the type we are checking against.  Since the constructor's function-type came from that very type, the parameters agree automatically, so this amounts to comparing the indices; thus a constructor application "checks against the parameters but synthesizes the indices" in some sense.  The output is uninstantiated, a "vertex" of the higher-dimensional type, so we instantiate it at the same arguments before comparing; this means those arguments will be unnecessarily compared against themselves, but they should always be physically (==) equal, so equality-checking will short-circuit and return instantly. *)
-          let outty = inst out tyargs in
+          let outty = instantiate_constr_output (Ctx.mode ctx) constr_ins out tyargs in
           (match equal_val ctx outty ty with
           | Ok () -> ()
           | Error why ->
               fatal
                 (Unequal_synthesized_type
                    { got = PVal (ctx, outty); expected = PVal (ctx, ty); which = None; why }));
-          realize status (Term.Constr (constr, dim, newargs)))
+          realize status (Term.Constr (constr, constr_ins, newargs)))
   (* A constructor can also check at a function-type by eta-expansion. *)
   | Canonical (_, Pi { x; _ }, _, _) ->
       let name = locate_opt None (option_of_binder_name (top_variable x)) in
@@ -1568,7 +1806,7 @@ and check_constr : type mode a b s.
           (fun (arg, i) acc -> (locate_opt arg.loc (Weaken (arg.value, Eq)), i) :: acc)
           args
           [ (locate_opt None (Synth (Var (Top, None))), locate_opt None `Explicit) ] in
-      let body = locate_opt loc (Constr ({ value = constr; loc = constr_loc }, args)) in
+      let body = locate_opt loc (Constr ({ value = label; loc = constr_loc }, args)) in
       check status ctx
         (locate_opt loc (Lam { name; cube; implicit = `Explicit; dom = None; body }))
         ty
@@ -2360,7 +2598,7 @@ and check_implicit_match : type mode a b.
     (mode, a, b) Ctx.t ->
     a synth located ->
     string located list located option ->
-    (Constr.t, a branch) Abwd.t ->
+    (Constr.label, a branch) Abwd.t ->
     a refutables option ->
     bool ref located list ->
     (mode, kinetic) value ->
@@ -2438,7 +2676,7 @@ and check_match_branches : type dom window mode a b bm.
     (dom, kinetic) value ->
     (dom, window, mode) Modality.t ->
     (b, mode, window, dom, bm) plus_lock ->
-    (Constr.t, a branch) Abwd.t ->
+    (Constr.label, a branch) Abwd.t ->
     int located option ->
     bool ref located list ->
     Asai.Range.t option ->
@@ -2464,6 +2702,7 @@ and check_match_branches : type dom window mode a b bm.
       (* But we can immediately identify the two different m's. *)
       let Eq = eq_of_ins_zero ins in
       check_window_transparency window data_constrs recursive;
+      check_higher_match name dim window data_constrs;
       (* The argument 'i' counts the *number* of arguments to a motive in a match that was made explicitly non-dependent as in "match x return _ _ ↦ _".  In this case, we really don't care *what* the instantiation arguments are, and we really don't care what the indices are either except to check there are the right number of them.  This is because in the non-dependent case, we are just applying a recursor to a value, so we don't need to know that the indices and instantiation arguments are variables; in the branches they will be whatever they will be, but we don't even need to *know* what they will be because the output type isn't getting refined either. *)
       (match i with
       | Some { value; loc } ->
@@ -2472,7 +2711,7 @@ and check_match_branches : type dom window mode a b bm.
           if value <> needed then fatal ?loc (Wrong_number_of_arguments_to_motive needed)
       | None -> ());
       (* We start with a preprocesssing step that pairs each user-provided branch with the corresponding constructor information from the datatype. *)
-      let user_branches = merge_branches name brs data_constrs in
+      let user_branches = merge_branches name dim brs data_constrs in
       (* We use the callback to get the motive and other data.  This might typecheck some of the branches, if it is a synthesizing match. *)
       let motive, branches, check_branches = callbacks.get dim user_branches tyfam in
       (* If the match is synthesizing, at this point we can already compute what its output type will be.  We do it now so that the computation has any desired side effects, notably (in the dependent case) passing it to the ?synthed callback before any matches are checked. *)
@@ -2485,43 +2724,47 @@ and check_match_branches : type dom window mode a b bm.
       (* Now we iterate through the remaining constructors, typechecking the corresponding branches and inserting them in the match tree. *)
       let branches =
         List.fold_left
-          (fun branches
-               (constr, (Checkable_branch { xs; body; env; ty } : (dom, a, m) checkable_branch)) ->
+          (fun branches (constr, (br : (dom, a, m) checkable_branch)) ->
+            let (Ordinary_branch { xs; body; env; ty }) = ordinary_branch br in
             (* A branch for a constructor that failed to typecheck fails dependently, whether or not the user supplied it. *)
-            if is_failed ty then branches |> Constr.Map.add constr Term.Failed_branch
+            if is_failed ty then branches |> add_ordinary_branch constr dim Failed_branch
             else
               (* Create new De-Bruijn-level variables for the pattern variables to which the constructor is applied, and add corresponding De-Bruijn-index variables to the context.  The types of those variables are the domains of the constructor's function-type, evaluated at the closure environment 'env' and the previous new variables (this is what ext_pi does, walking that pi-type).  For a higher-dimensional match, the new variables come with their boundaries in n-dimensional cubes.  We also read this branch's type indices off the residual output type. *)
               let (Ext_pi { ctx = newctx; values = newvars; normals = newnfs; annotate; comp; out })
                   =
-                ext_pi ctx window env xs (eval_term env ty) in
+                ext_pi ctx window dim xs (eval_term env ty) in
               let index_vals = indices_of_out "match branch" out dim (Vec.length indices) in
               let perm = id_perm in
               let status =
-                make_match_status status window plus_lock tm dim motive_tm branches annotate comp
-                  None perm constr in
+                make_match_status status window plus_lock tm dim motive_tm branches
+                  (pbij_of_ins (ins_zero dim))
+                  Unraised annotate comp None perm constr in
               (* Recurse into the "body" of the branch.  We catch errors and accumulate them so that later branches can continue to be checked and produce their own errors even if earlier ones fail, recording this branch as failed. *)
               Reporter.mortalize ~fallback:(fun () ->
-                  branches |> Constr.Map.add constr Term.Failed_branch)
+                  branches |> add_ordinary_branch constr dim Failed_branch)
               @@ fun () ->
               match (body, motive) with
               (* In the synthesizing case, we might still have no motive, if all the synthesis failed.  In that case, the only reason we're going through this is to annotate the contexts of each branch. *)
               | Some body, None ->
                   Annotate.ctx status newctx body;
-                  branches |> Constr.Map.add constr Term.Failed_branch
+                  branches |> add_ordinary_branch constr dim Failed_branch
               | Some body, Some motive ->
                   let cmotive = callbacks.use motive constr dim index_vals newvars in
                   let cbody = check status newctx body cmotive in
                   branches
-                  |> Constr.Map.add constr (Term.Branch { annotate; comp; perm; tm = cbody })
+                  |> add_ordinary_branch constr dim
+                       (Branch { raising = Unraised; annotate; comp; perm; tm = cbody })
               (* If there is no body, the user omitted this constructor, which is valid if and only if one of the pattern variables belongs to an empty type and can be refuted. *)
               | None, _ -> (
                   match empty_witness newctx newnfs with
                   | Ok tm ->
-                      branches |> Constr.Map.add constr (Term.Branch { annotate; comp; perm; tm })
+                      branches
+                      |> add_ordinary_branch constr dim
+                           (Branch { raising = Unraised; annotate; comp; perm; tm })
                   | Error err ->
                       Mbwd.miter (fun [ e ] -> emit e) [ err ];
-                      mortal (Missing_constructor_in_match constr);
-                      branches |> Constr.Map.add constr Term.Failed_branch))
+                      mortal (Missing_constructor_in_match (constr, []));
+                      branches |> add_ordinary_branch constr dim Failed_branch))
           branches check_branches in
       (* Finally, we check that all the abstractions used the correct symbol ↦ or ⤇ *)
       check_highers highers;
@@ -2543,24 +2786,191 @@ and check_nondep_match : type dom window mode a b bm.
     (dom, kinetic) value ->
     (dom, window, mode) Modality.t ->
     (b, mode, window, dom, bm) plus_lock ->
-    (Constr.t, a branch) Abwd.t ->
+    (Constr.label, a branch) Abwd.t ->
     int located option ->
     bool ref located list ->
     (mode, kinetic) value ->
     Asai.Range.t option ->
     (mode, b, potential) term =
  fun status ctx tm varty window plus_lock brs i highers motive loc ->
-  let result, _ =
-    check_match_branches status ctx tm varty window plus_lock brs i highers loc
-      (* Since the motive is already given, the callback can just return it. *)
-      (Motive
-         {
-           get = (fun _ user_branches _ -> (Some motive, Constr.Map.empty, user_branches));
-           use = (fun x _ _ _ _ -> x);
-           return = (fun _ _ x -> x);
-           motive_term = (fun _ -> None);
-         }) in
-  result
+  match check_lifted_match ctx tm varty window plus_lock brs i highers loc with
+  | Some lifted -> realize status (fst (lifted (`Nondep motive)))
+  | None ->
+      let result, _ =
+        check_match_branches status ctx tm varty window plus_lock brs i highers loc
+          (* Since the motive is already given, the callback can just return it. *)
+          (Motive
+             {
+               get = (fun _ user_branches _ -> (Some motive, Constr.Map.empty, user_branches));
+               use = (fun x _ _ _ _ -> x);
+               return = (fun _ _ x -> x);
+               motive_term = (fun _ -> None);
+             }) in
+      result
+
+(* The branches of a match for higher constructors have to agree with the values of the match on their boundaries, and to make sense of this we need to be able to apply the match to those boundaries.  When matching against a variable, we can do this by applying the constant being defined to different arguments, but for any other match we have to define a new function.  Thus, we create a metavariable whose value is an iterated abstraction, over the indices of the datatype, the boundary of an element of it, and that element, of a variable match against the latter; then we apply this metavariable to the actual discriminee along with its indices and boundary.  If the discriminee belongs to a datatype with higher constructors, we return a function that does this given a motive, returning also the type of the match. *)
+and check_lifted_match : type dom window mode a b bm.
+    (mode, a, b) Ctx.t ->
+    (dom, bm, kinetic) term ->
+    (dom, kinetic) value ->
+    (dom, window, mode) Modality.t ->
+    (b, mode, window, dom, bm) plus_lock ->
+    (Constr.label, a branch) Abwd.t ->
+    int located option ->
+    bool ref located list ->
+    Asai.Range.t option ->
+    ([ `Nondep of (mode, kinetic) value
+     | `Explicit of a check located * ((mode, kinetic) value -> unit) option ] ->
+    (mode, b, kinetic) term * (mode, kinetic) value)
+    option =
+ fun ctx tm varty window plus_lock brs i highers loc ->
+  match view_type varty "check_lifted_match" with
+  | Canonical (name, Data { dim; indices = Filled indices; constrs; tyfam; _ }, _, inst_args)
+    when has_higher_constructors constrs -> (
+      check_higher_match name dim window constrs;
+      (match i with
+      | Some { value; loc } ->
+          let needed = Fwn.to_int (Vec.length indices) + 1 in
+          if value <> needed then fatal ?loc (Wrong_number_of_arguments_to_motive needed)
+      | None -> ());
+      match Modality.compare_id window with
+      | Neq -> fatal (Anomaly "nontrivial window in check_lifted_match")
+      | Eq ->
+          Some
+            (fun motive ->
+              let mode = Ctx.mode ctx in
+              let tyfam = nf_of_neu (force_eval_term tyfam) "check_lifted_match" in
+              (* The type of type families over the datatype and its indices.  The domains of this iterated pi-type are those of the function we want to define, and an explicit motive belongs to it. *)
+              let famty =
+                eval_term (Ctx.env ctx) (motive_of_family ctx window tyfam.tm (Lazy.force tyfam.ty))
+              in
+              let motive, synthed =
+                match motive with
+                | `Nondep ty -> (`Nondep ty, None)
+                | `Explicit (motive, synthed) ->
+                    let cmotive = check Kinetic ctx motive famty in
+                    (`Explicit (eval_term (Ctx.env ctx) cmotive), synthed) in
+              (* Apply something to the indices, boundary, and discriminee. *)
+              let apply fn =
+                let fn = Vec.fold_left (apply_singleton_nfs window) fn indices in
+                let fn = apply_singleton_tube_nfs window fn inst_args in
+                apply_term fn (Modality.filter_zero window)
+                  (CubeOf.singleton (eval_term (lock_env (Ctx.env ctx) plus_lock) tm)) in
+              (* Now that we know the type of the match, we can pass it off to the ?synthed callback before checking any branches. *)
+              let ty =
+                match motive with
+                | `Nondep ty -> ty
+                | `Explicit motive -> apply motive in
+              Option.iter (fun f -> f ty) synthed;
+              let meta =
+                Meta.make_def (`Bare "match") mode (Ctx.raw_length ctx) (Ctx.tctx ctx) Potential
+              in
+              let mty = lifted_match_type ctx famty motive in
+              Global.add_meta meta ~termctx:(readback_ctx ctx) ~tm:`Axiom ~ty:mty ~energy:Potential;
+              let status = Potential (Meta (meta, Ctx.env ctx), Emp, fun x -> x) in
+              let cv = check_lifted_body status ctx famty motive None brs highers loc in
+              Global.set_meta meta cv;
+              (readback_val ctx (apply (eval_term (Ctx.env ctx) (Term.Meta (meta, Kinetic)))), ty)))
+  | _ -> None
+
+(* The type of the function defined by a lifted match: an iterated pi-type with the same domains as the type of its motive, whose codomain is the motive applied to the variables. *)
+and lifted_match_type : type mode a b.
+    (mode, a, b) Ctx.t ->
+    (mode, kinetic) value ->
+    [ `Nondep of (mode, kinetic) value | `Explicit of (mode, kinetic) value ] ->
+    (mode, b, kinetic) term =
+ fun ctx famty motive ->
+  match view_type famty "lifted_match_type" with
+  | Canonical (_, Pi { x; filter; doms; cods }, ins, tyargs) -> (
+      let Eq = eq_of_ins_zero ins in
+      match (D.compare_zero (BindCube.dim cods), D.compare_zero (CubeOf.dim doms)) with
+      | Zero, Zero ->
+          let modality = Modality.filter_modality filter in
+          let newvars, newnfs = dom_vars ctx modality doms in
+          let (Locked (plus, lctx)) = Ctx.lock ctx modality in
+          let cdoms = CubeOf.mmap { map = (fun _ [ d ] -> readback_val lctx d) } [ doms ] in
+          let cod =
+            lifted_match_type (Ctx.invis ctx modality newnfs)
+              (tyof_app cods tyargs filter newvars)
+              (apply_lifted_motive motive filter newvars) in
+          Term.Pi
+            {
+              x;
+              filter;
+              doms = Modal (modality, plus, cdoms);
+              cods = CodCube.singleton (Cod (filter, cod));
+            }
+      | _ -> fatal (Anomaly "higher-dimensional pi-type in lifted_match_type"))
+  | _ -> (
+      match motive with
+      | `Nondep ty | `Explicit ty -> readback_val ctx ty)
+
+and apply_lifted_motive : type dom modality mode k.
+    [ `Nondep of (mode, kinetic) value | `Explicit of (mode, kinetic) value ] ->
+    (dom, modality, mode, k, D.zero) Modality.filter_dim ->
+    (k, (dom, kinetic) value) CubeOf.t ->
+    [ `Nondep of (mode, kinetic) value | `Explicit of (mode, kinetic) value ] =
+ fun motive filter vars ->
+  match motive with
+  | `Nondep ty -> `Nondep ty
+  | `Explicit fn -> `Explicit (apply_term fn filter vars)
+
+(* Check the body of a lifted match, abstracting over all the variables and then matching against the last one.  The new variables are invisible to the user's branches. *)
+and check_lifted_body : type mode a b.
+    (mode, b, potential) status ->
+    (mode, a, b) Ctx.t ->
+    (mode, kinetic) value ->
+    [ `Nondep of (mode, kinetic) value | `Explicit of (mode, kinetic) value ] ->
+    mode normal option ->
+    (Constr.label, a branch) Abwd.t ->
+    bool ref located list ->
+    Asai.Range.t option ->
+    (mode, b, potential) term =
+ fun status ctx famty motive last brs highers loc ->
+  match view_type famty "check_lifted_body" with
+  | Canonical (_, Pi { x; filter; doms; cods }, ins, tyargs) -> (
+      let Eq = eq_of_ins_zero ins in
+      let modality = Modality.filter_modality filter in
+      match
+        ( D.compare_zero (BindCube.dim cods),
+          D.compare_zero (CubeOf.dim doms),
+          Modality.compare_id modality )
+      with
+      | Zero, Zero, Eq ->
+          let newvars, newnfs = dom_vars ctx modality doms in
+          let newctx = Ctx.invis ctx modality newnfs in
+          let nfs = CubeOf.mmap { map = (fun _ [ v ] -> Binding.value v) } [ newnfs ] in
+          let (Potential (head, args, hyp)) = status in
+          let newstatus =
+            Potential
+              ( head,
+                Snoc (args, Arg (filter, nfs, ins_zero D.zero)),
+                fun tm -> hyp (Lam (x, D.zero, filter, tm)) ) in
+          Term.Lam
+            ( x,
+              D.zero,
+              filter,
+              check_lifted_body newstatus newctx
+                (tyof_app cods tyargs filter newvars)
+                (apply_lifted_motive motive filter newvars)
+                (Some (CubeOf.find_top nfs))
+                brs highers loc )
+      | _ -> fatal (Anomaly "invalid pi-type in check_lifted_body"))
+  | _ -> (
+      let (`Nondep goal | `Explicit goal) = motive in
+      let last = last <|> Anomaly "no variables in check_lifted_body" in
+      match free_variable_lookup ctx last with
+      | Some (Lookup { result = `Var (Some level, fa); value; dirt = _; modality; insert; plus })
+        -> (
+          let (Plus_with_locks (comp, locks)) = plus in
+          match (comp, locks) with
+          | Zero, Zero _ ->
+              let (Locked (plus, _)) = Ctx.lock ctx modality in
+              let index = Index (insert, fa, modality, plus_with_locks_of_plus_lock plus) in
+              check_var_match status ctx level index (Lazy.force value.ty) modality plus brs None
+                highers goal loc
+          | _ -> fatal (Anomaly "locked variable in check_lifted_body"))
+      | _ -> fatal (Anomaly "variable not found in check_lifted_body"))
 
 (* Try to synthesize a type from all the branches.  If any succeed, check the remaining branches against that synthesized type. *)
 and synth_nondep_match : type mode a b.
@@ -2569,7 +2979,7 @@ and synth_nondep_match : type mode a b.
     (mode, a, b) Ctx.t ->
     a synth located ->
     string located list located option ->
-    (Constr.t, a branch) Abwd.t ->
+    (Constr.label, a branch) Abwd.t ->
     bool ref located list ->
     int located option ->
     (mode, b, potential) term * (mode, kinetic) value =
@@ -2579,19 +2989,22 @@ and synth_nondep_match : type mode a b.
   | Wrap (type dom window) (window : (dom, window, mode) Modality.t) -> (
       let (Locked (plus_lock, lctx)) = Ctx.lock ctx window in
       let (tm, varty), loc = (synth Kinetic lctx tm, tm.loc) in
+      if Option.is_some (check_lifted_match ctx tm varty window plus_lock brs i highers loc) then
+        fatal (Nonsynthesizing "match on a datatype with higher constructors, without a motive");
       (* Now we define the callback that will try to synthesize a motive from one of the branches. *)
       let get : type m.
           m D.t ->
           (Constr.t * (dom, a, m) checkable_branch) list ->
           (dom, kinetic) lazy_eval ->
           (mode, kinetic) value option
-          * (mode, b, m) Term.branch Constr.Map.t
+          * (mode, b, m) Term.branches Constr.Map.t
           * (Constr.t * (dom, a, m) checkable_branch) list =
        fun dim user_branches _ ->
         (* We split the branches into the synthesizing and non-synthesizing ones. *)
         let synth_branches, check_branches =
           List.partition_map
-            (fun (c, (Checkable_branch { xs; body; env; ty } as cb)) ->
+            (fun (c, cb) ->
+              let (Ordinary_branch { xs; body; env; ty }) = ordinary_branch cb in
               match body with
               | Some { value = Synth sbody; loc } ->
                   let body = locate_opt loc sbody in
@@ -2605,21 +3018,22 @@ and synth_nondep_match : type mode a b.
             when is_failed ty ->
               (* A branch for a constructor that failed to typecheck fails dependently. *)
               let motive, branches, brs = find_synthing_branch brs in
-              (motive, branches |> Constr.Map.add constr Term.Failed_branch, brs)
+              (motive, branches |> add_ordinary_branch constr dim Failed_branch, brs)
           | (constr, (Synthable_branch { xs; body; env; ty } : (dom, a, m) synthable_branch)) :: brs
             ->
               (* This is the same preprocessing that's done for checking branches in check_match_branches. *)
               let (Ext_pi { ctx = newctx; annotate; comp; _ }) =
-                ext_pi ctx window env xs (eval_term env ty) in
+                ext_pi ctx window dim xs (eval_term env ty) in
               let perm = id_perm in
               let status =
-                make_match_status status window plus_lock tm dim `Nondep Constr.Map.empty annotate
-                  comp None perm constr in
+                make_match_status status window plus_lock tm dim `Nondep Constr.Map.empty
+                  (pbij_of_ins (ins_zero dim))
+                  Unraised annotate comp None perm constr in
               Annotate.ctx status newctx (locate_opt body.loc (Synth body.value));
               (* Trap errors and accumulate them, recording this branch as failed and going on to look for other synthesizing branches. *)
               Reporter.mortalize ~fallback:(fun () ->
                   let motive, branches, brs = find_synthing_branch brs in
-                  (motive, branches |> Constr.Map.add constr Term.Failed_branch, brs))
+                  (motive, branches |> add_ordinary_branch constr dim Failed_branch, brs))
               @@ fun () ->
               (* If the branch successfully synthesizes a type, it is the type of the entire match, so we pass in the ?synthed callback.  Importantly, therefore, the callback gets called before any other branches are typechecked.  However, that type is only valid for the whole match if it doesn't depend on the pattern variables.  We check that by reading it back into the original context, as soon as it is known.  Thus we pass our own ?synthed callback unconditionally to do this, and also call the caller's ?synthed if it exists. *)
               let synthed sty =
@@ -2635,7 +3049,9 @@ and synth_nondep_match : type mode a b.
               let sbr, sty = synth ~synthed status newctx body in
               (* Finally, if we found a synthesizing branch that works, return the synthesized type, the accumulated errors, the successful typechecked branch, and the remaining synthesizing branches.  We don't need to deal again with any of the ones we've visited before the one that succeeded, as they all must have errored in order to get here, and we've accumulated their errors. *)
               ( Some sty,
-                Constr.Map.singleton constr (Term.Branch { annotate; comp; perm; tm = sbr }),
+                add_ordinary_branch constr dim
+                  (Branch { raising = Unraised; annotate; comp; perm; tm = sbr })
+                  Constr.Map.empty,
                 brs ) in
         (* We look for a synthesizing branch among those the user wrote, since a branch that was dropped by merge_branches (e.g. for a nonexistent constructor) has already been reported. *)
         if
@@ -2653,7 +3069,10 @@ and synth_nondep_match : type mode a b.
           List.fold_right
             (fun (c, Synthable_branch { xs; body; env; ty }) cbs ->
               let body = Some { value = Synth body.value; loc = body.loc } in
-              (c, Checkable_branch { xs; body; env; ty }) :: cbs)
+              ( c,
+                Checkable_branch
+                  { xs; body; pbij = pbij_of_ins (ins_zero dim); env; raising = Unraised; ty } )
+              :: cbs)
             synth_branches check_branches in
         (motive, branches, check_branches) in
       (* Now using that callback, we pass off to the subroutine.  Since this match is non-dependent, the "use" and "return" callbacks can just return the type we have computed by synthesizing a branch. *)
@@ -2679,7 +3098,7 @@ and synth_dep_match : type mode a b.
     (mode, a, b) Ctx.t ->
     a synth located ->
     string located list located option ->
-    (Constr.t, a branch) Abwd.t ->
+    (Constr.label, a branch) Abwd.t ->
     bool ref located list ->
     a check located ->
     (mode, b, potential) term * (mode, kinetic) value =
@@ -2689,58 +3108,64 @@ and synth_dep_match : type mode a b.
   | Wrap window -> (
       let (Locked (plus_lock, lctx)) = Ctx.lock ctx window in
       let (tm, varty), loc = (synth Kinetic lctx tm, tm.loc) in
-      let result, result_ty =
-        check_match_branches status ctx tm varty window plus_lock brs None highers loc
-          (* In this case when the motive is dependent, the definition of the motive callbacks is more involved. *)
-          (Motive
-             {
-               get =
-                 (fun _ user_branches tyfam ->
-                   (* We typecheck the motive against the type of type families over the datatype and its indices.  Constructing this type of type families is what "motive_of_family" does. *)
-                   let tyfam = nf_of_neu (force_eval_term tyfam) "synth_dep_match" in
-                   let emotivety =
-                     eval_term (Ctx.env ctx)
-                       (motive_of_family ctx window tyfam.tm (Lazy.force tyfam.ty)) in
-                   let cmotive = check Kinetic ctx motive emotivety in
-                   let emotive = eval_term (Ctx.env ctx) cmotive in
-                   (* Note that the motive object here is a *type family* value, not a single type.  Therefore, the "use" and "return" callbacks have to apply that function to appropriate arguments.  We keep the checked term alongside it, to be stored in the Match for display. *)
-                   (Some (cmotive, emotive), Constr.Map.empty, user_branches));
-               use =
-                 (fun (_, emotive) constr dim index_vals newvars ->
-                   (* To get the type at which to typecheck the body of a branch, we apply the general dependent motive to the indices of this constructor (read off from its output type by the caller), its boundaries, and itself.  We compute the constructor and its boundaries.  TODO: Rather than building a cube and then immediately traversing it, it would be more efficient to call a function that just traverses all faces of some dimension. *)
-                   let constr_vals =
-                     CubeOf.build dim
-                       {
-                         build =
-                           (fun fa ->
-                             Value.Constr
-                               ( constr,
-                                 dom_sface fa,
-                                 List.map
-                                   (fun (Value.Modal (mu, s)) ->
-                                     let (Filter_sface (fb, mu')) = Modality.filter_sface mu fa in
-                                     Value.Modal (mu', CubeOf.subcube fb s))
-                                   newvars ));
-                       } in
-                   (* Finally, we apply the motive to all of these arguments. *)
-                   let result = Vec.fold_left (apply_singleton_nfs window) emotive index_vals in
-                   apply_singletons window result constr_vals);
-               return =
-                 (fun indices inst_args (_, emotive) ->
-                   (* We compute the output type of the match by applying the dependent motive to the discriminee's indices, boundary, and itself. *)
-                   let result = Vec.fold_left (apply_singleton_nfs window) emotive indices in
-                   let result = apply_singleton_tube_nfs window result inst_args in
-                   let sty =
-                     apply_term result (Modality.filter_zero window)
-                       (CubeOf.singleton (eval_term (Ctx.env lctx) tm)) in
-                   (* Now we've computed this type, we pass it off to the ?synthed callback. *)
-                   Option.iter (fun f -> f sty) synthed;
-                   sty);
-               motive_term = (fun (cmotive, _) -> Some cmotive);
-             }) in
-      match result_ty with
-      | None -> fatal (Anomaly "synth_dep_match: no type of match but no errors")
-      | Some result_ty -> (result, result_ty))
+      match check_lifted_match ctx tm varty window plus_lock brs None highers loc with
+      | Some lifted ->
+          let tm, ty = lifted (`Explicit (motive, synthed)) in
+          (realize status tm, ty)
+      | None -> (
+          let result, result_ty =
+            check_match_branches status ctx tm varty window plus_lock brs None highers loc
+              (* In this case when the motive is dependent, the definition of the motive callbacks is more involved. *)
+              (Motive
+                 {
+                   get =
+                     (fun _ user_branches tyfam ->
+                       (* We typecheck the motive against the type of type families over the datatype and its indices.  Constructing this type of type families is what "motive_of_family" does. *)
+                       let tyfam = nf_of_neu (force_eval_term tyfam) "synth_dep_match" in
+                       let emotivety =
+                         eval_term (Ctx.env ctx)
+                           (motive_of_family ctx window tyfam.tm (Lazy.force tyfam.ty)) in
+                       let cmotive = check Kinetic ctx motive emotivety in
+                       let emotive = eval_term (Ctx.env ctx) cmotive in
+                       (* Note that the motive object here is a *type family* value, not a single type.  Therefore, the "use" and "return" callbacks have to apply that function to appropriate arguments.  We keep the checked term alongside it, to be stored in the Match for display. *)
+                       (Some (cmotive, emotive), Constr.Map.empty, user_branches));
+                   use =
+                     (fun (_, emotive) constr dim index_vals newvars ->
+                       (* To get the type at which to typecheck the body of a branch, we apply the general dependent motive to the indices of this constructor (read off from its output type by the caller), its boundaries, and itself.  We compute the constructor and its boundaries.  TODO: Rather than building a cube and then immediately traversing it, it would be more efficient to call a function that just traverses all faces of some dimension. *)
+                       let constr_vals =
+                         CubeOf.build dim
+                           {
+                             build =
+                               (fun fa ->
+                                 Value.Constr
+                                   ( constr,
+                                     ins_zero (dom_sface fa),
+                                     List.map
+                                       (fun (Value.Modal (mu, s)) ->
+                                         let (Filter_sface (fb, mu')) =
+                                           Modality.filter_sface mu fa in
+                                         Value.Modal (mu', CubeOf.subcube fb s))
+                                       newvars ));
+                           } in
+                       (* Finally, we apply the motive to all of these arguments. *)
+                       let result = Vec.fold_left (apply_singleton_nfs window) emotive index_vals in
+                       apply_singletons window result constr_vals);
+                   return =
+                     (fun indices inst_args (_, emotive) ->
+                       (* We compute the output type of the match by applying the dependent motive to the discriminee's indices, boundary, and itself. *)
+                       let result = Vec.fold_left (apply_singleton_nfs window) emotive indices in
+                       let result = apply_singleton_tube_nfs window result inst_args in
+                       let sty =
+                         apply_term result (Modality.filter_zero window)
+                           (CubeOf.singleton (eval_term (Ctx.env lctx) tm)) in
+                       (* Now we've computed this type, we pass it off to the ?synthed callback. *)
+                       Option.iter (fun f -> f sty) synthed;
+                       sty);
+                   motive_term = (fun (cmotive, _) -> Some cmotive);
+                 }) in
+          match result_ty with
+          | None -> fatal (Anomaly "synth_dep_match: no type of match but no errors")
+          | Some result_ty -> (result, result_ty)))
 
 (* Check a match against a well-behaved variable, which can only appear in a case tree and refines not only the goal but the context (possibly with permutation).  This duplicates some of the code from check_match_branches, but it is doing so many other things as well that I haven't tried to unify them. *)
 and check_var_match : type dom modality mode a b bm.
@@ -2751,7 +3176,7 @@ and check_var_match : type dom modality mode a b bm.
     (dom, kinetic) value ->
     (dom, modality, mode) Modality.t ->
     (b, mode, modality, dom, bm) plus_lock ->
-    (Constr.t, a branch) Abwd.t ->
+    (Constr.label, a branch) Abwd.t ->
     a refutables option ->
     bool ref located list ->
     (mode, kinetic) value ->
@@ -2779,21 +3204,8 @@ and check_var_match : type dom modality mode a b bm.
         (hmode, kinetic) head * (dom, m, n) canonical * (mn, m, n) insertion * _) -> (
       let Eq = eq_of_ins_zero ins in
       check_window_transparency window data_constrs recursive;
+      check_higher_match name dim window data_constrs;
       let tyfam = nf_of_neu (force_eval_term tyfam) "check_var_match" in
-      let tyfam_args : (D.zero, m, m, dom normal) TubeOf.t =
-        match view_type (Lazy.force tyfam.ty) "check_var_match tyfam" with
-        | Canonical (_, Pi _, _, tyfam_args) -> (
-            match D.compare dim (TubeOf.inst tyfam_args) with
-            | Neq -> fatal (Dimension_mismatch ("check_var_match", dim, TubeOf.inst tyfam_args))
-            | Eq -> tyfam_args)
-        | Canonical (_, UU (_mode, n), ins, tyfam_args) -> (
-            let Eq = eq_of_ins_zero ins in
-            match D.compare dim n with
-            | Neq -> fatal (Dimension_mismatch ("check_var_match", dim, n))
-            | Eq -> tyfam_args)
-        | _ ->
-            let (Locked (_, lctx)) = Ctx.lock ctx window in
-            fatal (Show ("tyfam is not a type family", PVal (lctx, Lazy.force tyfam.ty))) in
       (* In our simple version of pattern-matching against a variable, the "indices" and all their boundaries must be distinct free variables with no degeneracies, so that in the branch for each constructor they can be set equal to the computed value of that index for that constructor (and in which they cannot occur).  This is a special case of the unification algorithm described in CDP "Pattern-matching without K" where the only allowed rule is "Solution".  Later we can try to enhance it with their full unification algorithm, at least for non-higher datatypes.  In addition, for a higher-dimensional match, the instantiation arguments must also all be distinct variables, distinct from the indices.  If any of these conditions fail, we raise an exception, catch it, emit a hint, and revert to doing a non-dependent match. *)
       let seen = Hashtbl.create 10 in
       let exception Wont_refine of string * printable option in
@@ -2833,174 +3245,233 @@ and check_var_match : type dom modality mode a b bm.
           (* If all of those checks succeed, we continue on the path of a variable match. *)
           let constr_vars = TubeOf.plus_cube inst_vars (CubeOf.singleton level) in
           (* We start with a preprocesssing step that pairs each user-provided branch with the corresponding constructor information from the datatype. *)
-          let user_branches = merge_branches name brs data_constrs in
+          let user_branches = merge_branches name dim brs data_constrs in
+          (* Typecheck one branch.  If the constructor is higher-dimensional, then in general we do this in a context degenerated by the remaining dimensions r of the partial bijection.  In this case the discriminee has also become a cube variable of a larger dimension n, and there is an insertion of the dimension of the constructor into n. *)
+          let check_branch : type r br n s i x ix c ac.
+              (r, b, br, mode) raising ->
+              (m, s, i, r) pbij ->
+              (mode, a, br) Ctx.t ->
+              (* The head and arguments of this status belong to the raised context, but its hypothesizing function expects a term in the original one. *)
+              (mode, b, potential) status ->
+              (n, s, i) insertion ->
+              constr_vars:(n, level) CubeOf.t ->
+              index_vars:((n, level) CubeOf.t, ij) Vec.t ->
+              (dom, n, x) env ->
+              (i, x, ix, dom) raising ->
+              (dom, ix, kinetic) term ->
+              (a, c, ac) Patternvars.t ->
+              ac check located option ->
+              (mode, kinetic) value ->
+              Constr.t ->
+              (mode, b, m) Term.branches Constr.Map.t ->
+              (mode, b, m) Term.branches Constr.Map.t =
+           fun raising pbij ctx status ins ~constr_vars ~index_vars env constr_raising ty xs body
+               motive constr branches ->
+            (* Create new level variables for the pattern variables to which the constructor is applied, and add corresponding index variables to the context.  The types of those variables are the domains of the constructor's function-type, evaluated at an environment computed from the closure environment 'env' and the previous new variables (this is what ext_pi does, walking that pi-type).  For a higher-dimensional match, the new variables come with their boundaries, as cubes of the result dimension s. *)
+            let s = cod_left_ins ins in
+            let (Ext_pi
+                   { ctx = newctx; values = newvars; normals = newnfs; annotate; comp; out = _ }) =
+              ext_pi ctx window s xs (eval_term (dataconstr_env env ins constr_raising) ty) in
+            (* Assemble a term consisting of the constructor applied to the new variables.  Its boundary, consisting of lower-dimensional versions of the constructor and of the declared boundary of the constructor itself, and the values of the indices for the new term, can then be read off from its type. *)
+            let constr_nf = constr_normal constr env ins constr_raising ty newvars in
+            match view_type (Lazy.force constr_nf.ty) "check_var_match (inner)" with
+            | Canonical
+                (_, Data { dim = constrdim; indices = Filled indices; _ }, constr_ins, constr_args)
+              -> (
+                let Eq = eq_of_ins_zero constr_ins in
+                match
+                  ( D.compare constrdim (CubeOf.dim constr_vars),
+                    Fwn.compare (Vec.length index_vars) (Vec.length indices) )
+                with
+                | Neq, _ -> fatal (Anomaly "created datatype has wrong dimension")
+                | _, Neq -> fatal (Anomaly "created datatype has wrong number of indices")
+                | Eq, Eq -> (
+                    (* The values being bound live at the domain mode of the window modality.  We make a hashtable associating all the variables being replaced to the corresponding normals. *)
+                    let ctxmode = Modality.src window in
+                    let new_vals = Hashtbl.create 10 in
+                    CubeOf.miter
+                      { it = (fun _ [ v; c ] -> Hashtbl.add new_vals v c) }
+                      [ constr_vars; TubeOf.plus_cube constr_args (CubeOf.singleton constr_nf) ];
+                    Vec.miter
+                      (fun [ vs; cs ] ->
+                        CubeOf.miter
+                          { it = (fun _ [ v; c ] -> Hashtbl.add new_vals v c) }
+                          [ vs; cs ])
+                      [ index_vars; indices ];
+                    (* Now we let-bind the match variable to the constructor applied to these new variables, the "index_vars" to the index values, and the inst_vars to the boundary constructor values.  The operation bind_some automatically substitutes these new values into the types and values of other variables in the context, and reorders it if necessary so that each variable only depends on previous ones. *)
+                    match Bindsome.bind_some (ctxmode, new_vals) newctx with
+                    | None -> fatal (Anomaly "no consistent permutation of context")
+                    | Bind_some { checked_perm; oldctx; newctx } -> (
+                        (* The type of the match must be specialized in the branches by substituting different constructors for the match variable, as well as the index values for the index variables, and lower-dimensional versions of each constructor for the instantiation variables.  Thus, we readback-eval this type into the new context, to obtain the type at which the branch body will be checked. *)
+                        let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
+                        (* Now we have to modify the "status" data by readback-eval on the arguments and adding a hypothesized current branch to the match.  *)
+                        let status =
+                          make_match_status status window plus (Term.Var index) dim `Implicit
+                            branches pbij raising annotate comp
+                            (Some (oldctx, newctx))
+                            checked_perm constr in
+                        (* Finally, we typecheck the "body" of the branch, if the user supplied one. *)
+                        match body with
+                        | Some body ->
+                            (* We catch and accumulate errors so that later branches can continue to be checked and produce their own errors even if earlier ones fail, recording this branch as failed. *)
+                            Reporter.mortalize ~fallback:(fun () ->
+                                branches |> add_branch constr pbij Failed_branch)
+                            @@ fun () ->
+                            let branch = check status newctx body newty in
+                            branches
+                            |> add_branch constr pbij
+                                 (Branch
+                                    { raising; annotate; comp; perm = checked_perm; tm = branch })
+                        (* If not, then we look for something to refute. *)
+                        | None -> (
+                            (* First we check whether any of the new pattern variables created by this match belong to an empty datatype and can be refuted.  The pattern variables still have their pre-refinement levels, so we look for the witness in oldctx, just as the motive is read back there; the resulting term is over the same context either way. *)
+                            let result =
+                              match empty_witness oldctx newnfs with
+                              | Ok _ as ok -> ok
+                              | Error _ as err ->
+                                  (* Otherwise, we check the stored "refutables", which include all the previous and succeeding pattern variables. *)
+                                  let s = ref err in
+                                  List.iter
+                                    (fun x ->
+                                      match !s with
+                                      | Ok _ -> ()
+                                      | Error errs -> (
+                                          let x, window_name = x in
+                                          let (Wrap window) =
+                                            refutation_window newctx x window_name in
+                                          let (Locked (plus_lock, wctx)) = Ctx.lock newctx window in
+                                          let stm, sty = synth Kinetic wctx x in
+                                          match is_empty sty with
+                                          | None -> ()
+                                          | Some (Wrap dim) ->
+                                              if refuting_window window then
+                                                s :=
+                                                  Ok
+                                                    (Term.Match
+                                                       {
+                                                         window;
+                                                         plus_lock;
+                                                         tm = stm;
+                                                         dim;
+                                                         motive = `Nondep;
+                                                         branches = Constr.Map.empty;
+                                                         display = None;
+                                                       })
+                                              else
+                                                s :=
+                                                  Error
+                                                    (Snoc (errs, Nonrefutable_modal_variable window))
+                                          ))
+                                    (Option.fold
+                                       ~some:(fun r ->
+                                         let (Bplus_to bp) = Patternvars.bplus xs in
+                                         r.refutables bp)
+                                       ~none:[] refutables);
+                                  !s in
+                            match result with
+                            (* If we found something to refute, the refuted branch records the empty match that refutes it, which is what evaluating the branch will get stuck on if it is ever reached. *)
+                            | Ok tm ->
+                                branches
+                                |> add_branch constr pbij
+                                     (Branch { raising; annotate; comp; perm = checked_perm; tm })
+                            | Error err ->
+                                Mbwd.miter (fun [ e ] -> emit e) [ err ];
+                                mortal
+                                  (Missing_constructor_in_match (Constr.label_of_pbij constr pbij));
+                                branches |> add_branch constr pbij Failed_branch))))
+            | _ -> fatal (Anomaly "created datatype is not a datatype with all its indices") in
           (* We now iterate through the constructors, typechecking the corresponding branches and inserting them in the match tree. *)
           let branches =
             List.fold_left
               (fun branches
-                   (constr, (Checkable_branch { xs; body; env; ty } : (dom, a, m) checkable_branch))
-                 ->
+                   ( constr,
+                     (Checkable_branch { xs; body; pbij; env; raising = constr_raising; ty } :
+                       (dom, a, m) checkable_branch) ) ->
                 (* A branch for a constructor that failed to typecheck fails dependently, whether or not the user supplied it. *)
-                if is_failed ty then branches |> Constr.Map.add constr Term.Failed_branch
+                if is_failed ty then branches |> add_branch constr pbij Failed_branch
                 else
-                  (* Create new level variables for the pattern variables to which the constructor is applied, and add corresponding index variables to the context.  The types of those variables are the domains of the constructor's function-type, evaluated at the closure environment 'env' and the previous new variables (this is what ext_pi does, walking that pi-type).  For a higher-dimensional match, the new variables come with their boundaries in n-dimensional cubes. *)
-                  let (Ext_pi
-                         { ctx = newctx; values = newvars; normals = newnfs; annotate; comp; out })
-                      =
-                    ext_pi ctx window env xs (eval_term env ty) in
-                  (* Read the indices of the new term that replaces the match variable in the match body off the residual output type, as the values of the type indices at the new pattern variables. *)
-                  let index_vals =
-                    Vec.map
-                      (fun c -> CubeOf.mmap { map = (fun _ [ nf ] -> nf.tm) } [ c ])
-                      (indices_of_out "match branch" out dim (Vec.length var_indices)) in
-                  (* Assemble a term consisting of the constructor applied to the new variables, along with its boundary, and their types.  To compute their types, we have to extract the datatype applied to its parameters only, pass to boundaries if necessary, and then re-apply it to the new indices. *)
-                  let constr_tys = TubeOf.plus_cube tyfam_args (CubeOf.singleton tyfam) in
-                  let argtbl = Hashtbl.create 10 in
-                  let constr_nfs =
-                    CubeOf.mmap
-                      {
-                        map =
-                          (fun fa [ constrty ] ->
-                            let k = dom_sface fa in
-                            let tm =
-                              Value.Constr
-                                ( constr,
-                                  k,
-                                  List.map
-                                    (fun (Value.Modal (mu, s)) ->
-                                      let (Filter_sface (fb, mu')) = Modality.filter_sface mu fa in
-                                      Value.Modal (mu', CubeOf.subcube fb s))
-                                    newvars ) in
-                            let ty =
-                              inst
-                                (Vec.fold_left
-                                   (fun f a ->
-                                     apply_term f
-                                       (* Indices cannot have nontrivial modal dependence. *)
-                                       (Modality.filter_id (Modality.src window) (dom_sface fa))
-                                       (CubeOf.subcube fa a))
-                                   constrty.tm index_vals)
-                                (TubeOf.build D.zero (D.zero_plus k)
-                                   {
-                                     build =
-                                       (fun fb ->
-                                         Hashtbl.find argtbl
-                                           (SFace_of (comp_sface fa (sface_of_tface fb))));
-                                   }) in
-                            let x = { tm; ty = Lazy.from_val ty } in
-                            Hashtbl.add argtbl (SFace_of fa) x;
-                            x);
-                      }
-                      [ constr_tys ] in
-                  let constr_nf = CubeOf.find_top constr_nfs in
-                  (* Since "index_vals" is just a Bwv of Cubes of *values*, we extract the corresponding collection of *normals* from the type.  The main use of this will be to substitute for the index variables, so instead of assembling them into another Bwv of Cubes, we make a hashtable associating those index variables to the corresponding normals.  We also include in the same hashtable the lower-dimensional applications of the same constructor, to be substituted for the instantiation variables. *)
-                  match view_type (Lazy.force constr_nf.ty) "check_var_match (inner)" with
-                  | Canonical (_, Data { dim = constrdim; indices = Filled indices; _ }, ins, _)
-                    -> (
-                      let Eq = eq_of_ins_zero ins in
-                      match
-                        ( D.compare constrdim dim,
-                          Fwn.compare (Vec.length var_indices) (Vec.length indices) )
-                      with
-                      | Neq, _ -> fatal (Anomaly "created datatype has wrong dimension")
-                      | _, Neq -> fatal (Anomaly "created datatype has wrong number of indices")
-                      | Eq, Eq -> (
-                          (* The values being bound live at the domain mode of the window modality. *)
-                          let ctxmode = Modality.src window in
-                          let new_vals = Hashtbl.create 10 in
-                          CubeOf.miter
-                            { it = (fun _ [ v; c ] -> Hashtbl.add new_vals v c) }
-                            [ constr_vars; constr_nfs ];
-                          Vec.miter
-                            (fun [ vs; cs ] ->
-                              CubeOf.miter
-                                { it = (fun _ [ v; c ] -> Hashtbl.add new_vals v c) }
-                                [ vs; cs ])
-                            [ index_vars; indices ];
-                          (* Now we let-bind the match variable to the constructor applied to these new variables, the "index_vars" to the index values, and the inst_vars to the boundary constructor values.  The operation bind_some automatically substitutes these new values into the types and values of other variables in the context, and reorders it if necessary so that each variable only depends on previous ones. *)
-                          match Bindsome.bind_some (ctxmode, new_vals) newctx with
-                          | None -> fatal (Anomaly "no consistent permutation of context")
-                          | Bind_some { checked_perm; oldctx; newctx } -> (
-                              (* The type of the match must be specialized in the branches by substituting different constructors for the match variable, as well as the index values for the index variables, and lower-dimensional versions of each constructor for the instantiation variables.  Thus, we readback-eval this type into the new context, to obtain the type at which the branch body will be checked. *)
-                              let newty = eval_term (Ctx.env newctx) (readback_val oldctx motive) in
-                              (* Now we have to modify the "status" data by readback-eval on the arguments and adding a hypothesized current branch to the match.  *)
-                              let status =
-                                make_match_status status window plus (Term.Var index) dim `Implicit
-                                  branches annotate comp
-                                  (Some (oldctx, newctx))
-                                  checked_perm constr in
-                              (* Finally, we typecheck the "body" of the branch, if the user supplied one. *)
-                              match body with
-                              | Some body ->
-                                  (* We catch and accumulate errors so that later branches can continue to be checked and produce their own errors even if earlier ones fail, recording this branch as failed. *)
-                                  Reporter.mortalize ~fallback:(fun () ->
-                                      branches |> Constr.Map.add constr Term.Failed_branch)
-                                  @@ fun () ->
-                                  let branch = check status newctx body newty in
-                                  branches
-                                  |> Constr.Map.add constr
-                                       (Term.Branch
-                                          { annotate; comp; perm = checked_perm; tm = branch })
-                              (* If not, then we look for something to refute. *)
-                              | None -> (
-                                  (* First we check whether any of the new pattern variables created by this match belong to an empty datatype and can be refuted.  The pattern variables still have their pre-refinement levels, so we look for the witness in oldctx, just as the motive is read back there; the resulting term is over the same context either way. *)
-                                  let result =
-                                    match empty_witness oldctx newnfs with
-                                    | Ok _ as ok -> ok
-                                    | Error _ as err ->
-                                        (* Otherwise, we check the stored "refutables", which include all the previous and succeeding pattern variables. *)
-                                        let s = ref err in
-                                        List.iter
-                                          (fun x ->
-                                            match !s with
-                                            | Ok _ -> ()
-                                            | Error errs -> (
-                                                let x, window_name = x in
-                                                let (Wrap window) =
-                                                  refutation_window newctx x window_name in
-                                                let (Locked (plus_lock, wctx)) =
-                                                  Ctx.lock newctx window in
-                                                let stm, sty = synth Kinetic wctx x in
-                                                match is_empty sty with
-                                                | None -> ()
-                                                | Some (Wrap dim) ->
-                                                    if refuting_window window then
-                                                      s :=
-                                                        Ok
-                                                          (Term.Match
-                                                             {
-                                                               window;
-                                                               plus_lock;
-                                                               tm = stm;
-                                                               dim;
-                                                               motive = `Nondep;
-                                                               branches = Constr.Map.empty;
-                                                               display = None;
-                                                             })
-                                                    else
-                                                      s :=
-                                                        Error
-                                                          (Snoc
-                                                             ( errs,
-                                                               Nonrefutable_modal_variable window ))
-                                                ))
-                                          (Option.fold
-                                             ~some:(fun r ->
-                                               let (Bplus_to bp) = Patternvars.bplus xs in
-                                               r.refutables bp)
-                                             ~none:[] refutables);
-                                        !s in
-                                  match result with
-                                  (* If we found something to refute, the refuted branch records the empty match that refutes it, which is what evaluating the branch will get stuck on if it is ever reached. *)
-                                  | Ok tm ->
-                                      branches
-                                      |> Constr.Map.add constr
-                                           (Term.Branch { annotate; comp; perm = checked_perm; tm })
-                                  | Error err ->
-                                      Mbwd.miter (fun [ e ] -> emit e) [ err ];
-                                      mortal (Missing_constructor_in_match constr);
-                                      branches |> Constr.Map.add constr Term.Failed_branch))))
-                  | _ -> fatal (Anomaly "created datatype is not a datatype with all its indices"))
+                  let r = remaining pbij in
+                  let (Pbij (fins, fshuf)) = pbij in
+                  match D.compare_zero r with
+                  | Zero ->
+                      let Eq = eq_of_zero_shuffle fshuf in
+                      check_branch Unraised pbij ctx status fins ~constr_vars ~index_vars env
+                        constr_raising ty xs body motive constr branches
+                  | Pos _ -> (
+                      let (Potential (head, args, hyp)) = status in
+                      let partial_match =
+                        Term.Match
+                          {
+                            window;
+                            plus_lock = plus;
+                            tm = Term.Var index;
+                            dim;
+                            motive = `Implicit;
+                            branches;
+                            display = None;
+                          } in
+                      (* The branch must have the correct boundary, as determined by the values of this very match on the boundary of the constructor.  Thus, we temporarily define the current constant using the branches we have so far, which include all those for the constructors declared earlier. *)
+                      run_with_definition head (hyp partial_match) @@ fun () ->
+                      (* We degenerate the context, the discriminee, and the match itself, regarded as an element of the motive.  The type of the latter is then the degenerated motive instantiated at the lower-dimensional versions of the match. *)
+                      let (Degctx (plusmap, dctx, degenv)) = degctx ctx r in
+                      let lctx = Ctx.lock_to ctx window plus in
+                      let dtm =
+                        degenerate_normal lctx (lock_env degenv plus)
+                          { tm = eval_term (Ctx.env lctx) (Var index); ty = Lazy.from_val varty }
+                      in
+                      let goal =
+                        degenerate_normal ctx degenv
+                          {
+                            tm =
+                              Neu
+                                {
+                                  head = Live (head_of_potential head);
+                                  args;
+                                  value = lazy_eval (Ctx.env ctx) partial_match;
+                                  ty = Lazy.from_val motive;
+                                };
+                            ty = Lazy.from_val motive;
+                          } in
+                      let dhead, dargs = degenerate_spine ctx degenv head args in
+                      match view_type (Lazy.force dtm.ty) "check_var_match (degenerated)" with
+                      | Canonical
+                          ( _,
+                            Data { dim = ddim; indices = Filled dindices; constrs; _ },
+                            dins,
+                            dargs' ) -> (
+                          let Eq = eq_of_ins_zero dins in
+                          let (Plus rm) = D.plus dim in
+                          let (Dataconstr
+                                 { env; raising = constr_raising; ty; intrinsic; fntys = _ }) =
+                            Abwd.find_opt constr constrs
+                            <|> Anomaly "missing constructor in degenerated datatype" in
+                          match
+                            ( D.compare ddim (D.plus_out r rm),
+                              D.compare intrinsic (cod_pbij pbij),
+                              Fwn.compare (Vec.length dindices) (Vec.length var_indices) )
+                          with
+                          | Eq, Eq, Eq ->
+                              (* The degenerated discriminee and its boundary and indices are again distinct free variables. *)
+                              let seen = Hashtbl.create 10 in
+                              let level x =
+                                match fresh_variable window seen x with
+                                | Ok level -> level
+                                | Error msg -> fatal (Anomaly ("degenerated match: " ^ msg)) in
+                              let index_vars =
+                                Vec.mmap
+                                  (fun [ tm ] ->
+                                    CubeOf.mmap { map = (fun _ [ x ] -> level x) } [ tm ])
+                                  [ dindices ] in
+                              let constr_vars =
+                                CubeOf.mmap
+                                  { map = (fun _ [ x ] -> level x) }
+                                  [ TubeOf.plus_cube dargs' (CubeOf.singleton dtm) ] in
+                              check_branch (Raised plusmap) pbij dctx
+                                (Potential (dhead, dargs, hyp))
+                                (ins_plus_of_pbij fins fshuf rm) ~constr_vars ~index_vars env
+                                constr_raising ty xs body (Lazy.force goal.ty) constr branches
+                          | _ -> fatal (Anomaly "dimension mismatch in degenerated match"))
+                      | _ -> fatal (Anomaly "degenerated datatype is not a datatype")))
               Constr.Map.empty user_branches in
           check_highers highers;
           (* A variable match refines the context in each branch rather than applying a motive, so there is no motive to store, but we record that it is implicitly dependent. *)
@@ -3461,23 +3932,27 @@ and check_highers : bool ref located list -> unit =
     (fun b -> if not !(b.value) then mortal ?loc:b.loc (Zero_dimensional_cube_abstraction "match"))
     highers
 
-and make_match_status : type dom window mode annotations a am b ab c n x y z.
+and make_match_status : type dom window mode annotations a am b ab c n x y z s i r ra.
     (mode, a, potential) status ->
     (dom, window, mode) Modality.t ->
     (a, mode, window, dom, am) plus_lock ->
     (dom, am, kinetic) term ->
     n D.t ->
     (mode, a) Term.match_motive ->
-    (mode, a, n) Term.branch Constr.Map.t ->
-    (n, mode, annotations, mode, mode, b, mode) MatchAnnotate.fwd_t ->
-    (mode, b, mode, a, unit, ab) Tctx.bcomp ->
+    (mode, a, n) Term.branches Constr.Map.t ->
+    (n, s, i, r) pbij ->
+    (r, a, ra, mode) raising ->
+    (s, mode, annotations, mode, mode, b, mode) MatchAnnotate.fwd_t ->
+    (mode, b, mode, ra, unit, ab) Tctx.bcomp ->
     ((mode, x, z) Ctx.t * (mode, y, z) Ctx.t) option ->
     (c, ab) permute ->
     Constr.t ->
     (mode, c, potential) status =
- fun status window plus_lock newtm dim motive branches annotate comp eval_readback perm constr ->
+ fun status window plus_lock newtm dim motive branches pbij raising annotate comp eval_readback perm
+     constr ->
   rebase_status status eval_readback (fun tm ->
-      let branches = branches |> Constr.Map.add constr (Term.Branch { annotate; comp; perm; tm }) in
+      let branches =
+        add_branch constr pbij (Branch { raising; annotate; comp; perm; tm }) branches in
       Term.Match { window; plus_lock; tm = newtm; dim; motive; branches; display = None })
 
 (* The status in which to check a branch of a match (or split), given the status of the whole match and a function inserting a body for the branch into the match being built.  If the branch refines the context, we transport the arguments of the current constant into the branch context by readback-eval. *)
@@ -3581,8 +4056,8 @@ and check_refute : type mode a b.
                 branches = Constr.Map.empty;
                 display = None;
               }
-        | Canonical (_, Data { constrs = Snoc _ as constrs; _ }, _, _) ->
-            go (err (`Missing (Bwd.map (fun (c, _) -> (c, ())) constrs))) tms
+        | Canonical (_, Data { dim; constrs = Snoc _ as constrs; _ }, _, _) ->
+            go (err (`Missing (constructor_labels dim constrs))) tms
         | _ -> go (err (`Error (Code.Matching_on_nondatatype (PVal (wctx, sty))))) tms) in
   go None tms
 
@@ -3666,7 +4141,8 @@ and check_empty_match_lam : type mode a b.
               | Invalid_refutation -> (
                   let firstty = firstty <|> Anomaly "missing firstty in checking []" in
                   match view_type firstty "is_empty" with
-                  | Canonical (_, Data { constrs; _ }, _, _) -> missing_constructors constrs
+                  | Canonical (_, Data { dim; constrs; _ }, _, _) ->
+                      missing_constructors (constructor_labels dim constrs)
                   | _ -> fatal (Matching_on_nondatatype (PVal (wctx, firstty))))
               | _ -> fatal_diagnostic d))
   | _ -> fatal Invalid_refutation
@@ -3740,8 +4216,8 @@ and check_data : type mode a b i.
     (mode, a, b) Ctx.t ->
     (mode, kinetic) value ->
     i Fwn.t ->
-    (Constr.t, (mode, b, kinetic) term) Abwd.t ->
-    (Constr.t located * a Raw.dataconstr located) list ->
+    (Constr.t, (mode, b, D.zero) Term.dataconstr) Abwd.t ->
+    (Constr.label located * a Raw.dataconstr located) list ->
     (mode, b, potential) term =
  fun ~recursive ~hints ~tyfam status ctx ty num_indices checked_constrs raw_constrs ->
   match (raw_constrs, status) with
@@ -3757,7 +4233,7 @@ and check_data : type mode a b i.
              hints;
              tyfam;
            })
-  | ( ({ value = c; loc = cloc }, { value = Dataconstr (args, output); loc }) :: raw_constrs,
+  | ( ({ value = c, suffix; loc = cloc }, { value = Dataconstr (args, output); loc }) :: raw_constrs,
       Potential (head, current_apps, hyp) ) -> (
       with_loc loc @@ fun () ->
       (* Temporarily bind the current constant to the up-until-now value, for recursive purposes, and also for specifying the output types for indexed inductive families (and presumably, one day, for higher inductive types). *)
@@ -3778,10 +4254,20 @@ and check_data : type mode a b i.
       let duplicate = Abwd.mem c checked_constrs in
       if duplicate then mortal ?loc:cloc (Duplicate_constructor_in_data c);
       let add_constr (tm : (mode, b, kinetic) term) =
-        if duplicate then checked_constrs else Abwd.add c tm checked_constrs in
-      match output with
-      | Some output ->
-          let crec, (checked_constrs : (Constr.t, (mode, b, kinetic) term) Abwd.t) =
+        if duplicate then checked_constrs
+        else Abwd.add c (singleton_dataconstr D.zero Unraised tm) checked_constrs in
+      let (Any intrinsic) =
+        dim_of_string (String.concat "" suffix) <|> Anomaly "invalid dimension of constructor" in
+      match (D.compare_zero intrinsic, output) with
+      | Pos _, _ ->
+          let recursive, constr =
+            check_higher_dataconstr ~recursive status ctx c cloc intrinsic args output num_indices
+          in
+          let checked_constrs =
+            if duplicate then checked_constrs else Abwd.add c constr checked_constrs in
+          check_data ~recursive ~hints ~tyfam status ctx ty num_indices checked_constrs raw_constrs
+      | Zero, Some output ->
+          let crec, (checked_constrs : (Constr.t, (mode, b, D.zero) Term.dataconstr) Abwd.t) =
             Reporter.mortalize ~fallback:(fun () -> (`Recursive, add_constr (Term.Failed Kinetic)))
             @@ fun () ->
             (* If some of the argument types fail, we go on to check the others and the output type, and then the constructor fails. *)
@@ -3815,11 +4301,11 @@ and check_data : type mode a b i.
             | _ -> fatal ?loc:output.loc err in
           check_data ~recursive:(Positivity.merge recursive crec) ~hints ~tyfam status ctx ty
             num_indices checked_constrs raw_constrs
-      | None -> (
+      | Zero, None -> (
           (* If the output wasn't supplied, there can't be any indices. *)
           match num_indices with
           | Zero ->
-              let crec, (checked_constrs : (Constr.t, (mode, b, kinetic) term) Abwd.t) =
+              let crec, (checked_constrs : (Constr.t, (mode, b, D.zero) Term.dataconstr) Abwd.t) =
                 Reporter.mortalize ~fallback:(fun () ->
                     (`Recursive, add_constr (Term.Failed Kinetic)))
                 @@ fun () ->
@@ -3838,6 +4324,78 @@ and check_data : type mode a b i.
               check_data ~recursive:`Recursive ~hints ~tyfam status ctx ty num_indices
                 (add_constr (Term.Failed Kinetic))
                 raw_constrs))
+
+(* Check the type of a higher constructor of a datatype, whose intrinsic dimension i is positive.  This happens in the context of the datatype degenerated by i, so that each variable in that context, such as a parameter of the datatype, becomes a cube of variables.  The output type must be given explicitly, and must be the i-dimensional version of the datatype, applied to the degenerated versions of the parameters and to some indices, and fully instantiated.  Thus the constructor makes sense in any higher-dimensional version of the datatype, not only in one whose parameters are degenerate. *)
+and check_higher_dataconstr : type mode a b c ac i j.
+    recursive:Positivity.recursion ->
+    (mode, b, potential) status ->
+    (mode, a, b) Ctx.t ->
+    Constr.t ->
+    Asai.Range.t option ->
+    i D.t ->
+    (a, c, ac) Raw.tel ->
+    ac check located option ->
+    j Fwn.t ->
+    Positivity.recursion * (mode, b, D.zero) Term.dataconstr =
+ fun ~recursive status ctx c loc intrinsic args output num_indices ->
+  let (Potential (head, current_apps, _)) = status in
+  let (Degctx (plusmap, degctx, degenv)) = degctx ctx intrinsic in
+  let constr tm = singleton_dataconstr intrinsic (Raised plusmap) tm in
+  Reporter.mortalize ~fallback:(fun () -> (`Recursive, constr (Term.Failed Kinetic))) @@ fun () ->
+  (* For now, we don't allow the HOTT direction. *)
+  (match (Hott.occurs intrinsic, Endpoints.hott ()) with
+  | true, Some _ -> fatal ?loc (Higher_constructor_in_hott_direction (c, intrinsic))
+  | _ -> ());
+  (match head with
+  | Constant (_, _, n) -> (
+      match D.compare_zero n with
+      | Zero -> ()
+      | Pos _ -> fatal (Unimplemented "higher constructors nested inside higher comatches"))
+  | Meta _ -> ());
+  let Checked_tel (args, newctx), crec, _ = Positivity.scope @@ fun () -> check_tel degctx args in
+  let output = output <|> Missing_higher_constructor_type (c, intrinsic) in
+  let coutput = check Kinetic newctx output (universe (Ctx.mode ctx) D.zero) in
+  if Telescope.has_failed args then fatal (Dependent "failed constructor argument");
+  with_loc output.loc @@ fun () ->
+  let invalid why = Code.Invalid_constructor_type (c, Left why) in
+  let dhead, dapps = degenerate_spine ctx degenv head current_apps in
+  match (eval_term (Ctx.env newctx) coutput, dhead) with
+  | ( Neu
+        {
+          head = Live (Const { name = out_head; ins });
+          args = Snoc (out_apps, Inst (_, tube));
+          value = _;
+          ty = _;
+        },
+      Constant (cc, _, _) )
+    when cc = out_head -> (
+      match (is_id_ins ins, D.compare (TubeOf.out tube) intrinsic) with
+      | None, _ -> fatal (invalid "no permutations are allowed")
+      | _, Neq -> fatal (invalid "must be a version of the datatype of the constructor's dimension")
+      | Some _, Eq -> (
+          let (Split_apps (output_params, output_indices)) =
+            split_apps_at_length dapps out_apps <|> invalid "wrong number of index arguments" in
+          (* As in get_indices, the mode equation is available only at the end of the remaining applications. *)
+          let rec count : type m1 m2. (m1, m2) Fwd_app.fwd -> (m1, m2) Eq.t * int = function
+            | Nil -> (Eq, 0)
+            | Cons (Arg (filter, _, ins), rest) -> (
+                let Eq, n = count rest in
+                match (is_id_ins ins, Modality.compare_id (Modality.filter_modality filter)) with
+                | Some _, Eq -> (Eq, 1 + n)
+                | None, _ -> fatal (invalid "no degeneracies are allowed")
+                | _, Neq -> fatal (invalid "no modal applications are allowed"))
+            | Cons (Field _, _) -> fatal (Anomaly "field is not an index") in
+          let Eq, given_indices = count output_indices in
+          (match equal_apps newctx dapps output_params with
+          | None -> fatal (invalid "unequal parameters")
+          | Some (Error why) -> fatal (Invalid_constructor_type (c, Right why))
+          | Some (Ok ()) -> ());
+          match given_indices = Fwn.to_int num_indices with
+          | true -> (Positivity.merge recursive crec, constr (Telescope.pis args coutput))
+          | false -> fatal (invalid "wrong number of index arguments")))
+  | _ ->
+      fatal
+        (invalid "head must be a fully instantiated higher-dimensional version of current datatype")
 
 (* The argument at position i of the constant that a type is an application of, for an ImplicitApp.  It must be an ordinary 0-dimensional non-modal argument at the ambient mode; if there is no such argument, the caller reports the goal as not having the shape it was looking for. *)
 and implicit_goal_arg : type mode a b.
@@ -4556,9 +5114,9 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
   match Seq.uncons pbijs with
   | Some
       ( Pbij_between
-          (type r)
-          (Pbij (type s h) ((fldins, fldshuf) : (m, s, h) insertion * (r, h, i) shuffle) as pbij :
-            (m, i, r) pbij),
+          (type s r)
+          (Pbij (type h) ((fldins, fldshuf) : (m, s, h) insertion * (r, h, i) shuffle) as pbij :
+            (m, s, i, r) pbij),
         pbijs ) ->
       (* Degenerate the context by the number of remaining dimensions for this partial bijection *)
       let r = remaining pbij in
@@ -4583,106 +5141,7 @@ and check_higher_field : type mode f g gmode a b bg c d m i ag iagx.
               (hm, aa) potential_head
               * (hm, mode, any, live, kinetic) apps
               * ((mode, b, potential) term -> (hm, aa, potential) term)) ->
-            (* We eval-readback the args to raise them to degctx.  We also increase the dimension of the potential_head; this happens at the bottom of the spine recursion, where the accumulated locks from any modal field projections put the contexts at the head's mode. *)
-            let rec erapps : type m2 any2 x2 z2.
-                (m2, x2, z2) Ctx.t ->
-                (m2, r, z2) env ->
-                (hm, m2, any2, live, kinetic) apps ->
-                (hm, aa) potential_head * (hm, m2, any2, live, kinetic) apps =
-             fun ctx degenv -> function
-               | Emp ->
-                   let (head : (hm, aa) potential_head) =
-                     match head with
-                     | Constant (c, cmode, n) ->
-                         let (Plus rn) = D.plus n in
-                         Constant (c, cmode, D.plus_out r rn)
-                     | Meta (meta, metaenv) ->
-                         let (Plus rn) = D.plus (dim_env metaenv) in
-                         let d = Global.find_meta meta in
-                         (* In the case of a metavariable, we eval-readback its stored environment to raise it to degctx. *)
-                         Meta (meta, eval_env degenv rn (readback_env ctx metaenv d.termctx)) in
-                   (head, Emp)
-               | Snoc (apps, Field (filter, fldname, nk, appins)) ->
-                   let fm = Modality.filter_modality filter in
-                   let n = cod_left_ins appins in
-                   let (Plus rn) = D.plus n in
-                   let (Plus rn_k) = D.plus (D.plus_right nk) in
-                   let (Plus r_nz) = D.plus (dom_ins appins) in
-                   let newins = plus_ins r r_nz rn appins in
-                   (* The result dimension of the projection is raised by r, so we recompute the field's filter at the new (outer) result dimension; the inner spine is raised correspondingly.  MODALTODO: for a nonparametric field this raising can interact nontrivially with the filter (only reachable when constructing (co)matches of modal higher fields, which is not yet implemented; modal higher fields are required to be parametric anyway). *)
-                   let (Has_filter newfilter) = Modality.filter fm (cod_left_ins newins) in
-                   (* The spine inside a modal field projection lives behind a lock by the left adjoint. *)
-                   let (Locked (plus, lctx)) = Ctx.lock ctx fm in
-                   let ldegenv = lock_env degenv plus in
-                   let head, newapps = erapps lctx ldegenv apps in
-                   (head, Snoc (newapps, Field (newfilter, fldname, rn_k, newins)))
-               | Snoc
-                   ( apps,
-                     Arg
-                       (type dom modality n m mz z)
-                       ((filter_nm, arg, appins) :
-                         (dom, modality, m2, n, m) Modality.filter_dim
-                         * (n, dom normal) CubeOf.t
-                         * (mz, m, z) insertion) ) ->
-                   let n = CubeOf.dim arg in
-                   let m = cod_left_ins appins in
-                   let (Plus rm) = D.plus m in
-                   let (Plus r_mz) = D.plus (dom_ins appins) in
-                   let newins = plus_ins r r_mz rm appins in
-                   let modality = Modality.filter_modality filter_nm in
-                   let (Has_filter filter_sr) = Modality.filter modality r in
-                   let s = Modality.filtered r filter_sr in
-                   let (Plus sn) = D.plus n in
-                   let filter_sn_rm = Modality.filter_plus sn rm filter_sr filter_nm in
-                   (* First we readback the terms and types. *)
-                   let (Locked (plus, lctx)) = Ctx.lock ctx modality in
-                   let [ tms; tys ] =
-                     CubeOf.pmap
-                       {
-                         map =
-                           (fun _ [ x ] ->
-                             [ readback_nf lctx x; readback_val lctx (Lazy.force x.ty) ]);
-                       }
-                       [ arg ] (Cons (Cons Nil)) in
-                   let ldegenv = lock_env degenv plus in
-                   (* Now we evaluate them in degenv to increase the dimension.  *)
-                   let sldegenv =
-                     act_env ldegenv (opt_op_of_opt_sface (Modality.sface_of_filter r filter_sr))
-                   in
-                   let etms = eval_args sldegenv sn (D.plus_out s sn) tms in
-                   let etys = eval_args sldegenv sn (D.plus_out s sn) tys in
-                   (* Now we have to reassociate the terms with the types to make a new cube of normals.  This is like norm_of_vals_cube, except that the types are already instantiated to dimension n, and we have only to instantiate them the rest of the way at dimension r. *)
-                   let new_tm_tbl = Hashtbl.create 10 in
-                   let newarg =
-                     CubeOf.mmap
-                       {
-                         map =
-                           (fun fab [ tm; ty ] ->
-                             let (SFace_of_plus (ml, fa, fb)) = sface_of_plus sn fab in
-                             let instargs =
-                               TubeOf.build D.zero
-                                 (D.zero_plus (dom_sface fa))
-                                 {
-                                   build =
-                                     (fun fc ->
-                                       let (Plus kl) = D.plus (D.plus_right ml) in
-                                       Hashtbl.find new_tm_tbl
-                                         (SFace_of
-                                            (sface_plus_sface
-                                               (comp_sface fa (sface_of_tface fc))
-                                               sn kl fb)));
-                                 } in
-                             let ty = inst ty instargs in
-                             let newtm = { tm; ty = Lazy.from_val ty } in
-                             Hashtbl.add new_tm_tbl (SFace_of fab) newtm;
-                             newtm);
-                       }
-                       [ etms; etys ] in
-                   let head, newapps = erapps ctx degenv apps in
-                   (head, Snoc (newapps, Arg (filter_sn_rm, newarg, newins)))
-               | Snoc (_, Inst _) ->
-                   fatal (Anomaly "inst in eval-readback when checking higher field") in
-            let head, args = erapps ctx degenv args in
+            let head, args = degenerate_spine ctx degenv head args in
             let head, args = key_potential adj head args in
             let (Plus ni) = D.plus intrinsic in
             (* We add the current field projection to the args, with an insertion obtained by incorporating the remaining dimensions into the evaluation. *)

@@ -25,6 +25,20 @@ open Readback
 let () =
   Displaying.register_printer (function `Read -> Some "unhandled Readback.Displaying.read effect")
 
+(* All the faces of a dimension, in order. *)
+let all_sfaces : type k. k D.t -> k sface_of list =
+ fun k ->
+  let faces : k sface_of Bwd.t ref = ref Bwd.Emp in
+  CubeOf.iter_faces k { it = (fun fa -> faces := Snoc (!faces, SFace_of fa)) };
+  Bwd.to_list !faces
+
+(* The continuation of readback_argument_faces, below. *)
+type ('dom, 'mode, 'k) finish_faces = {
+  finish :
+    'a 'b.
+    ('mode, 'a, 'b) Ctx.t -> ('k, ('dom, kinetic) value) CubeOf.t -> ('mode, 'b, kinetic) term;
+}
+
 (* Degenerating a context by a dimension (for the non-projectable instances of higher codata fields, when displaying a codatatype or comatch).  The degeneration itself is implemented in the downstream module Degctx, because it does an eval-readback cycle and hence depends on this file; but the readback/display code that consumes it lives here (below), so we make the degeneration a forward reference set by Degctx.  The result packages the degeneration plus-map, the degenerated context, and the canonical k-dimensional environment from it back to the original. *)
 type (_, _, _, _) degctx =
   | Degctx :
@@ -862,27 +876,30 @@ and readback_at_type : type mode a z s.
                   | _ -> readback_val ctx view)
               | _ -> readback_val ctx view)))
   (* Datatypes are not eta-expanding, but we still need the datatype in order to read back a constructor at that type. *)
-  | Canonical (_, Data { constrs; _ }, ins, tyargs), Constr (xconstr, xn, xargs) -> (
+  | Canonical (_, Data { constrs; _ }, ins, tyargs), Constr (xconstr, xins, xargs) -> (
       let Eq = eq_of_ins_zero ins in
       (* Pick out the constructor of the datatype that matches the one we're reading back *)
-      let (Dataconstr { env; ty = _; fnty }) =
-        Abwd.find_opt xconstr constrs <|> Anomaly "constr not found in readback" in
-      match D.compare xn (TubeOf.inst tyargs) with
-      | Neq -> fatal (Dimension_mismatch ("reading back constrs", xn, TubeOf.inst tyargs))
+      let dataconstr = Abwd.find_opt xconstr constrs <|> Anomaly "constr not found in readback" in
+      match D.compare (dom_ins xins) (TubeOf.inst tyargs) with
+      | Neq -> fatal (Dimension_mismatch ("reading back constrs", dom_ins xins, TubeOf.inst tyargs))
       | Eq ->
           let (Wrap xargs) = Vec.of_list xargs in
           let lgth = Vec.length xargs in
           (* If a higher-dimensional constructor belongs to a higher version of a datatype, the instantiation arguments of the latter must be lower-dimensional versions of the same constructor.  We extract their arguments to form the boundaries of the types of the arguments of our current constructor. Specifically, tyargs is a tube of normals, each of which is expected to be a lower-dimensional instance of the same constructor, which therefore has a list of modal cubes as arguments.  We want to extract the top element of each of those cubes to form a *list of tubes* of modal values, whereas what we naturally have, after peeling off the constructors, is a *tube of lists*.  We do the conversion with our multiple-output traversal with a variable number of outputs, specifically the length of the telescope. *)
           let tyarg_args =
-            find_tyarg_args ~check_dim:"reading back constrs" xconstr lgth tyargs
+            find_tyarg_args ~check_dim:"reading back constrs" xconstr xins lgth tyargs
               ~wrong_arity:(fun () -> Anomaly "inst arg wrong num args in readback at datatype")
-              ~wrong_constr:(fun _ -> Anomaly "inst arg wrong constr in readback at datatype")
-              ~not_constr:(fun _ -> Anomaly "inst arg not constr in readback at datatype") in
+              ~wrong_constr:(fun ~expected:_ _ ->
+                Anomaly "inst arg wrong constr in readback at datatype")
+              ~not_constr:(fun ~expected:_ _ ->
+                Anomaly "inst arg not constr in readback at datatype") in
           (* Now xargs and tyarg_args are guaranteed to have the same length, so readback_at_pi doesn't have to worry. *)
           Constr
             ( xconstr,
-              dim_env env,
-              readback_at_pi ctx (dim_env env) (lazy (force_eval_term fnty)) xargs tyarg_args ))
+              xins,
+              readback_at_pi ctx (cod_left_ins xins)
+                (lazy (force_eval_term (dataconstr_fnty "reading back constrs" dataconstr xins)))
+                xargs tyarg_args ))
   (* Reading back canonical types themselves (data, codata, record), *at* a universe, happens only for potential terms. *)
   | ( Canonical
         (type hmode m n mn)
@@ -1395,8 +1412,9 @@ and readback_data : type mode a b m j ij.
  fun ctx { constrs; recursive; tyfam; hints; dim; indices } ->
   let ij = Fillvec.expected_length indices in
   (* Evaluate each constructor's stored function-type in its appropriately-dimensional environment and then read it back. *)
-  let constrs = Abwd.mapi (readback_dataconstr ctx) constrs in
-  let tyfam = readback_nf ctx (nf_of_neu (force_eval_term tyfam) "readback_data") in
+  let tyfam = nf_of_neu (force_eval_term tyfam) "readback_data" in
+  let constrs = Abwd.mapi (readback_dataconstr ctx tyfam) constrs in
+  let tyfam = readback_nf ctx tyfam in
   let data : (mode, b, potential) term =
     Canonical (Data { indices = ij; evaldim = dim; constrs; recursive; tyfam; hints }) in
   (* Now we apply it to all the saved indices.  This requires the Potential form of App, which is not re-evaluable. *)
@@ -1414,10 +1432,130 @@ and readback_data : type mode a b m j ij.
               CubeOf.mmap { map = (fun _ [ x ] -> readback_nf ctx x) } [ i ] ) ))
     data (Fillvec.to_list indices)
 
-(* Read back the type of a constructor. *)
+(* Read back the types of all the instances of a constructor. *)
 and readback_dataconstr : type mode m a b.
-    (mode, a, b) Ctx.t -> Constr.t -> (mode, m) dataconstr -> (mode, b, kinetic) term =
- fun ctx c (Dataconstr { env; ty; fnty = _ }) ->
+    (mode, a, b) Ctx.t ->
+    (* The datatype applied to its parameters *)
+    mode normal ->
+    Constr.t ->
+    (mode, m) dataconstr ->
+    (mode, b, m) Term.dataconstr =
+ fun ctx tyfam c dc ->
+  let (Dataconstr { env; intrinsic; raising; ty; fntys = _ }) = dc in
+  let m = dim_env env in
+  match raising with
+  | Unraised ->
+      Dataconstr
+        (ConstrtypePbijmap.singleton m
+           (ConstrtypeFam.Constrtype (Unraised, readback_ordinary_dataconstr ctx c env ty)))
+  | Raised _ ->
+      let build : type s r. (m, s, _, r) pbij -> (s, r, mode * b) ConstrtypeFam.t =
+       fun (Pbij (fins, fshuf)) ->
+        (* We degenerate the context by the remaining dimensions, along with the datatype, so that the partial bijection becomes an insertion.  For a datatype of dimension zero, this is just the context in which the user declared the constructor. *)
+        let r = left_shuffle fshuf in
+        let (Degctx (plusmap, dctx, degenv)) = degctx ctx r in
+        let dtyfam = degenerate_normal ctx degenv tyfam in
+        match view_term dtyfam.tm with
+        | Neu { value; _ } -> (
+            match force_eval value with
+            | Val (Canonical { canonical = Data { dim; constrs; _ }; _ }) -> (
+                let (Plus rm) = D.plus m in
+                let dc = Abwd.find_opt c constrs <|> Anomaly "missing constructor in readback" in
+                match D.compare dim (D.plus_out r rm) with
+                | Eq ->
+                    let ins = ins_plus_of_pbij fins fshuf rm in
+                    Constrtype (Raised plusmap, readback_higher_dataconstr dctx c dc ins)
+                | Neq -> fatal (Anomaly "wrong dimension in readback_dataconstr"))
+            | _ -> fatal (Anomaly "not a datatype in readback_dataconstr"))
+        | _ -> fatal (Anomaly "not a datatype in readback_dataconstr") in
+      Dataconstr (ConstrtypePbijmap.build m intrinsic { build })
+
+(* Read back the type of one instance of a higher constructor.  Unlike for an ordinary constructor, the dimension of its arguments is not the same as that of its output, so its type isn't a higher-dimensional function-type.  Instead we display it as a zero-dimensional one with all the faces of each argument as separate variables. *)
+and readback_higher_dataconstr : type mode n s i x b.
+    (mode, x, b) Ctx.t ->
+    Constr.t ->
+    (mode, n) dataconstr ->
+    (n, s, i) insertion ->
+    (mode, b, kinetic) term =
+ fun ctx c (Dataconstr { env; intrinsic; raising; ty; fntys = _ }) ins ->
+  match D.compare (cod_right_ins ins) intrinsic with
+  | Neq -> fatal (Dimension_mismatch ("readback_higher_dataconstr", cod_right_ins ins, intrinsic))
+  | Eq ->
+      let s = cod_left_ins ins in
+      (* Walk the function-type, accumulating the cubes of argument variables.  When there are no more arguments, we have a constructor application, whose type is the output type we want. *)
+      let rec go : type y c.
+          (mode, y, c) Ctx.t ->
+          (mode, kinetic) value ->
+          (s, mode, kinetic) modal_value_cube Bwd.t ->
+          (mode, c, kinetic) term =
+       fun ctx fnty args ->
+        let is_pi =
+          match view_term fnty with
+          | Neu { value; _ } -> (
+              match force_eval value with
+              | Val (Canonical { canonical = Pi _; _ }) -> true
+              | _ -> false)
+          | _ -> false in
+        if is_pi then
+          let (Viewed_pi { x; filter; doms; cods }) = view_pi "readback_higher_dataconstr" s fnty in
+          let (BindFam body) = BindCube.find_top cods in
+          readback_argument_faces ctx (Modality.filter_modality filter)
+            (top_variable (View.fill_hints doms x))
+            doms (Hashtbl.create 10)
+            (all_sfaces (CubeOf.dim doms))
+            {
+              finish =
+                (fun ctx vars ->
+                  go ctx (apply_binder_term body filter vars) (Snoc (args, Modal (filter, vars))));
+            }
+        else
+          let nf = constr_normal c env ins raising ty (Bwd.to_list args) in
+          readback_val ctx (Lazy.force nf.ty) in
+      go ctx (eval_term (dataconstr_env env ins raising) ty) Emp
+
+(* Abstract over the faces of one argument cube as separate zero-dimensional variables, in order, then assemble them back into a cube and continue. *)
+and readback_argument_faces : type dom modality mode k y c.
+    (mode, y, c) Ctx.t ->
+    (dom, modality, mode) Modality.t ->
+    binder_name ->
+    (k, (dom, kinetic) value) CubeOf.t ->
+    (k sface_of, dom normal) Hashtbl.t ->
+    k sface_of list ->
+    (dom, mode, k) finish_faces ->
+    (mode, c, kinetic) term =
+ fun ctx modality x doms tbl faces k ->
+  match faces with
+  | [] ->
+      k.finish ctx
+        (CubeOf.build (CubeOf.dim doms) { build = (fun fa -> (Hashtbl.find tbl (SFace_of fa)).tm) })
+  | SFace_of fa :: faces ->
+      let ty =
+        inst (CubeOf.find doms fa)
+          (TubeOf.build D.zero
+             (D.zero_plus (dom_sface fa))
+             { build = (fun fc -> Hashtbl.find tbl (SFace_of (comp_sface fa (sface_of_tface fc)))) })
+      in
+      let name : binder_name =
+        match x with
+        | `Named x -> `Named (x ^ string_of_sface fa)
+        | `Anon h -> `Anon h in
+      let vars, nfs = dom_vars ctx modality (CubeOf.singleton ty) in
+      Hashtbl.add tbl (SFace_of fa) { tm = CubeOf.find_top vars; ty = Lazy.from_val ty };
+      let (Locked (plus, lctx)) = Ctx.lock ctx modality in
+      let cty = readback_val lctx ty in
+      let (Any_ctx newctx) = Ctx.variables_vis ctx modality (singleton_variables D.zero name) nfs in
+      pi (singleton_variables D.zero name)
+        (Modal (modality, plus, cty))
+        (readback_argument_faces newctx modality x doms tbl faces k)
+
+(* Read back the function-type of an ordinary constructor. *)
+and readback_ordinary_dataconstr : type mode m a b c.
+    (mode, a, b) Ctx.t ->
+    Constr.t ->
+    (mode, m, c) env ->
+    (mode, c, kinetic) term ->
+    (mode, b, kinetic) term =
+ fun ctx c env ty ->
   let m = dim_env env in
   (* The evaluated, but uninstantiated, type. *)
   let ft = Norm.eval_term env ty in
@@ -1483,7 +1621,7 @@ and readback_constr_function : type mode lev e n.
             Term.Modal
               (filter, plus, CubeOf.mmap { map = (fun _ [ v ] -> readback_val lctx v) } [ argcube ]))
           args in
-      Term.Constr (c, n, cargs)
+      Term.Constr (c, ins_zero n, cargs)
 
 (* ********** Readback of codata types (for display only) ********** *)
 
@@ -1627,10 +1765,10 @@ and readback_higher_codatafield : type mode a b ca m i f g gmode ag bg d raw.
   Term.FieldtypePbijmap.build m (Field.dim fld)
     {
       build =
-        (fun (type r)
-          (Pbij (fldins, fldshuf) : (m, i, r) pbij)
+        (fun (type s r)
+          (Pbij (fldins, fldshuf) : (m, s, i, r) pbij)
           :
-          (r, gmode * (bg, (f, m) dim_entry) snoc) Term.FieldtypeFam.t
+          (s, r, gmode * (bg, (f, m) dim_entry) snoc) Term.FieldtypeFam.t
         ->
           match D.compare_zero (left_shuffle fldshuf) with
           | Zero ->

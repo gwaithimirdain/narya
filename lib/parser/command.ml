@@ -1320,6 +1320,20 @@ let condense : Command.t -> [ `Import | `Option | `None | `Bof ] = function
 
 let tok t : observation = Token (t, ([], None))
 
+(* All the branches of a match against a datatype: one for each constructor and partial bijection from the dimension of the match to the intrinsic dimension of the constructor. *)
+let split_branches : type mode m.
+    m D.t ->
+    (Constr.t, (mode, m) Value.dataconstr) Abwd.t ->
+    (Constr.t * m pbij_of * (mode, m) Value.dataconstr) list =
+ fun dim constrs ->
+  List.concat_map
+    (fun (c, (Value.Dataconstr { intrinsic; _ } as constr)) ->
+      Seq.map
+        (fun (Pbij_between pbij) -> (c, Pbij_of pbij, constr))
+        (all_pbij_between dim intrinsic)
+      |> List.of_seq)
+    (Bwd.to_list constrs)
+
 (* Subroutine for "split" that generates the cases in a multiple match. *)
 let split_match_cases : type mode a b.
     (mode, a, b) Ctx.t ->
@@ -1354,14 +1368,14 @@ let split_match_cases : type mode a b.
                   match D.compare_zero dim with
                   | Zero -> return ()
                   | Pos _ -> LS.lift (S.put true) in
-                let* c, Dataconstr { ty; _ } = S.return (Bwd.to_list constrs) in
+                let* c, Pbij_of pbij, Dataconstr { ty; _ } = S.return (split_branches dim constrs) in
                 let left_ok = No.le_refl No.plus_omega in
                 let right_ok = No.le_refl No.plus_omega in
                 let first =
                   Term
                     (List.fold_left
                        (fun fn arg -> locate_opt None (App { fn; arg; left_ok; right_ok }))
-                       (locate_opt None (Constr (Constr.to_string c, [])))
+                       (locate_opt None (Constr (Constr.to_string c, strings_of_pbij pbij, [])))
                        (do_args (Term.pi_names ty))) in
                 let* rest = go tms in
                 if List.length rest = 2 then return (first :: rest)
@@ -1663,7 +1677,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
               | `Constr _, `Any -> Any_modality
               | `Constr _, `Named ([], _) -> Any_identity
               | `Constr (c, _), `Named (names, _) ->
-                  fatal (Invalid_notation_binder (`Named_modality (var, names, PConstr c))) ))
+                  fatal (Invalid_notation_binder (`Named_modality (var, names, PConstr (c, [])))) ))
           written_modalities in
       let user =
         User { id = User.Id.make (); name; fixity; pattern; key; val_args; binder_modalities } in
@@ -1816,10 +1830,33 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                             Emp fields,
                           Left (RBracket, ([], None)) ) in
                     locate_opt None @@ outfix ~notn:Builtins.comatch ~inner)
-            | Canonical (_, Data { constrs = Snoc (Emp, (constr, Dataconstr { ty; _ })); _ }, _, _)
-              ->
+            | Canonical
+                ( _,
+                  Data { dim; constrs = Snoc (Emp, (constr, Dataconstr { ty; intrinsic; _ })); _ },
+                  _,
+                  _ ) ->
                 let nargs = List.length (Term.pi_names ty) in
-                unparse_spine names (`Constr constr)
+                (* A higher constructor can be applied in one way for each insertion of its dimension. *)
+                let labels =
+                  Seq.filter_map
+                    (fun (Pbij_between pbij) ->
+                      match D.compare_zero (remaining pbij) with
+                      | Zero -> Some (Constr.label_of_pbij constr pbij)
+                      | Pos _ -> None)
+                    (all_pbij_between dim intrinsic)
+                  |> List.of_seq in
+                let label =
+                  match labels with
+                  | [ label ] -> label
+                  | [] ->
+                      fatal
+                        (Invalid_split (`Goal, "datatype with only a higher-dimensional constructor"))
+                  | _ ->
+                      fatal
+                        (Invalid_split
+                           (`Goal, "datatype whose constructor can be applied in multiple ways"))
+                in
+                unparse_spine names (`Constr label)
                   (Bwd.init nargs (fun _ -> unparser_of_fn { unparse = (fun li ri -> hole li ri) }))
                   No.Interval.entire No.Interval.entire
             | Canonical (_, Data { constrs = Emp; _ }, _, _) ->
@@ -1884,19 +1921,25 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                             | Zero -> return ()
                             | Pos _ ->
                                 NameBranches.stateless (Branches.lift (HigherBranch.put true)) in
-                          let* c, Dataconstr { env; ty; fnty = _ } =
-                            NameBranches.stateless (HigherBranch.return (Bwd.to_list constrs)) in
+                          let* c, Pbij_of pbij, Dataconstr { env; raising; ty; _ } =
+                            NameBranches.stateless
+                              (HigherBranch.return (split_branches dim constrs)) in
+                          let (Pbij (ins, _)) = pbij in
                           let* (Wrap names) = NameBranches.get in
                           let arg_hints =
                             Reporter.discard_errors ~fallback:(fun () -> Emp) @@ fun () ->
-                            Domvars.constr_arg_hints ctx env ty in
+                            match raising with
+                            | Unraised -> Domvars.constr_arg_hints ctx env ty
+                            | Raised _ -> Emp in
                           let cargs, newnames =
-                            constr_args names dim (Bwd.to_list arg_hints) (Term.pi_names ty) in
+                            constr_args names (cod_left_ins ins) (Bwd.to_list arg_hints)
+                              (Term.pi_names ty) in
                           let* () = NameBranches.put newnames in
                           let first =
                             Term
-                              (unparse_spine names (`Constr c) cargs No.Interval.entire
-                                 No.Interval.entire) in
+                              (unparse_spine names
+                                 (`Constr (Constr.label_of_pbij c pbij))
+                                 cargs No.Interval.entire No.Interval.entire) in
                           let* rest = go tms in
                           if List.length rest = 2 then return (first :: rest)
                           else return (first :: tok (Op ",") :: rest)
@@ -2207,7 +2250,7 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
                  ^^ group
                       (hang 2
                          ((match head with
-                            | `Constr c -> pp_constr c
+                            | `Constr c -> pp_constr c []
                             | `Constant c -> utf8string (String.concat "." c))
                          ^^ pargs)))),
           rest )

@@ -748,37 +748,41 @@ type (_, _) shuffle_right = Of_right : ('a, 'b, 'c) shuffle -> ('b, 'c) shuffle_
 
 val all_shuffles_right : 'b D.t -> 'c D.t -> ('b, 'c) shuffle_right Seq.t
 
-type (_, _, _) pbij =
+type (_, _, _, _) pbij =
   | Pbij :
       ('evaluation, 'result, 'shared) insertion * ('remaining, 'shared, 'intrinsic) shuffle
-      -> ('evaluation, 'intrinsic, 'remaining) pbij
+      -> ('evaluation, 'result, 'intrinsic, 'remaining) pbij
 
-val dom_pbij : ('e, 'i, 'r) pbij -> 'e D.t
-val cod_pbij : ('e, 'i, 'r) pbij -> 'i D.t
-val remaining : ('e, 'i, 'r) pbij -> 'r D.t
-val pbij_of_ins : ('a, 'b, 'c) insertion -> ('a, 'c, D.zero) pbij
+val dom_pbij : ('e, 's, 'i, 'r) pbij -> 'e D.t
+val cod_pbij : ('e, 's, 'i, 'r) pbij -> 'i D.t
+val remaining : ('e, 's, 'i, 'r) pbij -> 'r D.t
+val pbij_of_ins : ('a, 'b, 'c) insertion -> ('a, 'b, 'c, D.zero) pbij
 
 val equal_pbij :
-  ('e1, 'i1, 'r1) pbij -> ('e2, 'i2, 'r2) pbij -> ('e1 * 'i1 * 'r1, 'e2 * 'i2 * 'r2) Eq.t option
+  ('e1, 's1, 'i1, 'r1) pbij ->
+  ('e2, 's2, 'i2, 'r2) pbij ->
+  ('e1 * 's1 * 'i1 * 'r1, 'e2 * 's2 * 'i2 * 'r2) Eq.t option
 
-type _ pbij_of = Pbij_of : ('evaluation, 'intrinsic, 'remaining) pbij -> 'evaluation pbij_of
+type _ pbij_of =
+  | Pbij_of : ('evaluation, 'result, 'intrinsic, 'remaining) pbij -> 'evaluation pbij_of
 
 val pbij_of_int_strings : 'e D.t -> [ `Int of int | `Str of string ] list -> 'e pbij_of option
 val pbij_of_strings : 'e D.t -> string list -> 'e pbij_of option
-val int_strings_of_pbij : ('n, 'i, 'r) pbij -> [ `Int of int | `Str of string ] list
-val strings_of_pbij : ('n, 'i, 'r) pbij -> string list
-val string_of_pbij : ('n, 'i, 'r) pbij -> string
-val eq_of_zero_pbij : (D.zero, 'i, 'r) pbij -> ('r, 'i) Eq.t
+val int_strings_of_pbij : ('n, 's, 'i, 'r) pbij -> [ `Int of int | `Str of string ] list
+val strings_of_pbij : ('n, 's, 'i, 'r) pbij -> string list
+val string_of_pbij : ('n, 's, 'i, 'r) pbij -> string
+val eq_of_pbij_zero : ('e, 's, D.zero, 'r) pbij -> ('e * D.zero, 's * 'r) Eq.t
+val eq_of_zero_pbij : (D.zero, 's, 'i, 'r) pbij -> ('r, 'i) Eq.t
 
 type (_, _, _) singleton_pbij =
   | Left : ('a, 'i, 'i) singleton_pbij
   | Right : ('a, 'apred, 'i) insertion -> ('a, 'i, D.zero) singleton_pbij
 
-val singleton_pbij : ('a, 'i, 'r) pbij -> 'i is_singleton -> ('a, 'i, 'r) singleton_pbij
+val singleton_pbij : ('a, 's, 'i, 'r) pbij -> 'i is_singleton -> ('a, 'i, 'r) singleton_pbij
 
 type (_, _) pbij_between =
   | Pbij_between :
-      ('evaluation, 'intrinsic, 'remaining) pbij
+      ('evaluation, 'result, 'intrinsic, 'remaining) pbij
       -> ('evaluation, 'intrinsic) pbij_between
 
 val all_pbij_between :
@@ -838,16 +842,23 @@ val unplus_pbij :
 val ins_plus_of_pbij :
   ('n, 's, 'h) insertion -> ('r, 'h, 'i) shuffle -> ('r, 'n, 'rn) D.plus -> ('rn, 's, 'i) insertion
 
+type (_, _, _) some_pbij = Some_pbij : ('e, 's, 'i, 'r) pbij -> ('e, 'i, 'r) some_pbij
+
 val plus_comp_pbij :
-  ('e1, 'e2, 'e12) D.plus -> ('e2, 'i, 'r2) pbij -> ('e1, 'r2, 'r12) pbij -> ('e12, 'i, 'r12) pbij
+  ('e1, 'e2, 'e12) D.plus ->
+  ('e2, 's2, 'i, 'r2) pbij ->
+  ('e1, 's1, 'r2, 'r12) pbij ->
+  ('e12, 'i, 'r12) some_pbij
 
 type (_, _, _, _) pbij_of_plus =
-  | Pbij_of_plus : ('e2, 'i, 'r2) pbij * ('e1, 'r2, 'r12) pbij -> ('e1, 'e2, 'i, 'r12) pbij_of_plus
+  | Pbij_of_plus :
+      ('e2, 's2, 'i, 'r2) pbij * ('e1, 's1, 'r2, 'r12) pbij
+      -> ('e1, 'e2, 'i, 'r12) pbij_of_plus
 
 val pbij_of_plus :
-  ('e1, 'e2, 'e12) D.plus -> ('e12, 'i, 'r12) pbij -> ('e1, 'e2, 'i, 'r12) pbij_of_plus
+  ('e1, 'e2, 'e12) D.plus -> ('e12, 's, 'i, 'r12) pbij -> ('e1, 'e2, 'i, 'r12) pbij_of_plus
 
-module Pbijmap : functor (F : Fam2) -> sig
+module Pbijmap : functor (F : Fam3) -> sig
   type ('evaluation, 'intrinsic, 'v) t
 
   val intrinsic : ('evaluation, 'intrinsic, 'v) t -> 'intrinsic D.t
@@ -855,20 +866,20 @@ module Pbijmap : functor (F : Fam2) -> sig
   type (_, _) wrapped = Wrap : ('evaluation, 'intrinsic, 'v) t -> ('evaluation, 'v) wrapped
 
   val find :
-    ('evaluation, 'intrinsic, 'remaining) pbij ->
+    ('evaluation, 'result, 'intrinsic, 'remaining) pbij ->
     ('evaluation, 'intrinsic, 'v) t ->
-    ('remaining, 'v) F.t
+    ('result, 'remaining, 'v) F.t
 
   val set :
-    ('evaluation, 'intrinsic, 'remaining) pbij ->
-    ('remaining, 'v) F.t ->
+    ('evaluation, 'result, 'intrinsic, 'remaining) pbij ->
+    ('result, 'remaining, 'v) F.t ->
     ('evaluation, 'intrinsic, 'v) t ->
     ('evaluation, 'intrinsic, 'v) t
 
-  val find_singleton : ('evaluation, 'intrinsic, 'v) t -> (D.zero, 'v) F.t option
+  val find_singleton : ('evaluation, 'intrinsic, 'v) t -> ('evaluation, D.zero, 'v) F.t option
 
   type ('evaluation, 'intrinsic, 'v) builder = {
-    build : 'r. ('evaluation, 'intrinsic, 'r) pbij -> ('r, 'v) F.t;
+    build : 's 'r. ('evaluation, 's, 'intrinsic, 'r) pbij -> ('s, 'r, 'v) F.t;
   }
 
   val build :
@@ -877,12 +888,12 @@ module Pbijmap : functor (F : Fam2) -> sig
     ('evaluation, 'intrinsic, 'v) builder ->
     ('evaluation, 'intrinsic, 'v) t
 
-  val singleton : 'evaluation D.t -> (D.zero, 'v) F.t -> ('evaluation, D.zero, 'v) t
+  val singleton : 'evaluation D.t -> ('evaluation, D.zero, 'v) F.t -> ('evaluation, D.zero, 'v) t
 
   module Heter : sig
-    type (_, _) hft =
-      | [] : ('a, nil) hft
-      | ( :: ) : ('a, 'v) F.t * ('a, 'vs) hft -> ('a, ('v, 'vs) cons) hft
+    type (_, _, _) hft =
+      | [] : ('a, 'b, nil) hft
+      | ( :: ) : ('a, 'b, 'v) F.t * ('a, 'b, 'vs) hft -> ('a, 'b, ('v, 'vs) cons) hft
 
     type (_, _, _) ht =
       | [] : ('e, 'i, nil) ht
@@ -890,7 +901,9 @@ module Pbijmap : functor (F : Fam2) -> sig
   end
 
   type ('evaluation, 'intrinsic, 'vs, 'ws) pmapper = {
-    map : 'r. ('evaluation, 'intrinsic, 'r) pbij -> ('r, 'vs) Heter.hft -> ('r, 'ws) Heter.hft;
+    map :
+      's 'r.
+      ('evaluation, 's, 'intrinsic, 'r) pbij -> ('s, 'r, 'vs) Heter.hft -> ('s, 'r, 'ws) Heter.hft;
   }
 
   val pmap :
@@ -900,21 +913,22 @@ module Pbijmap : functor (F : Fam2) -> sig
     ('a, 'b, 'e) Heter.ht
 
   type ('evaluation, 'intrinsic, 'vs, 'w) mmapper = {
-    map : 'r. ('evaluation, 'intrinsic, 'r) pbij -> ('r, 'vs) Heter.hft -> ('r, 'w) F.t;
+    map :
+      's 'r. ('evaluation, 's, 'intrinsic, 'r) pbij -> ('s, 'r, 'vs) Heter.hft -> ('s, 'r, 'w) F.t;
   }
 
   val mmap :
     ('a, 'b, ('c, 'd) cons, 'e) mmapper -> ('a, 'b, ('c, 'd) cons) Heter.ht -> ('a, 'b, 'e) t
 
   type ('evaluation, 'intrinsic, 'vs) miterator = {
-    it : 'r. ('evaluation, 'intrinsic, 'r) pbij -> ('r, 'vs) Heter.hft -> unit;
+    it : 's 'r. ('evaluation, 's, 'intrinsic, 'r) pbij -> ('s, 'r, 'vs) Heter.hft -> unit;
   }
 
   val miter : ('a, 'b, ('c, 'd) cons) miterator -> ('a, 'b, ('c, 'd) cons) Heter.ht -> unit
 end
 
 module PbijmapOf : module type of Pbijmap (struct
-  type ('a, 'b) t = 'b
+  type ('a, 'b, 'c) t = 'c
 end)
 
 type ('e, 'a, 'b) except

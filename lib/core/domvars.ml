@@ -104,14 +104,14 @@ type ('dom, 'window, 'mode, 'n, 'ac, 'e) ext_pi =
       -> ('dom, 'window, 'mode, 'n, 'ac, 'e) ext_pi
 
 (* The extension of the context by the pattern variables of one argument: either a single cube variable, or one variable for each face of its boundary.  We also return the names, to be recorded in the branch's annotation so that it can be displayed as the user wrote it. *)
-let rec ext_pi : type dom window mode a b c ac e n.
+let rec ext_pi : type dom window mode a c ac e n.
     (mode, a, e) Ctx.t ->
     (dom, window, mode) Modality.t ->
-    (dom, n, b) env ->
+    n D.t ->
     (a, c, ac) Raw.Patternvars.t ->
     (dom, kinetic) value ->
     (dom, window, mode, n, ac, e) ext_pi =
- fun ctx window env xs ft ->
+ fun ctx window m xs ft ->
   match xs with
   (* The residual output type: the datatype applied to its parameters and this branch's indices.  It is uninstantiated (a "vertex" of the higher-dimensional type), which is exactly what indices_of_out expects. *)
   | [] ->
@@ -125,7 +125,6 @@ let rec ext_pi : type dom window mode a b c ac e n.
           out = ft;
         }
   | ( :: ) (type a1) ((x, xs) : (a, a1) Raw.Patternvars.arg * _) ->
-      let m = dim_env env in
       (* The constructor's function-type is an uninstantiated m-dimensional pi-type; we view it as in check_at_pi (view_type would demand full instantiation). *)
       let (Viewed_pi { x = pix; filter; doms; cods }) = view_pi "ext_pi" m ft in
       (* The new variables are annotated by the composite of the window modality with the modality of this pi's domain.  But their dimension is that of the domain cube, which is filtered only by the latter. *)
@@ -151,9 +150,7 @@ let rec ext_pi : type dom window mode a b c ac e n.
       let (BindFam b) = BindCube.find_top cods in
       let output = apply_binder_term b filter newvars in
       let (Ext_pi { ctx; values = vars; normals = nfs; annotate; comp; out }) =
-        ext_pi newctx window
-          (Ext { env; plus = D.plus_zero k; values = `Ok newvars; filter })
-          xs output in
+        ext_pi newctx window m xs output in
       Ext_pi
         {
           ctx;

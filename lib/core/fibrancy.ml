@@ -300,11 +300,11 @@ module Codata = struct
     let plusfam x = Some (PlusFam.PlusFam (plusmap, x)) in
     let _pluszero x = Some (PlusFam.PlusFam (Plusmap.zerol length, x)) in
     (* Generic function combining trr and trl. *)
-    let tr : type r.
+    let tr : type s r.
         [ `Left | `Right ] ->
         (mode * (n * (hb, (mode id, D.zero) dim_entry) snoc * potential * et)) StructfieldAbwd.t ->
-        (g, Hott.dim, r) pbij ->
-        (r, mode * b) PlusFam.t =
+        (g, s, Hott.dim, r) pbij ->
+        (s, r, mode * b) PlusFam.t =
      fun _which fields p ->
       match singleton_pbij p Hott.singleton with
       (* This is the "tr.e" case when we just pass off to the type of the field. *)
@@ -321,11 +321,11 @@ module Codata = struct
     let trl = PlusPbijmap.build glue Hott.dim { build = (fun p -> tr `Left trl p) } in
     let dimh = D.plus_out Hott.dim dimh in
     (* Generic function combining liftr and liftl. *)
-    let lift : type r.
+    let lift : type s r.
         [ `Left | `Right ] ->
         (mode * (nh * (hb, (mode id, D.zero) dim_entry) snoc * potential * et)) StructfieldAbwd.t ->
-        (g, Hott.dim, r) pbij ->
-        (r, mode * b) PlusFam.t =
+        (g, s, Hott.dim, r) pbij ->
+        (s, r, mode * b) PlusFam.t =
      fun _which fields p ->
       match singleton_pbij p Hott.singleton with
       | Left ->
@@ -347,7 +347,7 @@ module Codata = struct
      fun one sl fld ->
       let k = Field.dim fld in
       let (Exists (type kb) (kplusmap : (k, b, kb, mode) plusmap)) = plusmap_exists k length in
-      let id : type r. (g, k, r) pbij -> (r, mode * b) PlusFam.t =
+      let id : type s r. (g, s, k, r) pbij -> (s, r, mode * b) PlusFam.t =
        fun p ->
         match singleton_pbij p one with
         | Left -> (

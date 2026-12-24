@@ -239,8 +239,7 @@ developers.
 
 This error is reported when the input uses a feature that Narya recognizes but
 does not implement yet. The message names the feature, for example unification
-arguments (a bare ``_`` used as a term), general implicit function types, or
-higher constructors. If the syntax is not recognized at all, ``E0200`` is
+arguments (a bare ``_`` used as a term) or general implicit function types. If the syntax is not recognized at all, ``E0200`` is
 reported instead; for features that still work but are deprecated, the warning
 ``E0101`` is used.
 
@@ -2450,6 +2449,41 @@ the boundary of the type is not built with the same constructor.
 
 .. raw:: html
 
+   <details class="error-code" id="E1005"><summary><code>E1005</code> Wrong dimension of constructor</summary>
+
+This error is reported when the numerical suffix of a constructor doesn't
+match the dimensions involved. If a constructor is declared with dimension *m*
+and is checked against an *n*-dimensional version of its datatype, its suffix
+must consist of *m* distinct digits from 1 to *n*, where each digit refers to
+a direction of the same kind. The suffix can be omitted only if *m* is zero,
+or if *m* and *n* are both one. In particular, a higher constructor can't be
+used at an ordinary, zero-dimensional datatype. See :ref:`Higher inductive
+types`.
+
+Neighboring codes: ``E1000`` if the datatype has no constructor of that name
+at all, and ``E1002`` if the suffix is possible but the boundary of the type
+isn't built from the matching constructors.
+
+**Example**
+
+.. code-block:: none
+
+   option parametric p (rel, Br) ≔ 2
+   def I : Type ≔ data [ zero. | one. | seg.p. : Br I zero. one. ]
+   def x : I ≔ seg.
+
+   ￫ error[E1005]
+   3 | def x : I ≔ seg.
+     ^ constructor seg of datatype
+         I
+       has intrinsic dimension p and used at dimension 0, can't have empty suffix
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
    <h2 class="error-group">E11xx: Matches</h2>
 
 .. raw:: html
@@ -2660,7 +2694,9 @@ branch, unless Narya can refute it automatically because one of its arguments
 belongs to an empty datatype. That search is shallow: the type must be a
 datatype with no constructors, and a type whose emptiness would only appear
 after further matching does not count. One error is reported for each missing
-constructor. See :ref:`Matching`.
+constructor. A higher constructor may need several branches, with different
+suffixes, and one error is reported for each that is missing. See
+:ref:`Matching` and :ref:`Higher inductive types`.
 
 Neighboring codes: ``E1108`` for a branch whose constructor does not belong to
 the datatype, and ``E1109`` for two branches for the same constructor. If an
@@ -3023,6 +3059,36 @@ variables is checked as an ordinary abstraction and gives errors such as
 
 .. raw:: html
 
+   <details class="error-code" id="E1119"><summary><code>E1119</code> Matching on a higher datatype in the HOTT direction</summary>
+
+This error is reported when the discriminee of a ``match`` belongs to a
+version of a datatype whose dimension involves the direction ``e`` of
+:ref:`Higher Observational Type Theory`, and that datatype has at least one
+higher constructor. Such matches are not currently supported. Elements of the
+datatype itself, and of its versions in other directions, can be matched
+against. See :ref:`Higher inductive types`.
+
+Neighboring codes: ``E1510`` for declaring a higher constructor whose own
+dimension involves ``e``.
+
+**Example**
+
+.. code-block:: none
+
+   option parametric p (rel, Br) ≔ 2
+   def I : Type ≔ data [ zero. | one. | seg.p. : Br I zero. one. ]
+   def f (x y : I) (z : Id I x y) : I ≔ match z [ zero. ⤇ zero. | one. ⤇ one. | seg.p. ⤇ seg. ]
+
+   ￫ error[E1119]
+   3 | def f (x y : I) (z : Id I x y) : I ≔ match z [ zero. ⤇ zero. | one. ⤇ one. | seg.p. ⤇ seg. ]
+     ^ datatype I has higher constructors, so its e-dimensional version can't be matched against, since that involves the HOTT direction e
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
    <h2 class="error-group">E14xx: Comatches</h2>
 
 .. raw:: html
@@ -3372,8 +3438,11 @@ This error is reported when the output type written for a constructor is not a
 valid instance of the datatype being defined. After the colon, the type of a
 constructor must end in the datatype itself, applied to the same parameters
 and to the right number of indices; the message says which of these conditions
-fails. Only that constructor fails, and the other constructors are still
-checked. See :ref:`Defining datatypes`.
+fails. The type of a higher constructor must instead end in the
+higher-dimensional version of the datatype indicated by its suffix, applied to
+the higher-dimensional parameters and a full boundary. Only that constructor
+fails, and the other constructors are still checked. See :ref:`Defining
+datatypes` and :ref:`Higher inductive types`.
 
 Neighboring codes: ``E1506`` if a constructor of an indexed datatype has no
 output type at all. Simple mistakes in the number of indices are usually
@@ -3488,6 +3557,60 @@ constructor. A modal annotation on the self variable that is not allowed is
    ￫ error[E1508]
    2 | def □ (A :□| Type) : Disc ≔ sig ((x :△| Disc) .□ : A)
      ^ invalid self variable type for field □: head must be current record
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1510"><summary><code>E1510</code> Higher constructor in the HOTT direction</summary>
+
+This error is reported when a constructor of a datatype is declared with a
+dimension that involves the direction ``e`` of :ref:`Higher Observational Type
+Theory`. Currently, higher constructors are only supported in directions of
+parametricity. See :ref:`Higher inductive types`.
+
+Neighboring codes: ``E1119`` for matching against a version of a datatype with
+higher constructors whose dimension involves ``e``.
+
+**Example**
+
+.. code-block:: none
+
+   def S : Type ≔ data [ base. | loop.e. : Id S base. base. ]
+
+   ￫ error[E1510]
+   1 | def S : Type ≔ data [ base. | loop.e. : Id S base. base. ]
+     ^ higher constructor loop.e. may not involve the HOTT direction e
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1511"><summary><code>E1511</code> Missing type for higher constructor</summary>
+
+This error is reported when a higher constructor is declared without an output
+type. The output type of a higher constructor specifies its boundary, so it
+must always be written explicitly after a colon, even if the datatype has no
+indices. See :ref:`Higher inductive types`.
+
+Neighboring codes: ``E1506`` for an ordinary constructor of an indexed
+datatype with no output type, and ``E1505`` if an output type is given but is
+not a valid instance of the datatype being defined.
+
+**Example**
+
+.. code-block:: none
+
+   option parametric p (rel, Br) ≔ 2
+   def I : Type ≔ data [ zero. | one. | seg.p. ]
+
+   ￫ error[E1511]
+   2 | def I : Type ≔ data [ zero. | one. | seg.p. ]
+     ^ missing type for higher constructor seg.p.
 
 .. raw:: html
 

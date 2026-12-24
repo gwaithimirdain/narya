@@ -10,30 +10,33 @@ open Shuffle
    - A dimension 'shared (the part of each that are bijective)
    - An insertion of 'shared into another dimension 'result to obtain 'evaluation.  This performs the permutation of 'shared.
    - A shuffle of 'shared into another dimension 'remaining to produce 'intrinsic.
-   We currently parametrize a partial bijection by 'evaluation (the domain), 'intrinsic (the codomain), and 'remaining.  We haven't needed the others so far. *)
+   We parametrize a partial bijection by 'evaluation (the domain), 'result, 'intrinsic (the codomain), and 'remaining.  We haven't needed 'shared so far. *)
 
-type (_, _, _) pbij =
+type (_, _, _, _) pbij =
   | Pbij :
       ('evaluation, 'result, 'shared) insertion * ('remaining, 'shared, 'intrinsic) shuffle
-      -> ('evaluation, 'intrinsic, 'remaining) pbij
+      -> ('evaluation, 'result, 'intrinsic, 'remaining) pbij
 
-let dom_pbij : type e i r. (e, i, r) pbij -> e D.t = fun (Pbij (ins, _)) -> dom_ins ins
-let cod_pbij : type e i r. (e, i, r) pbij -> i D.t = fun (Pbij (_, shuf)) -> out_shuffle shuf
-let remaining : type e i r. (e, i, r) pbij -> r D.t = fun (Pbij (_, shuf)) -> left_shuffle shuf
+let dom_pbij : type e s i r. (e, s, i, r) pbij -> e D.t = fun (Pbij (ins, _)) -> dom_ins ins
+let cod_pbij : type e s i r. (e, s, i, r) pbij -> i D.t = fun (Pbij (_, shuf)) -> out_shuffle shuf
+let remaining : type e s i r. (e, s, i, r) pbij -> r D.t = fun (Pbij (_, shuf)) -> left_shuffle shuf
 
 (* An insertion is a partial bijection with zero 'remaining. *)
-let pbij_of_ins : type a b c. (a, b, c) insertion -> (a, c, D.zero) pbij =
+let pbij_of_ins : type a b c. (a, b, c) insertion -> (a, b, c, D.zero) pbij =
  fun ins -> Pbij (ins, zero_shuffle (cod_right_ins ins))
 
-(* Since the shared dimension of a partial bijection is determined by its underlying matching, two partial bijections are equal exactly when both their insertions and their shuffles are equal, and then all three of their parameters are identified.  (The insertion and the shuffle both identify the shared dimensions, redundantly.) *)
-let equal_pbij : type e1 i1 r1 e2 i2 r2.
-    (e1, i1, r1) pbij -> (e2, i2, r2) pbij -> (e1 * i1 * r1, e2 * i2 * r2) Eq.t option =
+(* Since the shared dimension of a partial bijection is determined by its underlying matching, two partial bijections are equal exactly when both their insertions and their shuffles are equal, and then all of their parameters are identified.  (The insertion and the shuffle both identify the shared dimensions, redundantly.) *)
+let equal_pbij : type e1 s1 i1 r1 e2 s2 i2 r2.
+    (e1, s1, i1, r1) pbij ->
+    (e2, s2, i2, r2) pbij ->
+    (e1 * s1 * i1 * r1, e2 * s2 * i2 * r2) Eq.t option =
  fun (Pbij (ins1, shuf1)) (Pbij (ins2, shuf2)) ->
   match (equal_ins ins1 ins2, equal_shuffle shuf1 shuf2) with
   | Some Eq, Some Eq -> Some Eq
   | _ -> None
 
-type _ pbij_of = Pbij_of : ('evaluation, 'intrinsic, 'remaining) pbij -> 'evaluation pbij_of
+type _ pbij_of =
+  | Pbij_of : ('evaluation, 'result, 'intrinsic, 'remaining) pbij -> 'evaluation pbij_of
 
 (* A partial bijection from a given 'evaluation dimension can be represented by a list of integers and direction strings.  The length of the list is the codomain 'intrinsic.  The integers in the list represent 'shared and the strings represent 'remaining, with their positions in the list giving the shuffle, and the values of the integers specifying where to insert them (into some dimension 'result) to produce 'evaluation. *)
 let rec pbij_of_int_strings : type e.
@@ -78,7 +81,8 @@ let pbij_of_strings : type e. e D.t -> string list -> e pbij_of option =
          | None -> `Str x)
        strs)
 
-let rec int_strings_of_pbij : type n i r. (n, i, r) pbij -> [ `Int of int | `Str of string ] list =
+let rec int_strings_of_pbij : type n s i r.
+    (n, s, i, r) pbij -> [ `Int of int | `Str of string ] list =
  fun (Pbij (ins, shuf)) ->
   match shuf with
   | Zero -> []
@@ -93,7 +97,7 @@ let rec int_strings_of_pbij : type n i r. (n, i, r) pbij -> [ `Int of int | `Str
              | `Str str -> `Str str)
            (int_strings_of_pbij (Pbij (ins, shuf)))
 
-let strings_of_pbij : type n i r. (n, i, r) pbij -> string list =
+let strings_of_pbij : type n s i r. (n, s, i, r) pbij -> string list =
  fun pbij ->
   List.map
     (function
@@ -102,7 +106,7 @@ let strings_of_pbij : type n i r. (n, i, r) pbij -> string list =
     (int_strings_of_pbij pbij)
 
 (* When representing that as a single string, we run all the integers and direction strings together with a single prefix . if the integers are all one-digit, otherwise we separate them by .s with a prefix .. *)
-let string_of_pbij : type n i r. (n, i, r) pbij -> string =
+let string_of_pbij : type n s i r. (n, s, i, r) pbij -> string =
  fun pbij ->
   let strs = strings_of_pbij pbij in
   if List.is_empty strs then ""
@@ -110,14 +114,20 @@ let string_of_pbij : type n i r. (n, i, r) pbij -> string =
     ".." ^ String.concat "." strs
   else "." ^ String.concat "" strs
 
-let eq_of_zero_pbij : type i r. (D.zero, i, r) pbij -> (r, i) Eq.t = function
+(* A partial bijection with intrinsic dimension zero is trivial. *)
+let eq_of_pbij_zero : type e s r. (e, s, D.zero, r) pbij -> (e * D.zero, s * r) Eq.t = function
+  | Pbij (ins, Zero) ->
+      let Eq = eq_of_ins_zero ins in
+      Eq
+
+let eq_of_zero_pbij : type s i r. (D.zero, s, i, r) pbij -> (r, i) Eq.t = function
   | Pbij (Zero _, shuf) -> eq_of_shuffle_zero shuf
 
 type (_, _, _) singleton_pbij =
   | Left : ('a, 'i, 'i) singleton_pbij
   | Right : ('a, 'apred, 'i) insertion -> ('a, 'i, D.zero) singleton_pbij
 
-let singleton_pbij : type a i r. (a, i, r) pbij -> i is_singleton -> (a, i, r) singleton_pbij =
+let singleton_pbij : type a s i r. (a, s, i, r) pbij -> i is_singleton -> (a, i, r) singleton_pbij =
  fun p (One _) ->
   match p with
   | Pbij (_, Left (_, Zero)) -> Left
@@ -125,7 +135,7 @@ let singleton_pbij : type a i r. (a, i, r) pbij -> i is_singleton -> (a, i, r) s
 
 type (_, _) pbij_between =
   | Pbij_between :
-      ('evaluation, 'intrinsic, 'remaining) pbij
+      ('evaluation, 'result, 'intrinsic, 'remaining) pbij
       -> ('evaluation, 'intrinsic) pbij_between
 
 (* Enumerate all the partial bijections from a given 'evaluation to a given 'intrinsic. *)
@@ -193,7 +203,7 @@ let rec deg_comp_pbij : type m n i res rem sh.
           let (Deg_comp_pbij (ins, shuf, s, old)) = deg_comp_pbij deg ins shuf in
           Deg_comp_pbij (Suc (ins, g, j), Right (g, shuf), s, old))
 
-(* This is like deg_comp_pbij (for the insertion only, so far), but for adding a constant on the left rather than acting by an arbitrary degeneracy (for evaluation rather that acting).  This allows it to return more detailed information.  The dimension 'r (new remaining) is the piece of 'i (intrinsic) that lands in 'm (new added dimension on the left), while 'h (new shared) is the part that lands in 'n, and 't is the part of 'm that doesn't come from 'r.  Note that the first two outputs together form an ('n, 'i, 'r) pbij; that's why this is in this file, even though it doesn't refer explicitly to pbij.  *)
+(* This is like deg_comp_pbij (for the insertion only, so far), but for adding a constant on the left rather than acting by an arbitrary degeneracy (for evaluation rather that acting).  This allows it to return more detailed information.  The dimension 'r (new remaining) is the piece of 'i (intrinsic) that lands in 'm (new added dimension on the left), while 'h (new shared) is the part that lands in 'n, and 't is the part of 'm that doesn't come from 'r.  Note that the first two outputs together form an ('n, 's, 'i, 'r) pbij; that's why this is in this file, even though it doesn't refer explicitly to pbij.  *)
 
 type (_, _, _, _) unplus_ins =
   | Unplus_ins :
@@ -291,32 +301,40 @@ let rec plus_comp_ins : type e1 e2 e12 res1 res2 sh1 sh2 sh12.
 
 (* Now we can compose partial bijections "in parallel".  Given a partial bijection p2 that matches part of 'e2 with part of 'i, leaving 'r2 of 'i unmatched, and a partial bijection p1 that matches part of 'e1 with part of that 'r2, leaving 'r12 unmatched, we can place 'e1 and 'e2 side by side as 'e12 and combine the two matchings into a partial bijection from 'e12 to 'i with 'r12 remaining. *)
 
-let plus_comp_pbij : type e1 e2 e12 i r2 r12.
-    (e1, e2, e12) D.plus -> (e2, i, r2) pbij -> (e1, r2, r12) pbij -> (e12, i, r12) pbij =
+(* The result dimension of the composite is the concatenation of those of the inputs, but as for plus_comp_ins we don't record that. *)
+type (_, _, _) some_pbij = Some_pbij : ('e, 's, 'i, 'r) pbij -> ('e, 'i, 'r) some_pbij
+
+let plus_comp_pbij : type e1 e2 e12 s1 s2 i r2 r12.
+    (e1, e2, e12) D.plus ->
+    (e2, s2, i, r2) pbij ->
+    (e1, s1, r2, r12) pbij ->
+    (e12, i, r12) some_pbij =
  fun e12 (Pbij (ins2, shuf2)) (Pbij (ins1, shuf1)) ->
   (* 'sh1 sits inside 'r2, which sits inside 'i complementarily to 'sh2; so 'sh1 and 'sh2 shuffle together inside 'i to a shared dimension 'sh12 whose complement is 'r12. *)
   let (Comp_shuffle_left (sh12, shuf12)) = comp_shuffle_left shuf1 shuf2 in
   (* And that same shuffle tells us how to combine the two insertions. *)
   let (Plus_comp_ins ins12) = plus_comp_ins e12 ins1 ins2 sh12 in
-  Pbij (ins12, shuf12)
+  Some_pbij (Pbij (ins12, shuf12))
 
 (* Conversely, a partial bijection whose evaluation dimension is a sum decomposes uniquely in that way: the part of 'i matched with 'e2 gives a partial bijection from 'e2, and the part matched with 'e1 lies in what remains of that one.  This is exactly the data produced by unplus_pbij: its first two outputs are the partial bijection from 'e2, and its second two are the partial bijection from 'e1 to that one's remaining dimension. *)
 
 type (_, _, _, _) pbij_of_plus =
-  | Pbij_of_plus : ('e2, 'i, 'r2) pbij * ('e1, 'r2, 'r12) pbij -> ('e1, 'e2, 'i, 'r12) pbij_of_plus
+  | Pbij_of_plus :
+      ('e2, 's2, 'i, 'r2) pbij * ('e1, 's1, 'r2, 'r12) pbij
+      -> ('e1, 'e2, 'i, 'r12) pbij_of_plus
 
-let pbij_of_plus : type e1 e2 e12 i r12.
-    (e1, e2, e12) D.plus -> (e12, i, r12) pbij -> (e1, e2, i, r12) pbij_of_plus =
+let pbij_of_plus : type e1 e2 e12 s i r12.
+    (e1, e2, e12) D.plus -> (e12, s, i, r12) pbij -> (e1, e2, i, r12) pbij_of_plus =
  fun e12 (Pbij (ins, shuf)) ->
   let e1 = D.plus_left e12 (dom_ins ins) in
   let (Unplus_pbij (ins2, shuf2, shuf1, ins1, _)) = unplus_pbij e1 e12 ins shuf in
   Pbij_of_plus (Pbij (ins2, shuf2), Pbij (ins1, shuf1))
 
-(* Intrinsically well-typed maps with partial bijections as keys.  Each map has a fixed 'evaluation dimension and 'intrinsic dimension, but the 'result, 'shared, and 'remaining dimensions vary with the keys and values.  The values are parametrized by the 'remaining dimension as well as by an extra parameter that the map depends on; hence the whole notion of map is a functor parametrized by a Fam2.
+(* Intrinsically well-typed maps with partial bijections as keys.  Each map has a fixed 'evaluation dimension and 'intrinsic dimension, but the 'result, 'shared, and 'remaining dimensions vary with the keys and values.  The values are parametrized by the 'result and 'remaining dimensions as well as by an extra parameter that the map depends on; hence the whole notion of map is a functor parametrized by a Fam3.  (Since each shared element is removed from the evaluation dimension on the way to a leaf, the evaluation dimension at a leaf is exactly the result dimension.)
 
    The definition of the map type involves itself recursively inside a Tuple, so we need a recursive module to tie that knot.  Recursive functors are not really implemented (in general they give "unsafe" errors), but there seems to be an exception that allows them as long as the recursive module call is never named or opened, though it can occur inline in a type definition (but not a function definition, since inline functor applications cannot appear in code).  Thus, it works to first define a recursive functor for just the necessary types and modules, and then another (non-recursive) functor that includes it and defines the operations. *)
 
-module rec Internal_Pbijmap : functor (F : Fam2) -> sig
+module rec Internal_Pbijmap : functor (F : Fam3) -> sig
   module Param : sig
     type (_, _) t =
       | Sub :
@@ -327,7 +345,9 @@ module rec Internal_Pbijmap : functor (F : Fam2) -> sig
   module Tup : module type of Tuple.Make (D.G) (Param)
 
   type (_, _, _, _) gt =
-    | Zero : (D.zero, 's, 'r) D.bplus * ('r, 'v) F.t -> ('evaluation, D.zero, 's, 'v) gt
+    | Zero :
+        (D.zero, 's, 'r) D.bplus * ('evaluation, 'r, 'v) F.t
+        -> ('evaluation, D.zero, 's, 'v) gt
     | Suc : {
         g : 'g D.G.t;
         left : ('evaluation, 'intrinsic, ('g, 's) cons, 'v) gt;
@@ -339,7 +359,7 @@ module rec Internal_Pbijmap : functor (F : Fam2) -> sig
     ('evaluation, 'intrinsic, D.fwd_zero, 'v) gt * 'evaluation D.t
 end =
 functor
-  (F : Fam2)
+  (F : Fam3)
   ->
   struct
     (* The tuple of subtrees is parametrized by the generator 'g of the intrinsic dimension being shared, so that (see Tuple) it stores an actual subtree only at those positions whose generator matches, and only an apartness witness elsewhere; the latter keeps the maps marshallable and is handled entirely inside Tuple. *)
@@ -352,10 +372,12 @@ functor
 
     module Tup = Tuple.Make (D.G) (Param)
 
-    (* An element of ('evaluation, 'intrinsic, 'v) t is an intrinsically well-typed map that associates to every partial bijection between 'evaluation and 'intrinsic, with remaining dimension 'r, an element of ('r, 'v) F.t.  As with cubes, we define this in terms of a more general type ('evaluation, 'intrinsic, 's, 'v) gt, where 's is the word of remaining dimensions accumulated so far along the path from the root.  The intrinsic dimensions are processed from the outside in, so a newly remaining generator is added at the *inner* end of 's; since the accumulator is a *forwards* word, this is just a [cons] and the Suc node needs to store no witness for it (contrast the Branches of Cube).  At a leaf, the accumulated forwards word 's is finally reconciled with the actual backwards remaining dimension 'r via a bplus onto the empty word, so that the stored value can live at the genuine dimension 'r. *)
+    (* An element of ('evaluation, 'intrinsic, 'v) t is an intrinsically well-typed map that associates to every partial bijection between 'evaluation and 'intrinsic, with result dimension 's and remaining dimension 'r, an element of ('s, 'r, 'v) F.t.  As with cubes, we define this in terms of a more general type ('evaluation, 'intrinsic, 's, 'v) gt, where 's is the word of remaining dimensions accumulated so far along the path from the root.  The intrinsic dimensions are processed from the outside in, so a newly remaining generator is added at the *inner* end of 's; since the accumulator is a *forwards* word, this is just a [cons] and the Suc node needs to store no witness for it (contrast the Branches of Cube).  At a leaf, the accumulated forwards word 's is finally reconciled with the actual backwards remaining dimension 'r via a bplus onto the empty word, so that the stored value can live at the genuine dimension 'r. *)
     type (_, _, _, _) gt =
       (* The definition is by induction on the intrinsic dimension.  If that's zero, then we are at a leaf and we just store something of the appropriate type, together with the bplus reconciling the accumulated forwards word with the backwards dimension. *)
-      | Zero : (D.zero, 's, 'r) D.bplus * ('r, 'v) F.t -> ('evaluation, D.zero, 's, 'v) gt
+      | Zero :
+          (D.zero, 's, 'r) D.bplus * ('evaluation, 'r, 'v) F.t
+          -> ('evaluation, D.zero, 's, 'v) gt
       (* If it's a successor, then the shuffle acting on that last element either sends it into the remaining dimensions or the shared ones.  Thus, we store one subtree with the newly remaining generator consed onto the accumulator, and a tuple of subtrees with the same accumulator, indexed by where the new shared element ends up in the evaluation dimension (and with the image removed from the evaluation dimension; the intrinsically well-typed map Tuple takes care of that). *)
       | Suc : {
           g : 'g D.G.t;
@@ -368,7 +390,7 @@ functor
       ('evaluation, 'intrinsic, D.fwd_zero, 'v) gt * 'evaluation D.t
   end
 
-module Pbijmap (F : Fam2) = struct
+module Pbijmap (F : Fam3) = struct
   include Internal_Pbijmap (F)
 
   (* The intrinsic dimension is automatically a dimension. *)
@@ -383,11 +405,11 @@ module Pbijmap (F : Fam2) = struct
   type (_, _) wrapped = Wrap : ('evaluation, 'intrinsic, 'v) t -> ('evaluation, 'v) wrapped
 
   (* The carried bplus relation (r2, s, r) records that the key's not-yet-processed remaining dimensions r2 (a backwards word) sit inside the accumulated forwards word s, with total remaining r (backwards): r = r2 ++ s.  At each Left step the newly remaining generator moves from the inner end of r2 to the head of s, which is exactly one application of Append_cons. *)
-  let rec gfind : type evaluation intrinsic s r2 r v.
-      (evaluation, intrinsic, r2) pbij ->
+  let rec gfind : type res evaluation intrinsic s r2 r v.
+      (evaluation, res, intrinsic, r2) pbij ->
       (evaluation, intrinsic, s, v) gt ->
       (r2, s, r) D.bplus ->
-      (r, v) F.t =
+      (res, r, v) F.t =
    fun p m r12 ->
     match (p, m) with
     | Pbij (Zero _, Zero), Zero (bp, v) ->
@@ -398,14 +420,15 @@ module Pbijmap (F : Fam2) = struct
         let (Sub m') = Tup.find i m.right in
         gfind (Pbij (ins, shuf)) m' r12
 
-  let find : type evaluation intrinsic remaining v.
-      (evaluation, intrinsic, remaining) pbij -> (evaluation, intrinsic, v) t -> (remaining, v) F.t
-      =
+  let find : type res evaluation intrinsic remaining v.
+      (evaluation, res, intrinsic, remaining) pbij ->
+      (evaluation, intrinsic, v) t ->
+      (res, remaining, v) F.t =
    fun p (m, _) -> gfind p m Append_nil
 
-  let rec gset : type evaluation intrinsic s r2 r v.
-      (evaluation, intrinsic, r2) pbij ->
-      (r, v) F.t ->
+  let rec gset : type res evaluation intrinsic s r2 r v.
+      (evaluation, res, intrinsic, r2) pbij ->
+      (res, r, v) F.t ->
       (evaluation, intrinsic, s, v) gt ->
       (r2, s, r) D.bplus ->
       (evaluation, intrinsic, s, v) gt =
@@ -421,21 +444,23 @@ module Pbijmap (F : Fam2) = struct
             right = Tup.update i (fun (Sub m') -> Sub (gset (Pbij (ins, shuf)) v m' r12)) m.right;
           }
 
-  let set : type evaluation intrinsic remaining v.
-      (evaluation, intrinsic, remaining) pbij ->
-      (remaining, v) F.t ->
+  let set : type res evaluation intrinsic remaining v.
+      (evaluation, res, intrinsic, remaining) pbij ->
+      (res, remaining, v) F.t ->
       (evaluation, intrinsic, v) t ->
       (evaluation, intrinsic, v) t =
    fun p v (m, e) -> (gset p v m Append_nil, e)
 
   let find_singleton : type evaluation intrinsic v.
-      (evaluation, intrinsic, v) t -> (D.zero, v) F.t option = function
+      (evaluation, intrinsic, v) t -> (evaluation, D.zero, v) F.t option = function
     | Zero (Append_nil, v), _ -> Some v
     | Suc _, _ -> None
 
   type ('evaluation, 'intrinsic, 's, 'v) gbuilder = {
     remaining : 's D.fwd;
-    build : 'r2 'r. ('evaluation, 'intrinsic, 'r2) pbij -> ('r2, 's, 'r) D.bplus -> ('r, 'v) F.t;
+    build :
+      'res 'r2 'r.
+      ('evaluation, 'res, 'intrinsic, 'r2) pbij -> ('r2, 's, 'r) D.bplus -> ('res, 'r, 'v) F.t;
   }
 
   let rec gbuild : type evaluation intrinsic s v.
@@ -478,14 +503,14 @@ module Pbijmap (F : Fam2) = struct
           }
 
   type ('evaluation, 'intrinsic, 'v) builder = {
-    build : 'r. ('evaluation, 'intrinsic, 'r) pbij -> ('r, 'v) F.t;
+    build : 'res 'r. ('evaluation, 'res, 'intrinsic, 'r) pbij -> ('res, 'r, 'v) F.t;
   }
 
-  let gbuilder_of_builder : type evaluation intrinsic v r2 r.
+  let gbuilder_of_builder : type res evaluation intrinsic v r2 r.
       (evaluation, intrinsic, v) builder ->
-      (evaluation, intrinsic, r2) pbij ->
+      (evaluation, res, intrinsic, r2) pbij ->
       (r2, D.fwd_zero, r) D.bplus ->
-      (r, v) F.t =
+      (res, r, v) F.t =
    fun f p r12 ->
     let Append_nil = r12 in
     f.build p
@@ -500,8 +525,8 @@ module Pbijmap (F : Fam2) = struct
         { remaining = D.fwd_zero; build = (fun p r12 -> gbuilder_of_builder f p r12) },
       evaluation )
 
-  let singleton : type evaluation v. evaluation D.t -> (D.zero, v) F.t -> (evaluation, D.zero, v) t
-      =
+  let singleton : type evaluation v.
+      evaluation D.t -> (evaluation, D.zero, v) F.t -> (evaluation, D.zero, v) t =
    fun e v -> (Zero (Append_nil, v), e)
 
   (* Generic traversal *)
@@ -516,15 +541,16 @@ module Pbijmap (F : Fam2) = struct
   module MapTimes = Tlist.Map (Times)
 
   module Heter = struct
-    type (_, _) hft =
-      | [] : ('a, nil) hft
-      | ( :: ) : ('a, 'v) F.t * ('a, 'vs) hft -> ('a, ('v, 'vs) cons) hft
+    type (_, _, _) hft =
+      | [] : ('a, 'b, nil) hft
+      | ( :: ) : ('a, 'b, 'v) F.t * ('a, 'b, 'vs) hft -> ('a, 'b, ('v, 'vs) cons) hft
 
     type (_, _, _, _) hgt =
       | [] : ('e, 'i, 'r, nil) hgt
       | ( :: ) : ('e, 'i, 'r, 'v) gt * ('e, 'i, 'r, 'vs) hgt -> ('e, 'i, 'r, ('v, 'vs) cons) hgt
 
-    let rec zero : type s r e vs. (D.zero, s, r) D.bplus -> (r, vs) hft -> (e, D.zero, s, vs) hgt =
+    let rec zero : type s r e vs. (D.zero, s, r) D.bplus -> (e, r, vs) hft -> (e, D.zero, s, vs) hgt
+        =
      fun bp -> function
       | [] -> []
       | v :: vs -> Zero (bp, v) :: zero bp vs
@@ -540,7 +566,8 @@ module Pbijmap (F : Fam2) = struct
       | [], [], [] -> []
       | left :: ls, Times :: irvs, right :: rs -> Suc { g; left; right } :: suc g ls irvs rs
 
-    let rec zeros : type e s r vs. (D.zero, s, r) D.bplus -> (e, D.zero, s, vs) hgt -> (r, vs) hft =
+    let rec zeros : type e s r vs.
+        (D.zero, s, r) D.bplus -> (e, D.zero, s, vs) hgt -> (e, r, vs) hft =
      fun bp -> function
       | [] -> []
       | Zero (bp', v) :: ms ->
@@ -598,11 +625,11 @@ module Pbijmap (F : Fam2) = struct
   type ('evaluation, 'intrinsic, 's, 'vs, 'ws) gpmapper = {
     remaining : 's D.fwd;
     map :
-      'r2 'r.
-      ('evaluation, 'intrinsic, 'r2) pbij ->
+      'res 'r2 'r.
+      ('evaluation, 'res, 'intrinsic, 'r2) pbij ->
       ('r2, 's, 'r) D.bplus ->
-      ('r, 'vs) Heter.hft ->
-      ('r, 'ws) Heter.hft;
+      ('res, 'r, 'vs) Heter.hft ->
+      ('res, 'r, 'ws) Heter.hft;
   }
 
   let rec gpmap : type evaluation intrinsic remaining v vs ws.
@@ -658,15 +685,19 @@ module Pbijmap (F : Fam2) = struct
     Heter.suc g_outer lefts irws rights
 
   type ('evaluation, 'intrinsic, 'vs, 'ws) pmapper = {
-    map : 'r. ('evaluation, 'intrinsic, 'r) pbij -> ('r, 'vs) Heter.hft -> ('r, 'ws) Heter.hft;
+    map :
+      'res 'r.
+      ('evaluation, 'res, 'intrinsic, 'r) pbij ->
+      ('res, 'r, 'vs) Heter.hft ->
+      ('res, 'r, 'ws) Heter.hft;
   }
 
-  let gpmapper_of_pmapper : type evaluation intrinsic vs ws r2 r.
+  let gpmapper_of_pmapper : type res evaluation intrinsic vs ws r2 r.
       (evaluation, intrinsic, vs, ws) pmapper ->
-      (evaluation, intrinsic, r2) pbij ->
+      (evaluation, res, intrinsic, r2) pbij ->
       (r2, D.fwd_zero, r) D.bplus ->
-      (r, vs) Heter.hft ->
-      (r, ws) Heter.hft =
+      (res, r, vs) Heter.hft ->
+      (res, r, ws) Heter.hft =
    fun f p r12 ->
     let Append_nil = r12 in
     f.map p
@@ -684,7 +715,9 @@ module Pbijmap (F : Fam2) = struct
     Heter.ht_of_hgt res e
 
   type ('evaluation, 'intrinsic, 'vs, 'w) mmapper = {
-    map : 'r. ('evaluation, 'intrinsic, 'r) pbij -> ('r, 'vs) Heter.hft -> ('r, 'w) F.t;
+    map :
+      'res 'r.
+      ('evaluation, 'res, 'intrinsic, 'r) pbij -> ('res, 'r, 'vs) Heter.hft -> ('res, 'r, 'w) F.t;
   }
 
   let mmap f xs =
@@ -700,7 +733,7 @@ module Pbijmap (F : Fam2) = struct
     ys
 
   type ('evaluation, 'intrinsic, 'vs) miterator = {
-    it : 'r. ('evaluation, 'intrinsic, 'r) pbij -> ('r, 'vs) Heter.hft -> unit;
+    it : 'res 'r. ('evaluation, 'res, 'intrinsic, 'r) pbij -> ('res, 'r, 'vs) Heter.hft -> unit;
   }
 
   let miter f xs =
@@ -717,5 +750,5 @@ module Pbijmap (F : Fam2) = struct
 end
 
 module PbijmapOf = Pbijmap (struct
-  type ('a, 'b) t = 'b
+  type ('a, 'b, 'c) t = 'c
 end)

@@ -70,7 +70,7 @@ let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, 
             (match motive with
             | `Explicit motive -> `Explicit (term f motive)
             | (`Implicit | `Nondep) as motive -> motive);
-          branches = Constr.Map.map (branch f) branches;
+          branches = Constr.Map.map (branches_of_constr f) branches;
           display = Option.map (fun (tc, ty) -> (termctx f tc, term f ty)) display;
         }
   | Split s ->
@@ -99,11 +99,28 @@ and split_boundary : type dom window aw a a2.
   | Boundary { name; tms } ->
       Boundary { name; tms = CubeOf.mmap { map = (fun _ [ x ] -> Option.map (term f) x) } [ tms ] }
 
-and branch : type mode a n. (File.t -> File.t) -> (mode, a, n) branch -> (mode, a, n) branch =
- fun f br ->
-  match br with
-  | Branch b -> Branch { b with tm = term f b.tm }
-  | Failed_branch -> Failed_branch
+and branches_of_constr : type mode a n.
+    (File.t -> File.t) -> (mode, a, n) branches -> (mode, a, n) branches =
+ fun f (Branches brs) ->
+  Branches
+    (BranchPbijmap.mmap
+       {
+         map =
+           (fun _ [ br ] ->
+             match br with
+             | Branch b -> Branch { b with tm = term f b.tm }
+             | Failed_branch -> Failed_branch
+             | Unchecked_branch -> Unchecked_branch);
+       }
+       [ brs ])
+
+and dataconstr : type mode a m.
+    (File.t -> File.t) -> (mode, a, m) dataconstr -> (mode, a, m) dataconstr =
+ fun f (Dataconstr tys) ->
+  Dataconstr
+    (ConstrtypePbijmap.mmap
+       { map = (fun _ [ Constrtype (raising, ty) ] -> Constrtype (raising, term f ty)) }
+       [ tys ])
 
 and recursion : (File.t -> File.t) -> Positivity.recursion -> Positivity.recursion =
  fun _ -> function
@@ -122,7 +139,7 @@ and canonical : type mode a. (File.t -> File.t) -> (mode, a) canonical -> (mode,
         {
           indices;
           evaldim;
-          constrs = Abwd.map (term f) constrs;
+          constrs = Abwd.map (dataconstr f) constrs;
           recursive = recursion f recursive;
           hints;
           tyfam = term f tyfam;
