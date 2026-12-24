@@ -3488,7 +3488,9 @@ This error is reported when the output type written for a constructor is not a
 valid instance of the datatype being defined. After the colon, the type of a
 constructor must end in the datatype itself, applied to the same parameters
 and to the right number of indices; the message says which of these conditions
-fails. The type of a higher constructor must instead end in the
+fails. In particular, the type of an ordinary constructor cannot be a
+higher-dimensional version of the datatype, such as an identity type of it.
+The type of a higher constructor must instead end in the
 higher-dimensional version of the datatype indicated by its suffix, applied to
 the higher-dimensional parameters and a full boundary. Only that constructor
 fails, and the other constructors are still checked. See :ref:`Defining
