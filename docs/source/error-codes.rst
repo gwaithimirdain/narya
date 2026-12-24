@@ -3089,6 +3089,56 @@ dimension involves ``e``.
 
 .. raw:: html
 
+   <details class="error-code" id="E1120"><summary><code>E1120</code> Match on a higher datatype outside a case tree</summary>
+
+Despite its ``E`` code, this is a hint and does not stop processing. It is
+displayed in interactive mode, and for files and ``-e`` strings only with the
+``-v`` flag. It says that a ``match`` against a datatype with higher
+constructors is not a variable match, for example because the discriminee is
+not a free variable or because there is an explicit motive. Such a match can't
+be part of the case tree of the definition containing it, and is instead
+wrapped in an auxiliary function that is applied to the discriminee. This
+affects how terms are displayed when the match is stuck. See :ref:`Higher
+inductive types` and :ref:`Variable matches`.
+
+Neighboring codes: ``H0403`` for a match that appears outside a case tree in
+the first place, which is reported instead of this one.  If the match was
+expected to be a variable match, ``E1101`` precedes this hint and gives the
+reason that it isn't.
+
+**Example**
+
+Run this example with the ``-v`` flag.
+
+.. code-block:: none
+
+   option parametric p (rel, Br) ≔ 2
+   def I : Type ≔ data [ zero. | one. | seg.p. : Br I zero. one. ]
+   def f (x : I) : I ≔ x
+   def g (x : I) : I ≔ match f x [ zero. ↦ zero. | one. ↦ one. | seg.p. ↦ seg. ]
+
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+
+   ￫ info[I0000]
+   ￮ constant I defined
+
+   ￫ info[I0000]
+   ￮ constant f defined
+
+   ￫ hint[E1120]
+   4 | def g (x : I) : I ≔ match f x [ zero. ↦ zero. | one. ↦ one. | seg.p. ↦ seg. ]
+     ^ datatype I has higher constructors, so a match against it that isn't a variable match can't be part of a case tree; wrapping it in an auxiliary function
+
+   ￫ info[I0000]
+   ￮ constant g defined
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
    <h2 class="error-group">E14xx: Comatches</h2>
 
 .. raw:: html

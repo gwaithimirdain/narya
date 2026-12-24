@@ -2793,7 +2793,7 @@ and check_nondep_match : type dom window mode a b bm.
     Asai.Range.t option ->
     (mode, b, potential) term =
  fun status ctx tm varty window plus_lock brs i highers motive loc ->
-  match check_lifted_match ctx tm varty window plus_lock brs i highers loc with
+  match check_lifted_match status ctx tm varty window plus_lock brs i highers loc with
   | Some lifted -> realize status (fst (lifted (`Nondep motive)))
   | None ->
       let result, _ =
@@ -2810,6 +2810,7 @@ and check_nondep_match : type dom window mode a b bm.
 
 (* The branches of a match for higher constructors have to agree with the values of the match on their boundaries, and to make sense of this we need to be able to apply the match to those boundaries.  When matching against a variable, we can do this by applying the constant being defined to different arguments, but for any other match we have to define a new function.  Thus, we create a metavariable whose value is an iterated abstraction, over the indices of the datatype, the boundary of an element of it, and that element, of a variable match against the latter; then we apply this metavariable to the actual discriminee along with its indices and boundary.  If the discriminee belongs to a datatype with higher constructors, we return a function that does this given a motive, returning also the type of the match. *)
 and check_lifted_match : type dom window mode a b bm.
+    (mode, b, potential) status ->
     (mode, a, b) Ctx.t ->
     (dom, bm, kinetic) term ->
     (dom, kinetic) value ->
@@ -2823,7 +2824,7 @@ and check_lifted_match : type dom window mode a b bm.
      | `Explicit of a check located * ((mode, kinetic) value -> unit) option ] ->
     (mode, b, kinetic) term * (mode, kinetic) value)
     option =
- fun ctx tm varty window plus_lock brs i highers loc ->
+ fun status ctx tm varty window plus_lock brs i highers loc ->
   match view_type varty "check_lifted_match" with
   | Canonical (name, Data { dim; indices = Filled indices; constrs; tyfam; _ }, _, inst_args)
     when has_higher_constructors constrs -> (
@@ -2838,6 +2839,13 @@ and check_lifted_match : type dom window mode a b bm.
       | Eq ->
           Some
             (fun motive ->
+              (* We inform the user that this match won't be part of the current case tree, unless it is the entire value of a metavariable that was itself created because the match appeared outside a case tree, since in that case they already got a hint about that. *)
+              (match status with
+              | Potential (Meta (meta, _), Emp, _)
+                when match Meta.sort_of meta with
+                     | Some (`Bare _) -> true
+                     | _ -> false -> ()
+              | _ -> emit (Higher_match_outside_case_tree (phead name)));
               let mode = Ctx.mode ctx in
               let tyfam = nf_of_neu (force_eval_term tyfam) "check_lifted_match" in
               (* The type of type families over the datatype and its indices.  The domains of this iterated pi-type are those of the function we want to define, and an explicit motive belongs to it. *)
@@ -2989,8 +2997,8 @@ and synth_nondep_match : type mode a b.
   | Wrap (type dom window) (window : (dom, window, mode) Modality.t) -> (
       let (Locked (plus_lock, lctx)) = Ctx.lock ctx window in
       let (tm, varty), loc = (synth Kinetic lctx tm, tm.loc) in
-      if Option.is_some (check_lifted_match ctx tm varty window plus_lock brs i highers loc) then
-        fatal (Nonsynthesizing "match on a datatype with higher constructors, without a motive");
+      if Option.is_some (check_lifted_match status ctx tm varty window plus_lock brs i highers loc)
+      then fatal (Nonsynthesizing "match on a datatype with higher constructors, without a motive");
       (* Now we define the callback that will try to synthesize a motive from one of the branches. *)
       let get : type m.
           m D.t ->
@@ -3108,7 +3116,7 @@ and synth_dep_match : type mode a b.
   | Wrap window -> (
       let (Locked (plus_lock, lctx)) = Ctx.lock ctx window in
       let (tm, varty), loc = (synth Kinetic lctx tm, tm.loc) in
-      match check_lifted_match ctx tm varty window plus_lock brs None highers loc with
+      match check_lifted_match status ctx tm varty window plus_lock brs None highers loc with
       | Some lifted ->
           let tm, ty = lifted (`Explicit (motive, synthed)) in
           (realize status tm, ty)

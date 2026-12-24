@@ -423,6 +423,148 @@ Errors in matches
   
   [1]
 
+A match that isn't a variable match can't be part of the case tree, which gives a hint, unless it was outside a case tree to begin with
+
+  $ cat >hint.ny <<'EOS'
+  > option parametric p (rel, Br) ≔ 2
+  > 
+  > def I : Type ≔ data [ zero. | one. | seg.p. : Br I zero. one. ]
+  > 
+  > def id (x : I) : I ≔ x
+  > 
+  > def nonvar (x : I) : I ≔ match id x [
+  > | zero. ↦ zero.
+  > | one. ↦ one.
+  > | seg.p. ↦ seg.]
+  > 
+  > def nondep (x : I) : I ≔ match x return _ ↦ _ [
+  > | zero. ↦ zero.
+  > | one. ↦ one.
+  > | seg.p. ↦ seg.]
+  > 
+  > def motive (x : I) : I ≔ match x return _ ↦ I [
+  > | zero. ↦ zero.
+  > | one. ↦ one.
+  > | seg.p. ↦ seg.]
+  > 
+  > def boundary (x : I) (z : Br I x x) : I ≔ match z [
+  > | zero. ⤇ zero.
+  > | one. ⤇ one.
+  > | seg.1. ⤇ one.
+  > | seg.p. ⤇ seg.]
+  > 
+  > def kinetic (x : I) : I
+  >   ≔ id (match id x [ zero. ↦ zero. | one. ↦ one. | seg.p. ↦ seg. ])
+  > 
+  > def letbound (x : I) : I ≔
+  >   let y : I ≔ match id x [ zero. ↦ zero. | one. ↦ one. | seg.p. ↦ seg. ] in
+  >   y
+  > 
+  > def var (x : I) : I ≔ match x [
+  > | zero. ↦ zero.
+  > | one. ↦ one.
+  > | seg.p. ↦ seg.]
+  > 
+  > def Bool : Type ≔ data [ t. | f. ]
+  > 
+  > def idb (b : Bool) : Bool ≔ b
+  > 
+  > def ordinary (b : Bool) : Bool ≔ match idb b [ t. ↦ f. | f. ↦ t. ]
+  > EOS
+  $ narya -v hint.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ trivial
+  
+   ￫ info[I0000]
+   ￮ constant I defined
+  
+   ￫ info[I0000]
+   ￮ constant id defined
+  
+   ￫ hint[E1120]
+   ￭ $TESTCASE_ROOT/hint.ny
+    7 | def nonvar (x : I) : I ≔ match id x [
+    8 | | zero. ↦ zero.
+    9 | | one. ↦ one.
+   10 | | seg.p. ↦ seg.]
+      ^ datatype I has higher constructors, so a match against it that isn't a variable match can't be part of a case tree; wrapping it in an auxiliary function
+  
+   ￫ info[I0000]
+   ￮ constant nonvar defined
+  
+   ￫ hint[E1120]
+   ￭ $TESTCASE_ROOT/hint.ny
+   12 | def nondep (x : I) : I ≔ match x return _ ↦ _ [
+   13 | | zero. ↦ zero.
+   14 | | one. ↦ one.
+   15 | | seg.p. ↦ seg.]
+      ^ datatype I has higher constructors, so a match against it that isn't a variable match can't be part of a case tree; wrapping it in an auxiliary function
+  
+   ￫ info[I0000]
+   ￮ constant nondep defined
+  
+   ￫ hint[E1120]
+   ￭ $TESTCASE_ROOT/hint.ny
+   17 | def motive (x : I) : I ≔ match x return _ ↦ I [
+   18 | | zero. ↦ zero.
+   19 | | one. ↦ one.
+   20 | | seg.p. ↦ seg.]
+      ^ datatype I has higher constructors, so a match against it that isn't a variable match can't be part of a case tree; wrapping it in an auxiliary function
+  
+   ￫ info[I0000]
+   ￮ constant motive defined
+  
+   ￫ hint[E1101]
+   ￭ $TESTCASE_ROOT/hint.ny
+   22 | def boundary (x : I) (z : Br I x x) : I ≔ match z [
+   23 | | zero. ⤇ zero.
+   24 | | one. ⤇ one.
+   25 | | seg.1. ⤇ one.
+   26 | | seg.p. ⤇ seg.]
+      ^ match will not refine the goal or context (duplicate variable in indices):
+          x
+  
+   ￫ hint[E1120]
+   ￭ $TESTCASE_ROOT/hint.ny
+   22 | def boundary (x : I) (z : Br I x x) : I ≔ match z [
+   23 | | zero. ⤇ zero.
+   24 | | one. ⤇ one.
+   25 | | seg.1. ⤇ one.
+   26 | | seg.p. ⤇ seg.]
+      ^ datatype I has higher constructors, so a match against it that isn't a variable match can't be part of a case tree; wrapping it in an auxiliary function
+  
+   ￫ info[I0000]
+   ￮ constant boundary defined
+  
+   ￫ hint[H0403]
+   ￭ $TESTCASE_ROOT/hint.ny
+   29 |   ≔ id (match id x [ zero. ↦ zero. | one. ↦ one. | seg.p. ↦ seg. ])
+      ^ match encountered outside case tree, wrapping in implicit let-binding
+  
+   ￫ info[I0000]
+   ￮ constant kinetic defined
+  
+   ￫ hint[E1120]
+   ￭ $TESTCASE_ROOT/hint.ny
+   32 |   let y : I ≔ match id x [ zero. ↦ zero. | one. ↦ one. | seg.p. ↦ seg. ] in
+      ^ datatype I has higher constructors, so a match against it that isn't a variable match can't be part of a case tree; wrapping it in an auxiliary function
+  
+   ￫ info[I0000]
+   ￮ constant letbound defined
+  
+   ￫ info[I0000]
+   ￮ constant var defined
+  
+   ￫ info[I0000]
+   ￮ constant Bool defined
+  
+   ￫ info[I0000]
+   ￮ constant idb defined
+  
+   ￫ info[I0000]
+   ￮ constant ordinary defined
+  
+
 For now, higher constructors are kept apart from the HOTT direction
 
   $ narya -e 'def S : Type ≔ data [ base. | loop.e. : Id S base. base. ]'

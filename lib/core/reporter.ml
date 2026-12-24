@@ -317,6 +317,7 @@ module Code = struct
     | Higher_field_in_hott_direction : 'i Field.t -> t
     | Higher_constructor_in_hott_direction : Constr.t * 'i D.t -> t
     | Matching_on_higher_datatype_in_hott_direction : printable * 'n D.t -> t
+    | Higher_match_outside_case_tree : printable -> t
     | Missing_constructor_type : Constr.t -> t
     | Missing_higher_constructor_type : Constr.t * 'i D.t -> t
     | Locked_variable : t
@@ -538,6 +539,7 @@ module Code = struct
     | Higher_field_in_hott_direction _ -> Error
     | Higher_constructor_in_hott_direction _ -> Error
     | Matching_on_higher_datatype_in_hott_direction _ -> Error
+    | Higher_match_outside_case_tree _ -> Hint
     | Missing_constructor_type _ -> Error
     | Missing_higher_constructor_type _ -> Error
     | Locked_variable -> Error
@@ -723,6 +725,7 @@ module Code = struct
     | No_remaining_patterns -> "E1116"
     | Invalid_refutation -> "E1117"
     | Matching_on_higher_datatype_in_hott_direction _ -> "E1119"
+    | Higher_match_outside_case_tree _ -> "E1120"
     (* - Match motive *)
     | Wrong_number_of_arguments_to_motive _ -> "E1118"
     (* Comatches *)
@@ -1423,6 +1426,10 @@ module Code = struct
       | Higher_constructor_in_hott_direction (c, i) ->
           textf "higher constructor %s.%s. may not involve the HOTT direction %c"
             (Constr.to_string c) (string_of_dim i) (Dir.letter Dir.hott)
+      | Higher_match_outside_case_tree d ->
+          textf
+            "datatype %a has higher constructors, so a match against it that isn't a variable match can't be part of a case tree; wrapping it in an auxiliary function"
+            pp_printed (print d)
       | Matching_on_higher_datatype_in_hott_direction (d, n) ->
           textf
             "datatype %a has higher constructors, so its %s-dimensional version can't be matched against, since that involves the HOTT direction %c"

@@ -125,7 +125,7 @@ When matching against an element of a higher-dimensional version of a higher dat
 
 In the branch ``seg.1.``, the variable ``x2`` is itself the constructor ``seg.1.`` and the context is unchanged.  In the branch ``seg.p.``, ``x2`` has become a cube of variables, of which ``x2.2`` is the constructor ``seg.2.`` of the 2-dimensional type ``I⁽ᵖᵖ⁾``.
 
-The boundaries of these branches make sense because a match against a variable can be applied to other values of that variable.  If the discriminee is not a free variable, Narya instead defines an auxiliary function by matching against a variable, and applies it to the discriminee.  In this case the match must either be checked against a known type or be given an explicit motive (see :ref:`Explicitly dependent matches`).
+The boundaries of these branches make sense because a match against a variable can be applied to other values of that variable.  Any other match against a higher datatype, such as when the discriminee is not a free variable or there is an explicit motive, is instead wrapped in an auxiliary function that matches against a variable, which is then applied to the discriminee.  Thus, unlike for ordinary datatypes, such a match is not part of the case tree of the function being defined, and Narya emits a hint to this effect.  In addition, such a match must either be checked against a known type or be given an explicit motive (see :ref:`Explicitly dependent matches`).
 
 Finally, although a higher datatype has versions in the direction ``e`` like any other type, currently its elements in dimensions involving ``e`` cannot be matched against.
 
