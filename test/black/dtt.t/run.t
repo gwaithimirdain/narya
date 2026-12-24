@@ -296,3 +296,65 @@ General displayed coinductives
    ￫ info[I0000]
    ￮ constant d3 defined
   
+
+  $ narya -v category.ny
+   ￫ info[I0100]
+   ￮ options set: parametric d ≔ 1 (external), modal ≔ tconn (discrete ≔ d)
+  
+   ￫ info[I0000]
+   ￮ constant concat defined
+  
+   ￫ info[I0000]
+   ￮ constant inverse defined
+  
+   ￫ info[I0000]
+   ￮ constant concat_p1 defined
+  
+   ￫ info[I0000]
+   ￮ constant J defined
+  
+   ￫ info[I0000]
+   ￮ constant isEquiv defined
+  
+   ￫ info[I0000]
+   ￮ constant isContr defined
+  
+   ￫ info[I0000]
+   ￮ constant Gel defined
+  
+   ￫ info[I0000]
+   ￮ constant Semicat defined
+  
+   ￫ info[I0000]
+   ￮ constant gassoc defined
+  
+   ￫ info[I0000]
+   ￮ constant assoc defined
+  
+   ￫ info[I0000]
+   ￮ constant gassoc_1p_is_concat defined
+  
+   ￫ info[I0000]
+   ￮ constant gassoc_p1_is_concat defined
+  
+   ￫ info[I0000]
+   ￮ constant gpentagon defined
+  
+   ￫ info[I0000]
+   ￮ constant pre_pentagon defined
+  
+   ￫ info[I0000]
+   ￮ constant pentagon defined
+  
+   ￫ info[I0000]
+   ￮ constant isIso defined
+  
+   ￫ info[I0000]
+   ￮ constant isoFrom defined
+  
+   ￫ info[I0000]
+   ￮ constant Cat defined
+  
+   ￫ info[I0000]
+   ￮ constant id defined
+  
