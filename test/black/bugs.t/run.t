@@ -838,3 +838,27 @@ on a field variable is displayed on the projection.
           {Id X} {Id X} X⁽ᵉᵉ⁾ X⁽ᵉᵉ⁾ X⁽ᵉᵉ⁾ )
     : Type
   
+
+The output type of a constructor can't be a higher-dimensional version of the
+datatype; this used to produce an anomaly.
+
+  $ narya higher_constr_output.ny
+   ￫ error[E1505]
+   ￭ $TESTCASE_ROOT/higher_constr_output.ny
+   1 | def seg : Type ≔ data [ zero. | one. | seg. : Id seg zero. one. ]
+     ^ invalid output type for constructor seg:
+       datatype must be zero-dimensional
+  
+   ￫ error[E1505]
+   ￭ $TESTCASE_ROOT/higher_constr_output.ny
+   5 | | eq. (x y : trunc A) : Id (trunc A) x y ]
+     ^ invalid output type for constructor eq:
+       datatype must be zero-dimensional
+  
+   ￫ error[E1505]
+   ￭ $TESTCASE_ROOT/higher_constr_output.ny
+   11 | | eq. (a : A) (x y : fam a) : Id (fam a) x y ]
+      ^ invalid output type for constructor eq:
+        datatype must be zero-dimensional
+  
+  [1]
