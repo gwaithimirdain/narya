@@ -3889,6 +3889,11 @@ and get_indices : type mode hmode1 hmode2 a b any1 any2.
     (mode, b, kinetic) term Vec.wrapped =
  fun ctx c current output loc ->
   with_loc loc @@ fun () ->
+  (* A higher-dimensional version of the datatype, such as an identity type of it, has the correct head but is instantiated.  We have to exclude this first, since an instantiation can't be part of the parameters or indices. *)
+  (match output with
+  | Snoc (_, Inst _) ->
+      fatal (Invalid_constructor_type (c, Left "datatype must be zero-dimensional"))
+  | _ -> ());
   let (Split_apps (output_params, output_indices)) =
     split_apps_at_length current output
     <|> Invalid_constructor_type (c, Left "wrong number of index arguments") in
