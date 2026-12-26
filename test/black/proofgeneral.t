@@ -459,3 +459,40 @@ a command is a parse error, and does not disturb the type theory either.
   0
   ^L[reformat]^L
   echo Type^L[narya]^L
+
+The same holds after commands that end without having to look at the next token,
+and before commands consisting of only one token.
+
+  $ pg 'axiom A : Type' 'undo 1 )' 'undo 1
+  > quit' 'undo 1
+  > A' 'echo A
+  > quit' 'undo 1' | grep -A3 'E[0-9]\|I[0-9]'
+   ￫ ^[[32minfo[I0001]^[[m
+   ￮ ^[[32maxiom A assumed^[[m
+  
+  ^L[goals]^L
+  --
+   ￫ ^[[31merror[E0200]^[[m
+   ^[[2m1 |^[[m undo 1 ^[[4;31m)^[[m
+     ^[[2m^^[[m ^[[31mparse error: invalid syntax^[[m
+  
+  --
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  --
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  --
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  --
+   ￫ ^[[32minfo[I0006]^[[m
+   ￮ ^[[32m1 command undone^[[m
+  
+  ^L[goals]^L
