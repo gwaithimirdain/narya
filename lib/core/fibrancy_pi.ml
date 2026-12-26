@@ -189,7 +189,7 @@ let transport : type dom modality mode.
     (dom, modality, mode) Modality.t ->
     [ `Right | `Left ] ->
     [ `Tr | `Lift ] ->
-    (Hott.dim, mode * (modality, mode) params) PlusFam.t =
+    (D.zero, Hott.dim, mode * (modality, mode) params) PlusFam.t =
  fun modality dir which ->
   let e = Hott.dim in
   let dom, mode = (Modality.src modality, Modality.tgt modality) in
@@ -424,7 +424,7 @@ let instantiate : type dom modality mode k n.
     k D.t ->
     (k, n) singleton_len ->
     Constant.t ->
-    (k, mode * (modality, mode) params) PlusFam.t =
+    (D.zero, k, mode * (modality, mode) params) PlusFam.t =
  fun modality k len fib_rtr ->
   let mode = Modality.tgt modality in
   let idm = Modality.id mode in
@@ -441,7 +441,7 @@ let instantiate : type dom modality mode k n.
         ((e, (modality, l) dim_entry) snoc, (mode id, k) dim_entry) snoc,
         mode )
       plusmap ->
-      (k, mode * (modality, mode) params) PlusFam.t =
+      (D.zero, k, mode * (modality, mode) params) PlusFam.t =
    fun filter domain m plusmap ->
     let l = Modality.filtered k filter in
     (* The context is first extended by the boundary functions. *)
@@ -555,7 +555,7 @@ let instantiate : type dom modality mode k n.
             Emp
             <: field rtr_to rtr_to_tm
             <: field rtr_fro rtr_fro_tm
-            <: field rtr_to_fro (lam_id "_" (Constr (rfl, D.zero, [])));
+            <: field rtr_to_fro (lam_id "_" (Constr (rfl, ins_zero D.zero, [])));
         } in
     Some
       (PlusFam
@@ -580,10 +580,11 @@ let compute : type dom modality mode.
   let entry : type k.
       k is_singleton ->
       k Field.t ->
-      (k, mode * (modality, mode) params) PlusFam.t ->
+      (D.zero, k, mode * (modality, mode) params) PlusFam.t ->
       (mode * (D.zero * (modality, mode) params * potential * no_eta)) StructfieldAbwd.entry =
    fun one fld tm ->
-    let build : type r. (D.zero, k, r) pbij -> (r, mode * (modality, mode) params) PlusFam.t =
+    let build : type s r. (D.zero, s, k, r) pbij -> (s, r, mode * (modality, mode) params) PlusFam.t
+        =
      fun p ->
       match singleton_pbij p one with
       | Left -> tm
