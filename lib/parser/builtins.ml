@@ -2176,6 +2176,19 @@ let rec flatten_args : type a m am k.
       let (Flat (ab, rest)) = flatten_args xs tails in
       flatten_boundary ns heads ab rest
 
+(* The names of the variables in scope in a branch, including those that will be given to variables already in scope when we process the remaining patterns. *)
+let rec eventual_names : type a n.
+    a Matchscope.t ->
+    ((discriminee located, disc_var) Either.t, n) Vec.t ->
+    (pattern, n) Vec.t ->
+    (string option, a) Bwv.t =
+ fun ctx xs pats ->
+  match (xs, pats) with
+  | [], [] -> Matchscope.names ctx
+  | Right { num; face = None; _ } :: xs, Var y :: pats when Matchscope.renameable num ctx ->
+      eventual_names (Matchscope.give_name num y.value ctx) xs pats
+  | _ :: xs, _ :: pats -> eventual_names ctx xs pats
+
 (* Given a scope of 'a variables, a vector of 'n not-yet-processed discriminees or previous match variables, and a list of branches with 'n patterns each, compile them into a nested match.  The scope given as an argument to this function is used only for the discriminees; it is the original scope extended by unnamed variables (since the discriminees can't actually depend on the pattern variables).  The scopes used for the branches, which also include pattern variables, are stored in the branch data structures. *)
 let rec process_branches : type a n.
     a Matchscope.t ->
@@ -2384,7 +2397,13 @@ let rec process_branches : type a n.
                 (* Now we recurse, looking for the next pattern.  After the first outer match, we always switch to implicit matches. *)
                 let rest, bs = process_branches newxctx newxs seen newbrs loc `Implicit in
                 (* Errors about the constructor of these branches as a whole, such as having the wrong number of arguments, are located at its first occurrence. *)
-                Hlist.Hlist.cons (x, Raw.Branch (locate names c.loc, cube, rest)) [ bs ])
+                (* If this is the only branch for this constructor, but there are others for other constructors, then the variables bound earlier might have been named by one of those, so we record the names given by this one.  If there are several branches for this constructor, they will be separated by some later match. *)
+                let scope =
+                  match (newbrs, branches) with
+                  | [ (bodyctx, pats, _, _) ], _ :: _ :: _ ->
+                      Some (eventual_names bodyctx newxs pats)
+                  | _ -> None in
+                Hlist.Hlist.cons (x, Raw.Branch (locate names c.loc, cube, scope, rest)) [ bs ])
           [ cbranches ] (Cons (Cons Nil)) in
       let tm, window = process_obs_or_ix xctx x in
       let refutables =

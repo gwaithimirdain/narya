@@ -1175,6 +1175,27 @@ module Termctx = struct
     Remove_locks (Permute (p, ctx), plus)
 end
 
+(* Replace the names in a cube of binder names by raw variable names.  Raw names that are present take precedence; absent ones keep the hints (if any) of an anonymous binder.  We consume the Bwv from the right so that its indices match the cube's. *)
+let merge_names : type n f.
+    (N.zero, n, binder_name, f) NICubeOf.t ->
+    (string option, f) Bwv.t ->
+    (N.zero, n, binder_name, f) NICubeOf.t =
+ fun cube xs ->
+  let module T = NICubeOf.Traverse (struct
+    type 'a t = (string option, 'a) Bwv.t
+  end) in
+  let merge : type left m n.
+      (m, n) sface ->
+      (left, m, binder_name) NFamOf.t ->
+      (string option, left N.suc) Bwv.t ->
+      (string option, left) Bwv.t * (left, m, binder_name) NFamOf.t =
+   fun _ (NFamOf y) (Snoc (xs, x)) ->
+    match (x, y) with
+    | Some x, _ -> (xs, NFamOf (`Named x))
+    | None, `Anon _ -> (xs, NFamOf y)
+    | None, `Named _ -> (xs, NFamOf (`Anon no_hints)) in
+  snd (T.fold_map_right { foldmap = (fun fb y xs -> merge fb y xs) } cube xs)
+
 (* Merge the binder names stored in a termctx, which carry display hints for anonymous variables, into a flat scope of raw variable names such as is stored for a hole.  Raw names that are present take precedence; absent ones pick up the hints (if any) from the corresponding termctx binder.  This is used when generating display names for the context of a hole. *)
 let rec ordered_hole_vars : type mode a b.
     (mode, a, b) ordered_termctx -> (string option, a) Bwv.t -> (binder_name, a) Bwv.t =
@@ -1197,23 +1218,8 @@ let rec ordered_hole_vars : type mode a b.
           rest
       | Vis { names = cube; fplus; _ } ->
           let xs, fs = Bwv.unappend fplus xs in
-          (* First merge the raw names into the cube of binder names, consuming the Bwv from the right so that its indices match the cube's. *)
-          let module TR = NICubeOf.Traverse (struct
-            type 'a t = (string option, 'a) Bwv.t
-          end) in
-          let merge : type left m n.
-              (m, n) sface ->
-              (left, m, binder_name) NFamOf.t ->
-              (string option, left N.suc) Bwv.t ->
-              (string option, left) Bwv.t * (left, m, binder_name) NFamOf.t =
-           fun _ (NFamOf y) (Snoc (xs, x)) ->
-            match x with
-            | Some x -> (xs, NFamOf (`Named x))
-            | None -> (
-                match y with
-                | `Anon _ -> (xs, NFamOf y)
-                | `Named _ -> (xs, NFamOf (`Anon no_hints))) in
-          let _, merged = TR.fold_map_right { foldmap = (fun fb y xs -> merge fb y xs) } cube xs in
+          (* First merge the raw names into the cube of binder names. *)
+          let merged = merge_names cube xs in
           (* Then convert the merged cube of binder names back into a Bwv. *)
           let module TL = NICubeOf.Traverse (struct
             type 'a t = (binder_name, 'a) Bwv.t

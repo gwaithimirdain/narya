@@ -17,7 +17,7 @@ module type Indices = sig
   (* An 'index' is what labels a variable at the point of *use*. *)
   type 'a index
 
-  (* A 'scope' represents the local variables available, usually as a list or vector of names.  This is only used as something to store with a Hole. *)
+  (* A 'scope' represents the local variables available, usually as a list or vector of names.  This is only used as something to store with a Hole or a match branch. *)
   type 'a scope
 
   (* We also allow embedding an arbitrary object. *)
