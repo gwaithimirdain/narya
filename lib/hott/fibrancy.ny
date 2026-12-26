@@ -64,44 +64,6 @@ def fib_rtr : (A B : Type) (e : rtr A B) → isFibrant B ≔ A B e ↦ [
       (Id_rtr A.0 A.1 A.2 B.0 B.1 B.2 e.0 e.1 e.2 b0 b1)
 {` direction fib_rtr `}]
 
-def id_pi_rtr
-  : (A0 : Type) (A1 : Type) (A2 : Id Type A0 A1) (B0 : A0 → Type)
-    (B1 : A1 → Type)
-    (B2
-    : Id ((X Y ↦ (x : X) → Y x) : (X : Type) → (X → Type) → Type) A2
-        {_ ↦ Type} {_ ↦ Type} (_ ⤇ refl Type) B0 B1)
-    (f0 : (a0 : A0) → B0 a0) (f1 : (a1 : A1) → B1 a1)
-    → rtr ((a0 : A0) (a1 : A1) (a2 : A2 a0 a1) → B2 a2 (f0 a0) (f1 a1))
-        (Id ((X Y ↦ (x : X) → Y x) : (X : Type) → (X → Type) → Type) A2 B2
-           f0 f1)
-  ≔ A0 A1 A2 B0 B1 B2 f0 f1 ↦ (
-  to ≔ f ↦ a ⤇ f a.0 a.1 a.2,
-  fro ≔ g ↦ a0 a1 a2 ↦ g a2,
-  to_fro ≔ _ ↦ rfl.)
-
-{` direction pi_rtr `}
-
-def fib_pi : (A : Type) (B : A → Type) → isFibrant ((x : A) → B x)
-  ≔ A B ↦ [
-| .trr.e ↦ f0 ↦ a1 ↦ B.2 (A.2 .liftl a1) .trr (f0 (A.2 .trl a1))
-| .trl.e ↦ f1 ↦ a0 ↦ B.2 (A.2 .liftr a0) .trl (f1 (A.2 .trr a0))
-| .liftr.e ↦ f0 ↦ a ⤇
-    refl B.2 (sym (sym (refl A.2) a.2 (A.2 .liftl a.1) .liftl (refl a.1)))
-        (refl f0 (A.2⁽ᵉ¹⁾ a.2 (A.2 .liftl a.1) .trl (refl a.1)))
-        (refl (B.2 (A.2 .liftl a.1) .trr (f0 (A.2 .trl a.1))))
-      .trl (B.2 (A.2 .liftl a.1) .liftr (f0 (A.2 .trl a.1)))
-| .liftl.e ↦ f1 ↦ a ⤇
-    refl B.2 (sym (sym (refl A.2) a.2 (A.2 .liftr a.0) .liftr (refl a.0)))
-        (refl (B.2 (A.2 .liftr a.0) .trl (f1 (A.2 .trr a.0))))
-        (refl f1 (A.2⁽ᵉ¹⁾ a.2 (A.2 .liftr a.0) .trr (refl a.0)))
-      .trl (B.2 (A.2 .liftr a.0) .liftl (f1 (A.2 .trr a.0)))
-| .ide.e ↦ f0 f1 ↦
-    fib_rtr
-      ((a0 : A.0) (a1 : A.1) (a2 : A.2 a0 a1) → B.2 a2 (f0 a0) (f1 a1))
-      (Id ((X Y ↦ (x : X) → Y x) : (X : Type) → (X → Type) → Type) A.2 B.2
-         f0 f1) (id_pi_rtr A.0 A.1 A.2 B.0 B.1 B.2 f0 f1)
-{` direction fib_pi `}]
-
 def Σ (A : Type) (B : A → Type) : Type ≔ sig ( fst : A, snd : B fst )
 
 def isContr (A : Type) : Type ≔ sig (

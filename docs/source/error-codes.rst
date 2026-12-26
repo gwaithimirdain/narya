@@ -3372,8 +3372,9 @@ This error is reported when the output type written for a constructor is not a
 valid instance of the datatype being defined. After the colon, the type of a
 constructor must end in the datatype itself, applied to the same parameters
 and to the right number of indices; the message says which of these conditions
-fails. Only that constructor fails, and the other constructors are still
-checked. See :ref:`Defining datatypes`.
+fails. In particular, it cannot be a higher-dimensional version of the
+datatype, such as an identity type of it. Only that constructor fails, and the
+other constructors are still checked. See :ref:`Defining datatypes`.
 
 Neighboring codes: ``E1506`` if a constructor of an indexed datatype has no
 output type at all. Simple mistakes in the number of indices are usually
