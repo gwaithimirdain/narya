@@ -506,6 +506,12 @@ module Parse = struct
     | Instant now when Instant.(past <= now) -> set (Instant past)
     | _ -> fatal ?severity (Invalid_instant (Origin.to_string (Instant past)))
 
+  (* Look up a hole while parsing a command that refers to it.  Such commands are only allowed in interactive mode, and we have to check that here, since this happens before the check in "execute": outside interactive mode a hole may exist, but it has no instant to go back to. *)
+  let find_hole (cmd : string) (number : int) : Global.find_hole =
+    match Origin.current () with
+    | Instant _ -> Global.find_hole number
+    | Top | File _ -> fatal (Forbidden_interactive_command cmd)
+
   let echo =
     let* wsecho, mode =
       (let* wsecho = token Echo in
@@ -517,7 +523,12 @@ module Parse = struct
     let* number, wsin, wsnumber, tm =
       (let* wsin = token In in
        let* number, wsnumber = integer in
-       let (Found_hole { instant; _ }) = Global.find_hole number in
+       let cmd =
+         match mode with
+         | `Echo -> "echo in"
+         | `Synth -> "synth in"
+         | `About -> "about in" in
+       let (Found_hole { instant; _ }) = find_hole cmd number in
        let* () = set_instant instant in
        let* tm = C.term [] in
        return (Some number, wsin, wsnumber, tm))
@@ -849,7 +860,7 @@ module Parse = struct
     let* column, wscolumn = integer </> return (0, []) in
     let* coloneqloc, wscoloneq = located (token Coloneq) in
     let coloneqloc = Range.convert coloneqloc in
-    let (Found_hole { instant; li; ri; stops; _ }) = Global.find_hole number in
+    let (Found_hole { instant; li; ri; stops; _ }) = find_hole "solve" number in
     let stops =
       match stops with
       | Token.Stops stops -> stops
@@ -877,7 +888,7 @@ module Parse = struct
     let* wssplit = token Split in
     let* number, wsnumber = integer in
     let* wscoloneq = token Coloneq in
-    let (Found_hole { instant; _ }) = Global.find_hole number in
+    let (Found_hole { instant; _ }) = find_hole "split" number in
     let* () = set_instant instant in
     let* tm = C.term [] in
     let* tms =
