@@ -5245,6 +5245,8 @@ elsewhere they give ``E2001``, whether or not the hole exists.
 
 **Example**
 
+In interactive mode, when there is no open hole numbered 0:
+
 .. code-block:: none
 
    solve 0 ≔ Type
