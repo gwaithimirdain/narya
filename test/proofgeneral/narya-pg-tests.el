@@ -851,6 +851,20 @@ whitespace before it, and in parentheses if necessary."
     (should (equal (narya-parenthesize-term "f a {` c ` d `}") "(f a {` c ` d `})"))
     (should (equal (narya-parenthesize-term "f ` c\na") "(f ` c\na)"))))
 
+(ert-deftest narya-pg-syntax-propertize-hole-past-end ()
+  "A hole can extend past the end of the region being propertized.
+This used to signal \"Invalid search bound (wrong side of point)\"."
+  (narya-pg-test-with-buffer "def f : A ≔ ¿\n\"ʔ\n\ndef g : A ≔ ¿ʔ\n"
+    (goto-char (point-min))
+    (search-forward "¿")
+    (narya-syntax-propertize (point-min) (point))
+    ;; The whole of the first hole is still parsed correctly.
+    (syntax-ppss-flush-cache (point-min))
+    (goto-char (point-min))
+    (search-forward "def g")
+    (should-not (nth 3 (syntax-ppss)))
+    (should-not (narya-in-hole-p))))
+
 ;;; narya-pg-tests.el ends here
 
 ;;; Highlighting errors

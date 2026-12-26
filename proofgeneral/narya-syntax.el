@@ -109,7 +109,9 @@ based on it, doesn't mistake the contents of a hole for comments or
 strings.  An unclosed hole is ignored, so that it doesn't affect the
 rest of the buffer."
   (goto-char start)
-  (while (re-search-forward "¿" end t)
+  ;; A hole can extend past END, in which case we have gone there too, and
+  ;; `re-search-forward' would signal an error.
+  (while (and (< (point) end) (re-search-forward "¿" end t))
     (let ((hole-start (1- (point))))
       (unless (nth 8 (save-excursion (syntax-ppss hole-start)))
         (let ((hole-end (narya-propertize-hole (point))))
