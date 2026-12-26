@@ -30,10 +30,29 @@
           ocaml-system = "*";
         };
         optional = nixpkgs.lib.optional;
+        # When gitlab.inria.fr (which hosts fix and menhir) is overloaded, it
+        # serves an HTML "busy" page with a success status, which Nix reports as
+        # a hash mismatch.  So we first try the opam cache, which is indexed by
+        # checksum.  This doesn't change the hash, hence not the store path.
+        opamCacheFirst = src:
+          let
+            algo = builtins.head (nixpkgs.lib.splitString "-" src.outputHash);
+            hex = builtins.convertHash {
+              hash = src.outputHash;
+              toHashFormat = "base16";
+            };
+            url = "https://opam.ocaml.org/cache/${algo}/${builtins.substring 0 2 hex}/${hex}";
+          in src.overrideAttrs (prev: { urls = [ url ] ++ prev.urls; });
+        fromInria = pkg:
+          nixpkgs.lib.isDerivation pkg &&
+          builtins.any (nixpkgs.lib.hasPrefix "https://gitlab.inria.fr/") (pkg.src.urls or [ ]);
         mkScopes = pkgs: rec {
           isStatic = pkgs.stdenv.hostPlatform.isStatic;
           scope = on.buildDuneProject { inherit pkgs; } package ./. query;
-          overlay = final: prev: {
+          overlay = final: prev: builtins.mapAttrs (_: pkg:
+            if fromInria pkg then
+              pkg.overrideAttrs (prevAttrs: { src = opamCacheFirst prevAttrs.src; })
+            else pkg) prev // {
             # You can add overrides here
             ${package} = prev.${package}.overrideAttrs (prevAttrs: {
               doNixSupport = false;
