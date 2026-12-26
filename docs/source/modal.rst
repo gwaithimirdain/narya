@@ -487,7 +487,9 @@ This notation can be used with any modality, at any mode.  The modality must sti
 Modal HOTT
 ----------
 
-The interaction of modal features with :ref:`Higher Observational Type Theory` is not yet fully implemented.  About all that can be relied on is that the HOTT primitives should work for *types not involving modal features*.
+The interaction of modal features with :ref:`Higher Observational Type Theory` is not yet fully implemented.  The HOTT primitives work for types not involving modal features, and for function types with a modal domain, such as ``(x :□| A) → B x``.
+
+Transport and lifting in a modal function type are computed as for an ordinary one: to transport a function forwards, we transport its argument backwards in the domain, at the mode where that lives, and then its value forwards in the codomain.  For instance, if ``A₂ : Id Type A₀ A₁`` and ``f : (x :□| A₀) → B``, then ``refl ((X ↦ (x :□| X) → B) : (X :□| Type) → Disc) A₂ .trr f`` is equal to ``a₁ ↦ refl B .trr (f (A₂ .trl a₁))``.
 
 In a mode theory with several modes, the HOTT primitives work at each of them.  Types at every mode have transport and lifting, and each mode has its own ``glue``, for its own universe.  These are prefixed by the mode's name, as in ``Type.glue`` and ``Disc.glue : (A B : Disc) (R : A → B → Disc) ⋯ → Id Disc A B``, and if the mode is renamed with a ``modes`` clause, the prefix follows the renaming.  (In a mode theory with only one mode, it is just ``glue``.)
 

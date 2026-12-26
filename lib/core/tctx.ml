@@ -368,6 +368,18 @@ let plus_with_locks_concat : type an exc exl cod b nu dom bn.
   let (Comp (l3, _)) = Locks.comp l2 l1 c2_c1 in
   Wrap_plus_with_locks (Plus_with_locks (Tctx.comp_assocr e1 c2_c1 e2, l3))
 
+(* The same, when we already know a composite of the two modalities. *)
+let plus_with_locks_comp : type an exc exl cod b nu dom bn mu.
+    (an, exc, exl, cod, b) plus_with_locks ->
+    (b, cod, nu, dom, bn) plus_with_locks ->
+    (dom, nu, cod, exl, exc, mu) Modality.comp ->
+    (an, exc, mu, dom, bn) plus_with_locks =
+ fun (Plus_with_locks (e1, l1)) (Plus_with_locks (e2, l2)) mu ->
+  let (Comp c2_c1) = Tctx.comp (Locks.dom l2) in
+  let (Comp (l3, mu')) = Locks.comp l2 l1 c2_c1 in
+  let Eq = Modality.comp_uniq mu mu' in
+  Plus_with_locks (Tctx.comp_assocr e1 c2_c1 e2, l3)
+
 (* Split off the outermost lock of a context extension whose composite modality ends with a generator g: the extension consists of one for the rest of the modality, followed by one containing just that lock and the dimension entries after it.  We also return the generator itself. *)
 type (_, _, _, _, _, _) split_lock =
   | Split_lock :
