@@ -4191,24 +4191,16 @@ only allowed interactively appearing in a file or an ``-e`` string.
 
    <details class="error-code" id="E2001"><summary><code>E2001</code> Forbidden interactive command</summary>
 
-The commands ``solve``, ``split``, ``show`` and ``undo`` are only allowed in
-interactive mode, including ProofGeneral mode. This error is reported when one
-of them appears in a file or in an ``-e`` string; the message names the
-command. See :ref:`Interactive commands`.
+The commands ``solve``, ``split``, ``show`` and ``undo``, and the forms
+``echo in``, ``synth in`` and ``about in`` that refer to a hole, are only
+allowed in interactive mode, including ProofGeneral mode. This error is
+reported when one of them appears in a file or in an ``-e`` string, whether or
+not the hole it refers to exists; the message names the command. See
+:ref:`Interactive commands`.
 
 Neighboring codes: in interactive mode, an ``undo`` of more commands than can
-be undone is ``E2500``. The commands ``solve`` and ``split`` look up their
-hole while they are parsed, before this restriction is checked, so in a file
-or an ``-e`` string they do not reach this error: if there is no open hole
-with that number they report ``E3001``.
-
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, if there is an open hole with that number,
-   ``solve`` and ``split`` in a file or an ``-e`` string fail with the
-   ``E0000`` anomaly ``timeless hole`` instead of reaching this error. This is
-   expected to be fixed in a future version.
+be undone is ``E2500``, and a reference to a hole that does not exist is
+``E3001``.
 
 **Example**
 
@@ -5248,17 +5240,8 @@ or the command that created it has been undone. Hole numbers are not reused.
 The commands concerned are ``solve``, ``split``, ``show hole``, ``echo in``,
 ``synth in`` and ``about in``. See :ref:`Solving holes`.
 
-Neighboring codes: these commands are only meaningful interactively, and
-elsewhere ``show hole`` gives ``E2001``. The others look up the hole while
-they are parsed, so in a file or an ``-e`` string they report this error when
-the hole does not exist, as in the example below.
-
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, when the hole does exist, these commands
-   fail in a file or an ``-e`` string with the ``E0000`` anomaly ``timeless
-   hole``. This is expected to be fixed in a future version.
+Neighboring codes: these commands are only allowed in interactive mode;
+elsewhere they give ``E2001``, whether or not the hole exists.
 
 **Example**
 
