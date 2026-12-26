@@ -262,6 +262,8 @@ type (_, _, _) checkable_branch =
       xs : ('a, 'c, 'ac) Patternvars.t;
       (* If the body is None, that means the user omitted this branch.  (That might be ok, if it can be refuted by a pattern variable belonging to an empty type.) *)
       body : 'ac check located option;
+      (* The names of all the variables in scope in this branch, if they might differ from those in xs and the context (see Raw.Branch). *)
+      names : (string option, 'ac) Bwv.t option;
       env : ('mode, 'm, 'b) env;
       ty : ('mode, 'b, kinetic) term;
     }
@@ -272,6 +274,7 @@ type (_, _, _) synthable_branch =
   | Synthable_branch : {
       xs : ('a, 'c, 'ac) Patternvars.t;
       body : 'ac synth located;
+      names : (string option, 'ac) Bwv.t option;
       env : ('mode, 'm, 'b) env;
       ty : ('mode, 'b, kinetic) term;
     }
@@ -316,7 +319,7 @@ let merge_branches : type hmode dom a m.
       (fun ((userbrs, databrs) :
              (Constr.t, (dom, a, m) checkable_branch) Abwd.t
              * (Constr.t, (dom, m) Value.dataconstr) Abwd.t)
-           (constr, Branch ({ value = xs; loc }, cube, body)) ->
+           (constr, Branch ({ value = xs; loc }, cube, names, body)) ->
         (* We check at the preprocessing stage that there are no duplicate constructors in the match.  A duplicate branch, or one for a constructor that the datatype doesn't have, is reported and ignored, so that the other branches can still be checked. *)
         if Abwd.mem constr userbrs then (
           mortal ?loc (Duplicate_constructor_in_match constr);
@@ -351,10 +354,11 @@ let merge_branches : type hmode dom a m.
                     (Wrong_number_of_arguments_to_pattern
                        (constr, Fwn.to_int (Patternvars.length xs) - Fwn.to_int arity));
                   let br =
-                    Checkable_branch { xs; body = Some body; env; ty = Term.Failed Kinetic } in
+                    Checkable_branch { xs; body = Some body; names; env; ty = Term.Failed Kinetic }
+                  in
                   (Snoc (userbrs, (constr, br)), databrs)
               | Eq ->
-                  let br = Checkable_branch { xs; body = Some body; env; ty } in
+                  let br = Checkable_branch { xs; body = Some body; names; env; ty } in
                   (Snoc (userbrs, (constr, br)), databrs)))
       (Bwd.Emp, data_constrs) user_branches in
   (* If there are any constructors in the datatype left over that the user didn't supply branches for, we add them to the list at the end.  They will be tested for refutability. *)
@@ -364,7 +368,7 @@ let merge_branches : type hmode dom a m.
          let (Wrap arity) = if is_failed ty then Fwn.Wrap Zero else pi_arity ty in
          let (Bplus plus_args) = Raw.Indexed.bplus arity in
          let xs = Patternvars.none plus_args in
-         (c, Checkable_branch { xs; body = None; env; ty }))
+         (c, Checkable_branch { xs; body = None; names = None; env; ty }))
        leftovers)
 
 (* The output of checking a telescope includes an extended context. *)
@@ -929,7 +933,7 @@ let rec synth_has_synth : type a. a synth -> bool = function
   | Match { tm; sort = `Explicit _; _ } -> synth_has_synth tm.value
   | Match { tm; branches; _ } ->
       synth_has_synth tm.value
-      && Bwd.exists (fun (_, Branch (_, _, body)) -> check_has_synth body.value) branches
+      && Bwd.exists (fun (_, Branch (_, _, _, body)) -> check_has_synth body.value) branches
   | ImplicitSApp (fn, _, arg) -> synth_has_synth fn.value && synth_has_synth arg.value
   | SFirst (alts, _) -> List.exists (fun (_, tm, _) -> synth_has_synth tm) alts
   | Calc (x, _) -> synth_has_synth x.value
@@ -2486,7 +2490,8 @@ and check_match_branches : type dom window mode a b bm.
       let branches =
         List.fold_left
           (fun branches
-               (constr, (Checkable_branch { xs; body; env; ty } : (dom, a, m) checkable_branch)) ->
+               ( constr,
+                 (Checkable_branch { xs; body; names; env; ty } : (dom, a, m) checkable_branch) ) ->
             (* A branch for a constructor that failed to typecheck fails dependently, whether or not the user supplied it. *)
             if is_failed ty then branches |> Constr.Map.add constr Term.Failed_branch
             else
@@ -2494,6 +2499,7 @@ and check_match_branches : type dom window mode a b bm.
               let (Ext_pi { ctx = newctx; values = newvars; normals = newnfs; annotate; comp; out })
                   =
                 ext_pi ctx window env xs (eval_term env ty) in
+              let newctx = Option.fold ~none:newctx ~some:(Ctx.rename newctx) names in
               let index_vals = indices_of_out "match branch" out dim (Vec.length indices) in
               let perm = id_perm in
               let status =
@@ -2591,11 +2597,11 @@ and synth_nondep_match : type mode a b.
         (* We split the branches into the synthesizing and non-synthesizing ones. *)
         let synth_branches, check_branches =
           List.partition_map
-            (fun (c, (Checkable_branch { xs; body; env; ty } as cb)) ->
+            (fun (c, (Checkable_branch { xs; body; names; env; ty } as cb)) ->
               match body with
               | Some { value = Synth sbody; loc } ->
                   let body = locate_opt loc sbody in
-                  Left (c, Synthable_branch { xs; body; env; ty })
+                  Left (c, Synthable_branch { xs; body; names; env; ty })
               | _ -> Right (c, cb))
             user_branches in
         (* We iterate through the synthesizing branches looking for the first one that succeeds at synthesizing, performing mortal errors for the ones that fail. *)
@@ -2606,11 +2612,12 @@ and synth_nondep_match : type mode a b.
               (* A branch for a constructor that failed to typecheck fails dependently. *)
               let motive, branches, brs = find_synthing_branch brs in
               (motive, branches |> Constr.Map.add constr Term.Failed_branch, brs)
-          | (constr, (Synthable_branch { xs; body; env; ty } : (dom, a, m) synthable_branch)) :: brs
-            ->
+          | (constr, (Synthable_branch { xs; body; names; env; ty } : (dom, a, m) synthable_branch))
+            :: brs ->
               (* This is the same preprocessing that's done for checking branches in check_match_branches. *)
               let (Ext_pi { ctx = newctx; annotate; comp; _ }) =
                 ext_pi ctx window env xs (eval_term env ty) in
+              let newctx = Option.fold ~none:newctx ~some:(Ctx.rename newctx) names in
               let perm = id_perm in
               let status =
                 make_match_status status window plus_lock tm dim `Nondep Constr.Map.empty annotate
@@ -2641,7 +2648,7 @@ and synth_nondep_match : type mode a b.
         if
           not
             (Bwd.exists
-               (fun (_, Raw.Branch (_, _, body)) ->
+               (fun (_, Raw.Branch (_, _, _, body)) ->
                  match body.value with
                  | Synth _ -> true
                  | _ -> false)
@@ -2651,9 +2658,9 @@ and synth_nondep_match : type mode a b.
         (* We put the remaining synthesizing branches back on the front of the checking ones, and return them. *)
         let check_branches =
           List.fold_right
-            (fun (c, Synthable_branch { xs; body; env; ty }) cbs ->
+            (fun (c, Synthable_branch { xs; body; names; env; ty }) cbs ->
               let body = Some { value = Synth body.value; loc = body.loc } in
-              (c, Checkable_branch { xs; body; env; ty }) :: cbs)
+              (c, Checkable_branch { xs; body; names; env; ty }) :: cbs)
             synth_branches check_branches in
         (motive, branches, check_branches) in
       (* Now using that callback, we pass off to the subroutine.  Since this match is non-dependent, the "use" and "return" callbacks can just return the type we have computed by synthesizing a branch. *)
@@ -2838,8 +2845,9 @@ and check_var_match : type dom modality mode a b bm.
           let branches =
             List.fold_left
               (fun branches
-                   (constr, (Checkable_branch { xs; body; env; ty } : (dom, a, m) checkable_branch))
-                 ->
+                   ( constr,
+                     (Checkable_branch { xs; body; names; env; ty } : (dom, a, m) checkable_branch)
+                   ) ->
                 (* A branch for a constructor that failed to typecheck fails dependently, whether or not the user supplied it. *)
                 if is_failed ty then branches |> Constr.Map.add constr Term.Failed_branch
                 else
@@ -2848,6 +2856,7 @@ and check_var_match : type dom modality mode a b bm.
                          { ctx = newctx; values = newvars; normals = newnfs; annotate; comp; out })
                       =
                     ext_pi ctx window env xs (eval_term env ty) in
+                  let newctx = Option.fold ~none:newctx ~some:(Ctx.rename newctx) names in
                   (* Read the indices of the new term that replaces the match variable in the match body off the residual output type, as the values of the type indices at the new pattern variables. *)
                   let index_vals =
                     Vec.map
@@ -6352,7 +6361,7 @@ let rec synth_mode : type a. a check located -> Modal.Mode.wrapped option =
       (* The mode of a match is the mode of any of its branches. *)
       | Synth (Match { branches; _ }) ->
           Bwd.fold_right
-            (fun (_, Branch (_, _, body)) acc ->
+            (fun (_, Branch (_, _, _, body)) acc ->
               match acc with
               | Some mode -> Some mode
               | None -> synth_mode body)

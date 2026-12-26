@@ -457,7 +457,7 @@ module F = struct
         branch ppf br
 
   and branch : type a. formatter -> Constr.t * a branch -> unit =
-   fun ppf (c, Branch (vars, cube, body)) ->
+   fun ppf (c, Branch (vars, cube, _, body)) ->
     let strvar : string option -> string = function
       | Some x -> x
       | None -> "_" in
