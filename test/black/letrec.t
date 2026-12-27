@@ -230,12 +230,32 @@ This includes mutual ones, where only some may have parameters, and later types 
     : ℕ
   
 
+All the variables of a mutual let-rec can have parameters.
+
+  $ narya -e 'def ℕ : Type ≔ data [ zero. | suc. (_:ℕ) ]' -e 'def half (n : ℕ) : ℕ ≔ let rec up (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. n ↦ suc. (down n) ] and down (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. n ↦ up n ] in up n' -e 'echo half 5' -e 'echo half 4'
+  3
+    : ℕ
+  
+  2
+    : ℕ
+  
+
 They must still have types.
 
   $ narya -e 'axiom A : Type' -e 'axiom a : A' -e 'echo let rec f (x : A) ≔ x in f a'
    ￫ error[E0200]
    ￭ command-line exec string
    1 | echo let rec f (x : A) ≔ x in f a
+     ^ parse error: invalid syntax
+  
+  [1]
+
+Like other let-recs, they can't be modal.
+
+  $ narya -e 'option modal ≔ spatial' -e 'def ℕ : Type ≔ data [ zero. | suc. (_:ℕ) ]' -e 'echo let rec f (x : ℕ) :♭| ℕ ≔ x in f 1'
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo let rec f (x : ℕ) :♭| ℕ ≔ x in f 1
      ^ parse error: invalid syntax
   
   [1]
