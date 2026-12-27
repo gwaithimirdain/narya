@@ -586,7 +586,10 @@ let process_let_params_value : type n.
   | None | Some (Wrap { value = Placeholder _; _ }) -> (
       match process_params_lam ctx `Ascribed params tm with
       | { value = Synth value; loc } -> { value; loc }
-      | { loc; _ } -> fatal ?loc (Nonsynthesizing "value of let"))
+      | _ ->
+          (* The parameters all have types, so if the abstraction doesn't synthesize then it's because its body doesn't. *)
+          let (Wrap body) = tm in
+          fatal ?loc:body.loc (Nonsynthesizing "value of let"))
   | Some ty ->
       let ty = process_params_pi ctx params ty in
       let tm = process_params_lam ctx `Unascribed params tm in

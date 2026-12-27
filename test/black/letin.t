@@ -653,6 +653,23 @@ The type can be omitted, or a placeholder, if the value synthesizes.
   
   [1]
 
+If it doesn't, the error is located at the value, not including the parameters.
+
+  $ cat >nonsynth.ny <<EOF
+  > axiom A : Type
+  > axiom a : A
+  > echo let f (x : A) ≔
+  >   (y ↦ y) in a
+  > EOF
+
+  $ narya nonsynth.ny
+   ￫ error[E0400]
+   ￭ $TESTCASE_ROOT/nonsynth.ny
+   4 |   (y ↦ y) in a
+     ^ non-synthesizing term in synthesizing position (value of let)
+  
+  [1]
+
 The value can be a case tree.
 
   $ narya params.ny -e 'echo let pred (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. n ↦ n ] in pred 7'
