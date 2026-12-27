@@ -682,7 +682,15 @@ will print ``(1,2)``, in contrast to how ``def point : ℕ × ℕ ≔ (1,2)`` wo
      let dec : ℕ → ℕ ≔ y ↦ match y [ zero. ↦ zero. | suc. n ↦ n ] in
      sq dec x
 
-Such local functions are very like Agda's ``where`` clauses.  They cannot yet be defined with parameter syntax (e.g. "``let dec (y:ℕ) : ℕ ≔``"), but we can use a pattern-matching lambda for a one-variable function:
+Such local functions are very like Agda's ``where`` clauses.  They can also be defined with parameter syntax:
+
+.. code-block:: none
+
+   def sqdec1' (x : ℕ) : ℕ ≔
+     let dec (y : ℕ) : ℕ ≔ match y [ zero. ↦ zero. | suc. n ↦ n ] in
+     sq dec x
+
+or, for a one-variable function, with a pattern-matching lambda:
 
 .. code-block:: none
 

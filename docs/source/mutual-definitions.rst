@@ -159,7 +159,7 @@ Mutual recursive families of local bindings can also be defined by following ``l
      in
      even n
 
-Note that although the outer global ``def`` can (like any ``def``) refer to itself recursively, the locally-bound ``even`` shadows the global one, so that ``even`` in the final line refers to the local one.
+Note that although the outer global ``def`` can (like any ``def``) refer to itself recursively, the locally-bound ``even`` shadows the global one, so that ``even`` in the final line refers to the local one.  As in a mutual family of ``def``\ s, each function can also be given parameters, as in ``let rec even (n : ℕ) : Bool ≔ ⋯ and odd (n : ℕ) : Bool ≔ ⋯ in``.
 
 
 Here be dragons
