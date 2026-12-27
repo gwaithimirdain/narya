@@ -378,7 +378,7 @@ module Parse = struct
 
   (* The final result of parsing a command is the command together with its range: from the start of its first token to the end of its last one.  Since the whitespace and comments following a token are not part of its range, the range of a command doesn't include any comments after it, nor the token following it that the parser had to look at to know that the command was over.  Eof consumes no tokens, so it has no range. *)
   module C = Combinators (struct
-    (* The command is None only in the result of the parser that looks ahead past the option block of a source (see [pretheory_command] below), when the next command depends on the type theory and so hasn't been parsed. *)
+    (* The command is None only in the results of the parsers that look ahead without parsing the next command: past the option block of a source, when that command depends on the type theory (see [pretheory_command] below), and after a single interactive command (see [peek_eof] below). *)
     type t = Asai.Range.t option * Command.t option
   end)
 
@@ -1205,6 +1205,12 @@ module Parse = struct
      | _ -> return (Some (Range.convert_extent rng), Some cmd))
     </> return (None, None)
 
+  (* Succeeds with Eof at the end of the source, and otherwise with None, leaving the next token in the lookahead. *)
+  let peek_eof =
+    (let* cmd = eof in
+     return (None, Some cmd))
+    </> return (None, None)
+
   type open_source = Range.Data.t * [ `String of int * string | `File of In_channel.t ]
 
   (* Run a parser on an open source, from where the previous parser left off. *)
@@ -1250,6 +1256,20 @@ module Parse = struct
             before_theory ();
             run_parser src (next p (located_command or_echo)))
 
+  (* Check that nothing follows a single interactive command.  If something does, it's either the beginning of another command or a parse error.  To tell which, we give the command parser only the next token, and see whether it accepts it.  We don't parse the rest of the other command, since it will never be executed, and parsing it can depend on the previous command having been executed: that command might be the one that fixes the type theory, or create the hole that a "solve" refers to. *)
+  let ensure_end ?(or_echo = false) (p : C.Lex_and_parse.t) (src : open_source) : unit =
+    let next p parser =
+      C.Lex_and_parse.make_next p (C.Basic.make_partial (Origin.current ()) parser) in
+    let p, (env, _) = run_parser src (fun () -> next p peek_eof) in
+    match C.Lex_and_parse.final p with
+    | _, Some _ -> ()
+    | _, None ->
+        Range.run ~env @@ fun () ->
+        (* This only passes on the lookahead, without reading any more of the source. *)
+        let p = next p (located_command or_echo) in
+        if C.Lex_and_parse.(needs_more p || has_succeeded p) then fatal Too_many_commands
+        else ignore (C.ensure_success p)
+
   (* The command that was parsed, and its range (see above).  The range of Bof is empty, and at the first token of the source. *)
   let final_located p =
     match C.Lex_and_parse.final p with
@@ -1269,10 +1289,9 @@ let parse_single ?before_theory (content : string) :
   | Bof ws ->
       let p, src = Parse.restart_parse ~or_echo:true ?before_theory p src in
       let loc, cmd = Parse.final_located p in
-      if cmd <> Eof then
-        let p, _ = Parse.restart_parse ~or_echo:true ?before_theory p src in
-        let eof = Parse.final p in
-        if eof = Eof then (ws, Some { value = cmd; loc }) else Core.Reporter.fatal Too_many_commands
+      if cmd <> Eof then (
+        Parse.ensure_end ~or_echo:true p src;
+        (ws, Some { value = cmd; loc }))
       else (ws, None)
   | _ -> Core.Reporter.fatal (Anomaly "interactive parse doesn't start with Bof")
 
