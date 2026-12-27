@@ -200,3 +200,42 @@ In a hole in the definition of a let-rec variable, the other variables of its bl
    ￮ command-line exec string contains open holes
   
   [1]
+
+The variables of a let-rec can have parameters.
+
+  $ narya -v -e 'def ℕ : Type ≔ data [ zero. | suc. (_:ℕ) ]' -e 'def plus (x y : ℕ) : ℕ ≔ let rec plus (x y : ℕ) : ℕ ≔ match y [ zero. ↦ x | suc. y ↦ suc. (plus x y) ] in plus x y' -e 'echo plus 2 3'
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant plus defined
+  
+  5
+    : ℕ
+  
+
+This includes mutual ones, where only some may have parameters, and later types can depend on earlier variables.
+
+  $ narya -v -e 'def ℕ : Type ≔ data [ zero. | suc. (_:ℕ) ]' -e 'def half (n : ℕ) : ℕ ≔ let rec up (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. n ↦ suc. (down n) ] and down : ℕ → ℕ ≔ [ zero. ↦ zero. | suc. n ↦ up n ] in up n' -e 'echo half 5' -e 'echo let rec T (n : ℕ) : Type ≔ ℕ and f (n : ℕ) : T n ≔ n in f 3'
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0000]
+   ￮ constant half defined
+  
+  3
+    : ℕ
+  
+  3
+    : ℕ
+  
+
+They must still have types.
+
+  $ narya -e 'axiom A : Type' -e 'axiom a : A' -e 'echo let rec f (x : A) ≔ x in f a'
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo let rec f (x : A) ≔ x in f a
+     ^ parse error: invalid syntax
+  
+  [1]

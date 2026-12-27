@@ -824,6 +824,47 @@ The supplied files are symlinked into the directory where the test is run, and u
   def parenthesized_comatch_with_a_long_name : stream ℕ ≔ ([
   | .head ↦ 0
   | .tail ↦ parenthesized_comatch_with_a_long_name])
+  
+  {` let-bindings with parameters `}
+  
+  def let_params : ℕ ≔
+    let f (x y : ℕ) (z : ℕ) : ℕ ≔ plus x (plus y z) in
+    f 1 2 3
+  
+  def let_params_untyped : ℕ ≔ let f (x : ℕ) ≔ plus x x in f 1
+  
+  def let_params_long : ℕ ≔
+    let a_local_function_name (first_param second_param : ℕ)
+      (third_parameter : ℕ) (fourth_parameter : ℕ) : ℕ
+      ≔ plus (plus first_param second_param)
+          (plus third_parameter fourth_parameter) in
+    a_local_function_name 1 2 3 4
+  
+  def let_params_case : ℕ ≔
+    let pred (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. n ↦ n ] in
+    pred 7
+  
+  def let_params_block_comments : ℕ ≔
+    let {` 1 `} f {` 2 `} ( {` 3 `} x {` 4 `} y {` 5 `} : {` 6 `} ℕ {` 7 `} ) {` 8 `}
+      (z : ℕ) {` 9 `} : {` 10 `} ℕ {` 11 `}
+      ≔ {` 12 `} x {` 13 `} in
+    f 1 2 3
+  
+  def let_params_line_comments : ℕ ≔
+    let f ` one
+      (x ` two
+       : ℕ) ` three
+      (y : ℕ) ` four
+      : ℕ
+      ≔ x in
+    f 1 2
+  
+  def letrec_params : ℕ ≔
+    let rec f {` 1 `} (x {` 2 `} : ℕ) {` 3 `} : ℕ ≔ x {` 4 `}
+    and {` 5 `} g {` 6 `} (y : ℕ) ` seven
+      : ℕ
+      ≔ f y in
+    g 1
 
 Reformatting must be idempotent: a second pass changes nothing.  In particular
 whitespace must not accumulate, as it did when a comment preceding a case-tree

@@ -610,3 +610,144 @@ A let-bound variable can be degenerated, as in the context of a higher codatatyp
    ￮ command-line exec string contains open holes
   
   [1]
+
+The variable of a let-binding can have parameters, like a def.
+
+  $ cat >params.ny <<EOF
+  > def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
+  > def plus (m n : ℕ) : ℕ ≔ match n [ zero. ↦ m | suc. n ↦ suc. (plus m n) ]
+  > EOF
+
+  $ narya params.ny -e 'echo let double (x : ℕ) : ℕ ≔ plus x x in double 3' -e 'echo let f (x y : ℕ) (z : ℕ) : ℕ ≔ plus x (suc. z) in f 1 2 3' -e 'echo let id (X : Type) (x : X) : X ≔ x in id ℕ 4' -e 'echo let r (x : ℕ) : Id ℕ x x ≔ refl x in r 2' -e 'echo let k (_ : ℕ) (x _ : ℕ) : ℕ ≔ x in k 1 2 3'
+  6
+    : ℕ
+  
+  5
+    : ℕ
+  
+  4
+    : ℕ
+  
+  refl 2
+    : ℕ⁽ᵉ⁾ 2 2
+  
+  2
+    : ℕ
+  
+
+The type can be omitted, or a placeholder, if the value synthesizes.
+
+  $ narya params.ny -e 'echo let f (x y : ℕ) ≔ plus x y in f 1 2' -e 'echo let f (X : Type) (x y : X) : _ ≔ x in f ℕ 1 2'
+  3
+    : ℕ
+  
+  1
+    : ℕ
+  
+
+  $ narya params.ny -e 'echo let f (x : ℕ) ≔ (y ↦ y) in f 1 2'
+   ￫ error[E0400]
+   ￭ command-line exec string
+   1 | echo let f (x : ℕ) ≔ (y ↦ y) in f 1 2
+     ^ non-synthesizing term in synthesizing position (value of let)
+  
+  [1]
+
+The value can be a case tree.
+
+  $ narya params.ny -e 'echo let pred (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. n ↦ n ] in pred 7'
+  6
+    : ℕ
+  
+
+Parameters shadow outer variables and earlier parameters, and the variable itself is not in scope in its value.
+
+  $ narya params.ny -e 'def f (x : ℕ) : ℕ ≔ let f (x : ℕ) (x : ℕ) : ℕ ≔ suc. x in f x 7' -e 'echo f 1' -e 'def g (f : ℕ) : ℕ ≔ let f (x : ℕ) : ℕ ≔ plus f x in f 3' -e 'echo g 2'
+  8
+    : ℕ
+  
+  5
+    : ℕ
+  
+
+A binding with parameters is elaborated to the same term as the corresponding function type and abstraction.
+
+  $ narya params.ny -e 'def f : ℕ ≔ let g (x y : ℕ) : ℕ ≔ plus x y in g 1 2' -e 'about f'
+  let g ≔ x y ↦ plus x y in g 1 2
+    : ℕ
+  
+
+  $ narya params.ny -e 'def f : ℕ ≔ let g : (x y : ℕ) → ℕ ≔ x y ↦ plus x y in g 1 2' -e 'about f'
+  let g ≔ x y ↦ plus x y in g 1 2
+    : ℕ
+  
+
+  $ narya params.ny -e 'def f (z : ℕ) : ℕ ≔ let g (x y : ℕ) : ℕ ≔ ? in g z z' >short.out 2>&1
+  [1]
+
+  $ narya params.ny -e 'def f (z : ℕ) : ℕ ≔ let g : (x y : ℕ) → ℕ ≔ x y ↦ ? in g z z' >long.out 2>&1
+  [1]
+
+  $ diff short.out long.out
+
+The parameters can have modalities, but the variable can't have both parameters and a modality.
+
+  $ narya -e 'option modal ≔ spatial' -e 'def f (A B :♭| Type) (a :♭| A) (b : B) : A ≔ let fst (x :♭| A) (y : B) : A ≔ x in fst a b' -e 'def g (A :♭| Type) (a :♭| A) : A ≔ let id (x :♭| A) ≔ x in id a'
+
+  $ narya -e 'option modal ≔ spatial' -e 'def f (A :♭| Type) (a : A) : A ≔ let id :♭| (x : A) → A ≔ x ↦ x in id a' -e 'def g (A :♭| Type) (a : A) : A ≔ let id (x : A) :♭| A ≔ x in id a'
+   ￫ error[E0213]
+   ￭ command-line exec string
+   1 | def g (A :♭| Type) (a : A) : A ≔ let id (x : A) :♭| A ≔ x in id a
+     ^ a let-binding with parameters can't be annotated by a modality: write the parameters in the type instead, as in 'let id :♭| (x : A) → B ≔ x ↦ M'
+  
+  [1]
+
+  $ narya -e 'option modal ≔ spatial' -e 'def g (A :♭| Type) (a : A) : A ≔ let _ (x : A) :♭♯| A ≔ x in a'
+   ￫ error[E0213]
+   ￭ command-line exec string
+   1 | def g (A :♭| Type) (a : A) : A ≔ let _ (x : A) :♭♯| A ≔ x in a
+     ^ a let-binding with parameters can't be annotated by a modality: write the parameters in the type instead, as in 'let _ :♭♯| (x : A) → B ≔ x ↦ M'
+  
+  [1]
+
+A tuple pattern can't have parameters, and all parameters must have types and be explicit.
+
+  $ narya params.ny -e 'echo let (x, y) (z : ℕ) : ℕ ≔ z in 0'
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo let (x, y) (z : ℕ) : ℕ ≔ z in 0
+     ^ parse error: invalid variable
+  
+  [1]
+
+  $ narya params.ny -e 'echo let f x : ℕ ≔ x in 0'
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo let f x : ℕ ≔ x in 0
+     ^ parse error: invalid variable
+  
+  [1]
+
+  $ narya params.ny -e 'echo let f {x : ℕ} : ℕ ≔ x in 0'
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo let f {x : ℕ} : ℕ ≔ x in 0
+     ^ parse error: invalid let-binding parameter
+  
+  [1]
+
+  $ narya params.ny -e 'echo let f ((x) : ℕ) : ℕ ≔ x in 0'
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo let f ((x) : ℕ) : ℕ ≔ x in 0
+     ^ parse error: invalid let-binding parameter variables
+  
+  [1]
+
+  $ narya params.ny -e 'echo let f (x.y : ℕ) : ℕ ≔ 0 in 0'
+   ￫ error[E0202]
+   ￭ command-line exec string
+   1 | echo let f (x.y : ℕ) : ℕ ≔ 0 in 0
+     ^ invalid local variable name: x.y
+  
+  [1]

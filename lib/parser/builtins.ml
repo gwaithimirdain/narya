@@ -524,6 +524,74 @@ and process_let_pattern : type n lt ls rt rs.
       | _ -> invalid "tuple pattern")
   | _ -> fatal ?loc:pat.loc (Parse_error "invalid tuple pattern")
 
+(* The variable bound by a let-binding or let-rec can be followed by typed parameters, as in "let f (x : A) : B ≔ M in N".  This is shorthand for giving it a function type and value, "let f : (x : A) → B ≔ x ↦ M in N".  We split off the parameters, checking that if there are any then what's left is a variable, since a tuple pattern can't have parameters. *)
+let split_let_params : type lt ls rt rs.
+    (lt, ls, rt, rs) parse located -> wrapped_parse * param_group list =
+ fun x ->
+  match split_params "let-binding parameter" x [] with
+  | _, [] -> (Wrap x, [])
+  | Wrap f, params ->
+      let _ = get_var f in
+      (Wrap f, params)
+
+(* Process the type of a let-bound variable with parameters, as an iterated pi-type. *)
+let rec process_params_pi : type n.
+    (string option, n) Bwv.t -> param_group list -> wrapped_parse -> n check located =
+ fun ctx params (Wrap cod) ->
+  match params with
+  | [] -> process ctx cod
+  | { vars = []; _ } :: params -> process_params_pi ctx params (Wrap cod)
+  | { vars = (x, _) :: xs; modality; ty = Wrap dom } :: params ->
+      let dom = process ctx dom in
+      let (Pi_vars (names, ctx)) = pi_vars ctx x xs in
+      let cod = process_params_pi ctx params (Wrap cod) in
+      { value = Synth (Pi (names, modality, dom, cod)); loc = Range.merge_opt x.loc cod.loc }
+
+(* Process the value of a let-bound variable with parameters, as an iterated abstraction.  If the variable has no type, then the abstractions are ascribed with the types of the parameters, so that they can synthesize; otherwise those types are already in the pi-type, so we don't process them again. *)
+let process_params_lam : type n.
+    (string option, n) Bwv.t ->
+    [ `Ascribed | `Unascribed ] ->
+    param_group list ->
+    wrapped_parse ->
+    n check located =
+ fun ctx ascribed params (Wrap body) ->
+  let (Extctx (ab, data, ctx, modalities)) =
+    List.fold_left
+      (fun extctx { vars; modality; ty } ->
+        let dom =
+          match ascribed with
+          | `Ascribed -> Some ty
+          | `Unascribed -> None in
+        List.fold_left
+          (fun (Extctx (ab, data, ctx, modalities)) ((x : string option located), _) ->
+            Extctx
+              ( Suc ab,
+                Snoc (data, (x.loc, dom, `Explicit)),
+                Bwv.snoc ctx x.value,
+                Bwv.snoc modalities modality ))
+          extctx vars)
+      (Extctx (Zero, Emp, ctx, Emp))
+      params in
+  raw_lam ctx (locate_opt None `Normal) ab modalities data (process ctx body)
+
+(* Process the value of a let-binding with parameters, and optionally a type.  As without parameters, the type can also be a placeholder, meaning the same as omitting it. *)
+let process_let_params_value : type n.
+    (string option, n) Bwv.t ->
+    param_group list ->
+    wrapped_parse option ->
+    wrapped_parse ->
+    n synth located =
+ fun ctx params ty tm ->
+  match ty with
+  | None | Some (Wrap { value = Placeholder _; _ }) -> (
+      match process_params_lam ctx `Ascribed params tm with
+      | { value = Synth value; loc } -> { value; loc }
+      | { loc; _ } -> fatal ?loc (Nonsynthesizing "value of let"))
+  | Some ty ->
+      let ty = process_params_pi ctx params ty in
+      let tm = process_params_lam ctx `Unascribed params tm in
+      { value = Asc (tm, ty); loc = Range.merge_opt ty.loc tm.loc }
+
 (* Process the variable or tuple pattern, bound value, and body of a let-binding.  We process the variable or pattern first, so that errors in it are reported before those in the value. *)
 let process_let_binding : type n lt ls rt rs.
     (string option, n) Bwv.t ->
@@ -563,12 +631,21 @@ let process_let : type n.
         Token (In, _);
         body;
       ] ->
+      let Wrap x, params = split_let_params x in
       process_let_binding ctx x (locate_opt None [])
-        (fun () -> process_let_value ctx ty tm)
+        (fun () ->
+          match (params, ty, tm) with
+          | _ :: _, Term ty, Term tm ->
+              process_let_params_value ctx params (Some (Wrap ty)) (Wrap tm)
+          | _ -> process_let_value ctx ty tm)
         body loc
   | Some [ Term x; Token (Coloneq, _); Term tm; Token (In, _); body ] ->
+      let Wrap x, params = split_let_params x in
       process_let_binding ctx x (locate_opt None [])
-        (fun () -> process_synth ctx tm "value of let")
+        (fun () ->
+          match params with
+          | [] -> process_synth ctx tm "value of let"
+          | _ :: _ -> process_let_params_value ctx params None (Wrap tm))
         body loc
   | Some
       [
@@ -583,6 +660,13 @@ let process_let : type n.
         body;
       ] ->
       let modality = get_modality fst modality in
+      (* With parameters, it would be unclear that the modality annotates the variable being bound rather than the output type, so we don't allow that. *)
+      (match split_let_params x with
+      | _, [] -> ()
+      | Wrap f, _ :: _ ->
+          fatal ?loc:modality.loc
+            (Modal_let_with_parameters
+               (get_var f, List.map (fun (m : string located) -> m.value) modality.value)));
       process_let_binding ctx x modality (fun () -> process_let_value ctx ty tm) body loc
   | _ -> invalid "let"
 
@@ -615,26 +699,30 @@ type (_, _) letrec_terms =
       * 'ab check located
       -> ('c, 'a) letrec_terms
 
-(* We pre-process the observation list by replacing the initial "let rec" by another "and", so that this recursive function can treat all cases equally. *)
+(* We pre-process the observation list by replacing the initial "let rec" by another "and", so that this recursive function can treat all cases equally.  The bound terms can only be processed once all the variables are in scope, so until then we save them along with their parameters. *)
 let rec process_letrec_terms : type c a.
     (string option, a) Bwv.t ->
     observation list ->
-    (wrapped_parse, c) Bwv.t ->
+    (param_group list * wrapped_parse, c) Bwv.t ->
     c N.t ->
     (c, a) letrec_terms =
  fun ctx obs terms c ->
   match obs with
   | Token (And, _) :: Term x :: Token (Colon, _) :: Term ty :: Token (Coloneq, _) :: Term tm :: rest
     ->
+      let Wrap x, params = split_let_params x in
       let x = locate_opt x.loc (get_var x) in
-      let ty = process ctx ty in
+      let ty = process_params_pi ctx params (Wrap ty) in
       let (Letrec_terms (tel, Suc cb, terms, body)) =
-        process_letrec_terms (Snoc (ctx, x.value)) rest (Snoc (terms, Wrap tm)) (N.suc c) in
+        process_letrec_terms (Snoc (ctx, x.value)) rest (Snoc (terms, (params, Wrap tm))) (N.suc c)
+      in
       Letrec_terms (Ext (x, locate_opt None [], ty, tel), cb, terms, body)
   | [ Token (In, _); Term body ] ->
       let (Fplus cb) = Fwn.fplus c in
       let body = process ctx body in
-      let terms = Bwv.mmap (fun [ Wrap t ] -> process ctx t) [ terms ] in
+      let terms =
+        Bwv.mmap (fun [ (params, tm) ] -> process_params_lam ctx `Unascribed params tm) [ terms ]
+      in
       Letrec_terms (Emp, cb, Bwv.prepend cb terms [], body)
   | _ -> invalid "let-rec"
 
@@ -888,6 +976,17 @@ and get_abslets_of_parse heads (Wrap body) =
   | Notn ((Letonly, _), d) -> get_abslets heads (args d)
   | _ -> (heads, Wrap body)
 
+(* Print a let-bound variable along with its parameters, if any.  Unlike when printing an ordinary application spine, we don't add any indentation, so that the parameters are aligned with a following type and value, as in "def" commands. *)
+let rec pp_let_head : type lt ls rt rs.
+    (lt, ls, rt, rs) parse located -> document * Whitespace.t list =
+ fun x ->
+  match x.value with
+  | App { fn; arg; _ } ->
+      let pfn, wfn = pp_let_head fn in
+      let parg, warg = pp_term arg in
+      (pfn ^^ group (pp_ws `Break wfn ^^ parg), warg)
+  | _ -> pp_term x
+
 (* Given the argument list of an abstraction or let-binding, convert all the prefixes to PPrint documents and arrange them for printing.  Specifically, we convert the heterogeneous list of data returned by get_abslets into a list of PPrint documents.  In addition, we split off the first few abstractions and also the last few, so that the first few can be the intro, and all the trailing abstractions and the body can be flowed together on one line if they fit, and retain the preceding whitespace of each trailing abstraction so we can decide later whether it should be breaking.  We also return the trailing whitespace and the body (as yet unprinted). *)
 let pp_abslets obs :
     (Whitespace.t list option * document) list
@@ -933,7 +1032,7 @@ let pp_abslets obs :
               Some wsin )
         | `Let (toks, Wrap x, ty, wscoloneq, Wrap tm, wsin) ->
             let kws = concat_map (fun (tok, ws) -> tok ^^ pp_ws `Nobreak ws) toks in
-            let px, wx = pp_term x in
+            let px, wx = pp_let_head x in
             (* The type of an explicitly typed let-binding is always displayed in term mode, with a wrapping break allowed before the colon. *)
             (* This code should be as parallel as possible with the printing of "def" commands. *)
             let gty, wty =
