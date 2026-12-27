@@ -309,3 +309,190 @@ in the reformatted command, since they can't be solved.
   4
   ^L[reformat]^L
   ^L[narya]^L
+
+Entering more than one command at once is an error, and none of them is executed.
+This is also true for the first input, which fixes the type theory, and if the
+second command would depend on the first one having been executed.
+
+  $ pg() { printf '%s\n\f\n' "$@" | narya -proofgeneral | sed 's/\x0c/^L/g; s/\x1b/^[/g'; }
+  $ pg 'def x : Type ≔ Type
+  > def y : Type ≔ Type' 'echo Type'
+  ^L[narya]^L
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  ^L[narya]^L
+  Type
+    : Type
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  0
+  ^L[reformat]^L
+  echo Type^L[narya]^L
+  $ pg 'def x : Type ≔ ?
+  > solve 0 ≔ Type' 'show holes' 'echo Type'
+  ^L[narya]^L
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  ^L[narya]^L
+   ￫ ^[[32minfo[I3004]^[[m
+   ￮ ^[[32mno open holes^[[m
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  0
+  ^L[reformat]^L
+  ^L[narya]^L
+  Type
+    : Type
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  0
+  ^L[reformat]^L
+  echo Type^L[narya]^L
+  $ pg 'axiom A : Type' 'axiom B : Type
+  > solve 0 ≔ Type' 'echo B'
+  ^L[narya]^L
+   ￫ ^[[32minfo[I0001]^[[m
+   ￮ ^[[32maxiom A assumed^[[m
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  1
+  ^L[reformat]^L
+  axiom A : Type^L[narya]^L
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  ^L[narya]^L
+   ￫ ^[[31merror[E0300]^[[m
+   ^[[2m1 |^[[m echo ^[[4;31mB^[[m
+     ^[[2m^^[[m ^[[31munbound variable: B^[[m
+  
+  ^L[errors]^L
+  5 6
+  ^L[narya]^L
+
+If an "option" command is followed by another command, the type theory isn't fixed.
+
+  $ pg 'option parametric p ≔ 2
+  > axiom A : Type' 'option parametric p ≔ 2' 'axiom A : Type' 'echo A⁽ᵖ⁾'
+  ^L[narya]^L
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  ^L[narya]^L
+   ￫ ^[[32minfo[I0100]^[[m
+   ￮ ^[[32moptions set: parametric p ≔ 2, modal ≔ trivial^[[m
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  0
+  ^L[reformat]^L
+  option parametric p ≔ 2^L[narya]^L
+   ￫ ^[[32minfo[I0001]^[[m
+   ￮ ^[[32maxiom A assumed^[[m
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  1
+  ^L[reformat]^L
+  axiom A : Type^L[narya]^L
+  A⁽ᵖ⁾
+    : Type⁽ᵖ⁾ A A
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  1
+  ^L[reformat]^L
+  echo A⁽ᵖ⁾^L[narya]^L
+
+An echo without "echo" also counts as a command, but something that can't begin
+a command is a parse error, and does not disturb the type theory either.
+
+  $ pg 'chdir "."
+  > Type' 'echo Type'
+  ^L[narya]^L
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  ^L[narya]^L
+  Type
+    : Type
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  0
+  ^L[reformat]^L
+  echo Type^L[narya]^L
+  $ pg 'axiom A : Type )' 'echo Type'
+  ^L[narya]^L
+   ￫ ^[[31merror[E0200]^[[m
+   ^[[2m1 |^[[m axiom A : Type ^[[4;31m)^[[m
+     ^[[2m^^[[m ^[[31mparse error: invalid syntax^[[m
+  
+  ^L[errors]^L
+  15 16
+  ^L[narya]^L
+  Type
+    : Type
+  
+  ^L[goals]^L
+  ^L[data]^L
+  unparenthesized
+  0
+  ^L[reformat]^L
+  echo Type^L[narya]^L
+
+The same holds after commands that end without having to look at the next token,
+and before commands consisting of only one token.
+
+  $ pg 'axiom A : Type' 'undo 1 )' 'undo 1
+  > quit' 'undo 1
+  > A' 'echo A
+  > quit' 'undo 1' | grep -A3 'E[0-9]\|I[0-9]'
+   ￫ ^[[32minfo[I0001]^[[m
+   ￮ ^[[32maxiom A assumed^[[m
+  
+  ^L[goals]^L
+  --
+   ￫ ^[[31merror[E0200]^[[m
+   ^[[2m1 |^[[m undo 1 ^[[4;31m)^[[m
+     ^[[2m^^[[m ^[[31mparse error: invalid syntax^[[m
+  
+  --
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  --
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  --
+   ￫ ^[[31merror[E2000]^[[m
+   ￮ ^[[31mtoo many commands: enter one at a time^[[m
+  
+  ^L[errors]^L
+  --
+   ￫ ^[[32minfo[I0006]^[[m
+   ￮ ^[[32m1 command undone^[[m
+  
+  ^L[goals]^L

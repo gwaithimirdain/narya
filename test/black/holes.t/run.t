@@ -648,3 +648,43 @@ If a let-bound variable's definition and type don't fit on one line, the type go
      ----------------------------------------------------------------------
      A
   
+
+Commands that refer to a hole by number are only allowed in interactive mode, whether or not the hole exists.
+
+  $ for c in 'solve 0 ≔ Type' 'split 0 ≔ _' 'show hole 0' 'echo in 0 Type' 'synth in 0 Type' 'about in 0 Type' 'solve 7 ≔ Type'; do narya -e "def x : Type ≔ ? $c"; done
+   ￫ error[E2001]
+   ￮ command 'solve' only allowed in interactive mode
+  
+   ￫ error[E2001]
+   ￮ command 'split' only allowed in interactive mode
+  
+   ￫ error[E2001]
+   ￮ command 'show' only allowed in interactive mode
+  
+   ￫ error[E2001]
+   ￮ command 'echo in' only allowed in interactive mode
+  
+   ￫ error[E2001]
+   ￮ command 'synth in' only allowed in interactive mode
+  
+   ￫ error[E2001]
+   ￮ command 'about in' only allowed in interactive mode
+  
+   ￫ error[E2001]
+   ￮ command 'solve' only allowed in interactive mode
+  
+  [1]
+
+  $ narya -fake-interact 'def x : Type ≔ ? solve 7 ≔ Type'
+   ￫ info[I0000]
+   ￮ constant x defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     ----------------------------------------------------------------------
+     Type
+  
+   ￫ error[E3001]
+   ￮ no open hole numbered 7
+  
