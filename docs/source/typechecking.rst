@@ -141,9 +141,9 @@ Since a function application cannot be part of a case tree, it goes into the bod
 .. code-block:: none
    
    def id (A:Type) : A → A
-        ≔ let id' : A → A ≔ (x ↦ x) in id'
+        ≔ let id' (x : A) ≔ x in id'
 
-However, the type ``A → A`` still has to be written again, since a let-binding must synthesize.  If there is significant demand for it, we may implement a less kludgy way to force transitioning from case tree nodes to a leaf.
+However, the type ``A`` of the variable still has to be written again, since a let-binding must synthesize.  If there is significant demand for it, we may implement a less kludgy way to force transitioning from case tree nodes to a leaf.
 
 
 Error reporting
