@@ -727,6 +727,59 @@ The parameters can have modalities, but the variable can't have both parameters 
   
   [1]
 
+Other errors are also reported, with the modality annotating the variable.
+
+  $ cat >modalparams.ny <<EOF
+  > option modal ≔ spatial
+  > def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
+  > def f (a : ℕ) : ℕ ≔
+  >   let f (x : ℕ) :♭| ℕ ≔ a in
+  >   f Type
+  > def g : ℕ ≔
+  >   let f (x : ℕ) :♭| _ ≔ y in
+  >   z
+  > EOF
+
+  $ narya modalparams.ny
+   ￫ error[E0213]
+   ￭ $TESTCASE_ROOT/modalparams.ny
+   4 |   let f (x : ℕ) :♭| ℕ ≔ a in
+     ^ a modal let-binding cannot use parameter syntax; instead bind an abstraction at a function-type
+  
+   ￫ error[E1705]
+   ￭ $TESTCASE_ROOT/modalparams.ny
+   4 |   let f (x : ℕ) :♭| ℕ ≔ a in
+     ^ use of id variable behind ♭ lock requires a key
+  
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/modalparams.ny
+   5 |   f Type
+     ^ term synthesized type
+         Type
+       but is being checked against type
+         ℕ
+       unequal head terms:
+         Type
+       does not equal
+         ℕ
+  
+   ￫ error[E0213]
+   ￭ $TESTCASE_ROOT/modalparams.ny
+   7 |   let f (x : ℕ) :♭| _ ≔ y in
+     ^ a modal let-binding cannot use parameter syntax; instead bind an abstraction at a function-type
+  
+   ￫ error[E0300]
+   ￭ $TESTCASE_ROOT/modalparams.ny
+   7 |   let f (x : ℕ) :♭| _ ≔ y in
+     ^ unbound variable: y
+  
+   ￫ error[E0300]
+   ￭ $TESTCASE_ROOT/modalparams.ny
+   8 |   z
+     ^ unbound variable: z
+  
+  [1]
+
 A tuple pattern can't have parameters, and all parameters must have types and be explicit.
 
   $ narya params.ny -e 'echo let (x, y) (z : ℕ) : ℕ ≔ z in 0'
