@@ -715,7 +715,7 @@ The parameters can have modalities, but the variable can't have both parameters 
    ￫ error[E0213]
    ￭ command-line exec string
    1 | def g (A :♭| Type) (a : A) : A ≔ let id (x : A) :♭| A ≔ x in id a
-     ^ a let-binding with parameters can't be annotated by a modality: write the parameters in the type instead, as in 'let id :♭| (x : A) → B ≔ x ↦ M'
+     ^ a modal let-binding cannot use parameter syntax; instead bind an abstraction at a function-type
   
   [1]
 
@@ -723,7 +723,7 @@ The parameters can have modalities, but the variable can't have both parameters 
    ￫ error[E0213]
    ￭ command-line exec string
    1 | def g (A :♭| Type) (a : A) : A ≔ let _ (x : A) :♭♯| A ≔ x in a
-     ^ a let-binding with parameters can't be annotated by a modality: write the parameters in the type instead, as in 'let _ :♭♯| (x : A) → B ≔ x ↦ M'
+     ^ a modal let-binding cannot use parameter syntax; instead bind an abstraction at a function-type
   
   [1]
 

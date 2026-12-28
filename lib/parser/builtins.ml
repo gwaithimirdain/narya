@@ -666,10 +666,7 @@ let process_let : type n.
       (* With parameters, it would be unclear that the modality annotates the variable being bound rather than the output type, so we don't allow that. *)
       (match split_let_params x with
       | _, [] -> ()
-      | Wrap f, _ :: _ ->
-          fatal ?loc:modality.loc
-            (Modal_let_with_parameters
-               (get_var f, List.map (fun (m : string located) -> m.value) modality.value)));
+      | _, _ :: _ -> fatal ?loc:modality.loc Modal_let_with_parameters);
       process_let_binding ctx x modality (fun () -> process_let_value ctx ty tm) body loc
   | _ -> invalid "let"
 

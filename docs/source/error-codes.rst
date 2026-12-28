@@ -722,8 +722,7 @@ and a modality annotation, as in ``let f (x : A) :♭| B ≔ M in N``. The
 modality would apply to the variable ``f`` being bound, not to the output type
 ``B`` that it is written next to, so this combination is not allowed. Instead,
 write the parameters in the type and abstract over them in the value, as in
-``let f :♭| (x : A) → B ≔ x ↦ M in N``; the message shows this form with the
-name and modality that were used. The parameters themselves can have
+``let f :♭| (x : A) → B ≔ x ↦ M in N``. The parameters themselves can have
 modalities, as in ``let f (x :♭| A) : B ≔ M in N``.
 See :ref:`Modal let-bindings`.
 
@@ -736,7 +735,7 @@ See :ref:`Modal let-bindings`.
 
    ￫ error[E0213]
    2 | def f (A :♭| Type) (a : A) : A ≔ let id (x : A) :♭| A ≔ x in id a
-     ^ a let-binding with parameters can't be annotated by a modality: write the parameters in the type instead, as in 'let id :♭| (x : A) → B ≔ x ↦ M'
+     ^ a modal let-binding cannot use parameter syntax; instead bind an abstraction at a function-type
 
 .. raw:: html
 

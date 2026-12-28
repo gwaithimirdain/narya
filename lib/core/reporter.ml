@@ -336,7 +336,7 @@ module Code = struct
     | Invalid_synthesized_type : string * printable -> t
     | Unrecognized_attribute : t
     | Display_only_syntax : string -> t
-    | Modal_let_with_parameters : string option * string list -> t
+    | Modal_let_with_parameters : t
     | Generative_copy : t
     | Invalid_degeneracy_action : string * 'nk D.t * 'n D.t -> t
     | Wrong_number_of_patterns : t
@@ -544,7 +544,7 @@ module Code = struct
     | Invalid_synthesized_type _ -> Error
     | Unrecognized_attribute -> Error
     | Display_only_syntax _ -> Error
-    | Modal_let_with_parameters _ -> Error
+    | Modal_let_with_parameters -> Error
     | Generative_copy -> Warning
     | Invalid_degeneracy_action _ -> Bug
     | Wrong_number_of_patterns -> Error
@@ -627,7 +627,7 @@ module Code = struct
     | Generative_copy -> "W0210"
     | Comment_end_in_string -> "E0211"
     | Encoding_error -> "E0212"
-    | Modal_let_with_parameters _ -> "E0213"
+    | Modal_let_with_parameters -> "E0213"
     (* Scope errors *)
     | Unbound_variable _ -> "E0300"
     | Undefined_constant _ -> "E0301"
@@ -1423,12 +1423,9 @@ module Code = struct
           textf "type %a synthesized by %s is invalid for entire term" pp_printed (print ty) str
       | Unrecognized_attribute -> textf "unrecognized attribute"
       | Display_only_syntax str -> textf "display-only syntax can't be parsed: %s" str
-      | Modal_let_with_parameters (name, modality) ->
-          let name = Option.value name ~default:"_" in
-          let modality = String.concat (if Modality.one_char () then "" else " ") modality in
+      | Modal_let_with_parameters ->
           textf
-            "a let-binding with parameters can't be annotated by a modality: write the parameters in the type instead, as in 'let %s :%s| (x : A) → B ≔ x ↦ M'"
-            name modality
+            "a modal let-binding cannot use parameter syntax; instead bind an abstraction at a function-type"
       | Generative_copy ->
           textf "a term copied from a printed local case tree won't be equal to the original"
       | Invalid_degeneracy_action (str, nk, n) ->
