@@ -722,8 +722,7 @@ and a modality annotation, as in ``let f (x : A) :♭| B ≔ M in N``. The
 modality would apply to the variable ``f`` being bound, not to the output type
 ``B`` that it is written next to, so this combination is not allowed. Instead,
 write the parameters in the type and abstract over them in the value, as in
-``let f :♭| (x : A) → B ≔ x ↦ M in N``; Narya assumes this was meant and
-continues checking. The parameters themselves can have modalities, as in
+``let f :♭| (x : A) → B ≔ x ↦ M in N``. The parameters themselves can have modalities, as in
 ``let f (x :♭| A) : B ≔ M in N``.
 See :ref:`Modal let-bindings`.
 
