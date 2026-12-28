@@ -679,10 +679,10 @@ will print ``(1,2)``, in contrast to how ``def point : ℕ × ℕ ≔ (1,2)`` wo
    def sq (f : ℕ → ℕ) : ℕ → ℕ ≔ x ↦ f (f x)
    
    def sqdec1 (x : ℕ) : ℕ ≔
-     let dec : ℕ → ℕ ≔ y ↦ match y [ zero. ↦ zero. | suc. n ↦ n ] in
+     let dec (y : ℕ) : ℕ ≔ match y [ zero. ↦ zero. | suc. n ↦ n ] in
      sq dec x
 
-Such local functions are very like Agda's ``where`` clauses.  They cannot yet be defined with parameter syntax (e.g. "``let dec (y:ℕ) : ℕ ≔``"), but we can use a pattern-matching lambda for a one-variable function:
+Such local functions are very like Agda's ``where`` clauses.  A one-variable function can also be defined with a pattern-matching lambda:
 
 .. code-block:: none
 
@@ -701,7 +701,7 @@ However, a let-bound local function can use a ``let rec`` instead to define a lo
 .. code-block:: none
 
    def sqdbl (x : ℕ) : ℕ ≔
-     let rec dbl : ℕ → ℕ ≔ y ↦ match y [ zero. ↦ zero. | suc. n ↦ suc. (suc. (dbl n)) ] in
+     let rec dbl (y : ℕ) : ℕ ≔ match y [ zero. ↦ zero. | suc. n ↦ suc. (suc. (dbl n)) ] in
      sq dbl x
 
 In fact, ``let rec`` is *always* treated generatively and lifted to top-level like an ordinary ``let`` that contains a ``match``.  Indeed, in the absence of something like a "fixpoint" operator there is no other possibility, as there is no term syntax for it to evaluate to.

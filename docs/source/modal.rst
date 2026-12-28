@@ -451,6 +451,8 @@ In particular, therefore, the type ``A`` and the value ``M`` are typechecked in 
 
 Unlike in the non-modal case, the type ``A`` cannot be omitted entirely, because the syntax for the modal annotation (such as ``:□|``) requires it.  However, if ``M`` synthesizes (in the locked context), the type can be written as a placeholder, as in ``let x :□| _ ≔ M in N``.
 
+If a let-bound function has parameters, then each of those can have a modality, as in ``let f (x :□| A) (y : B) : C ≔ M in N``, just like the parameters of a ``def``.  However, if a let-binding has a modality on the variable being bound, then it cannot use parameter syntax, as then the modal annotation would confusingly look like it applied to the output type only.  To bind a function modally, write its arguments in its type instead, as in ``let f :□| (x : A) → B ≔ x ↦ M in N``.
+
 Recursive let-bindings can not currently be modal.
 
 However, :ref:`Let-binding tuple patterns` can have a modality.  If in addition the record type has :ref:`modal fields<Modal records and codata>`, the variable for such a field is bound, like the corresponding component of a tuple, behind a lock by the right adjoint of the field's adjunction: its modality is that of the let-binding composed with that right adjoint, and its value is the projection of ``M`` with the left adjoint, such as ``(M :♭| _) .fld``.

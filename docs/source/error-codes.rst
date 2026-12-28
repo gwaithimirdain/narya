@@ -715,6 +715,34 @@ input that contains invalid UTF-8 bytes. See :ref:`Tokens`.
 
 .. raw:: html
 
+   <details class="error-code" id="E0213"><summary><code>E0213</code> Modal let with parameters</summary>
+
+This error is reported when the variable of a let-binding has both parameters
+and a modality annotation, as in ``let f (x : A) :♭| B ≔ M in N``. The
+modality would apply to the variable ``f`` being bound, not to the output type
+``B`` that it is written next to, so this combination is not allowed. Instead,
+write the parameters in the type and abstract over them in the value, as in
+``let f :♭| (x : A) → B ≔ x ↦ M in N``. The parameters themselves can have modalities, as in
+``let f (x :♭| A) : B ≔ M in N``.
+See :ref:`Modal let-bindings`.
+
+**Example**
+
+.. code-block:: none
+
+   option modal ≔ spatial
+   def f (A :♭| Type) (a : A) : A ≔ let id (x : A) :♭| A ≔ x in id a
+
+   ￫ error[E0213]
+   2 | def f (A :♭| Type) (a : A) : A ≔ let id (x : A) :♭| A ≔ x in id a
+     ^ a modal let-binding cannot use parameter syntax; instead bind an abstraction at a function-type
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
    <h2 class="error-group">E03xx: Scope errors</h2>
 
 .. raw:: html

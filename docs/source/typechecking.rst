@@ -53,6 +53,15 @@ Writing ``let x ≔ M in N`` binds the local variable ``x`` to the value ``M`` w
 
 The term ``M`` is required to synthesize.  Thus ``let x ≔ M : A in N`` is a common idiom, and can be written alternatively as ``let x : A ≔ M in N``.  Conversely, when ``M`` synthesizes, you can also write ``let x : _ ≔ M in N`` to mean ``let x : M in N``; this becomes more useful with :ref:`Modal let-bindings`.
 
+A let-bound function can be given parameters, with the same syntax and meaning as those of a top-level ``def``.  That is, the following two definitions are equivalent:
+
+.. code-block:: none
+
+   let f (x : A) (y z : B) : C ≔ M in N
+   let f : (x : A) (y z : B) → C ≔ x y z ↦ M in N
+
+As usual, the types of later parameters, and the output type ``C``, can depend on earlier parameters.  The output type can also be omitted if ``M`` synthesizes, so that ``let f (x : A) ≔ M in N`` is equivalent to ``let f ≔ (x : A) ↦ M in N``.
+
 The body ``N`` can either check or synthesize, and the let-binding as a whole inherits this from it: if ``N`` synthesizes a type then the let-binding synthesizes the same type, while if ``N`` checks then the let-binding checks against a type that is passed on to ``N`` to check against.  The let-binding notation is right-associative with tightness −ω.
 
 There is also a more general kind of let-binding that applies to :ref:`tuples <Let-binding tuple patterns>`.
@@ -63,7 +72,7 @@ Recursive let-binding
 
 An ordinary let-binding is not recursive: the variable ``x`` cannot appear in the term ``M``.  This is intentional and enables a common idiom where ``x`` shadows a previously existing variable of the same name in ``N``, while the *previous* variable of that name can appear in ``M``, thereby creating the illusion that the value of that variable has been "changed".  For instance, ``let x ≔ x + 1 in`` has the appearance of incrementing the value of ``x``.
 
-However, it is possible to define a recursive let-binding by writing ``let rec`` instead of ``let``.  (Note that ``let`` and ``rec`` are two keywords separated by a space.)  In this case, the variable ``x`` *can* appear in ``M``, and of course shadows any previously defined variable of the same name in ``M`` as well as in ``N``.  In a recursive let-binding the type of ``M`` must be given explicitly (as with a top-level ``def`` which can also be recursive): the only valid syntax is ``let rec x : A ≔ M in N``.  (Recursive let-bindings are also treated "generatively", like let-bindings that include matches or comatches; see :ref:`Matches in terms and case trees`.)
+However, it is possible to define a recursive let-binding by writing ``let rec`` instead of ``let``.  (Note that ``let`` and ``rec`` are two keywords separated by a space.)  In this case, the variable ``x`` *can* appear in ``M``, and of course shadows any previously defined variable of the same name in ``M`` as well as in ``N``.  In a recursive let-binding the type of ``M`` must be given explicitly (as with a top-level ``def`` which can also be recursive): the only valid syntax is ``let rec x : A ≔ M in N``, or with parameters ``let rec f (x : A) : B ≔ M in N``.  (Recursive let-bindings are also treated "generatively", like let-bindings that include matches or comatches; see :ref:`Matches in terms and case trees`.)
 
 A family of mutually recursive let-bindings can be defined by prefixing the second and later with the keyword ``and`` instead of ``let rec``, yielding ``let rec x : A ≔ M and y : B ≔ N in P``.  See :ref:`Mutually recursive let-bindings`.
 
@@ -133,9 +142,9 @@ Since a function application cannot be part of a case tree, it goes into the bod
 .. code-block:: none
    
    def id (A:Type) : A → A
-        ≔ let id' : A → A ≔ (x ↦ x) in id'
+        ≔ let id' (x : A) ≔ x in id'
 
-However, the type ``A → A`` still has to be written again, since a let-binding must synthesize.  If there is significant demand for it, we may implement a less kludgy way to force transitioning from case tree nodes to a leaf.
+However, the type ``A`` of the variable still has to be written again, since a let-binding must synthesize.  If there is significant demand for it, we may implement a less kludgy way to force transitioning from case tree nodes to a leaf.
 
 
 Error reporting

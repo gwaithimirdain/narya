@@ -330,6 +330,84 @@ let process_abs cube ctx obs _loc =
 (* Abstractions are printed bundled with let-bindings. *)
 
 (* ********************
+   Telescopes
+   ******************** *)
+
+(* These functions inspect and process multiple-variable type declarations like "x y z : A", such as appear (in paretheses) in the domain of a Π-type. *)
+
+(* Inspect 'xs', expecting it to be a spine of valid bindable local variables or underscores, and produce a list of those variables with their locations, consing it onto the accumulator argument 'vars'. *)
+let rec process_var_list : type lt ls rt rs.
+    (lt, ls, rt, rs) parse located ->
+    (string option located * Whitespace.t list) list ->
+    (string option located * Whitespace.t list) list option =
+ fun { value; loc } vars ->
+  match value with
+  | Ident ([ x ], w) when Lexer.valid_var x -> Some ((locate_opt loc (Some x), w) :: vars)
+  | Placeholder w -> Some ((locate_opt loc None, w) :: vars)
+  | App { fn; arg = { value = Ident ([ x ], w); loc }; _ } when Lexer.valid_var x ->
+      process_var_list fn ((locate_opt loc (Some x), w) :: vars)
+  | App { fn; arg = { value = Placeholder w; loc }; _ } ->
+      process_var_list fn ((locate_opt loc None, w) :: vars)
+  (* There's a choice here: an invalid variable name could still be a valid term, so we could allow for instance (x.y : A) → B to be parsed as a non-dependent function type.  But that seems a recipe for confusion. *)
+  | Ident (name, _) -> fatal ?loc (Invalid_variable name)
+  | App { arg = { value = Ident (xs, _); loc }; _ } -> fatal ?loc (Invalid_variable xs)
+  | _ -> None
+
+(* The names of a list of variables produced by process_var_list. *)
+let var_names : (string option located * Whitespace.t list) list -> string option list =
+ fun vars -> List.map (fun ((x : string option located), _) -> x.value) vars
+
+(* The variables bound by a group of domains of a pi-type that share a type, such as "(x y : A)", as a nonempty Namevec, together with the scope extended by them. *)
+type _ pi_vars =
+  | Pi_vars : ('n, 'b Fwn.suc, 'nb) Indexed.Namevec.t * (string option, 'nb) Bwv.t -> 'n pi_vars
+
+let rec pi_vars : type n.
+    (string option, n) Bwv.t ->
+    string option located ->
+    (string option located * Whitespace.t list) list ->
+    n pi_vars =
+ fun ctx x xs ->
+  let ctx = Bwv.snoc ctx x.value in
+  match xs with
+  | [] -> Pi_vars ([ x ], ctx)
+  | (y, _) :: ys ->
+      let (Pi_vars (names, ctx)) = pi_vars ctx y ys in
+      Pi_vars (x :: names, ctx)
+
+(* A group of typed parameters that share a type, such as "(x y : A)" or "(x y :♭| A)". *)
+type param_group = {
+  vars : (string option located * Whitespace.t list) list;
+  modality : string located list located;
+  ty : wrapped_parse;
+}
+
+(* Split an application spine such as "f (x y : A) (z :♭| B)" into its head and the groups of typed parameters that the head is applied to, consing the latter onto the accumulator argument 'params'.  The head is whatever remains when there are no more typed parameters at the end of the spine, so the caller must check that it has the expected form.  The string describes the parameters, for error messages. *)
+let rec split_params : type lt ls rt rs.
+    string -> (lt, ls, rt, rs) parse located -> param_group list -> wrapped_parse * param_group list
+    =
+ fun str tm params ->
+  match tm.value with
+  | App { fn; arg = { value = Notn ((AscVar, _), n); loc }; _ } -> (
+      let group xs modality ty =
+        match process_var_list xs [] with
+        | Some vars -> split_params str fn ({ vars; modality; ty } :: params)
+        | None -> fatal ?loc (Parse_error ("invalid " ^ str ^ " variables")) in
+      match args n with
+      | [ Token (LParen, _); Term xs; Token (Colon, _); Term ty; Token (RParen, _) ] ->
+          group xs (locate_opt None []) (Wrap ty)
+      | [
+       Token (LParen, _);
+       Term xs;
+       Token (Colon, _);
+       Term modality;
+       Token (Op "|", _);
+       Term ty;
+       Token (RParen, _);
+      ] -> group xs (get_modality fst modality) (Wrap ty)
+      | _ -> fatal ?loc (Parse_error ("invalid " ^ str)))
+  | _ -> (Wrap tm, params)
+
+(* ********************
    Let-binding
  ******************** *)
 
@@ -348,18 +426,6 @@ type (_, _, _) identity +=
 
 let letin : (closed, No.minus_omega_plus_one, No.nonstrict opn) notation =
   (Let, Prefixr No.minus_omega_plus_one)
-
-(* The value of a let-binding with a type, which becomes an ascription.  The type can also be a placeholder, meaning that the value must synthesize; this is the same as omitting the type in a non-modal let-binding, but a modal one has to have a type in order to write the modality. *)
-let process_let_value : type n.
-    (string option, n) Bwv.t -> observation -> observation -> n synth located =
- fun ctx ty tm ->
-  match (ty, tm) with
-  | Term { value = Placeholder _; _ }, Term tm -> process_synth ctx tm "value of let"
-  | Term ty, Term tm ->
-      let ty = process ctx ty in
-      let tm = process ctx tm in
-      { value = Asc (tm, ty); loc = Range.merge_opt ty.loc tm.loc }
-  | _ -> invalid "let"
 
 (* The keyword "let" that begins a let-binding, let-rec, or let-only can be superscripted by a dimension, although only a let-only allows a nontrivial one.  This splits it off an observation list, returning its whitespace, its superscript if any, and the rest of the observations. *)
 let split_let (obs : observation list) :
@@ -446,6 +512,90 @@ and process_let_pattern : type n lt ls rt rs.
       | _ -> invalid "tuple pattern")
   | _ -> fatal ?loc:pat.loc (Parse_error "invalid tuple pattern")
 
+(* The variable bound by a let-binding or let-rec can be followed by typed parameters, as in "let f (x : A) : B ≔ M in N".  This is shorthand for giving it a function type and value, "let f : (x : A) → B ≔ x ↦ M in N".  We split off the parameters, checking that if there are any then what's left is a variable, since a tuple pattern can't have parameters. *)
+let split_let_params : type lt ls rt rs.
+    (lt, ls, rt, rs) parse located -> wrapped_parse * param_group list =
+ fun x ->
+  match split_params "let-binding parameter" x [] with
+  | _, [] -> (Wrap x, [])
+  | Wrap f, params ->
+      let _ = get_var f in
+      (Wrap f, params)
+
+(* Process the type of a let-bound variable with parameters, as an iterated pi-type. *)
+let rec process_params_pi : type n.
+    (string option, n) Bwv.t -> param_group list -> wrapped_parse -> n check located =
+ fun ctx params (Wrap cod) ->
+  match params with
+  | [] -> process ctx cod
+  | { vars = []; _ } :: params -> process_params_pi ctx params (Wrap cod)
+  | { vars = (x, _) :: xs; modality; ty = Wrap dom } :: params ->
+      let dom = process ctx dom in
+      let (Pi_vars (names, ctx)) = pi_vars ctx x xs in
+      let cod = process_params_pi ctx params (Wrap cod) in
+      { value = Synth (Pi (names, modality, dom, cod)); loc = Range.merge_opt x.loc cod.loc }
+
+(* Process the value of a let-bound variable with parameters, as an iterated abstraction.  If the variable has no type, then the abstractions are ascribed with the types of the parameters, so that they can synthesize; otherwise those types are already in the pi-type, so we don't process them again. *)
+let process_params_lam : type n.
+    (string option, n) Bwv.t ->
+    [ `Ascribed | `Unascribed ] ->
+    param_group list ->
+    wrapped_parse ->
+    n check located =
+ fun ctx ascribed params (Wrap body) ->
+  let (Extctx (ab, data, ctx, modalities)) =
+    List.fold_left
+      (fun extctx { vars; modality; ty } ->
+        let dom =
+          match ascribed with
+          | `Ascribed -> Some ty
+          | `Unascribed -> None in
+        List.fold_left
+          (fun (Extctx (ab, data, ctx, modalities)) ((x : string option located), _) ->
+            Extctx
+              ( Suc ab,
+                Snoc (data, (x.loc, dom, `Explicit)),
+                Bwv.snoc ctx x.value,
+                Bwv.snoc modalities modality ))
+          extctx vars)
+      (Extctx (Zero, Emp, ctx, Emp))
+      params in
+  raw_lam ctx (locate_opt None `Normal) ab modalities data (process ctx body)
+
+(* Process the value of a let-binding with parameters, and optionally a type.  As without parameters, the type can also be a placeholder, meaning the same as omitting it. *)
+let process_let_params_value : type n.
+    (string option, n) Bwv.t ->
+    param_group list ->
+    wrapped_parse option ->
+    wrapped_parse ->
+    n synth located =
+ fun ctx params ty tm ->
+  match ty with
+  | None | Some (Wrap { value = Placeholder _; _ }) -> (
+      match process_params_lam ctx `Ascribed params tm with
+      | { value = Synth value; loc } -> { value; loc }
+      | _ ->
+          (* The parameters all have types, so if the abstraction doesn't synthesize then it's because its body doesn't. *)
+          let (Wrap body) = tm in
+          fatal ?loc:body.loc (Nonsynthesizing "value of let"))
+  | Some ty ->
+      let ty = process_params_pi ctx params ty in
+      let tm = process_params_lam ctx `Unascribed params tm in
+      { value = Asc (tm, ty); loc = Range.merge_opt ty.loc tm.loc }
+
+(* The value of a let-binding with a type, and perhaps with parameters, which becomes an ascription.  The type can also be a placeholder, meaning that the value must synthesize; this is the same as omitting the type in a non-modal let-binding, but a modal one has to have a type in order to write the modality. *)
+let process_let_value : type n.
+    (string option, n) Bwv.t -> param_group list -> observation -> observation -> n synth located =
+ fun ctx params ty tm ->
+  match (params, ty, tm) with
+  | [], Term { value = Placeholder _; _ }, Term tm -> process_synth ctx tm "value of let"
+  | [], Term ty, Term tm ->
+      let ty = process ctx ty in
+      let tm = process ctx tm in
+      { value = Asc (tm, ty); loc = Range.merge_opt ty.loc tm.loc }
+  | _ :: _, Term ty, Term tm -> process_let_params_value ctx params (Some (Wrap ty)) (Wrap tm)
+  | _ -> invalid "let"
+
 (* Process the variable or tuple pattern, bound value, and body of a let-binding.  We process the variable or pattern first, so that errors in it are reported before those in the value. *)
 let process_let_binding : type n lt ls rt rs.
     (string option, n) Bwv.t ->
@@ -485,12 +635,17 @@ let process_let : type n.
         Token (In, _);
         body;
       ] ->
+      let Wrap x, params = split_let_params x in
       process_let_binding ctx x (locate_opt None [])
-        (fun () -> process_let_value ctx ty tm)
+        (fun () -> process_let_value ctx params ty tm)
         body loc
   | Some [ Term x; Token (Coloneq, _); Term tm; Token (In, _); body ] ->
+      let Wrap x, params = split_let_params x in
       process_let_binding ctx x (locate_opt None [])
-        (fun () -> process_synth ctx tm "value of let")
+        (fun () ->
+          match params with
+          | [] -> process_synth ctx tm "value of let"
+          | _ :: _ -> process_let_params_value ctx params None (Wrap tm))
         body loc
   | Some
       [
@@ -505,7 +660,10 @@ let process_let : type n.
         body;
       ] ->
       let modality = get_modality fst modality in
-      process_let_binding ctx x modality (fun () -> process_let_value ctx ty tm) body loc
+      (* With parameters, it would be unclear that the modality annotates the variable being bound rather than the output type, so we don't allow that.  But that's the only thing it could mean, so we report the error as mortal and go on with that meaning, to find any other errors. *)
+      let Wrap x, params = split_let_params x in
+      if not (List.is_empty params) then mortal ?loc:modality.loc Modal_let_with_parameters;
+      process_let_binding ctx x modality (fun () -> process_let_value ctx params ty tm) body loc
   | _ -> invalid "let"
 
 let letin_tree =
@@ -537,26 +695,30 @@ type (_, _) letrec_terms =
       * 'ab check located
       -> ('c, 'a) letrec_terms
 
-(* We pre-process the observation list by replacing the initial "let rec" by another "and", so that this recursive function can treat all cases equally. *)
+(* We pre-process the observation list by replacing the initial "let rec" by another "and", so that this recursive function can treat all cases equally.  The bound terms can only be processed once all the variables are in scope, so until then we save them along with their parameters. *)
 let rec process_letrec_terms : type c a.
     (string option, a) Bwv.t ->
     observation list ->
-    (wrapped_parse, c) Bwv.t ->
+    (param_group list * wrapped_parse, c) Bwv.t ->
     c N.t ->
     (c, a) letrec_terms =
  fun ctx obs terms c ->
   match obs with
   | Token (And, _) :: Term x :: Token (Colon, _) :: Term ty :: Token (Coloneq, _) :: Term tm :: rest
     ->
+      let Wrap x, params = split_let_params x in
       let x = locate_opt x.loc (get_var x) in
-      let ty = process ctx ty in
+      let ty = process_params_pi ctx params (Wrap ty) in
       let (Letrec_terms (tel, Suc cb, terms, body)) =
-        process_letrec_terms (Snoc (ctx, x.value)) rest (Snoc (terms, Wrap tm)) (N.suc c) in
+        process_letrec_terms (Snoc (ctx, x.value)) rest (Snoc (terms, (params, Wrap tm))) (N.suc c)
+      in
       Letrec_terms (Ext (x, locate_opt None [], ty, tel), cb, terms, body)
   | [ Token (In, _); Term body ] ->
       let (Fplus cb) = Fwn.fplus c in
       let body = process ctx body in
-      let terms = Bwv.mmap (fun [ Wrap t ] -> process ctx t) [ terms ] in
+      let terms =
+        Bwv.mmap (fun [ (params, tm) ] -> process_params_lam ctx `Unascribed params tm) [ terms ]
+      in
       Letrec_terms (Emp, cb, Bwv.prepend cb terms [], body)
   | _ -> invalid "let-rec"
 
@@ -810,6 +972,17 @@ and get_abslets_of_parse heads (Wrap body) =
   | Notn ((Letonly, _), d) -> get_abslets heads (args d)
   | _ -> (heads, Wrap body)
 
+(* Print a let-bound variable along with its parameters, if any.  Unlike when printing an ordinary application spine, we don't add any indentation, so that the parameters are aligned with a following type and value, as in "def" commands. *)
+let rec pp_let_head : type lt ls rt rs.
+    (lt, ls, rt, rs) parse located -> document * Whitespace.t list =
+ fun x ->
+  match x.value with
+  | App { fn; arg; _ } ->
+      let pfn, wfn = pp_let_head fn in
+      let parg, warg = pp_term arg in
+      (pfn ^^ group (pp_ws `Break wfn ^^ parg), warg)
+  | _ -> pp_term x
+
 (* Given the argument list of an abstraction or let-binding, convert all the prefixes to PPrint documents and arrange them for printing.  Specifically, we convert the heterogeneous list of data returned by get_abslets into a list of PPrint documents.  In addition, we split off the first few abstractions and also the last few, so that the first few can be the intro, and all the trailing abstractions and the body can be flowed together on one line if they fit, and retain the preceding whitespace of each trailing abstraction so we can decide later whether it should be breaking.  We also return the trailing whitespace and the body (as yet unprinted). *)
 let pp_abslets obs :
     (Whitespace.t list option * document) list
@@ -855,7 +1028,7 @@ let pp_abslets obs :
               Some wsin )
         | `Let (toks, Wrap x, ty, wscoloneq, Wrap tm, wsin) ->
             let kws = concat_map (fun (tok, ws) -> tok ^^ pp_ws `Nobreak ws) toks in
-            let px, wx = pp_term x in
+            let px, wx = pp_let_head x in
             (* The type of an explicitly typed let-binding is always displayed in term mode, with a wrapping break allowed before the colon. *)
             (* This code should be as parallel as possible with the printing of "def" commands. *)
             let gty, wty =
@@ -1054,34 +1227,6 @@ let () =
       is_case = (fun _ -> true);
     }
 
-(* ********************
-   Telescopes
-   ******************** *)
-
-(* These functions inspect and process multiple-variable type declarations like "x y z : A", such as appear (in paretheses) in the domain of a Π-type. *)
-
-(* Inspect 'xs', expecting it to be a spine of valid bindable local variables or underscores, and produce a list of those variables with their locations, consing it onto the accumulator argument 'vars'. *)
-let rec process_var_list : type lt ls rt rs.
-    (lt, ls, rt, rs) parse located ->
-    (string option located * Whitespace.t list) list ->
-    (string option located * Whitespace.t list) list option =
- fun { value; loc } vars ->
-  match value with
-  | Ident ([ x ], w) when Lexer.valid_var x -> Some ((locate_opt loc (Some x), w) :: vars)
-  | Placeholder w -> Some ((locate_opt loc None, w) :: vars)
-  | App { fn; arg = { value = Ident ([ x ], w); loc }; _ } when Lexer.valid_var x ->
-      process_var_list fn ((locate_opt loc (Some x), w) :: vars)
-  | App { fn; arg = { value = Placeholder w; loc }; _ } ->
-      process_var_list fn ((locate_opt loc None, w) :: vars)
-  (* There's a choice here: an invalid variable name could still be a valid term, so we could allow for instance (x.y : A) → B to be parsed as a non-dependent function type.  But that seems a recipe for confusion. *)
-  | Ident (name, _) -> fatal ?loc (Invalid_variable name)
-  | App { arg = { value = Ident (xs, _); loc }; _ } -> fatal ?loc (Invalid_variable xs)
-  | _ -> None
-
-(* The names of a list of variables produced by process_var_list. *)
-let var_names : (string option located * Whitespace.t list) list -> string option list =
- fun vars -> List.map (fun ((x : string option located), _) -> x.value) vars
-
 (* ****************************************
    Function types (dependent and non)
  **************************************** *)
@@ -1199,23 +1344,6 @@ let rec get_pi :
         | _ -> ([], wsarrow, Wrap cod) in
       (get_pi_args DblArrow prev_arr doms vars, ws, (locate_opt None "", []), cod)
   | _ -> invalid "arrow 2"
-
-(* The variables bound by a group of domains of a pi-type that share a type, such as "(x y : A)", as a nonempty Namevec, together with the scope extended by them. *)
-type _ pi_vars =
-  | Pi_vars : ('n, 'b Fwn.suc, 'nb) Indexed.Namevec.t * (string option, 'nb) Bwv.t -> 'n pi_vars
-
-let rec pi_vars : type n.
-    (string option, n) Bwv.t ->
-    string option located ->
-    (string option located * Whitespace.t list) list ->
-    n pi_vars =
- fun ctx x xs ->
-  let ctx = Bwv.snoc ctx x.value in
-  match xs with
-  | [] -> Pi_vars ([ x ], ctx)
-  | (y, _) :: ys ->
-      let (Pi_vars (names, ctx)) = pi_vars ctx y ys in
-      Pi_vars (x :: names, ctx)
 
 (* Given the variables with domains and the codomain of an ordinary (not higher) pi-type, process it into a raw term. *)
 let rec process_pi : type n lt ls rt rs.
@@ -3346,39 +3474,16 @@ let rec data_constrs bar_ok =
     }
 
 (* Extract all the typed arguments of a constructor given before its colon. *)
-let rec constr_tel :
-    observation ->
-    (string option located list * string located list located * wrapped_parse) list ->
+let constr_tel : type lt ls rt rs.
+    (lt, ls, rt, rs) parse located ->
     Constr.t located
     * (string option located list * string located list located * wrapped_parse) list =
- fun tel accum ->
-  match tel with
-  (* Found all the arguments and reached the constructor. *)
-  | Term { value = Constr (c, _); loc } -> ({ value = Constr.intern c; loc }, accum)
-  (* Each argument set is given with its type in parentheses. *)
-  | Term { value = App { fn; arg = { value = Notn ((AscVar, _), n); loc = _ }; _ }; loc = _ } -> (
-      match args n with
-      | [ Token (LParen, _); Term xs; Token (Colon, _); Term ty; Token (RParen, _) ] -> (
-          match process_var_list xs [] with
-          | Some vars ->
-              constr_tel (Term fn) ((List.map fst vars, locate_opt None [], Wrap ty) :: accum)
-          | None -> fatal (Parse_error "invalid constructor argument variables"))
-      | [
-       Token (LParen, _);
-       Term xs;
-       Token (Colon, _);
-       Term modality;
-       Token (Op "|", _);
-       Term ty;
-       Token (RParen, _);
-      ] -> (
-          match process_var_list xs [] with
-          | Some vars ->
-              constr_tel (Term fn) ((List.map fst vars, get_modality fst modality, Wrap ty) :: accum)
-          | None -> fatal (Parse_error "invalid constructor argument variables"))
-      | _ -> invalid "tel")
-  | Term { loc; _ } -> fatal ?loc (Parse_error "invalid constructor")
-  | _ -> fatal (Parse_error "invalid constructor")
+ fun tel ->
+  match split_params "constructor argument" tel [] with
+  | Wrap { value = Constr (c, _); loc }, params ->
+      ( { value = Constr.intern c; loc },
+        List.map (fun { vars; modality; ty } -> (List.map fst vars, modality, ty)) params )
+  | Wrap { loc; _ }, _ -> fatal ?loc (Parse_error "invalid constructor")
 
 let rec process_dataconstr : type n.
     (string option, n) Bwv.t ->
@@ -3463,7 +3568,7 @@ let rec process_data : type n.
         match obs with
         | Token (Colon, _) :: Term ty :: obs -> (Some (Wrap ty), obs)
         | _ -> (None, obs) in
-      let c, tel_args = constr_tel (Term tel) [] in
+      let c, tel_args = constr_tel tel in
       (* Duplicate constructors are reported when typechecking, so that other errors can be reported too. *)
       let dc = process_dataconstr ctx tel_args ty in
       process_data hints (Snoc (constrs, (c, locate_opt tel.loc dc))) ctx obs loc
