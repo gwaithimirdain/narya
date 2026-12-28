@@ -53,10 +53,11 @@ Writing ``let x ≔ M in N`` binds the local variable ``x`` to the value ``M`` w
 
 The term ``M`` is required to synthesize.  Thus ``let x ≔ M : A in N`` is a common idiom, and can be written alternatively as ``let x : A ≔ M in N``.  Conversely, when ``M`` synthesizes, you can also write ``let x : _ ≔ M in N`` to mean ``let x : M in N``; this becomes more useful with :ref:`Modal let-bindings`.
 
-A let-bound function can be given parameters, with the same syntax and meaning as those of a top-level ``def``.  That is, ``let f (x : A) (y z : B) : C ≔ M in N`` is equivalent to
+A let-bound function can be given parameters, with the same syntax and meaning as those of a top-level ``def``.  That is, the following two definitions are equivalent:
 
 .. code-block:: none
 
+   let f (x : A) (y z : B) : C ≔ M in N
    let f : (x : A) (y z : B) → C ≔ x y z ↦ M in N
 
 As usual, the types of later parameters, and the output type ``C``, can depend on earlier parameters.  The output type can also be omitted if ``M`` synthesizes, so that ``let f (x : A) ≔ M in N`` is equivalent to ``let f ≔ (x : A) ↦ M in N``.
