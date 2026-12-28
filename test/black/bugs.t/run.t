@@ -862,3 +862,199 @@ datatype; this used to produce an anomaly.
         datatype must be zero-dimensional
   
   [1]
+
+When several branches of a multiple match share a constructor, the variables in
+each are displayed with the names that it gives them, not those of the first.
+
+  $ narya -fake-interact branch_names.ny
+   ￫ info[I0000]
+   ￮ constant ℕ defined
+  
+   ￫ info[I0001]
+   ￮ axiom P assumed
+  
+   ￫ info[I0000]
+   ￮ constant f defined, containing 2 holes
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     n ≔ 0 : ℕ
+     𝑥 : ℕ (not in scope)
+     m ≔ suc. 𝑥 : ℕ
+     p : P (suc. 𝑥)
+     ----------------------------------------------------------------------
+     ℕ
+  
+   ￫ info[I3003]
+   ￮ hole ?1:
+     
+     m : ℕ
+     m′ ≔ suc. m : ℕ (not in scope)
+     p : P (suc. m)
+     n : ℕ
+     n′ ≔ suc. n : ℕ (not in scope)
+     ----------------------------------------------------------------------
+     ℕ
+  
+   ￫ info[I0000]
+   ￮ constant g defined, containing 2 holes
+  
+   ￫ info[I3003]
+   ￮ hole ?2:
+     
+     n ≔ 0 : ℕ
+     k : ℕ
+     m ≔ suc. k : ℕ
+     p : P (suc. k)
+     ----------------------------------------------------------------------
+     ℕ
+  
+   ￫ info[I3003]
+   ￮ hole ?3:
+     
+     m : ℕ
+     m′ ≔ suc. m : ℕ (not in scope)
+     p : P (suc. m)
+     𝑥 : ℕ (not in scope)
+     n ≔ suc. 𝑥 : ℕ
+     ----------------------------------------------------------------------
+     ℕ
+  
+   ￫ info[I0000]
+   ￮ constant h defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?4:
+     
+     k : ℕ
+     𝑥 ≔ suc. k : ℕ (not in scope)
+     𝑦 ≔ suc. (suc. k) : ℕ (not in scope)
+     m ≔ suc. (suc. (suc. k)) : ℕ
+     p : P (suc. (suc. (suc. k)))
+     ----------------------------------------------------------------------
+     ℕ
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     n ≔ 0 : ℕ
+     𝑥 : ℕ (not in scope)
+     m ≔ suc. 𝑥 : ℕ
+     p : P (suc. 𝑥)
+     ----------------------------------------------------------------------
+     ℕ
+  
+  p
+    : P (suc. 𝑥)
+  
+   ￫ info[I3003]
+   ￮ hole ?1:
+     
+     m : ℕ
+     m′ ≔ suc. m : ℕ (not in scope)
+     p : P (suc. m)
+     n : ℕ
+     n′ ≔ suc. n : ℕ (not in scope)
+     ----------------------------------------------------------------------
+     ℕ
+  
+  m
+    : ℕ
+  
+   ￫ info[I3003]
+   ￮ hole ?1:
+     
+     m : ℕ
+     m′ ≔ suc. m : ℕ (not in scope)
+     p : P (suc. m)
+     n : ℕ
+     n′ ≔ suc. n : ℕ (not in scope)
+     ----------------------------------------------------------------------
+     ℕ
+  
+  p
+    : P (suc. m)
+  
+   ￫ info[I3003]
+   ￮ hole ?2:
+     
+     n ≔ 0 : ℕ
+     k : ℕ
+     m ≔ suc. k : ℕ
+     p : P (suc. k)
+     ----------------------------------------------------------------------
+     ℕ
+  
+  k
+    : ℕ
+  
+   ￫ info[I3003]
+   ￮ hole ?3:
+     
+     m : ℕ
+     m′ ≔ suc. m : ℕ (not in scope)
+     p : P (suc. m)
+     𝑥 : ℕ (not in scope)
+     n ≔ suc. 𝑥 : ℕ
+     ----------------------------------------------------------------------
+     ℕ
+  
+  m
+    : ℕ
+  
+   ￫ info[I3003]
+   ￮ hole ?3:
+     
+     m : ℕ
+     m′ ≔ suc. m : ℕ (not in scope)
+     p : P (suc. m)
+     𝑥 : ℕ (not in scope)
+     n ≔ suc. 𝑥 : ℕ
+     ----------------------------------------------------------------------
+     ℕ
+  
+  p
+    : P (suc. m)
+  
+   ￫ info[I3003]
+   ￮ hole ?4:
+     
+     k : ℕ
+     𝑥 ≔ suc. k : ℕ (not in scope)
+     𝑦 ≔ suc. (suc. k) : ℕ (not in scope)
+     m ≔ suc. (suc. (suc. k)) : ℕ
+     p : P (suc. (suc. (suc. k)))
+     ----------------------------------------------------------------------
+     ℕ
+  
+  p
+    : P (suc. (suc. (suc. k)))
+  
+
+  $ narya branch_names_error.ny
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/branch_names_error.ny
+   7 | | suc. k, zero. ↦ p
+     ^ term synthesized type
+         P (suc. k)
+       but is being checked against type
+         ℕ
+       unequal head constants:
+         P
+       does not equal
+         ℕ
+  
+   ￫ error[E0401]
+   ￭ $TESTCASE_ROOT/branch_names_error.ny
+   8 | | suc. m, suc. n ↦ p]
+     ^ term synthesized type
+         P (suc. m)
+       but is being checked against type
+         ℕ
+       unequal head constants:
+         P
+       does not equal
+         ℕ
+  
+  [1]

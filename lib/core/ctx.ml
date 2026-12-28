@@ -690,6 +690,24 @@ module Ordered = struct
         fatal (Anomaly "partial cube of variables in Ctx.lam")
     | _ -> fatal (Anomaly "let-bound variable in Ctx.lam")
 
+  (* Replace the names of the variables in a context by given ones, for display.  Field variables keep their names, and hidden and invisible variables have none to replace. *)
+  let rec rename : type mode a b. (mode, a, b) t -> (string option, a) Bwv.t -> (mode, a, b) t =
+   fun ctx xs ->
+    match ctx with
+    | Emp _ -> ctx
+    | Lock (ctx, lock) -> Lock (rename ctx xs, lock)
+    | Weaken (ctx, code) ->
+        let (Snoc (xs, _)) = xs in
+        Weaken (rename ctx xs, code)
+    | Snoc (ctx, entry, af) -> (
+        let xs, ys = Bwv.unappend af xs in
+        let ctx = rename ctx xs in
+        match entry.vis with
+        | Invis _ -> Snoc (ctx, entry, af)
+        | Vis v ->
+            let ys, _ = Bwv.unappend v.fplus ys in
+            Snoc (ctx, { entry with vis = Vis { v with names = merge_names v.names ys } }, af))
+
   (* Delete some level variables from a context by making their bindings into "unknown".  This will cause readback to raise No_such_level if it encounters one of those variables, which can then be trapped as an occurs-check. *)
   let rec forget_levels : type mode a b. (mode, a, b) t -> (level -> bool) -> (mode, a, b) t =
    fun ctx forget ->
@@ -940,6 +958,10 @@ let ext_let ?dirt (Permute { perm; level; ctx }) modality xs tm =
 
 (* Permute the raw indices of a context, before looking them up in it. *)
 let permute_raw (Permute { perm; level; ctx }) p = Permute { perm = N.perm_comp p perm; level; ctx }
+
+(* Replace the names of the variables in a context, given in their raw order. *)
+let rename (Permute { perm; level; ctx }) xs =
+  Permute { perm; level; ctx = Ordered.rename ctx (Bwv.permute xs perm) }
 
 (* Extend a context by an alias: a raw variable whose name refers directly to a given value, without extending the checked context.  Unlike with ext_let, the value is not wrapped as a let-bound variable, since there is no variable for it to be read back as. *)
 let ext_alias ?dirt (Permute { perm; level; ctx }) modality x v =
