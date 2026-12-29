@@ -3682,18 +3682,12 @@ context, and ``E1705`` for a missing key.
 
 This error is reported when, in a mode theory with more than one mode, Narya
 cannot determine the mode of a command. The mode of an ``axiom``, ``def``,
-``echo`` or ``synth`` command is deduced from its parameters and from its type
-or term, for instance from a universe or a constant that occurs there; if
-nothing determines a mode, as when the type of an ``axiom`` or ``def`` is a
-bare hole, or in ``echo (? : ?)``, this error is reported. The last word of
-the message names the command. An explicit type such as ``: Type`` determines
-the mode. See :ref:`Modes`.
-
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, the message says ``echo`` also for a
-   ``synth`` command. This is expected to be fixed in a future version.
+``echo``, ``synth`` or ``about`` command is deduced from its parameters and
+from its type or term, for instance from a universe or a constant that occurs
+there; if nothing determines a mode, as when the type of an ``axiom`` or
+``def`` is a bare hole, or in ``echo (? : ?)``, this error is reported. The
+last word of the message names the command. An explicit type such as
+``: Type`` determines the mode. See :ref:`Modes`.
 
 Neighboring codes: ``E0400`` is about a term whose type cannot be synthesized,
 rather than its mode; it is what ``echo ?`` reports.
