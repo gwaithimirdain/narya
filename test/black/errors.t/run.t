@@ -606,3 +606,35 @@
   
   [1]
 
+A canonical type is checked against something that is not a universe
+
+  $ cat >nonuniverse.ny <<EOF
+  > axiom A : Type
+  > def B : A ≔ sig ( fst : A )
+  > def C : A ≔ sig ( x .fst : A )
+  > def D : A ≔ codata [ x .fst : A ]
+  > def E : A ≔ data [ c. ]
+  > EOF
+
+  $ narya nonuniverse.ny
+   ￫ error[E1500]
+   ￭ $TESTCASE_ROOT/nonuniverse.ny
+   2 | def B : A ≔ sig ( fst : A )
+     ^ checking record type at non-universe A
+  
+   ￫ error[E1500]
+   ￭ $TESTCASE_ROOT/nonuniverse.ny
+   3 | def C : A ≔ sig ( x .fst : A )
+     ^ checking record type at non-universe A
+  
+   ￫ error[E1500]
+   ￭ $TESTCASE_ROOT/nonuniverse.ny
+   4 | def D : A ≔ codata [ x .fst : A ]
+     ^ checking codatatype at non-universe A
+  
+   ￫ error[E1500]
+   ￭ $TESTCASE_ROOT/nonuniverse.ny
+   5 | def E : A ≔ data [ c. ]
+     ^ checking datatype at non-universe A
+  
+  [1]
