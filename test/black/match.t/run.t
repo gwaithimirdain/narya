@@ -270,6 +270,32 @@ But a higher-dimensional match can follow a variable pattern in a multiple match
   
   [1]
 
+The branches of a matching abstraction overlap if they consist only of variables.
+
+  $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def foo : bool → bool ≔ [ x ↦ x | y ↦ y ]'
+   ￫ error[E1115]
+   ￭ command-line exec string
+   1 | def foo : bool → bool ≔ [ x ↦ x | y ↦ y ]
+     ^ overlapping patterns in match
+  
+  [1]
+
+  $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def foo : bool → bool → bool ≔ [ x, y ↦ x | _, z ↦ z ]'
+   ￫ error[E1115]
+   ￭ command-line exec string
+   1 | def foo : bool → bool → bool ≔ [ x, y ↦ x | _, z ↦ z ]
+     ^ overlapping patterns in match
+  
+  [1]
+
+  $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def foo : bool → bool → bool ≔ [ true., y ↦ y | true., z ↦ z | false., _ ↦ true. ]'
+   ￫ error[E1109]
+   ￭ command-line exec string
+   1 | def foo : bool → bool → bool ≔ [ true., y ↦ y | true., z ↦ z | false., _ ↦ true. ]
+     ^ constructor true appears twice in match
+  
+  [1]
+
   $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def test (x y : bool) : bool ≔ match x,y [ true. , true. ↦ true. | false. ↦ false. ]'
    ￫ error[E1113]
    ￭ command-line exec string

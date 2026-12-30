@@ -2902,7 +2902,15 @@ let () =
                   let (Bplus an) = Raw.Indexed.bplus n in
                   let ctx, xs = Matchscope.exts an (Matchscope.make ctx) in
                   let branches = get_branches ctx n obs in
+                  (* If the branches consist only of variable patterns, there is no inner match to notice that they overlap. *)
                   let mtch, highers =
+                    Reporter.try_with ~fatal:(fun d ->
+                        match d.message with
+                        | No_remaining_patterns ->
+                            let loc = Vec.fold_left (fun _ pat -> pattern_loc pat) None pats in
+                            fatal ?loc Overlapping_patterns
+                        | _ -> fatal_diagnostic d)
+                    @@ fun () ->
                     process_branches ctx
                       (Vec.mmap (fun [ i ] -> Either.Right (disc_var i)) [ xs ])
                       Emp
