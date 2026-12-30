@@ -213,7 +213,7 @@ mention their mutual companions:
    ￫ error[E1715]
    ￭ command-line exec string
    1 | def xbad (u : ○ X) : ○ Y ≔ match u [ ○. w ↦ match (w :○| _) [ x. v ↦ ○. v ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with indirectly recursive constructors requires at least 'any'
   
   [1]
 
@@ -552,3 +552,23 @@ The "about" command displays window modalities
   X u ↦ match u [ ▱. y ↦ match (y :▱| _) [ ○. x ↦ ▱○. x ] ]
     : (X :▱○| AType) (u : ▱ (○ X)) → ▱○ X
   
+
+An occurrence of a different constant in the same mutual block is indirect, since that constant could be defined to be anything, such as a function-type:
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def F : DomType ≔ D → D and D : DomType ≔ data [ c. (_ : F) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]'
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def F : DomType ≔ D → D and D : DomType ≔ data [ c. (_ : F) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]
+
+This is conservative: it also applies to datatypes that are in fact mutually finitary.
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def Even : DomType ≔ data [ zero. | suc. (_ : Odd) ] and Odd : DomType ≔ data [ suc. (_ : Even) ] def f (u : ○ Even) : ○ Even ≔ match u [ ○. w ↦ match (w :○| _) [ zero. ↦ u | suc. _ ↦ u ] ]'
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def Even : DomType ≔ data [ zero. | suc. (_ : Odd) ] and Odd : DomType ≔ data [ suc. (_ : Even) ] def f (u : ○ Even) : ○ Even ≔ match u [ ○. w ↦ match (w :○| _) [ zero. ↦ u | suc. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]

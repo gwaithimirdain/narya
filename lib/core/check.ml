@@ -3791,6 +3791,11 @@ and check_data : type mode a b i.
       (* A duplicate constructor doesn't prevent us from going on with the first one of that name.  We still check the duplicate, to report any errors in it, but then we discard it. *)
       let duplicate = Abwd.mem c checked_constrs in
       if duplicate then mortal ?loc:cloc (Duplicate_constructor_in_data c);
+      (* The constant that this datatype is the definition of, whose instances are the only direct occurrences. *)
+      let self =
+        match head with
+        | Constant (name, _, _) -> Some name
+        | Meta _ -> None in
       let add_constr (tm : (mode, b, kinetic) term) =
         if duplicate then checked_constrs else Abwd.add c tm checked_constrs in
       match output with
@@ -3799,7 +3804,7 @@ and check_data : type mode a b i.
             Reporter.mortalize ~fallback:(fun () -> (`Recursive, add_constr (Term.Failed Kinetic)))
             @@ fun () ->
             (* If some of the argument types fail, we go on to check the others and the output type, and then the constructor fails. *)
-            let Checked_tel (args, newctx), crec = Recursion.scope @@ fun () -> check_tel ctx args in
+            let Checked_tel (args, newctx), crec = Recursion.scope @@ fun () -> check_tel ?self ctx args in
             (* Note the type of each field is checked *kinetically*: it's not part of the case tree. *)
             let coutput = check Kinetic newctx output (universe (Ctx.mode ctx) D.zero) in
             if Telescope.has_failed args then fatal (Dependent "failed constructor argument");
@@ -3838,7 +3843,7 @@ and check_data : type mode a b i.
                     (`Recursive, add_constr (Term.Failed Kinetic)))
                 @@ fun () ->
                 let Checked_tel (args, newctx), crec =
-                  Recursion.scope @@ fun () -> check_tel ctx args in
+                  Recursion.scope @@ fun () -> check_tel ?self ctx args in
                 if Telescope.has_failed args then fatal (Dependent "failed constructor argument");
                 (* In this case, the output of the constructor is the datatype itself. *)
                 let output =
@@ -6206,11 +6211,12 @@ and check_at_pi : type mode n a c e.
 
 (* Given a context and a raw telescope, we can check it to produce a checked telescope, a new context extended by that telescope, and a function for extending other contexts by that telescope.  The previous entry is given in case the first one shares its type.  A type in the telescope that fails to typecheck is recorded as Failed, and its variable is bound in the context as a free variable whose type is a failed type, so that later types in the telescope that need to inspect it fail silently while the others can still be checked.  Since its failed variables are still free variables, the resulting context can also be used for checking terms that are to be abstracted over the telescope. *)
 and check_tel : type mode a b c ac.
+    ?self:Constant.t ->
     (mode, a, b) Ctx.t ->
     ?prev:(mode, b) tel_prev ->
     (a, c, ac) Raw.tel ->
     (mode, a, b, c, ac) checked_tel =
- fun ctx ?prev tel ->
+ fun ?self ctx ?prev tel ->
   match tel with
   | Emp -> Checked_tel (Emp, ctx)
   | Ext (x, modality, ty, tys) -> (
@@ -6227,27 +6233,27 @@ and check_tel : type mode a b c ac.
             @@ fun () ->
             let cty = check Kinetic lctx ty (universe (Modality.src modality) D.zero) in
             (cty, eval_term (Ctx.env lctx) cty) in
-          (* Each argument type gets its own occurrence-analysis scope, since whether the occurrences in it are direct depends on the type: they are, if the type is exactly an instance of a family currently being defined and that instance is the only occurrence in it.  We ask the *evaluated* type, so that a type which reduces to such an instance, e.g. through a let-bound variable, counts as one too.  A family bound by "let rec", though, is a metavariable that is already defined (to a placeholder) while its own body is being checked, so we cannot recognize it here, and its occurrences are conservatively indirect. *)
+          (* Each argument type gets its own occurrence-analysis scope, since whether the occurrences in it are direct depends on the type: they are, if this is the telescope of a constructor, the type is exactly an instance of the constant "self" that its datatype is the definition of, and that instance is the only occurrence in it.  An instance of a different constant in the same mutual block is not direct, since that constant could be defined to be anything at all involving this one, such as a function-type.  We ask the *evaluated* type, so that a type which reduces to such an instance, e.g. through a let-bound variable, counts as one too.  A datatype whose head is a metavariable, such as one bound by "let rec", has no "self", so its occurrences are conservatively indirect. *)
           let instance =
-            match ety with
-            | Neu { head = Live (Const { name; _ }); _ } ->
-                Constant.Map.mem name (Recursion.beingdefined ())
+            match (ety, self) with
+            | Neu { head = Live (Const { name; _ }); _ }, Some self -> name = self
             | _ -> false in
           Recursion.record (Recursion.argument_type ~instance argrec :> Recursion.dirt);
-          check_tel_ext ctx (Tel_prev (modality, plus, cty, ety)) x.value tys)
+          check_tel_ext ?self ctx (Tel_prev (modality, plus, cty, ety)) x.value tys)
   | Same (x, tys) -> (
       match prev with
-      | Some prev -> check_tel_ext ctx prev x.value tys
+      | Some prev -> check_tel_ext ?self ctx prev x.value tys
       | None -> fatal (Anomaly "Same at the start of a telescope"))
 
 (* Extend the context by a variable of an already-checked type, and go on checking the rest of the telescope.  If the next entry shares that type, its checked type is the weakening of this one behind the lock, while its evaluated type is the same.  If the type failed, the variable has a failed type, which any later ones that share it share too. *)
 and check_tel_ext : type mode a b c ac.
+    ?self:Constant.t ->
     (mode, a, b) Ctx.t ->
     (mode, b) tel_prev ->
     string option ->
     (a N.suc, c, ac) Raw.tel ->
     (mode, a, b, c Fwn.suc, ac) checked_tel =
- fun ctx (Tel_prev (modality, plus, cty, ety)) x tys ->
+ fun ?self ctx (Tel_prev (modality, plus, cty, ety)) x tys ->
   let _, newnfs = dom_vars ctx modality (CubeOf.singleton ety) in
   let newctx = Ctx.cube_vis ctx modality x newnfs in
   let next =
@@ -6257,7 +6263,7 @@ and check_tel_ext : type mode a b c ac.
         let plus_tgt = plus_with_locks_of_dim_plus_lock D.zero modality newplus in
         Some (Tel_prev (modality, newplus, weaken_gen plus cty plus_tgt, ety))
     | _ -> None in
-  let (Checked_tel (ctys, ctx)) = check_tel newctx ?prev:next tys in
+  let (Checked_tel (ctys, ctx)) = check_tel ?self newctx ?prev:next tys in
   Checked_tel (Ext (x, Modal (modality, plus, cty), ctys), ctx)
 
 (* We also need to be able to synthesize a mode for a definition.  In theory we could incorporate this into 'synth' to avoid multiple traversals, but the attempt proved very complicated, and not much of the term should need to be traversed to find its mode.  You might think we should do this in a "context" of raw variables with possibly-known modes so we can look up the modes of variables, but in practice that's not useful: whenever a variable is introduced, if we *know* its mode, then we can immediately deduce the mode of the whole term anyway. *)
