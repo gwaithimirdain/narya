@@ -470,7 +470,7 @@ let rec synths : type mode n s. (mode, n, s) term -> bool =
           Constr.Map.exists
             (fun _ -> function
               | Branch { tm; _ } -> synths tm
-              | Failed_branch -> false)
+              | Failed_branch | Unchecked_branch -> false)
             branches
       | `Implicit -> false)
   (* A match against a tuple pattern synthesizes only if it has an explicit motive. *)
@@ -1467,8 +1467,8 @@ and unparse_match : type mode window dom n aw m lt ls rt rs.
               | Names.Cube_var _ -> true
               | Names.Boundary_var _ -> false in
             acc <: (pat, ubody, List.exists is_cube xs, List.exists (fun x -> not (is_cube x)) xs)
-        (* A failed branch can only be displayed in an error message of the command whose checking failed.  We don't have names for its pattern variables, so we just omit it. *)
-        | Term.Failed_branch -> acc)
+        (* A failed branch can only be displayed in an error message of the command whose checking failed.  We don't have names for its pattern variables, so we just omit it.  Similarly for an unchecked branch. *)
+        | Term.Failed_branch | Term.Unchecked_branch -> acc)
       branches Emp in
   (* A higher-dimensional match displays with the cube abstraction ⤇, unless some of its pattern variables were given explicit boundaries and none of them are cube variables, in which case it displays with the ordinary abstraction ↦.  (A branch with no pattern variables at all, such as that of a constant constructor, says nothing about which of these to use, so it follows the other branches.) *)
   let mapsto =

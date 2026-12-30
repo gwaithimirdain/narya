@@ -541,6 +541,8 @@ and eval : type mode m b s. (mode, m, b) env -> (mode, b, s) term -> (mode, s) e
                       (Constr.to_string name)))
           (* A branch that failed to typecheck has already reported its error, so it realizes to a failed value (whose type is unknown), which fails silently if it is ever inspected. *)
           | Some Failed_branch -> Realize (failed_untyped (mode_env env))
+          (* If we are still checking an earlier branch of this match, a branch that hasn't been checked yet doesn't have a value, so the match is stuck. *)
+          | Some Unchecked_branch -> Unrealized None
           | Some (Branch { annotate; comp; perm; tm }) -> (
               let total_dim = D.plus_out (Modality.filtered env_dim fw) plus_dim in
               match D.compare constr_dim total_dim with

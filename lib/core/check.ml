@@ -515,6 +515,18 @@ type (_, _) self_vars =
     }
       -> ('mode, 'n) self_vars
 
+(* Add to a map of branches an unchecked branch for each constructor in a list that isn't already there.  We do this before starting to check the branches in that list, so that if the constant being defined is evaluated at one of those constructors while checking an earlier branch, it is stuck. *)
+let add_unchecked_branches : type mode a n x.
+    (Constr.t * x) list ->
+    (mode, a, n) Term.branch Constr.Map.t ->
+    (mode, a, n) Term.branch Constr.Map.t =
+ fun constrs branches ->
+  List.fold_left
+    (fun branches (constr, _) ->
+      if Constr.Map.mem constr branches then branches
+      else branches |> Constr.Map.add constr Term.Unchecked_branch)
+    branches constrs
+
 (* Polymorphic callback for computing the motive of a non-refining match.  See check_branches for general explanation.  (For thought: instead of callbacks that use an existential type wrapped in a GADT, this could perhaps also be modeled using multiple classes that implement the same interface, and that might be more ergonomic.) *)
 type (_, _, _, _, _) match_motive =
   | Motive : {
@@ -2484,6 +2496,7 @@ and check_match_branches : type dom window mode a b bm.
       let user_branches = merge_branches name brs data_constrs in
       (* We use the callback to get the motive and other data.  This might typecheck some of the branches, if it is a synthesizing match. *)
       let motive, branches, check_branches = callbacks.get dim user_branches tyfam in
+      let branches = add_unchecked_branches check_branches branches in
       (* If the match is synthesizing, at this point we can already compute what its output type will be.  We do it now so that the computation has any desired side effects, notably (in the dependent case) passing it to the ?synthed callback before any matches are checked. *)
       let synthed_type = Option.map (callbacks.return indices inst_args) motive in
       (* The checked motive term, if the user wrote one, to be stored in the match for display.  Otherwise, this match is non-dependent (implicitly dependent matches are checked by check_var_match instead). *)
@@ -2625,8 +2638,9 @@ and synth_nondep_match : type mode a b.
               let newctx = Option.fold ~none:newctx ~some:(Ctx.rename newctx) names in
               let perm = id_perm in
               let status =
-                make_match_status status window plus_lock tm dim `Nondep Constr.Map.empty annotate
-                  comp None perm constr in
+                make_match_status status window plus_lock tm dim `Nondep
+                  (add_unchecked_branches user_branches Constr.Map.empty)
+                  annotate comp None perm constr in
               Annotate.ctx status newctx (locate_opt body.loc (Synth body.value));
               (* Trap errors and accumulate them, recording this branch as failed and going on to look for other synthesizing branches. *)
               Reporter.mortalize ~fallback:(fun () ->
@@ -3015,7 +3029,8 @@ and check_var_match : type dom modality mode a b bm.
                                       mortal (Missing_constructor_in_match constr);
                                       branches |> Constr.Map.add constr Term.Failed_branch))))
                   | _ -> fatal (Anomaly "created datatype is not a datatype with all its indices"))
-              Constr.Map.empty user_branches in
+              (add_unchecked_branches user_branches Constr.Map.empty)
+              user_branches in
           check_highers highers;
           (* A variable match refines the context in each branch rather than applying a motive, so there is no motive to store, but we record that it is implicitly dependent. *)
           Match
