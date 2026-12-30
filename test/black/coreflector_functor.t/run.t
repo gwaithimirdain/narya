@@ -344,7 +344,7 @@ A transparency given for an overloaded name applies to all the modalities with t
    ￫ error[E1715]
    ￭ command-line exec string
    1 | def gC (x :b| BC) : BC ≔ match x [ t. ↦ t. | f. ↦ f. ]
-     ^ window modality b has transparency 'singleton', but a datatype with more than one constructor requires at least 'nonrecursive'
+     ^ window modality b has transparency 'singleton', but a datatype with zero or multiple constructors requires at least 'nonrecursive'
   
   [1]
 
@@ -379,7 +379,7 @@ A transparency can be given for only one of the modalities with an overloaded na
    ￫ error[E1715]
    ￭ command-line exec string
    1 | def gC (x :♭| BC) : BC ≔ match x [ t. ↦ t. | f. ↦ f. ]
-     ^ window modality ♭ has transparency 'singleton', but a datatype with more than one constructor requires at least 'nonrecursive'
+     ^ window modality ♭ has transparency 'singleton', but a datatype with zero or multiple constructors requires at least 'nonrecursive'
   
   [1]
 
@@ -387,7 +387,7 @@ A transparency can be given for only one of the modalities with an overloaded na
    ￫ error[E1715]
    ￭ command-line exec string
    1 | def gD (x :♭| BD) : BD ≔ match x [ t. ↦ t. | f. ↦ f. ]
-     ^ window modality ♭ has transparency 'singleton', but a datatype with more than one constructor requires at least 'nonrecursive'
+     ^ window modality ♭ has transparency 'singleton', but a datatype with zero or multiple constructors requires at least 'nonrecursive'
   
   [1]
 

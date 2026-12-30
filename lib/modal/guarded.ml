@@ -63,8 +63,8 @@ module LaterGen (Timed : Mode.Generated with module G := TimedGen) = struct
   let tgt = Timed.mode
   let name = "▸"
 
-  (* ▸ is a left adjoint. *)
-  let transparency = `Nonrecursive
+  (* ▸ is not a left adjoint.  In particular, in the topos of trees it doesn't preserve the empty type, since (▸∅)₀ = 1. *)
+  let transparency = `Singleton
   let nonparametric = D.Wrap D.zero
 end
 

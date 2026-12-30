@@ -49,4 +49,12 @@ Nor is there a cell going from more laters to fewer.
   
   [1]
 
+The modality ▸ doesn't preserve the empty type, so it can't be a window for matching on it.
 
+  $ narya guarded.ny -e "def ∅ : Timed := data []" -e "def f (x :▸| ∅) : ∅ := match x [ ]"
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | def f (x :▸| ∅) : ∅ := match x [ ]
+     ^ window modality ▸ has transparency 'singleton', but a datatype with zero or multiple constructors requires at least 'nonrecursive'
+  
+  [1]

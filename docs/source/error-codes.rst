@@ -4103,7 +4103,7 @@ Here ``○`` has transparency ``singleton``, and ``B`` has two constructors.
 
    ￫ error[E1715]
    4 | def bad (u : ○ B) : ○ B ≔ match u [ ○. w ↦ match (w :○| _) [ t. ↦ u | f. ↦ u ] ]
-     ^ window modality ○ has transparency 'singleton', but a datatype with more than one constructor requires at least 'nonrecursive'
+     ^ window modality ○ has transparency 'singleton', but a datatype with zero or multiple constructors requires at least 'nonrecursive'
 
 .. raw:: html
 
