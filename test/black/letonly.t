@@ -155,7 +155,7 @@ The variables in the body are free, so we can't match on one belonging to a vari
    ￫ error[E1105]
    ￭ command-line exec string
    1 | def h7 (A : Type) (a : A) : A ≔ let only B : Type ≔ A and b : B ≔ a in (match b [ ] : B)
-     ^ can't match on variable belonging to non-datatype B
+     ^ can't match on term belonging to non-datatype B
   
   [1]
 

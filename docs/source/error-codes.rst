@@ -2636,13 +2636,6 @@ constructor patterns: not elements of an axiom, of a function type, of
 ``Type``, or of a codatatype. An element of a record type can be matched only
 against a tuple pattern (see :ref:`Matching against tuple patterns`).
 
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, the message always says "variable", even
-   when the discriminee is not a variable. This is expected to be fixed in a
-   future version.
-
 Neighboring codes: an empty match on a datatype that has constructors gives
 ``E1107`` for each of them, and an explicit refutation that finds no empty
 type gives ``E1117``. A constructor checked against a type that is not a
@@ -2658,7 +2651,7 @@ type is ``E0906``.
 
    ￫ error[E1105]
    2 | def foo : Type → bool → bool ≔ [ ]
-     ^ can't match on variable belonging to non-datatype Type
+     ^ can't match on term belonging to non-datatype Type
 
 .. raw:: html
 
