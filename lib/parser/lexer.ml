@@ -1,6 +1,7 @@
 open Bwd
 open Fmlib_parse
 open Token
+open Util
 open Core
 open Reporter
 
@@ -402,6 +403,15 @@ let rec get_higher_parts = function
       | None -> None)
   | _ -> None
 
+(* The original string that was split into dot-separated parts, for error messages. *)
+let string_of_parts (parts : [ `Dots of int | `Atom of string ] list) : string =
+  String.concat ""
+    (List.map
+       (function
+         | `Dots n -> String.make n '.'
+         | `Atom str -> str)
+       parts)
+
 let canonicalize (loc : Asai.Range.t) (parts : [ `Dots of int | `Atom of string ] list) : Token.t =
   match is_single_reserved_word parts with
   | Some tok -> tok
@@ -429,17 +439,20 @@ let canonicalize (loc : Asai.Range.t) (parts : [ `Dots of int | `Atom of string 
             let _ =
               match get_higher_parts rest with
               | Some (parts, true) -> Constr (con, parts)
-              | _ -> fatal ~loc (Parse_error "invalid higher field 2") in
+              | _ -> fatal ~loc (Invalid_constr (string_of_parts parts)) in
             fatal ~loc (Unimplemented "higher constructors")
         (* Higher constructor with single suffix *)
         | [ `Atom con; `Dots 1; `Atom pbij; `Dots 1 ] when atomic_ident con ->
             let _ = Constr (con, String.fold_right (fun c s -> String.make 1 c :: s) pbij []) in
             fatal ~loc (Unimplemented "higher constructors")
-        (* Identifier *)
         | _ -> (
-            match get_ident parts with
-            | Some id -> Ident id
-            | None -> fatal ~loc (Parse_error "invalid identifier")))
+            match (get_ident parts, parts, List_extra.last_opt parts) with
+            (* Identifier *)
+            | Some id, _, _ -> Ident id
+            (* Something that ends with a dot, but doesn't start with one, must have been meant as a constructor. *)
+            | None, `Atom _ :: _, Some (`Dots _) ->
+                fatal ~loc (Invalid_constr (string_of_parts parts))
+            | None, _, _ -> fatal ~loc (Parse_error "invalid identifier")))
 
 let other : Token.t t =
   let* rng, parts = located dot_separated_token in
