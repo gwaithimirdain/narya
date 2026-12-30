@@ -10,9 +10,9 @@ notation(5) x "∷" xs … ≔ cons. x xs
 
 axiom empty : List ℕ
 
-notation(0) "∅" ≔ empty
+notation "∅" ≔ empty
 
-def exists (P : ℕ → Type) : Type ≔ sig (x : ℕ, p : P x)
+def exists (P : ℕ → Type) : Type ≔ sig ( x : ℕ, p : P x )
 
 notation(0) "∃" x "," P … ≔ exists (x ↦ P)
 
