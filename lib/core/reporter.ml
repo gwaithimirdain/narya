@@ -1135,7 +1135,7 @@ module Code = struct
       | Duplicate_constructor_in_match c ->
           textf "constructor %s appears twice in match" (Constr.to_string c)
       | Matching_on_nondatatype ty ->
-          textf "@[<hv 0>can't match on variable belonging to non-datatype@;<1 2>%a@]" pp_printed
+          textf "@[<hv 0>can't match on term belonging to non-datatype@;<1 2>%a@]" pp_printed
             (print ty)
       | Matching_wont_refine (msg, Some d) ->
           textf "@[<hv 0>match will not refine the goal or context (%s):@;<1 2>%a@]" msg pp_printed

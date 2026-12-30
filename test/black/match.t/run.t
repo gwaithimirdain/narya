@@ -394,7 +394,17 @@ A refutation only matches against a discriminee whose type is literally an empty
    ￫ error[E1105]
    ￭ command-line exec string
    1 | def foo : Type → bool → bool ≔ [ ]
-     ^ can't match on variable belonging to non-datatype Type
+     ^ can't match on term belonging to non-datatype Type
+  
+  [1]
+
+The discriminee of a match on a non-datatype doesn't have to be a variable.
+
+  $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def foo (f : bool → Type) : bool ≔ match f true. [ true. ↦ true. ]'
+   ￫ error[E1105]
+   ￭ command-line exec string
+   1 | def foo (f : bool → Type) : bool ≔ match f true. [ true. ↦ true. ]
+     ^ can't match on term belonging to non-datatype Type
   
   [1]
 
