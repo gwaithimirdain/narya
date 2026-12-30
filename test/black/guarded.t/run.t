@@ -55,6 +55,6 @@ The modality ▸ doesn't preserve the empty type, so it can't be a window for ma
    ￫ error[E1715]
    ￭ command-line exec string
    1 | def f (x :▸| ∅) : ∅ := match x [ ]
-     ^ window modality ▸ has transparency 'singleton', but a datatype with more than one constructor requires at least 'nonrecursive'
+     ^ window modality ▸ has transparency 'singleton', but a datatype with zero or multiple constructors requires at least 'nonrecursive'
   
   [1]

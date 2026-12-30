@@ -1215,7 +1215,7 @@ module Code = struct
             (Modality.string_of_transparency t)
       | Nontransparent_window_modality (m, t, false, `Nonrecursive) ->
           textf
-            "window modality %s has transparency '%s', but a datatype with more than one constructor requires at least 'nonrecursive'"
+            "window modality %s has transparency '%s', but a datatype with zero or multiple constructors requires at least 'nonrecursive'"
             (Modality.to_string m)
             (Modality.string_of_transparency t)
       | Nontransparent_window_modality (m, t, true, `Nonrecursive) ->
