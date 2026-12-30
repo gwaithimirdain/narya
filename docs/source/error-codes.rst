@@ -3237,13 +3237,6 @@ datatype, a function type ending in one. It also happens when the type
 ascribed to a ``let only`` variable does not itself have a universe as its
 type. The message says which of these is the case. See :ref:`The universe`.
 
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, a ``sig`` written with self variables is
-   called a codatatype in the message. This is expected to be fixed in a
-   future version.
-
 Neighboring codes: writing something that is not a type where a type is
 expected elsewhere gives an ordinary type mismatch such as ``E0401``.
 

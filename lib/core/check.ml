@@ -1335,7 +1335,7 @@ let rec check : type mode a b s.
                       (Fibrancy.Codata.empty dim dim (Ctx.tctx ctx) Eta
                          (readback_neu ctx (head_of_potential head) apps))
                       (Bwd.to_list fields)))
-        | _ -> fatal (Universe_expected (`Check, "codatatype", PVal (ctx, ty))))
+        | _ -> fatal (Universe_expected (`Check, "record type", PVal (ctx, ty))))
     | Record (xs, fields, opacity, hints), Potential (head, apps, _) -> (
         match view_type ~severity ty "typechecking record" with
         | Canonical (_, UU (_mode, dim), ins, tyargs) -> (
