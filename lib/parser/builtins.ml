@@ -27,7 +27,7 @@ let () =
       name = "braces";
       tree = Closed_entry (eop LBrace (term RBrace (Done_closed Postprocess.braces)));
       processor = (fun _ _ loc -> fatal ?loc (Parse_error "invalid braces"));
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "braces"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "braces"));
       print_term =
         Some
           (fun obs ->
@@ -73,7 +73,7 @@ let () =
               let ty = process ctx ty in
               { value = Synth (Asc (tm, ty)); loc }
           | _ -> invalid ?loc "ascription");
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "ascription"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "ascription"));
       (* Ascriptions are never part of case trees. *)
       print_term =
         Some
@@ -125,7 +125,7 @@ let () =
           ] -> fatal ?loc (Parse_error "bare modal ascriptions not allowed")
           | Token (LBrace, (_, loc)) :: _ -> fatal ?loc (Parse_error "bare braces")
           | _ -> invalid ?loc "parenthesized ascription");
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "parenthesized ascription"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "parenthesized ascription"));
       print_term =
         Some
           (fun obs ->
@@ -1180,7 +1180,7 @@ let () =
       name = "abstraction";
       tree = Open_entry (eop Mapsto (done_open abs));
       processor = (fun ctx obs loc -> process_abs `Normal ctx obs loc);
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "abstraction"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "abstraction"));
       print_term = Some pp_abslet_term;
       print_case = Some pp_abslet_case;
       is_case = abs_is_case;
@@ -1190,7 +1190,7 @@ let () =
       name = "cube_abstraction";
       tree = Open_entry (eop DblMapsto (done_open cubeabs));
       processor = (fun ctx obs loc -> process_abs `Cube ctx obs loc);
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "cube abstraction"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "cube abstraction"));
       print_term = Some pp_abslet_term;
       print_case = Some pp_abslet_case;
       is_case = abs_is_case;
@@ -1200,7 +1200,7 @@ let () =
       name = "let";
       tree = letin_tree;
       processor = (fun ctx obs loc -> process_let ctx obs loc);
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "let"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "let"));
       print_term = Some pp_abslet_term;
       print_case = Some pp_abslet_case;
       (* However, a let-binding is always printed as a case tree. *)
@@ -1211,7 +1211,7 @@ let () =
       name = "letrec";
       tree = letrec_tree;
       processor = process_letrec;
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "let rec"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "let rec"));
       print_term = Some pp_abslet_term;
       print_case = Some pp_abslet_case;
       is_case = (fun _ -> true);
@@ -1221,7 +1221,7 @@ let () =
       name = "letonly";
       tree = letonly_tree;
       processor = process_letonly;
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "let only"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "let only"));
       print_term = Some pp_abslet_term;
       print_case = Some pp_abslet_case;
       is_case = (fun _ -> true);
@@ -1571,7 +1571,7 @@ let () =
               | Zero -> process_pi ctx `Lower doms cod
               | Pos dim -> process_inst_higher_pi ctx dim doms cod)
           | None -> fatal (Parse_error "invalid dimension for function type"));
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "arrow"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "arrow"));
       print_term = Some (pp_pi Arrow);
       (* Function-types are never part of case trees. *)
       print_case = None;
@@ -1585,7 +1585,7 @@ let () =
         (fun ctx obs _loc ->
           let doms, _, _, Wrap cod = get_pi `First obs in
           process_pi ctx `Higher doms cod);
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "double arrow"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "double arrow"));
       print_term = Some (pp_pi DblArrow);
       print_case = None;
       is_case = (fun _ -> false);
@@ -1603,7 +1603,7 @@ let () =
       name = "coloneq";
       tree = Open_entry (eop Coloneq (done_open coloneq));
       processor = (fun _ _ -> fatal (Parse_error "bare colon-equals"));
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "colon-equals"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "colon-equals"));
       print_term =
         Some
           (fun obs ->
@@ -1852,7 +1852,7 @@ let () =
       name = "dot";
       tree = Closed_entry (eop Dot (Done_closed Postprocess.dot));
       processor = (fun _ _ _ -> fatal (Parse_error "bare dot"));
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "dot"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "dot"));
       print_term =
         Some
           (function
@@ -2818,7 +2818,7 @@ let () =
                   let mtch, highers = process_branches ctx (x :: xs) Emp branches loc `Implicit in
                   wrap (attach_highers mtch highers))
           | _ -> invalid "implicit_match");
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "match"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "match"));
       print_term = None;
       print_case = Some pp_match;
       is_case = (fun _ -> true);
@@ -2879,7 +2879,7 @@ let () =
           | Token (Match, _) :: _ :: Token (Return, _) :: Term nonabs :: Token (LBracket, _) :: _ ->
               fatal ?loc:nonabs.loc (Parse_error "match motive is not an abstraction")
           | _ -> invalid "match");
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "match"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "match"));
       print_term = None;
       print_case = Some pp_match;
       is_case = (fun _ -> true);
@@ -2913,7 +2913,7 @@ let () =
                   Raw.lams an (Vec.init (fun () -> (unlocated None, ())) n ()) mtch loc
               | _ -> invalid "match")
           | _ -> invalid "match");
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "matching abstraction"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "matching abstraction"));
       print_term = None;
       print_case = Some pp_match;
       is_case = (fun _ -> true);
@@ -2985,7 +2985,7 @@ let () =
               let obs = must_start_with (Op "|") obs in
               process_comatch Emp ctx obs loc
           | _ -> invalid "comatch");
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "comatch"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "comatch"));
       print_term = None;
       print_case = Some pp_match;
       is_case = (fun _ -> true);
@@ -3009,7 +3009,7 @@ let () =
         (fun _ obs loc ->
           let _ = strip_gen_attributes obs in
           { value = Empty_co_match; loc });
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "empty (co)match"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "empty (co)match"));
       print_term = None;
       print_case =
         Some
@@ -3248,7 +3248,7 @@ let () =
                   process_codata hints Emp ctx (must_start_with (Op "|") obs) loc
               | _ -> invalid "codata 4")
           | _ -> invalid "codata 4");
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "codata"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "codata"));
       print_term = None;
       print_case = Some pp_codata;
       is_case = (fun _ -> true);
@@ -3439,7 +3439,7 @@ let () =
                      })
                    ())));
       processor = (fun ctx obs loc -> process_record ctx obs loc);
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "record"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "record"));
       print_term = None;
       print_case = Some pp_record;
       is_case = (fun _ -> true);
@@ -3651,7 +3651,7 @@ let () =
                   process_data hints Emp ctx (must_start_with (Op "|") obs) loc
               | _ -> invalid "data")
           | _ -> invalid "data");
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "data"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "data"));
       print_term = None;
       print_case = Some pp_data;
       is_case = (fun _ -> true);
@@ -3753,7 +3753,7 @@ let () =
               let x = process_synth ctx x "first calc term" in
               process_calcs x Emp ctx obs loc
           | _ -> invalid "calc");
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "calc"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "calc"));
       print_term = None;
       print_case =
         Some
@@ -3783,7 +3783,7 @@ let () =
       name = "key";
       tree = Open_entry (eop (Op "@<") (term (Op ">") (done_open key)));
       processor = (fun _ctx _obs _loc -> fatal (Unimplemented "parsing keys"));
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "key"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "key"));
       print_term =
         Some
           (fun obs ->
@@ -3817,7 +3817,7 @@ let () =
       processor =
         (fun _ _ loc ->
           fatal ?loc (Display_only_syntax "'⋯', which marks a part of a term omitted from display"));
-      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "omitted"));
+      pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "omitted"));
       print_term =
         Some
           (function
@@ -3858,7 +3858,7 @@ let universe : type mode. mode Mode.t -> (closed, No.plus_omega, closed) notatio
               match obs with
               | [ Token (Ident [ uname ], _) ] when uname = name -> { value = Synth (UU mode); loc }
               | _ -> invalid ?loc "universe");
-          pattern = (fun _ loc -> fatal ?loc (Invalid_notation_pattern "universe"));
+          pattern = (fun _ loc -> fatal ?loc (Invalid_notation_in_pattern "universe"));
           (* Universes are never part of case trees. *)
           print_term =
             Some

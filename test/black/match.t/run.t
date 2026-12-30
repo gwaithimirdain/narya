@@ -361,6 +361,25 @@ A refutation only matches against a discriminee whose type is literally an empty
      ^ inconsistent patterns in match
   
   [1]
+
+Most built-in notations can't be used in patterns.
+
+  $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def foo (x : bool) : bool ≔ match x [ (y → z) ↦ x ]'
+   ￫ error[E1119]
+   ￭ command-line exec string
+   1 | def foo (x : bool) : bool ≔ match x [ (y → z) ↦ x ]
+     ^ notation can't be used in a pattern: arrow
+  
+  [1]
+
+  $ narya -e 'def bool : Type ≔ data [ true. | false. ]' -e 'def foo (x : bool) : bool ≔ match x [ (y : bool) ↦ x ]'
+   ￫ error[E1119]
+   ￭ command-line exec string
+   1 | def foo (x : bool) : bool ≔ match x [ (y : bool) ↦ x ]
+     ^ notation can't be used in a pattern: parenthesized ascription
+  
+  [1]
+
   $ narya -e 'def prod (A B : Type) : Type ≔ data [ pair. (_:A) (_:B) ]' -e 'def proj1 (A B C : Type) (u : prod (prod A B) C) : C ≔ match u [ pair. (pair. x x) x ↦ x ]'
    ￫ error[E1112]
    ￭ command-line exec string
