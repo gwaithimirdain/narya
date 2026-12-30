@@ -1480,7 +1480,7 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
                   fun rtm ->
                     match Check.synth_mode rtm with
                     | Some (Wrap mode) -> Of_raw (Ctx.empty mode)
-                    | None -> fatal (Non_mode_synthesizing "echo") ),
+                    | None -> fatal (Non_mode_synthesizing (string_of_mode mode)) ),
               Global.run_command_then_undo ~holes_allowed:(Ok ()) )
         | Some number ->
             let num = Global.find_hole number in

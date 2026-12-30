@@ -175,3 +175,23 @@ Different keys are different.
    ￫ info[I0000]
    ￮ constant Br_to_eq_to_Br defined
   
+
+If the mode of a term can't be determined, the error names the command.
+
+  $ narya -e 'option modal ≔ adjunction' -e 'echo (? : ?)'
+   ￫ error[E1703]
+   ￮ cannot synthesize a mode: echo
+  
+  [1]
+
+  $ narya -e 'option modal ≔ adjunction' -e 'synth (? : ?)'
+   ￫ error[E1703]
+   ￮ cannot synthesize a mode: synth
+  
+  [1]
+
+  $ narya -e 'option modal ≔ adjunction' -e 'about (? : ?)'
+   ￫ error[E1703]
+   ￮ cannot synthesize a mode: about
+  
+  [1]
