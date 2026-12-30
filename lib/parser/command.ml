@@ -181,6 +181,7 @@ module Command = struct
       }
     (* Abbreviations *)
     | Dtt of { wsdtt : Whitespace.t list }
+    | Guarded of { wsguarded : Whitespace.t list }
 
   (* A parenthesized comma-separated list of clauses, such as "(rel, Br)" or "(modes ≔ Type Disc, modalities ≔ tri box)". *)
   and option_parens = {
@@ -224,7 +225,8 @@ let interpret_option (o : Options.t) (args : option_setting located) : Options.t
       match args with
       | Parametric _ -> "parametric"
       | Modal _ -> "modal"
-      | Dtt _ -> "dtt" in
+      | Dtt _ -> "dtt"
+      | Guarded _ -> "guarded" in
     fatal ?loc (Invalid_option (what, msg)) in
   (* An unlabeled parenthesized list, such as the reflexivity names "(rel, Br)": for interpretation we need only one word in each clause. *)
   let parens_words = function
@@ -372,6 +374,7 @@ let interpret_option (o : Options.t) (args : option_setting located) : Options.t
   | Dtt _ ->
       let o = Options.add_direction o { letter = 'd'; names = []; arity = 1; internal = false } in
       { o with theory = [ "discrete"; "tconn" ]; discrete = [ 'd' ] }
+  | Guarded _ -> { o with theory = [ "strongly"; "guarded" ] }
 
 module Parse = struct
   open Parse
@@ -1115,6 +1118,7 @@ module Parse = struct
     | "parametric" -> option_parametric wswhat
     | "modal" -> option_modal wswhat
     | "dtt" -> return (Command.Dtt { wsdtt = wswhat })
+    | "guarded" -> return (Command.Guarded { wsguarded = wswhat })
     | _ -> fatal ?loc:what.loc (Invalid_option (what.value, "unknown option"))
 
   let option =
@@ -1997,14 +2001,14 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       (None, [])
   | Option { loc; first; rest; _ } ->
       (* This fixes the type theory, so it isn't undoable: the only way to change the type theory is to restart Narya. *)
-      (* There can be any number of "parametric" settings, each adding a direction, and at most one "modal" or "dtt" setting.  The "parametric" settings are interpreted first, so that a "discrete" clause can refer to the directions they declare. *)
+      (* There can be any number of "parametric" settings, each adding a direction, and at most one other setting ("modal", "dtt", or "guarded"), since those all specify the mode theory.  The "parametric" settings are interpreted first, so that a "discrete" clause can refer to the directions they declare. *)
       let settings = first :: List.map snd rest in
       let parametrics, others =
         List.partition
           (fun (x : option_setting located) ->
             match x.value with
             | Parametric _ -> true
-            | Modal _ | Dtt _ -> false)
+            | Modal _ | Dtt _ | Guarded _ -> false)
           settings in
       (match others with
       | { loc = loc1; _ } :: { loc = loc2; _ } :: _ ->
@@ -2346,7 +2350,9 @@ let pp_command : t -> PPrint.document * Whitespace.t list =
               @ (Token.pp Coloneq, wscoloneq)
                 :: List.map (fun (w, ws) -> (utf8string w, ws)) theory.value
               @ Option.fold ~none:[] ~some:pp_parens fields
-          | Dtt { wsdtt } -> [ (Token.pp tok, wstok); (utf8string "dtt", wsdtt) ] in
+          | Dtt { wsdtt } -> [ (Token.pp tok, wstok); (utf8string "dtt", wsdtt) ]
+          | Guarded { wsguarded } -> [ (Token.pp tok, wstok); (utf8string "guarded", wsguarded) ]
+        in
         let rec go = function
           | [] -> (empty, [])
           | [ (d, ws) ] ->

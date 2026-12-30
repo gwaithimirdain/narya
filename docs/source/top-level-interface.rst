@@ -68,15 +68,16 @@ Option
    and SETTING
    …
 
-where each ``SETTING`` is one of the following, of which there can be any number of ``parametric`` settings with different letters, but at most one ``modal`` or ``dtt`` setting:
+where each ``SETTING`` is one of the following, of which there can be any number of ``parametric`` settings with different letters, but at most one ``modal``, ``dtt``, or ``guarded`` setting:
 
 .. code-block:: none
 
    parametric LETTER [(NAME, NAME, NAME)] ≔ ARITY [(internal)|(external)]?
    modal ≔ THEORY [(CLAUSE, CLAUSE, …)]
    dtt
+   guarded
 
-Choose the type theory that Narya implements.  For details, see :ref:`Parametricity`, :ref:`Modal type theory`, :ref:`Modal parametric discreteness`, :ref:`External parametricity`, and :ref:`Displayed type theory`.  For instance:
+Choose the type theory that Narya implements.  For details, see :ref:`Parametricity`, :ref:`Modal type theory`, :ref:`Modal parametric discreteness`, :ref:`External parametricity`, :ref:`Displayed type theory`, and :ref:`Multi-mode theories` (for ``guarded``).  For instance:
 
 .. code-block:: none
 

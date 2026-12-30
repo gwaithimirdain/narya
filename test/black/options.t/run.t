@@ -438,6 +438,59 @@ Abbreviations expand to exactly the options they stand for.
     : Type⁽ᵈ⁾ A
   
 
+Similarly, "guarded" is short for the strongly guarded mode theory.
+
+  $ narya guardedshort.ny
+  previous
+    : (A :◀| Timed) (x : ◀ A) → A
+  
+
+It can be combined with directions of parametricity.
+
+  $ cat guardedparam.ny > guardedparam2.ny
+
+  $ narya guardedparam2.ny
+  A⁽ᵖ⁾
+    : Timed⁽ᵖ⁾ A A
+  
+
+  $ cat guardedparam2.ny
+  option {` first `} guarded {` second `}
+  and {` third `} parametric p ≔ 2 ` last
+  
+  axiom A : Timed
+  
+  echo A⁽ᵖ⁾
+
+  $ cp guardedparam2.ny guardedparam3.ny
+
+  $ narya guardedparam3.ny
+  A⁽ᵖ⁾
+    : Timed⁽ᵖ⁾ A A
+  
+
+  $ diff guardedparam2.ny guardedparam3.ny
+
+But not with anything else that sets the mode theory.
+
+  $ narya -e 'option guarded and modal ≔ spatial'
+   ￫ error[E2324]
+   ￭ command-line exec string
+   1 | option guarded and modal ≔ spatial
+     ^ first clause
+     ^ 'option' clause conflict
+  
+  [1]
+
+  $ narya -e 'option dtt and guarded'
+   ￫ error[E2324]
+   ￭ command-line exec string
+   1 | option dtt and guarded
+     ^ first clause
+     ^ 'option' clause conflict
+  
+  [1]
+
 A mode theory is discrete relative to a *direction* of parametricity, so its discrete variant
 is selected by a clause naming that direction rather than by a name of its own.
 

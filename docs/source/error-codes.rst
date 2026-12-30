@@ -4892,8 +4892,8 @@ or transparency in a ``modal`` setting. The letter ``e`` cannot be used for a
 Observational Type Theory`, which is always present.
 
 Neighboring codes: ``E2322`` if each setting is valid but they do not fit
-together, ``E2324`` for two ``modal`` or ``dtt`` settings, and ``E2325`` for
-an invalid ``discrete`` clause.
+together, ``E2324`` for two settings that both specify a mode theory, and
+``E2325`` for an invalid ``discrete`` clause.
 
 **Example**
 
@@ -5007,10 +5007,11 @@ session after the commands that fixed the type theory have been undone.
 
    <details class="error-code" id="E2324"><summary><code>E2324</code> Option clause conflict</summary>
 
-This error is reported when an ``option`` command has more than one ``modal``
-or ``dtt`` setting. There can be any number of ``parametric`` settings, each
-adding a direction of parametricity, but only one mode theory; ``dtt`` counts
-as a mode theory, since it is an abbreviation that includes one. The message
+This error is reported when an ``option`` command has more than one
+``modal``, ``dtt``, or ``guarded`` setting. There can be any number of
+``parametric`` settings, each adding a direction of parametricity, but only one
+mode theory; ``dtt`` and ``guarded`` count as mode theories, since they are
+abbreviations that include one. The message
 marks the first of the conflicting settings and the second. See
 :ref:`Option`.
 
