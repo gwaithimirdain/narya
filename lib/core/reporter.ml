@@ -276,6 +276,7 @@ module Code = struct
     | Invalid_tightness : string -> t
     | Fixity_mismatch : t
     | Invalid_notation_pattern : string -> t
+    | Invalid_notation_in_pattern : string -> t
     | Invalid_notation_symbol : string -> t
     | Invalid_notation_head : string -> t
     | Duplicate_notation_variable : string -> t
@@ -507,6 +508,7 @@ module Code = struct
     | Invalid_tightness _ -> Error
     | Fixity_mismatch -> Error
     | Invalid_notation_pattern _ -> Error
+    | Invalid_notation_in_pattern _ -> Error
     | Invalid_notation_symbol _ -> Error
     | Invalid_notation_head _ -> Error
     | Duplicate_notation_variable _ -> Error
@@ -710,6 +712,7 @@ module Code = struct
     | Overlapping_patterns -> "E1115"
     | No_remaining_patterns -> "E1116"
     | Invalid_refutation -> "E1117"
+    | Invalid_notation_in_pattern _ -> "E1119"
     (* - Match motive *)
     | Wrong_number_of_arguments_to_motive _ -> "E1118"
     (* Comatches *)
@@ -1280,6 +1283,7 @@ module Code = struct
           text
             "notation command doesn't match pattern (tightness must be omitted only for outfix notations)"
       | Invalid_notation_pattern str -> textf "invalid notation pattern: %s" str
+      | Invalid_notation_in_pattern str -> textf "notation can't be used in a pattern: %s" str
       | Invalid_tightness str -> textf "invalid tightness: %s" str
       | Invalid_notation_symbol str -> textf "invalid notation symbol: %s" str
       | Invalid_notation_head str -> textf "invalid notation head: %s" str

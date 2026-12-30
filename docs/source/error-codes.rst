@@ -3025,6 +3025,36 @@ variables is checked as an ordinary abstraction and gives errors such as
 
 .. raw:: html
 
+   <details class="error-code" id="E1119"><summary><code>E1119</code> Invalid notation in pattern</summary>
+
+This error is reported when a pattern, in a ``match`` or a pattern-matching
+abstraction, uses a built-in notation that has no meaning as a
+pattern, such as a function type, an ascription or an abstraction. The message
+names the notation. A pattern can consist only of variables, constructors
+applied to patterns, tuples of patterns, and notations for constructors. See
+:ref:`Multiple and deep matches`.
+
+Neighboring codes: other terms that are not patterns are a parse error
+``E0200``, and an invalid name for a pattern variable is ``E0202``. A malformed
+pattern of a ``notation`` command is ``E2202``.
+
+**Example**
+
+.. code-block:: none
+
+   def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
+   def f (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. (k : ℕ) ↦ k ]
+
+   ￫ error[E1119]
+   2 | def f (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. (k : ℕ) ↦ k ]
+     ^ notation can't be used in a pattern: parenthesized ascription
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
    <h2 class="error-group">E14xx: Comatches</h2>
 
 .. raw:: html
@@ -4473,18 +4503,11 @@ symbol between them, or uses an ellipsis ``…`` in a way that contradicts the
 shape of the notation. The message gives the reason. See :ref:`Mixfix
 notations`.
 
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, the same code is also used when a
-   built-in notation that has no meaning as a pattern is used in a pattern of
-   a ``match``. These two situations are expected to get separate codes in a
-   future version.
-
 Neighboring codes: ``E2201`` if a single symbol is not valid, and ``E2203`` if
-the tightness does not agree with the pattern. A pattern that is entirely
-empty is a parse error ``E0200``. In a binding notation, a pattern whose
-variables do not fit the meaning is ``E2211``.
+the tightness does not agree with the pattern. A built-in notation used in a
+pattern of a ``match``, where it has no meaning, is ``E1119``. A pattern that
+is entirely empty is a parse error ``E0200``. In a binding notation, a pattern
+whose variables do not fit the meaning is ``E2211``.
 
 **Example**
 
