@@ -153,7 +153,7 @@ module rec Make : functor (I : Indices) -> sig
   and _ branch =
     | Branch :
         ('a, 'b, 'ab) Patternvars.t located
-        * [ `Normal of Asai.Range.t option | `Cube of bool ref located list ]
+        * [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] list
         * 'ab I.scope option
         * 'ab check located
         -> 'a branch
@@ -394,8 +394,8 @@ functor
     and _ branch =
       | Branch :
           ('a, 'b, 'ab) Patternvars.t located
-          (* The ref argument to `Cube records whether any of the matches in this ⤇ group are *actually* higher-dimensional, so we can raise an error if they're not. *)
-          * [ `Normal of Asai.Range.t option | `Cube of bool ref located list ]
+          (* In a deep or multiple match, several branches written by the user can share this one, so we store the abstraction symbols of all of them.  The ref argument to `Cube records whether any of the matches in this ⤇ group are *actually* higher-dimensional, so we can raise an error if they're not. *)
+          * [ `Normal of Asai.Range.t option | `Cube of bool ref located list ] list
           (* In a deep or multiple match, several branches written by the user can share an outer branch, whose pattern variables are then named by the first of them.  Once we get to a branch belonging to only one of those written by the user, we store here the names that it gives to all the variables in scope, to replace those. *)
           * 'ab I.scope option
           * 'ab check located
@@ -751,9 +751,9 @@ module Resolve (R : Resolver) = struct
     newtm
 
   and branch : type a1 a2. (a1, a2) R.scope -> a1 R.T1.branch -> a2 R.T2.branch =
-   fun ctx (Branch (xs, cube, names, body)) ->
+   fun ctx (Branch (xs, cubes, names, body)) ->
     let (Resolve_pv (xs2, ctx2)) = patternvars ctx xs.value in
-    Branch (locate_opt xs.loc xs2, cube, Option.map (R.rescope ctx2) names, check ctx2 body)
+    Branch (locate_opt xs.loc xs2, cubes, Option.map (R.rescope ctx2) names, check ctx2 body)
 
   (* Renaming the pattern variables of a match branch, unlike a Namevec, doesn't have a bplus supplied by the caller, since the extended context depends on how many of the arguments have explicit boundaries.  So we compute the renamed pattern variables and the extended scope together, with the extended index existential. *)
   and patternvars : type a1 a2 b ab1.

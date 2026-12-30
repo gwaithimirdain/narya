@@ -1327,19 +1327,8 @@ zero-dimensional comatch. The last word of the message says which of these is
 the case. The ordinary ``↦`` is used there instead.
 
 In a multiple match that combines a higher-dimensional discriminee with a
-zero-dimensional one, ``⤇`` is meant to be accepted in every branch.
+zero-dimensional one, ``⤇`` is accepted in every branch.
 See :ref:`Cubes of variables`.
-
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, when the higher-dimensional discriminee
-   comes first and several branches begin with the same constructor for it,
-   only the first of those branches accepts ``⤇``, and the later ones give
-   this error. Conversely, such a later branch is accepted with ``↦`` even
-   when it binds a cube variable, where ``E0510`` is expected. Putting the
-   zero-dimensional discriminee first avoids the problem. This is expected to
-   be fixed in a future version.
 
 Neighboring codes: the opposite mistakes are ``E0501``, too few variables with
 ``↦`` against a higher-dimensional function type, and ``E0510``, ``↦`` binding

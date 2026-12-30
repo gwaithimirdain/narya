@@ -477,6 +477,41 @@ The discriminee of a match on a non-datatype doesn't have to be a variable.
   
   [1]
 
+In a multiple match, all the branches that begin with the same constructor of a higher-dimensional discriminee can use a cube abstraction, and must do so if they bind a cube variable.
+
+  $ cat >arrows.ny <<EOF
+  > def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
+  > def B : Type ≔ data [ t. | f. ]
+  > def g (x y : ℕ) (p : Id ℕ x y) (b : B) : B ≔ match p, b [
+  > | zero., t. ⤇ t.
+  > | zero., f. ⤇ f.
+  > | suc. q, t. ⤇ t.
+  > | suc. q, f. ⤇ f. ]
+  > EOF
+
+  $ narya arrows.ny
+
+  $ cat >arrows2.ny <<EOF
+  > def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
+  > def B : Type ≔ data [ t. | f. ]
+  > def g (x y : ℕ) (p : Id ℕ x y) (b : B) : B ≔ match p, b [
+  > | zero., _ ↦ t.
+  > | suc. q, t. ⤇ t.
+  > | suc. q, f. ↦ f. ]
+  > def h (x y : ℕ) (p : Id ℕ x y) (b : B) : B ≔ match p, b [
+  > | zero., _ ↦ t.
+  > | suc. {_} {_} q, t. ↦ t.
+  > | suc. {_} {_} q, f. ⤇ f. ]
+  > EOF
+
+  $ narya arrows2.ny
+   ￫ error[E0510]
+   ￭ $TESTCASE_ROOT/arrows2.ny
+   6 | | suc. q, f. ↦ f. ]
+     ^ e-dimensional match requires cube abstraction
+  
+  [1]
+
 The pattern variables of a higher-dimensional match can be given explicit boundaries, in braces, like the variables of a non-cube higher-dimensional abstraction.
 
   $ narya -v pattern-boundary.ny
