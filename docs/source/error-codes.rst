@@ -467,14 +467,28 @@ components. See :ref:`Accessing fields`.
 
    <details class="error-code" id="E0204"><summary><code>E0204</code> Invalid constr</summary>
 
-This error is meant to be reported for an invalid constructor name. The
-message has the form ``invalid constructor name: …``.
+This error is reported when a name that ends with a period, and does not begin
+with one, is not a valid constructor name. Before its final period, the name of
+a constructor must be a single identifier: it may not contain other periods,
+begin with an underscore, or consist only of digits. The error is also reported
+for a name like ``c..x``, which has a double period as in a higher constructor
+but no final period. See :ref:`Tokens`.
 
-.. admonition:: Known issue
-   :class: warning
+Neighboring codes: a name of the form ``c.x.`` or ``c..x.``, with a suffix like
+that of a higher field, is reserved for higher constructors, which are not
+implemented yet (``E0100``). A valid constructor name that the datatype does
+not have is ``E1000``. Other malformed names are a parse error ``E0200``.
 
-   In the current version of Narya, this error is not raised anywhere, so
-   users do not see it. This is expected to be fixed in a future version.
+**Example**
+
+.. code-block:: none
+
+   def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
+   echo (_zero. : ℕ)
+
+   ￫ error[E0204]
+   2 | echo (_zero. : ℕ)
+     ^ invalid constructor name: _zero.
 
 .. raw:: html
 
@@ -2956,28 +2970,9 @@ numbers of arguments.
 
 This is an internal error, raised while a multiple or deep ``match`` is
 expanded into nested matches, when several branches remain but no patterns are
-left to distinguish them. For a ``match`` it is caught and reported as
-``E1109`` or ``E1115``. See :ref:`Multiple and deep matches`.
-
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, for a pattern-matching abstraction
-   ``[ … ]`` whose branches consist only of variable patterns, this error
-   reaches the user and is reported as a bug, as in the example below. The
-   underlying mistake is the one described under ``E1115``: the branches
-   overlap. This is expected to be fixed in a future version.
-
-**Example**
-
-.. code-block:: none
-
-   def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
-   def f : ℕ → ℕ ≔ [ x ↦ x | y ↦ y ]
-
-   ￫ bug[E1116]
-   2 | def f : ℕ → ℕ ≔ [ x ↦ x | y ↦ y ]
-     ^ no remaining patterns while parsing match
+left to distinguish them. It is caught and reported as ``E1109`` or
+``E1115``, so if you see it, it indicates a bug in Narya.
+See :ref:`Multiple and deep matches`.
 
 .. raw:: html
 
@@ -3037,6 +3032,36 @@ variables is checked as an ordinary abstraction and gives errors such as
    ￫ error[E1118]
    2 | def f (n : ℕ) : ℕ ≔ match n return _ _ ↦ _ [ zero. ↦ n | suc. k ↦ k ]
      ^ wrong number of arguments for match motive: should be 1
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1119"><summary><code>E1119</code> Invalid notation in pattern</summary>
+
+This error is reported when a pattern, in a ``match`` or a pattern-matching
+abstraction, uses a built-in notation that has no meaning as a
+pattern, such as a function type, an ascription or an abstraction. The message
+names the notation. A pattern can consist only of variables, constructors
+applied to patterns, tuples of patterns, and notations for constructors. See
+:ref:`Multiple and deep matches`.
+
+Neighboring codes: other terms that are not patterns are a parse error
+``E0200``, and an invalid name for a pattern variable is ``E0202``. A malformed
+pattern of a ``notation`` command is ``E2202``.
+
+**Example**
+
+.. code-block:: none
+
+   def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
+   def f (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. (k : ℕ) ↦ k ]
+
+   ￫ error[E1119]
+   2 | def f (n : ℕ) : ℕ ≔ match n [ zero. ↦ zero. | suc. (k : ℕ) ↦ k ]
+     ^ notation can't be used in a pattern: parenthesized ascription
 
 .. raw:: html
 
@@ -4492,18 +4517,11 @@ symbol between them, or uses an ellipsis ``…`` in a way that contradicts the
 shape of the notation. The message gives the reason. See :ref:`Mixfix
 notations`.
 
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, the same code is also used when a
-   built-in notation that has no meaning as a pattern is used in a pattern of
-   a ``match``. These two situations are expected to get separate codes in a
-   future version.
-
 Neighboring codes: ``E2201`` if a single symbol is not valid, and ``E2203`` if
-the tightness does not agree with the pattern. A pattern that is entirely
-empty is a parse error ``E0200``. In a binding notation, a pattern whose
-variables do not fit the meaning is ``E2211``.
+the tightness does not agree with the pattern. A built-in notation used in a
+pattern of a ``match``, where it has no meaning, is ``E1119``. A pattern that
+is entirely empty is a parse error ``E0200``. In a binding notation, a pattern
+whose variables do not fit the meaning is ``E2211``.
 
 **Example**
 
@@ -4527,14 +4545,8 @@ variables do not fit the meaning is ``E2211``.
 This error is reported when the presence or absence of a tightness in a
 ``notation`` command does not agree with its pattern. A tightness must be
 given for infix, prefix and postfix notations, and omitted for outfix
-notations, which begin and end with a symbol. See :ref:`Mixfix notations`.
-
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, a pattern that consists of a single
-   symbol, which is an outfix notation, is accepted with or without a
-   tightness. This is expected to be fixed in a future version.
+notations, which begin and end with a symbol (including those that consist of
+a single symbol). See :ref:`Mixfix notations`.
 
 Neighboring codes: ``E2200`` if a tightness is given but its value is not
 valid, and ``E2202`` if the pattern itself is malformed.

@@ -241,3 +241,11 @@ As should this:
   a + a
     : A
   
+
+A single symbol is an outfix notation, so it can't have a tightness.
+
+  $ narya -e 'axiom A:Type' -e 'axiom f:A' -e 'notation(0) "&" := f'
+   ￫ error[E2203]
+   ￮ notation command doesn't match pattern (tightness must be omitted only for outfix notations)
+  
+  [1]
