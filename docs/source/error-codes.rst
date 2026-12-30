@@ -467,14 +467,28 @@ components. See :ref:`Accessing fields`.
 
    <details class="error-code" id="E0204"><summary><code>E0204</code> Invalid constr</summary>
 
-This error is meant to be reported for an invalid constructor name. The
-message has the form ``invalid constructor name: …``.
+This error is reported when a name that ends with a period, and does not begin
+with one, is not a valid constructor name. Before its final period, the name of
+a constructor must be a single identifier: it may not contain other periods,
+begin with an underscore, or consist only of digits. The error is also reported
+for a name like ``c..x``, which has a double period as in a higher constructor
+but no final period. See :ref:`Tokens`.
 
-.. admonition:: Known issue
-   :class: warning
+Neighboring codes: a name of the form ``c.x.`` or ``c..x.``, with a suffix like
+that of a higher field, is reserved for higher constructors, which are not
+implemented yet (``E0100``). A valid constructor name that the datatype does
+not have is ``E1000``. Other malformed names are a parse error ``E0200``.
 
-   In the current version of Narya, this error is not raised anywhere, so
-   users do not see it. This is expected to be fixed in a future version.
+**Example**
+
+.. code-block:: none
+
+   def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
+   echo (_zero. : ℕ)
+
+   ￫ error[E0204]
+   2 | echo (_zero. : ℕ)
+     ^ invalid constructor name: _zero.
 
 .. raw:: html
 

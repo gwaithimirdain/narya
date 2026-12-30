@@ -293,6 +293,41 @@
      ^ unimplemented: higher constructors
   
   [1]
+
+Invalid constructor names
+
+  $ narya -e 'echo _a.'
+   ￫ error[E0204]
+   ￭ command-line exec string
+   1 | echo _a.
+     ^ invalid constructor name: _a.
+  
+  [1]
+
+  $ narya -e 'echo a.b.c.'
+   ￫ error[E0204]
+   ￭ command-line exec string
+   1 | echo a.b.c.
+     ^ invalid constructor name: a.b.c.
+  
+  [1]
+
+  $ narya -e 'echo a..'
+   ￫ error[E0204]
+   ￭ command-line exec string
+   1 | echo a..
+     ^ invalid constructor name: a..
+  
+  [1]
+
+  $ narya -e 'echo .a.'
+   ￫ error[E0200]
+   ￭ command-line exec string
+   1 | echo .a.
+     ^ parse error: invalid identifier
+  
+  [1]
+
   $ narya errors.ny -e "echo (x |-> f 0.1.2 x)"
    ￫ error[E0205]
    ￭ command-line exec string
