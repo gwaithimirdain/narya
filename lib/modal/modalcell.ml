@@ -91,6 +91,44 @@ let id_adjunction : type a. a Mode.t -> (a, a Modality.id, a Modality.id, a) adj
 let id_sinister : type a. a Mode.t -> (a, a Modality.id, a) sinister =
  fun a -> Sinister (id_adjunction a)
 
+(* The composite of two adjunctions l₁ ⊣ r₁ and l₂ ⊣ r₂ is l₂l₁ ⊣ r₁r₂, with unit 1 ⇒ r₁l₁ ⇒ r₁r₂l₂l₁ and counit l₂l₁r₁r₂ ⇒ l₂r₂ ⇒ 1. *)
+let comp_adjunction : type a l1 r1 b l2 r2 c l.
+    (a, l1, b, l2, c, l) Modality.comp ->
+    (b, l2, r2, c) adjunction ->
+    (a, l1, r1, b) adjunction ->
+    (a, l, c) sinister =
+ fun l2l1 (Adjunction a2) (Adjunction a1) ->
+  let (Comp r1r2) = Modality.comp a2.right in
+  (* Unit *)
+  let (Comp r1_r2l2) = Modality.comp (Modality.comp_out a2.right a2.right_left) in
+  let (Comp r1r2l2_l1) = Modality.comp a1.left in
+  let unit =
+    Vcomp
+      ( Hcomp (a1.right_left, r1r2l2_l1, Hcomp (Zero, r1_r2l2, Id a1.right, a2.unit), Id a1.left),
+        a1.unit ) in
+  let right_left =
+    Modality.comp_assocr (Modality.comp_assocl r1r2 a2.right_left r1_r2l2) l2l1 r1r2l2_l1 in
+  (* Counit *)
+  let (Comp l2_l1r1) = Modality.comp (Modality.comp_out a1.left a1.left_right) in
+  let (Comp l2l1r1_r2) = Modality.comp a2.right in
+  let counit =
+    Vcomp
+      ( a2.counit,
+        Hcomp (l2l1r1_r2, a2.left_right, Hcomp (l2_l1r1, Zero, Id a2.left, a1.counit), Id a2.right)
+      ) in
+  let left_right =
+    Modality.comp_assocr (Modality.comp_assocl l2l1 a1.left_right l2_l1r1) r1r2 l2l1r1_r2 in
+  Sinister
+    (Adjunction
+       {
+         left = Modality.comp_out a2.left l2l1;
+         right = Modality.comp_out a1.right r1r2;
+         right_left;
+         unit;
+         left_right;
+         counit;
+       })
+
 (* Accessors for the data of an adjunction. *)
 let adj_left : type a f g b. (a, f, g, b) adjunction -> (a, f, b) Modality.t = function
   | Adjunction { left; _ } -> left

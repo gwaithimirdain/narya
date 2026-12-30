@@ -288,7 +288,7 @@ In principle, a window modality can be applied to *any* match: the datatype does
 
 * ``finitary``: The modality can be a window for a match on any non-recursive datatype, and also on a recursive one all of whose recursive occurrences are *direct*, meaning that the type of some constructor argument is exactly an instance of the datatype (or family of datatypes, possibly mutual) being defined.  Thus each constructor has some fixed finite number of recursive arguments.  For instance, the natural numbers ``data [ zero. | suc. (_ : ℕ) ]`` are allowed, as are lists and binary trees, but a W-type ``data [ sup. (a : A) (f : B a → W) ]`` is not, since the argument ``f`` is not direct, consisting of a whole ``B a``-indexed family of recursive arguments.  Similarly, an occurrence of the datatype inside some other datatype, or in an index, is not direct, and neither (at present) is any recursive occurrence in a datatype defined by ``let rec``.  No modality in the standard mode theories has this transparency by default.  However, inverse images of geometric morphisms do preserve initial algebras of finitary algebraic theories, including the natural numbers object, so it is sensible to give this transparency to any left adjoint modality with that intended semantics.
 
-* ``any``: The modality can be a window for any match at all.  This is a very strong property: it implies that the modal operator preserves all recursive datatypes.  The only nonidentity modality in the standard mode theories with this transparency by default is ``△`` in ``tconn``; this is semantically justified because it is the inverse image of a locally connected geometric morphism, so it preserves both colimits and function-types, out of which inductive types are constructed (at least in Grothendieck topoi) by transfinite iteration.  (Some additional modalities have this transparency in :ref:`discrete mode theories <Modal parametric discreteness>`.)
+* ``any``: The modality can be a window for any match at all.  This is a very strong property: it implies that the modal operator preserves all recursive datatypes.  The only nonidentity modalities in the standard mode theories with this transparency by default are ``△`` in ``tconn``, and ``▲`` and ``◆`` in ``strongly guarded``.  For ``△`` and ``▲`` this is semantically justified because each is the inverse image of a locally connected geometric morphism, so it preserves both colimits and function-types, out of which inductive types are constructed (at least in Grothendieck topoi) by transfinite iteration; and ``◆`` also preserves both of these, being evaluation at the initial stage.  (Some additional modalities have this transparency in :ref:`discrete mode theories <Modal parametric discreteness>`.)
 
 A datatype with an unsolved :ref:`hole<Holes>` in its constructor types might turn out to be recursive, so until that hole is solved it can only be matched on under a window with transparency ``any``.  Once the hole is solved, any recursive occurrence in its solution counts as indirect, even if the solution is exactly an instance of the datatype.
 
@@ -649,6 +649,18 @@ These mode theories have more than one mode, so we list the modes, as well as th
    | ``▹ : Timed → Timed``", "| ``△ ⊣ □``,
    | ``△□ ⇒ 1``, ``□△ ≅ 1``,
    | ``1 ⇒ ▹``, ``□▹ ≅ □``", "yes"
+   "``strongly guarded``", "``Type``, ``Timed``", "| ``▲ : Type → Timed``,
+   | ``■ : Timed → Type``,
+   | ``◆ : Timed → Type``,
+   | ``▶ : Timed → Timed``,
+   | ``◀ : Timed → Timed``", "| ``◆ ⊣ ▲ ⊣ ■``, ``◀ ⊣ ▶``,
+   | ``▲■ ⇒ 1``, ``■▲ ≅ 1``,
+   | ``1 ⇒ ▲◆``, ``◆▲ ≅ 1``,
+   | ``1 ⇒ ▶◀``, ``◀▶ ≅ 1``,
+   | ``1 ⇒ ▶``, ``◀ ⇒ 1``,
+   | ``■▶ ≅ ■``, ``■◀ ≅ ■``, ``◀▲ ≅ ▲``,
+   | ``◆▶▶ ≅ ◆▶``, ``▶▲◆▶ ≅ ▲◆▶``,
+   | ``◆▶▲■ ≅ ◆▶``", "yes"
 
 On the names for these theories that may not be self-explanatory:
 
@@ -657,5 +669,6 @@ On the names for these theories that may not be self-explanatory:
 * ``gwpt`` is short for "geometrically well-pointed topos", meaning a geometric morphism ``△ ⊣ □`` having a section ``◇ ⊣ ∇``, in the category of toposes and geometric morphisms, such that the section is a geometric embedding.  This may seem like a curious mode theory; its presence is explained in :ref:`Semantics of modal parametricity`.
 * ``ambiflection`` is the two-mode analogue of ``ambiflector``, both a reflection and a coreflection.
 * ``guarded`` is a mode theory for "guarded recursion", with ``▸`` called "later" and ``□`` (or ``△□``) called "always"; its use is described in `the MTT paper <https://arxiv.org/abs/2011.15021>`_.
+* ``strongly guarded`` is a more expressive mode theory for guarded recursion, with ``▶`` called "later" and ``◀`` called "earlier", specialized to the semantics where ``Timed`` is the "topos of trees", consisting of diagrams ``⋯ → A₂ → A₁ → A₀`` of objects of ``Type``.  In these semantics ``▲`` makes a constant diagram, ``■`` takes the limit, ``◆`` extracts ``A₀``, ``◀`` discards ``A₀`` to leave ``⋯ → A₃ → A₂ → A₁``, and ``▶`` adds a terminal object to make ``⋯ → A₁ → A₀ → 1``.  Thus ``◆◀`` extracts ``A₁``, ``◆◀◀`` extracts ``A₂``, and so on, while ``◆▶`` is constant at a terminal object, which explains the last three isomorphisms.
 
 Requests for, or contributions of, new mode theories are very welcome.

@@ -50,6 +50,14 @@ type _ any_adjunction = Any_adjunction : ('a, 'f, 'g, 'b) adjunction -> 'a any_a
 
 val id_adjunction : 'a Mode.t -> ('a, 'a Modality.id, 'a Modality.id, 'a) adjunction
 val id_sinister : 'a Mode.t -> ('a, 'a Modality.id, 'a) sinister
+
+(* The composite of two adjunctions, whose left adjoint is a given composite of their left adjoints. *)
+val comp_adjunction :
+  ('a, 'l1, 'b, 'l2, 'c, 'l) Modality.comp ->
+  ('b, 'l2, 'r2, 'c) adjunction ->
+  ('a, 'l1, 'r1, 'b) adjunction ->
+  ('a, 'l, 'c) sinister
+
 val adj_left : ('a, 'f, 'g, 'b) adjunction -> ('a, 'f, 'b) Modality.t
 val adj_right : ('a, 'f, 'g, 'b) adjunction -> ('b, 'g, 'a) Modality.t
 

@@ -18,6 +18,7 @@ let install = function
   | "left-factored-coreflection" -> Left_factored_coreflection.install ()
   | "coreflector-functor" -> Coreflector_functor.install ()
   | "guarded" -> Guarded.install ()
+  | "strongly-guarded" -> Strongly_guarded.install ()
   | "local" -> Local.install (module Local.Ordinary : Local.Variant) ()
   | "tconn" -> Tconn.install (module Tconn.Ordinary : Tconn.Variant) ()
   | "spatial" -> Spatial.install (module Spatial.Ordinary : Spatial.Variant) ()

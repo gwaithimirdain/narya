@@ -225,6 +225,14 @@ let all : entry list =
     };
     {
       default with
+      name = [ "strongly"; "guarded" ];
+      flag = "strongly-guarded";
+      install = Strongly_guarded.install;
+      doc =
+        "The strongly guarded mode theory (tconn plus a later modality ▶ with a left adjoint ◀, as in the topos of trees)";
+    };
+    {
+      default with
       name = [ "local" ];
       flag = "local";
       install = Local.install (module Local.Ordinary : Local.Variant);
