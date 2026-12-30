@@ -64,6 +64,9 @@ module Nbwd = Flatten.Dom
 
 type 'mode var_binder = 'mode Mode.t * (level, 'mode normal) Hashtbl.t
 
+(* The caller can also specify that the values some of those variables are being re-bound to might contain occurrences of currently-being-defined constants (see Recursion).  Then the dirt of those variables becomes `Recursive, and conservatively so does that of any variable with a value that we process after one of them, since that value might refer to it.  (A value that does refer to it can't be processed before it.) *)
+type rebinding_dirt = { dirty : level -> bool; mutable found : bool }
+
 let bind_var : type bindmode mode. bindmode var_binder -> level -> mode Mode.t -> mode normal option
     =
  fun (bindmode, vars) lvl mode ->
@@ -216,13 +219,14 @@ module Ordered = struct
   let bind_some_normal_cube : type dom modality mode bindmode i a k.
       level:int ->
       bindmode var_binder ->
+      rebinding_dirt ->
       [ `Bindable | `Nonbindable ] ->
       oldctx:(mode, i, a) Ctx.Ordered.t ->
       newctx:(mode, i, a) Ctx.Ordered.t ->
       (dom, modality, mode) Modality.t ->
       (k, dom Binding.t) CubeOf.t ->
       (k, dom Binding.t) CubeOf.t option =
-   fun ~level binder bindable ~oldctx ~newctx modality in_entry ->
+   fun ~level binder dirt bindable ~oldctx ~newctx modality in_entry ->
     let i = Ctx.Ordered.length newctx in
     (* The tricky thing we have to deal with is that in a *cube* of variables, when doing readback-eval on each variable, we should be allowed to use the *preceeding* variables in the dependency order of the cube, but not the *subsequent* ones.  Unfortunately we don't have a direct way for a context to contain only "some" of a cube of variables.  Thus, we use the ability of Binder.t to be Unknown or Delayed.  *)
     (* We start by creating two variable cubes from the given one.  In "oldentry" all the variables have the same values, but they are delayed so that we can't use them until we've gotten past them in iterating through the cube.  In "newentry" the variables all have unknown values, which we will specify later after eval-readback succeeds step by step. *)
@@ -232,7 +236,8 @@ module Ordered = struct
           map =
             (fun _ [ b ] ->
               (* A missing face stays missing, having no value and depending on nothing. *)
-              if Binding.is_missing b then [ b; b ] else [ Binding.delay b; Binding.unknown () ]);
+              if Binding.is_missing b then [ b; b ]
+              else [ Binding.delay b; Binding.unknown ~dirt:(Binding.dirt b) () ]);
         }
         [ in_entry ] (Cons (Cons Nil)) in
     (* Now we temporarily add both of those entries to the given contexts.  Since we are not using these contexts for typechecking, they might as well be invisible. *)
@@ -260,7 +265,8 @@ module Ordered = struct
                     | Some newnf ->
                         (* Now we allow this variable to be used when reading back other variables, and specify the newly evaluated version to be used in the new context. *)
                         Binding.force oldb;
-                        Binding.specify newb None newnf
+                        Binding.specify newb None newnf;
+                        if dirt.found then Binding.set_dirt newb `Recursive
                     | None -> raise_notrace Short_circuit)
                 | Some old_level -> (
                     (* For variables that were not let-bound in the old context, we first check whether we're newly binding them. *)
@@ -271,7 +277,9 @@ module Ordered = struct
                         match eval_readback_nf ~level ~oldctx ~newctx oldnf with
                         | Some newnf ->
                             Binding.force oldb;
-                            Binding.specify newb None newnf
+                            Binding.specify newb None newnf;
+                            if dirt.dirty old_level then dirt.found <- true;
+                            if dirt.found then Binding.set_dirt newb `Recursive
                         | None -> raise_notrace Short_circuit)
                     | None -> (
                         (* Otherwise, we readback-eval only its type, and create a new De Bruijn level for the new context. *)
@@ -293,21 +301,23 @@ module Ordered = struct
   let bind_some_entry : type dom modality mode bindmode f i a n b bb.
       level:int ->
       bindmode var_binder ->
+      rebinding_dirt ->
       oldctx:(mode, i, a) Ctx.Ordered.t ->
       newctx:(mode, i, a) Ctx.Ordered.t ->
       (dom, modality, mode, f, n, b, bb) Ctx.entry ->
       (dom, modality, mode, f, n, b, bb) Ctx.entry option =
-   fun ~level binder ~oldctx ~newctx { modality; bindings; vis; vars } ->
+   fun ~level binder dirt ~oldctx ~newctx { modality; bindings; vis; vars } ->
     let open Monad.Ops (Monad.Maybe) in
     let* bindings =
       match vis with
       (* The variables of an alias are all let-bound, so it doesn't matter whether they are bindable. *)
       | Vis { fplus = Zero; _ } ->
-          bind_some_normal_cube ~level binder `Bindable ~oldctx ~newctx modality bindings
+          bind_some_normal_cube ~level binder dirt `Bindable ~oldctx ~newctx modality bindings
           (* A variable that has views of its fields can't be bound. *)
-      | Vis _ -> bind_some_normal_cube ~level binder `Nonbindable ~oldctx ~newctx modality bindings
-      | Invis _ -> bind_some_normal_cube ~level binder `Bindable ~oldctx ~newctx modality bindings
-    in
+      | Vis _ ->
+          bind_some_normal_cube ~level binder dirt `Nonbindable ~oldctx ~newctx modality bindings
+      | Invis _ ->
+          bind_some_normal_cube ~level binder dirt `Bindable ~oldctx ~newctx modality bindings in
     return ({ bindings; modality; vis; vars } : _ Ctx_entry.entry)
 
   (* This seems an appropriate place to comment about the "insert" and "bplus_permute" data being returned from (go_)go_bind_some.  The issue is that in addition to a permuted context, we need to compute the permutation relating it to the original context.  In fact we need *two* permutations, one for the raw indices and one for the checked indices.
@@ -379,19 +389,20 @@ module Ordered = struct
   let rec go_go_bind_some : type lmode rmode bindmode i j a c cf.
       level:int ->
       bindmode var_binder ->
+      rebinding_dirt ->
       oldctx:(lmode, i, a) Ctx.Ordered.t ->
       newctx:(lmode, i, a) Ctx.Ordered.t ->
       (lmode, rmode, j, cf, c) tel ->
       (lmode, rmode, j, c, cf) go_go_bind_some =
-   fun ~level binder ~oldctx ~newctx tel ->
+   fun ~level binder dirt ~oldctx ~newctx tel ->
     match tel with
     | Nil _ -> Nil
     | Cons (entry, rest, _, fc) -> (
-        match bind_some_entry ~level binder ~oldctx ~newctx entry with
+        match bind_some_entry ~level binder dirt ~oldctx ~newctx entry with
         | Some newentry ->
             Found { ins = ext_insert_now entry fc; fins = Now; oldentry = entry; newentry; rest }
         | None -> (
-            match go_go_bind_some ~level binder ~oldctx ~newctx rest with
+            match go_go_bind_some ~level binder dirt ~oldctx ~newctx rest with
             | Found { ins; oldentry; newentry; rest; fins } ->
                 (* The skipped entry stays before the one found, in the rest of the telescope. *)
                 let (Fplus newfaces) = Fwn.fplus (Ctx.raw_entry entry) in
@@ -423,13 +434,14 @@ module Ordered = struct
   let rec go_bind_some : type lmode rmode bindmode i j a af b bf.
       level:int ->
       bindmode var_binder ->
+      rebinding_dirt ->
       oldctx:(lmode, i, a) Ctx.Ordered.t ->
       newctx:(lmode, i, a) Ctx.Ordered.t ->
       (af, i) Flatten.t ->
       (lmode, rmode, j, bf, b) tel ->
       (rmode, lmode, i, j, a, af, b, bf) go_bind_some =
-   fun ~level binder ~oldctx ~newctx af tel ->
-    match go_go_bind_some ~level binder ~oldctx ~newctx tel with
+   fun ~level binder dirt ~oldctx ~newctx af tel ->
+    match go_go_bind_some ~level binder dirt ~oldctx ~newctx tel with
     | Found { ins; fins; oldentry; newentry; rest } -> (
         let k = Ctx.raw_entry oldentry in
         let (Plus faces) = N.plus k in
@@ -439,7 +451,7 @@ module Ordered = struct
             let Eq = inserted_cube oldentry in
             let oldctx = Snoc (oldctx, { oldentry with vars = Vars }, faces) in
             let newctx = Snoc (newctx, { newentry with vars = Vars }, faces) in
-            match go_bind_some ~level binder ~oldctx ~newctx (Suc (af, Id k, faces)) rest with
+            match go_bind_some ~level binder dirt ~oldctx ~newctx (Suc (af, Id k, faces)) rest with
             | Go_bind_some { raw_flat; raw_perm; checked_perm; oldctx; newctx } ->
                 Go_bind_some
                   {
@@ -453,7 +465,7 @@ module Ordered = struct
         | Not_inserted -> (
             let oldctx = Snoc (oldctx, { oldentry with vars = Alias }, faces) in
             let newctx = Snoc (newctx, { newentry with vars = Alias }, faces) in
-            match go_bind_some ~level binder ~oldctx ~newctx (Suc (af, Id k, faces)) rest with
+            match go_bind_some ~level binder dirt ~oldctx ~newctx (Suc (af, Id k, faces)) rest with
             | Go_bind_some g -> Go_bind_some { g with raw_perm = Bp_insert (fins, g.raw_perm) }
             | None -> None))
     | Nil ->
@@ -462,16 +474,16 @@ module Ordered = struct
     | Lock (modality, rest) -> (
         let oldctx = Ctx.Ordered.Lock (oldctx, modality) in
         let newctx = Ctx.Ordered.Lock (newctx, modality) in
-        match go_bind_some ~level binder ~oldctx ~newctx af rest with
+        match go_bind_some ~level binder dirt ~oldctx ~newctx af rest with
         | Go_bind_some g -> Go_bind_some { g with checked_perm = Lock (modality, g.checked_perm) }
         | None -> None)
-    | Parametric_lock tel -> go_bind_some ~level binder ~oldctx ~newctx af tel
+    | Parametric_lock tel -> go_bind_some ~level binder dirt ~oldctx ~newctx af tel
     | Weaken (rest, code, xf) -> (
         (* A weakening entry adds a raw variable but no checked entry, so we insert its one-variable block into the raw permutation and leave the checked permutation unchanged.  Like a lock, it acts as a barrier: variables are not permuted across it. *)
         let oldctx = Ctx.Ordered.Weaken (oldctx, code) in
         let newctx = Ctx.Ordered.Weaken (newctx, code) in
         match
-          go_bind_some ~level binder ~oldctx ~newctx
+          go_bind_some ~level binder dirt ~oldctx ~newctx
             (Suc (af, Id (Fwn.fplus_left xf), Suc Zero))
             rest
         with
@@ -489,12 +501,16 @@ module Ordered = struct
     | None : ('mode, 'a, 'b) bind_some
 
   let bind_some : type mode bindmode a b.
-      level:int -> bindmode var_binder -> (mode, a, b) Ctx.Ordered.t -> (mode, a, b) bind_some =
-   fun ~level binder ctx ->
+      level:int ->
+      bindmode var_binder ->
+      rebinding_dirt ->
+      (mode, a, b) Ctx.Ordered.t ->
+      (mode, a, b) bind_some =
+   fun ~level binder dirt ctx ->
     let (To_tel (bplus_raw, checked_append, tel)) = to_tel ctx in
     let telf = tel_flatten tel in
     match
-      go_bind_some ~level binder
+      go_bind_some ~level binder dirt
         ~oldctx:(empty (mode_tel tel))
         ~newctx:(empty (mode_tel tel))
         Zero tel
@@ -527,8 +543,8 @@ type (_, _, _) bind_some =
       -> ('mode, 'a, 'b) bind_some
   | None : ('mode, 'a, 'b) bind_some
 
-let bind_some g (Ctx.Permute { perm; ctx; level; _ }) =
-  match Ordered.bind_some g ~level ctx with
+let bind_some ?(dirty = fun _ -> false) g (Ctx.Permute { perm; ctx; level; _ }) =
+  match Ordered.bind_some ~level g { dirty; found = false } ctx with
   | Bind_some { raw_perm; checked_perm; oldctx; newctx } ->
       let perm = N.perm_comp perm raw_perm in
       Bind_some

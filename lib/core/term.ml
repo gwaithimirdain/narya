@@ -383,7 +383,11 @@ module rec Term : sig
         -> ('mode, 'atgt, 'n, 'b) env
 
   and ('mode, 'b) binding =
-    | Known of { ty : ('mode, 'b, kinetic) term; tm : ('mode, 'b, kinetic) term option }
+    | Known of {
+        ty : ('mode, 'b, kinetic) term;
+        tm : ('mode, 'b, kinetic) term option;
+        dirt : Recursion.dirt;
+      }
     | Missing of Reporter.Code.t
 
   and (_, _) has_fields =
@@ -798,9 +802,13 @@ end = struct
 
   (* A termctx is a data structure analogous to a Ctx.t, but using terms rather than values (and thus we will not explain its structure here; see ctx.ml).  This is used to store the context of a metavariable, as the value context containing level variables is too volatile to store there.  We also store it (lazily) with a codatatype that has higher fields, so we can use it to read back the closure environment to degenerate it. *)
 
-  (* A binding in a termctx is usually known, with a type and possibly a value (if it is let-bound).  It can also be missing: a face of a cube of variables that doesn't exist (see Value.Binding), with the error to report if it is accessed. *)
+  (* A binding in a termctx is usually known, with a type and possibly a value (if it is let-bound).  It can also be missing: a face of a cube of variables that doesn't exist (see Value.Binding), with the error to report if it is accessed.  A known binding also stores the "dirt" of the variable (see Value.Binding), so that it's not forgotten when solving a hole in this context. *)
   and ('mode, 'b) binding =
-    | Known of { ty : ('mode, 'b, kinetic) term; tm : ('mode, 'b, kinetic) term option }
+    | Known of {
+        ty : ('mode, 'b, kinetic) term;
+        tm : ('mode, 'b, kinetic) term option;
+        dirt : Recursion.dirt;
+      }
     | Missing of Reporter.Code.t
 
   and (_, _) has_fields =
@@ -1126,7 +1134,7 @@ module Termctx = struct
     Permute (Insert (p, Top), ctx)
 
   let ext (Permute (p, ctx)) al xs ty =
-    let ctx = ordered_ext_let ctx al xs (Known { ty; tm = None }) in
+    let ctx = ordered_ext_let ctx al xs (Known { ty; tm = None; dirt = `Nonrecursive }) in
     Permute (Insert (p, Top), ctx)
 
   let rec ordered_mode : type mode a b. (mode, a, b) ordered_termctx -> mode Mode.t = function

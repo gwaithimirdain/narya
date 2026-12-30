@@ -6,7 +6,7 @@ open Origin
 
 (* The recursion status of a datatype: either it definitely contains no occurrences of anything currently being defined, or it definitely contains one, or that is not yet entirely known because of unsolved holes whose eventual solutions might contain occurrences.  In the unknown case we store the blocking metavariables, so that when they are solved, the verdicts recorded for their solutions can be chased at the point of use (just as evaluation of a term containing metavariables consults their definitions), and also what is known so far, i.e. what the verdict would be if none of those holes contained any occurrences.  The eventual verdict can only be worse than that, since solving holes can only add occurrences.
 
-   Occurrences are also classified as direct or indirect.  An occurrence is *direct* if it is the whole argument type of a constructor, that type being exactly an instance of the datatype (or family of datatypes) being defined; then the constructor takes some fixed number of recursive arguments.  An occurrence anywhere else is *indirect*, such as the one in "sup. (a : A) (f : B a → W)", where the constructor takes a whole B-indexed family of them; so is any occurrence of a different constant in the same mutual block, since that constant could be defined to be anything at all involving this one.  A datatype all of whose occurrences are direct is finitary, which is enough for it to be matched inside a window whose modality has transparency [`Finitary]; [`Direct] records that, and [`Recursive] a datatype with at least one indirect occurrence. *)
+   Occurrences are also classified as direct or indirect.  An occurrence is *direct* if it is the whole argument type of a constructor, that type being exactly an instance of the datatype (or family of datatypes) being defined; then the constructor takes some fixed number of recursive arguments.  An occurrence anywhere else is *indirect*, such as the one in "sup. (a : A) (f : B a → W)", where the constructor takes a whole B-indexed family of them; so is any occurrence of a different constant in the same mutual block, since that constant could be defined to be anything at all involving this one.  Similarly, if the datatype is only one part of the definition of its constant, such as one branch of a match, then all occurrences are indirect, since an instance of the constant could be a different part of it.  A datatype all of whose occurrences are direct is finitary, which is enough for it to be matched inside a window whose modality has transparency [`Finitary]; [`Direct] records that, and [`Recursive] a datatype with at least one indirect occurrence. *)
 type known = [ `Nonrecursive | `Direct ]
 type t = [ known | `Recursive | `Unknown of known * Meta.WrapSet.t ]
 
@@ -59,6 +59,12 @@ let argument_type : instance:bool -> dirt -> t =
       match classify k with
       | `Recursive -> `Recursive
       | #known as k -> `Unknown (k, s))
+
+(* Classify the dirt of the output type of a constructor.  The type is an instance of the datatype being defined, so one unclassified occurrence is expected, namely the head of that instance.  Any other occurrence must be in the parameters or indices, and is indirect: a constructor "c. : D (D → D)" is equivalent to one with an argument that is an equality between the index and "D → D". *)
+let output_type : dirt -> t = function
+  | `Nonrecursive | `Occurrence -> `Nonrecursive
+  | `Direct | `Recursive | `Unknown (`Direct, _) -> `Recursive
+  | `Unknown ((`Nonrecursive | `Occurrence), s) -> `Unknown (`Nonrecursive, s)
 
 (* The set of constants currently being defined: those of the current "def" block, or, when solving a hole, those that were being defined when the hole was created. *)
 module BeingDefined = Algaeff.Reader.Make (struct

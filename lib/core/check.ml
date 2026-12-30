@@ -665,7 +665,7 @@ let split_boundary_ctx : type mode dom window a b bw mn.
       it =
         (fun fb [ b ] ->
           match (is_id_sface fb, Binding.level b) with
-          | None, Some l -> Hashtbl.add tbl l (Binding.unknown ())
+          | None, Some l -> Hashtbl.add tbl l (Binding.unknown ~dirt:(Binding.dirt b) ())
           | _ -> ());
     }
     [ CubeOf.subcube fa cube ];
@@ -691,7 +691,7 @@ let split_boundary_ctx : type mode dom window a b bw mn.
                   let v = { tm = var window lvl ty; ty = Lazy.from_val ty } in
                   Binding.specify (Hashtbl.find tbl l) None v;
                   Hashtbl.add new_vals l v;
-                  [ Binding.make (Some lvl) v; Some (readback_nf lctx nf) ]
+                  [ Binding.make ~dirt:(Binding.dirt b) (Some lvl) v; Some (readback_nf lctx nf) ]
               | _ -> [ Binding.missing (Code.Anomaly "missing face of split boundary"); None ]);
         }
         [ cube ] (Cons (Cons Nil)) in
@@ -714,6 +714,32 @@ let split_boundary_ctx : type mode dom window a b bw mn.
     let name = Ctx.name_of_level ctx level in
     Split_boundary_ctx
       { ctx = Ctx.invis ?name ctx window bindings; boundary = Boundary { name; tms }; faces }
+
+(* Whether a value obviously contains no occurrences of constants currently being defined (see Recursion), because it consists only of constructors and free variables that don't stand for anything containing one.  This is conservative: we don't look inside any other values. *)
+let rec value_is_clean : type mode dom a b.
+    (mode, a, b) Ctx.t -> dom Mode.t -> (dom, kinetic) value -> bool =
+ fun ctx mode tm ->
+  match tm with
+  | Constr (_, _, args) ->
+      List.for_all
+        (fun (Value.Modal (modality, xs)) ->
+          let mode = Modality.src (Modality.filter_modality modality) in
+          let clean = ref true in
+          CubeOf.miter { it = (fun _ [ x ] -> clean := !clean && value_is_clean ctx mode x) } [ xs ];
+          !clean)
+        args
+  | Neu { head = Live (Var { level; _ }); args = Emp; _ } -> (
+      match Ctx.cube_of_level ctx mode level with
+      | Some (Cube_of_level (cube, fa)) -> Binding.dirt (CubeOf.find cube fa) = `Nonrecursive
+      | None -> false)
+  | _ -> false
+
+(* Whether a definition consists entirely of a canonical type, inside abstractions and let-bindings only.  This implies that every instance of the constant it defines is an instance of that same canonical type. *)
+let rec is_entire_definition : type mode a. (mode, a, potential) term -> bool = function
+  | Lam (_, _, _, body) -> is_entire_definition body
+  | Let { body; _ } -> is_entire_definition body
+  | Canonical _ -> true
+  | _ -> false
 
 (* Whether the window modality of a match against a variable, if given, is the variable's modal annotation, as it must be for the match to refine.  If not, the match falls back to a non-refining one, whose discriminee is synthesized in the context locked by the window, which succeeds if there is a unique key relating the annotation to the window. *)
 let window_is_annotation : type mode a b dom modality.
@@ -2922,17 +2948,28 @@ and check_var_match : type dom modality mode a b bm.
                           (* The values being bound live at the domain mode of the window modality. *)
                           let ctxmode = Modality.src window in
                           let new_vals = Hashtbl.create 10 in
+                          (* The index values, unlike the constructors, could contain occurrences of constants being defined, coming from the parameters of the datatype.  So unless they obviously don't, we record that they might. *)
+                          let dirty_vals = Hashtbl.create 10 in
                           CubeOf.miter
                             { it = (fun _ [ v; c ] -> Hashtbl.add new_vals v c) }
                             [ constr_vars; constr_nfs ];
                           Vec.miter
                             (fun [ vs; cs ] ->
                               CubeOf.miter
-                                { it = (fun _ [ v; c ] -> Hashtbl.add new_vals v c) }
+                                {
+                                  it =
+                                    (fun _ [ v; (c : dom normal) ] ->
+                                      Hashtbl.add new_vals v c;
+                                      if not (value_is_clean newctx ctxmode c.tm) then
+                                        Hashtbl.add dirty_vals v ());
+                                }
                                 [ vs; cs ])
                             [ index_vars; indices ];
                           (* Now we let-bind the match variable to the constructor applied to these new variables, the "index_vars" to the index values, and the inst_vars to the boundary constructor values.  The operation bind_some automatically substitutes these new values into the types and values of other variables in the context, and reorders it if necessary so that each variable only depends on previous ones. *)
-                          match Bindsome.bind_some (ctxmode, new_vals) newctx with
+                          match
+                            Bindsome.bind_some ~dirty:(Hashtbl.mem dirty_vals) (ctxmode, new_vals)
+                              newctx
+                          with
                           | None -> fatal (Anomaly "no consistent permutation of context")
                           | Bind_some { checked_perm; oldctx; newctx } -> (
                               (* The type of the match must be specialized in the branches by substituting different constructors for the match variable, as well as the index values for the index variables, and lower-dimensional versions of each constructor for the instantiation variables.  Thus, we readback-eval this type into the new context, to obtain the type at which the branch body will be checked. *)
@@ -3775,27 +3812,27 @@ and check_data : type mode a b i.
       Potential (head, current_apps, hyp) ) -> (
       with_loc loc @@ fun () ->
       (* Temporarily bind the current constant to the up-until-now value, for recursive purposes, and also for specifying the output types for indexed inductive families (and presumably, one day, for higher inductive types). *)
-      run_with_definition head
-        (hyp
-           (Term.Canonical
-              (Data
-                 {
-                   indices = num_indices;
-                   evaldim = D.zero;
-                   constrs = checked_constrs;
-                   recursive = `Recursive;
-                   hints;
-                   tyfam;
-                 })))
-      @@ fun () ->
+      let current_def =
+        hyp
+          (Term.Canonical
+             (Data
+                {
+                  indices = num_indices;
+                  evaldim = D.zero;
+                  constrs = checked_constrs;
+                  recursive = `Recursive;
+                  hints;
+                  tyfam;
+                })) in
+      (* The constant that this datatype is the entire definition of, if any, whose instances are the only direct occurrences.  If the datatype is only part of the definition of a constant, such as one branch of a match or one field of a tuple, then an instance of that constant could be a different part of it, which could be anything at all. *)
+      let self =
+        match head with
+        | Constant (name, _, _) when is_entire_definition current_def -> Some name
+        | _ -> None in
+      run_with_definition head current_def @@ fun () ->
       (* A duplicate constructor doesn't prevent us from going on with the first one of that name.  We still check the duplicate, to report any errors in it, but then we discard it. *)
       let duplicate = Abwd.mem c checked_constrs in
       if duplicate then mortal ?loc:cloc (Duplicate_constructor_in_data c);
-      (* The constant that this datatype is the definition of, whose instances are the only direct occurrences. *)
-      let self =
-        match head with
-        | Constant (name, _, _) -> Some name
-        | Meta _ -> None in
       let add_constr (tm : (mode, b, kinetic) term) =
         if duplicate then checked_constrs else Abwd.add c tm checked_constrs in
       match output with
@@ -3804,9 +3841,14 @@ and check_data : type mode a b i.
             Reporter.mortalize ~fallback:(fun () -> (`Recursive, add_constr (Term.Failed Kinetic)))
             @@ fun () ->
             (* If some of the argument types fail, we go on to check the others and the output type, and then the constructor fails. *)
-            let Checked_tel (args, newctx), crec = Recursion.scope @@ fun () -> check_tel ?self ctx args in
+            let Checked_tel (args, newctx), crec =
+              Recursion.scope @@ fun () -> check_tel ?self ctx args in
             (* Note the type of each field is checked *kinetically*: it's not part of the case tree. *)
-            let coutput = check Kinetic newctx output (universe (Ctx.mode ctx) D.zero) in
+            let coutput, outrec =
+              Recursion.scope ~merge:false @@ fun () ->
+              check Kinetic newctx output (universe (Ctx.mode ctx) D.zero) in
+            (* Any occurrences in the output type, other than its head, also make the constructor recursive. *)
+            let crec = Recursion.merge crec (Recursion.output_type outrec :> Recursion.dirt) in
             if Telescope.has_failed args then fatal (Dependent "failed constructor argument");
             let err = Code.Invalid_constructor_type (c, Left "head must be current datatype") in
             match eval_term (Ctx.env newctx) coutput with
