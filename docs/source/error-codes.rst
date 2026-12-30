@@ -2956,28 +2956,9 @@ numbers of arguments.
 
 This is an internal error, raised while a multiple or deep ``match`` is
 expanded into nested matches, when several branches remain but no patterns are
-left to distinguish them. For a ``match`` it is caught and reported as
-``E1109`` or ``E1115``. See :ref:`Multiple and deep matches`.
-
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, for a pattern-matching abstraction
-   ``[ … ]`` whose branches consist only of variable patterns, this error
-   reaches the user and is reported as a bug, as in the example below. The
-   underlying mistake is the one described under ``E1115``: the branches
-   overlap. This is expected to be fixed in a future version.
-
-**Example**
-
-.. code-block:: none
-
-   def ℕ : Type ≔ data [ zero. | suc. (_ : ℕ) ]
-   def f : ℕ → ℕ ≔ [ x ↦ x | y ↦ y ]
-
-   ￫ bug[E1116]
-   2 | def f : ℕ → ℕ ≔ [ x ↦ x | y ↦ y ]
-     ^ no remaining patterns while parsing match
+left to distinguish them. It is caught and reported as ``E1109`` or
+``E1115``, so if you see it, it indicates a bug in Narya.
+See :ref:`Multiple and deep matches`.
 
 .. raw:: html
 
