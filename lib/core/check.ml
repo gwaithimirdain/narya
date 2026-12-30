@@ -742,37 +742,42 @@ let refuting_window : type dom window mode. (dom, window, mode) Modality.t -> bo
       | `Any | `Finitary | `Nonrecursive -> true
       | `Singleton | `None -> false)
 
-(* Resolve the recursion verdict of a datatype by chasing the recorded verdicts of any blocking metavariables through Global, just as evaluation of a term containing metavariables consults their definitions.  A hole that has been solved has the verdict of its solution recorded; a still-unsolved hole remains unknown (and is treated conservatively as recursive by the window check, but nothing is cached, so a later check after solving it can succeed). *)
-let rec chase_recursion : Positivity.recursion -> [ `Nonrecursive | `Direct | `Recursive | `Unknown ]
+(* Resolve the recursion verdict of a datatype by chasing the recorded verdicts of any blocking metavariables through Global, just as evaluation of a term containing metavariables consults their definitions.  A hole that has been solved has the dirt of its solution recorded; a still-unsolved hole remains unknown (and is treated conservatively as recursive by the window check, but nothing is cached, so a later check after solving it can succeed).  Since we don't remember where in a constructor type a hole was, any occurrence in its solution counts as indirect.  (It is also already counted as indirect when the solution is checked, unless it is the whole solution.) *)
+let rec chase_holes : Meta.WrapSet.t -> [ `Nonrecursive | `Recursive | `Unknown ] =
+ fun ms ->
+  Meta.WrapSet.fold
+    (fun (Meta.Wrap m) acc ->
+      match acc with
+      | `Recursive -> `Recursive
+      | (`Nonrecursive | `Unknown) as acc -> (
+          let (df : _ Metadef.t) = Global.find_meta m in
+          let r =
+            match df.tm with
+            | `Defined _ -> (
+                match df.recursion with
+                | `Nonrecursive -> `Nonrecursive
+                | `Occurrence | `Direct | `Recursive | `Unknown ((`Occurrence | `Direct), _) ->
+                    `Recursive
+                | `Unknown (`Nonrecursive, ms) -> chase_holes ms)
+            | `Axiom | `Undefined -> `Unknown in
+          match (acc, r) with
+          | _, `Recursive -> `Recursive
+          | `Unknown, _ | _, `Unknown -> `Unknown
+          | `Nonrecursive, `Nonrecursive -> `Nonrecursive))
+    ms `Nonrecursive
+
+let chase_recursion : Recursion.t -> [ Recursion.known | `Recursive | `Unknown of Recursion.known ]
     = function
-  | `Nonrecursive -> `Nonrecursive
-  | `Direct -> `Direct
-  | `Recursive -> `Recursive
-  | `Unknown ms ->
-      Meta.WrapSet.fold
-        (fun (Meta.Wrap m) acc ->
-          match acc with
-          | `Recursive -> `Recursive
-          | `Nonrecursive | `Direct | `Unknown -> (
-              let (df : _ Metadef.t) = Global.find_meta m in
-              match df.tm with
-              | `Defined _ -> (
-                  match (chase_recursion df.recursion, acc) with
-                  | `Recursive, _ | _, `Recursive -> `Recursive
-                  (* As in Positivity.merge, a direct occurrence together with something still unknown has to be rounded up rather than left unknown. *)
-                  | `Direct, `Unknown | `Unknown, `Direct -> `Recursive
-                  | `Direct, (`Direct | `Nonrecursive) | `Nonrecursive, `Direct -> `Direct
-                  | `Unknown, (`Unknown | `Nonrecursive) | `Nonrecursive, `Unknown -> `Unknown
-                  | `Nonrecursive, `Nonrecursive -> `Nonrecursive)
-              | `Axiom | `Undefined -> (
-                  match acc with
-                  | `Direct -> `Recursive
-                  | _ -> `Unknown)))
-        ms `Nonrecursive
+  | (`Nonrecursive | `Direct | `Recursive) as v -> v
+  | `Unknown (k, ms) -> (
+      match chase_holes ms with
+      | `Recursive -> `Recursive
+      | `Nonrecursive -> (k :> [ Recursion.known | `Recursive | `Unknown of Recursion.known ])
+      | `Unknown -> `Unknown k)
 
 (* What can be matched against inside a window depends on the transparency of its modality: [`Any] allows any datatype, [`Finitary] one whose recursive occurrences are all direct, [`Nonrecursive] only one with no recursive constructors at all, [`Singleton] only one that in addition has a single constructor, and [`None] nothing at all.  The identity window modality is always allowed; as the empty composite its transparency is [`Any] anyway, but we special-case it so that mode theories don't have to worry about it. *)
 let check_window_transparency : type dom window mode k a.
-    (dom, window, mode) Modality.t -> (k, a) Abwd.t -> Positivity.recursion -> unit =
+    (dom, window, mode) Modality.t -> (k, a) Abwd.t -> Recursion.t -> unit =
  fun window constrs recursive ->
   match Modality.compare_id window with
   | Eq -> ()
@@ -1380,7 +1385,7 @@ let rec check : type mode a b s.
         let termctx = readback_ctx ctx in
         Global.add_hole meta pos ~vars ~termctx ~ty ~status ~li ~ri ~stops;
         (* The hole might be solved later with a term containing occurrences of currently-being-defined constants, so we record it as blocking any enclosing occurrence-analysis scope. *)
-        Positivity.record_hole meta;
+        Recursion.record_hole meta;
         Meta (meta, energy status)
     (* If we have a synthesizing term, we synthesize it. *)
     | Synth stm, _ -> check_of_synth status ctx stm tm.loc ty
@@ -1700,8 +1705,8 @@ and synth_or_check_let : type mode a b c s p.
       if not (Modality.tangible modality) then fatal (Intangible_modality modality);
       let (Locked (plus_lock, lctx)) = Ctx.lock ctx modality in
       (* The bound value is checked in an occurrence-analysis scope, and the resulting verdict is stored as the "dirt" of the new variable's binding, so that references to the variable from datatype constructor types can detect occurrences of currently-being-defined constants hiding in its value.  If the bound value (or its ascribed type) fails to typecheck, we record it as Failed and go on to check the body. *)
-      let (tm, nf), dirt, _ =
-        Positivity.scope @@ fun () ->
+      let (tm, nf), dirt =
+        Recursion.scope @@ fun () ->
         (* If checking the term fails, we instead bind the variable to a failed value, so that parts of the body that need to inspect it fail silently, while the others can still be checked. *)
         Reporter.mortalize ~fallback:(fun () -> (Term.Failed Kinetic, None)) @@ fun () ->
         (* If the bound term contains no case-tree constructs, we check it as an ordinary kinetic term. *)
@@ -1773,7 +1778,7 @@ and synth_or_check_let : type mode a b c s p.
 
 (* Compile a raw tuple pattern into a checked one. *)
 and bind_let_pattern : type dom modality mode a b c.
-    Positivity.recursion ->
+    Recursion.dirt ->
     (dom, modality, mode) Modality.t ->
     (mode, a, b) Ctx.t ->
     dom normal ->
@@ -1841,7 +1846,7 @@ and bind_let_pattern : type dom modality mode a b c.
       Bound_component (ctx, Bind_tuple binder)
 
 and bind_let_patterns : type dom modality mode a b c z m n mn.
-    Positivity.recursion ->
+    Recursion.dirt ->
     (dom, modality, mode) Modality.t ->
     (mode, a, b) Ctx.t ->
     (dom, kinetic) value ->
@@ -2129,8 +2134,8 @@ and check_letrec_bindings : type mode a b c ac.
         let ty = eval_term (Ctx.env ctx) ty in
         let tmstatus = Potential (Meta (meta, Ctx.env ctx), Emp, fun tm -> tm) in
         (* The bound value is checked in an occurrence-analysis scope, and the verdict is recorded on the metavariable, whence dirt_of_meta reads it as the "dirt" of the corresponding alias or variable. *)
-        let cv, recursion, _ =
-          Positivity.scope @@ fun () ->
+        let cv, recursion =
+          Recursion.scope @@ fun () ->
           (* If the value fails to typecheck, we define the metavariable to be a failed term, so that the other values and the body can still use its type, but anything that needs its value fails silently.  (If the type of this variable failed, then so does checking its value against it, unless the value synthesizes, in which case we can still report errors in it.) *)
           Reporter.mortalize ~fallback:(fun () -> Term.Failed Potential) @@ fun () ->
           check tmstatus tmctx v ty in
@@ -2263,8 +2268,8 @@ and check_letonly_clause : type mode a b ea eb k.
       let (Plus m_n) = D.plus n in
       let aenv = act_env venv (opt_op_of_opt_sface (Modality.sface_of_filter k kfilter)) in
       let vty = eval_term (lock_env aenv plus) cty in
-      let (ctm, args), dirt, _ =
-        Positivity.scope @@ fun () -> check_letonly_term lctx (D.plus_out m m_n) tm vty in
+      let (ctm, args), dirt =
+        Recursion.scope @@ fun () -> check_letonly_term lctx (D.plus_out m m_n) tm vty in
       (* The boundary of the bound term, together with the term itself, form the cube in the environment. *)
       let venv : (mode, k, (eb, _) snoc) Value.env =
         Ext
@@ -2351,7 +2356,7 @@ and check_letonly_term : type mode a b mn.
   | Pos _, _ -> fatal ?loc:tm.loc (Nonsynthesizing "bound term of higher-dimensional let-only")
 
 (* The "dirt" of a context variable bound to a let-rec metavariable: if the metavariable is still undefined, it is currently being defined, so a reference to it is a recursive occurrence; once it is defined, we use the recursion verdict that was recorded when its value was checked. *)
-and dirt_of_meta : type mode x a s. (mode, x, a, s) Meta.t -> Positivity.recursion =
+and dirt_of_meta : type mode x a s. (mode, x, a, s) Meta.t -> Recursion.dirt =
  fun meta ->
   let df = Global.find_meta meta in
   match df.tm with
@@ -2418,13 +2423,13 @@ and check_implicit_match : type mode a b.
       match Ctx.lookup ctx ix with
       (* An alias isn't a variable, so it can only be matched against if its value is one. *)
       | Aliased { value; dirt; _ } -> (
-          Positivity.record dirt;
+          Recursion.record dirt;
           match free_variable_lookup ctx value with
           | Some found -> var_match found
           | None -> plain_fallback ())
       | Found (Lookup { result; value; dirt; _ } as found) -> (
           (* This is a use of the variable, so we record its dirt for any active occurrence-analysis scope. *)
-          Positivity.record dirt;
+          Recursion.record dirt;
           (* A variable let-bound to a free variable is matched like that variable. *)
           match result with
           | `Var (None, _) -> (
@@ -3742,7 +3747,7 @@ and empty_witness_cube : type mode dom modality k a c.
              })
 
 and check_data : type mode a b i.
-    recursive:Positivity.recursion ->
+    recursive:Recursion.t ->
     hints:hints ->
     tyfam:(mode, b, kinetic) term ->
     (mode, b, potential) status ->
@@ -3794,8 +3799,7 @@ and check_data : type mode a b i.
             Reporter.mortalize ~fallback:(fun () -> (`Recursive, add_constr (Term.Failed Kinetic)))
             @@ fun () ->
             (* If some of the argument types fail, we go on to check the others and the output type, and then the constructor fails. *)
-            let Checked_tel (args, newctx), crec, _ =
-              Positivity.scope @@ fun () -> check_tel ctx args in
+            let Checked_tel (args, newctx), crec = Recursion.scope @@ fun () -> check_tel ctx args in
             (* Note the type of each field is checked *kinetically*: it's not part of the case tree. *)
             let coutput = check Kinetic newctx output (universe (Ctx.mode ctx) D.zero) in
             if Telescope.has_failed args then fatal (Dependent "failed constructor argument");
@@ -3822,8 +3826,9 @@ and check_data : type mode a b i.
                         ))
                 | _ -> fatal ?loc:output.loc err)
             | _ -> fatal ?loc:output.loc err in
-          check_data ~recursive:(Positivity.merge recursive crec) ~hints ~tyfam status ctx ty
-            num_indices checked_constrs raw_constrs
+          check_data
+            ~recursive:(Recursion.add_constructor recursive crec)
+            ~hints ~tyfam status ctx ty num_indices checked_constrs raw_constrs
       | None -> (
           (* If the output wasn't supplied, there can't be any indices. *)
           match num_indices with
@@ -3832,16 +3837,17 @@ and check_data : type mode a b i.
                 Reporter.mortalize ~fallback:(fun () ->
                     (`Recursive, add_constr (Term.Failed Kinetic)))
                 @@ fun () ->
-                let Checked_tel (args, newctx), crec, _ =
-                  Positivity.scope @@ fun () -> check_tel ctx args in
+                let Checked_tel (args, newctx), crec =
+                  Recursion.scope @@ fun () -> check_tel ctx args in
                 if Telescope.has_failed args then fatal (Dependent "failed constructor argument");
                 (* In this case, the output of the constructor is the datatype itself. *)
                 let output =
                   readback_neu ~canonical:`Canonical newctx (head_of_potential head) current_apps
                 in
                 (crec, add_constr (Telescope.pis args output)) in
-              check_data ~recursive:(Positivity.merge recursive crec) ~hints ~tyfam status ctx ty
-                Fwn.zero checked_constrs raw_constrs
+              check_data
+                ~recursive:(Recursion.add_constructor recursive crec)
+                ~hints ~tyfam status ctx ty Fwn.zero checked_constrs raw_constrs
           | Suc _ ->
               mortal (Missing_constructor_type c);
               check_data ~recursive:`Recursive ~hints ~tyfam status ctx ty num_indices
@@ -4834,7 +4840,7 @@ and synth : type mode a b s.
         (* We look up the raw variable index in the context.  This returns its De Bruijn level (which we don't need), its value, its annotating modality, and the information that goes into its De Bruijn index (insertion and plus_with_locks). *)
         match Ctx.lookup ctx i with
         | Aliased { value; dirt; modality; plus = plus_tgt } -> (
-            Positivity.record dirt;
+            Recursion.record dirt;
             (* Since an alias has no corresponding variable, we have to read its value back into the current context to get a term.  You might think we could store this readback lazily in the alias context entry so as to avoid recomputing it at every use, but that would be hard to degenerate in degctx.  In practice, alias terms are (almost?) always single let-rec metavariables with trivial environment, so readback of them should be fast. *)
             let (Plus_with_locks (_, locks)) = plus_tgt in
             let lock = Locks.cod locks in
@@ -4855,7 +4861,7 @@ and synth : type mode a b s.
             | Neq, None -> fatal (Missing_key (modality, lock)))
         | Found (Lookup { result; value; dirt; modality; insert; plus = plus_tgt }) -> (
             (* If this is a let-bound variable whose value contains occurrences of currently-being-defined constants, record that for any active occurrence-analysis scope. *)
-            Positivity.record dirt;
+            Recursion.record dirt;
             (* We extract the composite locking modality. *)
             let (Any_ctx ctx) = Ctx.remove_locks ctx plus_tgt in
             let (Plus_with_locks (_, locks)) = plus_tgt in
@@ -4901,7 +4907,7 @@ and synth : type mode a b s.
                 fatal (Missing_key (modality, lock))))
     | Const name, _ -> (
         (* If this is one of the constants currently being defined, record the occurrence for any active occurrence-analysis scope (e.g. the argument telescope of a datatype constructor, or the value of a let binding). *)
-        Positivity.record_const name;
+        Recursion.record_const name;
         let (Definition { mode; ty; _ }) = Global.find_const name in
         match Modal.Mode.compare mode (Ctx.mode ctx) with
         | Eq -> (realize status (Const name), eval_term (Emp (mode, D.zero)) ty)
@@ -6214,8 +6220,8 @@ and check_tel : type mode a b c ac.
           if not (Modality.tangible modality) then fatal (Intangible_modality modality);
           let (Locked (plus, lctx)) = Ctx.lock ctx modality in
           (* The type is recorded as Failed if it fails to typecheck, or if it typechecks with a failed part that evaluating it needs to inspect right away. *)
-          let (cty, ety), argrec, occurrences =
-            Positivity.scope ~merge:false @@ fun () ->
+          let (cty, ety), argrec =
+            Recursion.scope ~merge:false @@ fun () ->
             Reporter.mortalize ~fallback:(fun () ->
                 (Term.Failed Kinetic, failed_type (Modality.src modality)))
             @@ fun () ->
@@ -6225,9 +6231,9 @@ and check_tel : type mode a b c ac.
           let instance =
             match ety with
             | Neu { head = Live (Const { name; _ }); _ } ->
-                Constant.Map.mem name (Positivity.beingdefined ())
+                Constant.Map.mem name (Recursion.beingdefined ())
             | _ -> false in
-          Positivity.record (Positivity.argument_type ~instance ~occurrences argrec);
+          Recursion.record (Recursion.argument_type ~instance argrec :> Recursion.dirt);
           check_tel_ext ctx (Tel_prev (modality, plus, cty, ety)) x.value tys)
   | Same (x, tys) -> (
       match prev with

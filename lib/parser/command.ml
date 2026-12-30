@@ -1740,10 +1740,10 @@ let execute ~(action_taken : unit -> unit) ~(get_file : string -> Scope.trie)
       let ctx = Norm.eval_ctx termctx in
       let ety = Norm.eval_term (Ctx.env ctx) ty in
       (* The metavariables created, such as by let-bindings, have the same owner as the hole. *)
-      let ctm, recursion, _ =
+      let ctm, recursion =
         Global.with_owner_of meta @@ fun () ->
-        Positivity.run ~beingdefined @@ fun () ->
-        Positivity.scope @@ fun () -> Check.check status ctx ptm ety in
+        Recursion.run ~beingdefined @@ fun () ->
+        Recursion.scope @@ fun () -> Check.check status ctx ptm ety in
       Global.set_meta meta ~recursion ctm;
       (* Whether the term needs parentheses was decided when parsing it. *)
       if data.parenthesized then data.tm <- Wrap (parenthesize tm);

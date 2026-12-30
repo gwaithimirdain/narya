@@ -60,12 +60,12 @@ module rec Value : sig
   module Binding : sig
     type 'mode t
 
-    val make : ?dirt:Positivity.recursion -> level option -> 'mode Value.normal -> 'mode t
+    val make : ?dirt:Recursion.dirt -> level option -> 'mode Value.normal -> 'mode t
     val level : 'mode t -> level option
     val value : 'mode t -> 'mode Value.normal
     val value_opt : 'mode t -> 'mode Value.normal option
-    val dirt : 'mode t -> Positivity.recursion
-    val set_dirt : 'mode t -> Positivity.recursion -> unit
+    val dirt : 'mode t -> Recursion.dirt
+    val set_dirt : 'mode t -> Recursion.dirt -> unit
     val unknown : unit -> 'mode t
     val specify : 'mode t -> level option -> 'mode Value.normal -> unit
     val delay : 'mode t -> 'mode t
@@ -234,7 +234,7 @@ module rec Value : sig
     tyfam : ('mode, kinetic) lazy_eval;
     indices : (('m, 'mode normal) CubeOf.t, 'j, 'ij) Fillvec.t;
     constrs : (Constr.t, ('mode, 'm) dataconstr) Abwd.t;
-    recursive : Positivity.recursion;
+    recursive : Recursion.t;
     hints : hints;
   }
 
@@ -339,7 +339,7 @@ end = struct
 
   (* The binding of each variable in a context is a "level option * normal".  But instead of exposing this literally as a product type, we use an abstract type with a constructor "Binding.make" and accessors "Binding.level" and "Binding.value".  The reason is that in the "bind_some" machinery, we work with contexts where the binding of a variable is "known but not yet available" or "not yet computed".  So the internal implementation of Binding is actually a reference cell that usually stores a "Known" "level option * normal", but sometimes is Unknown or other times a Delayed "level option * normal".
 
-     A binding also carries a mutable "dirt" verdict recording whether its value contains occurrences of constants currently being defined (see Positivity).  This applies only to let-bound variables, whose values were typechecked, and to the free variables in the body of a let-only, which inherit the verdicts of their bound terms; other free variables are always clean.  It is mutable, separately from the state reference, so that letrec can pre-mark its bindings as recursive while checking their bodies and update them to the real verdict afterwards.  (Note that bind_some's "specify" installs computed values without computing their dirt; free pattern variables are clean in practice, but this could be revisited along with strict positivity.) *)
+     A binding also carries a mutable "dirt" verdict recording whether its value contains occurrences of constants currently being defined (see Recursion).  This applies only to let-bound variables, whose values were typechecked, and to the free variables in the body of a let-only, which inherit the verdicts of their bound terms; other free variables are always clean.  It is mutable, separately from the state reference, so that letrec can pre-mark its bindings as recursive while checking their bodies and update them to the real verdict afterwards.  (Note that bind_some's "specify" installs computed values without computing their dirt; free pattern variables are clean in practice, but this could be revisited along with strict positivity.) *)
   module Binding = struct
     (* A binding is usually known, either free (with a level) or let-bound (without one).  It can also be temporarily unknown or delayed (see Bindsome and Readback.readback_entry).  Finally, it can be missing: a face of a cube of variables that doesn't exist, such as a face of the invisible cube of new variables that a split binds for the boundary of its discriminee (see Check.split_boundary_ctx) that has nothing to rebind.  A missing binding is neither free nor let-bound: it has no level, value, or dependencies, and accessing its value reports the given error. *)
     type 'mode state =
@@ -348,7 +348,7 @@ end = struct
       | Delayed of level option * 'mode Value.normal
       | Missing of Reporter.Code.t
 
-    type 'mode t = { state : 'mode state ref; mutable dirt : Positivity.recursion }
+    type 'mode t = { state : 'mode state ref; mutable dirt : Recursion.dirt }
 
     let make ?(dirt = `Nonrecursive) i x = { state = ref (Known (i, x)); dirt }
 
@@ -591,7 +591,7 @@ end = struct
     (* All the constructors *)
     constrs : (Constr.t, ('mode, 'm) dataconstr) Abwd.t;
     (* Whether it has recursive constructors. *)
-    recursive : Positivity.recursion;
+    recursive : Recursion.t;
     (* Variable-name hints, for displaying anonymous variables of this type. *)
     hints : hints;
   }

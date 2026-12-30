@@ -5,6 +5,14 @@ open Origin
 
 (* When "linking" a pre-compiled file with the current run, we need to walk the unmarshaled terms and replace the old autonumbers of files, from when the file was compiled, with the current ones. *)
 
+(* This applies to both the recursion verdicts of datatypes and the dirt of metavariables (see Recursion). *)
+let recursion : (File.t -> File.t) -> ([> `Unknown of _ ] as 'a) -> 'a =
+ fun _ -> function
+  | `Unknown _ ->
+      (* This case can't currently happen: Unknown values are never written to compiled files, as they are only created by holes during interactive mode.  This may change once we have unification variables, which could result in an Unknown being written to a compile file.  In that case, the Unknown data should also store the ref cell of the unifier's value which contains its recursiveness verdict, and so here we can look that up and return it. *)
+      Reporter.fatal (Anomaly "Unknown recursion during linking")
+  | v -> v
+
 let rec term : type mode a s. (File.t -> File.t) -> (mode, a, s) term -> (mode, a, s) term =
  fun f tm ->
   match tm with
@@ -104,15 +112,6 @@ and branch : type mode a n. (File.t -> File.t) -> (mode, a, n) branch -> (mode, 
   match br with
   | Branch b -> Branch { b with tm = term f b.tm }
   | Failed_branch -> Failed_branch
-
-and recursion : (File.t -> File.t) -> Positivity.recursion -> Positivity.recursion =
- fun _ -> function
-  | `Nonrecursive -> `Nonrecursive
-  | `Direct -> `Direct
-  | `Recursive -> `Recursive
-  | `Unknown _ ->
-      (* This case can't currently happen: Unknown values are never written to compiled files, as they are only created by holes during interactive mode.  This may change once we have unification variables, which could result in an Unknown being written to a compile file.  In that case, the Unknown data should also store the ref cell of the unifier's value which contains its recursiveness verdict, and so here we can look that up and return it. *)
-      Reporter.fatal (Anomaly "Unknown recursion during linking")
 
 and canonical : type mode a. (File.t -> File.t) -> (mode, a) canonical -> (mode, a) canonical =
  fun f can ->

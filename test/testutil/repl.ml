@@ -113,7 +113,7 @@ let run f =
   Display.run ~init:Display.default @@ fun () ->
   Annotate.run @@ fun () ->
   Readback.Displaying.run ~env:false @@ fun () ->
-  Positivity.run @@ fun () ->
+  Recursion.run @@ fun () ->
   Meta.run_owner @@ fun () ->
   Dim.Dir.set ~hott:`Off
     [ ({ letter = 'e'; names = [ "refl"; "Id" ]; internal = true; discrete = false }, 2) ];
