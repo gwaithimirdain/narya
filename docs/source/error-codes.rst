@@ -4527,14 +4527,8 @@ variables do not fit the meaning is ``E2211``.
 This error is reported when the presence or absence of a tightness in a
 ``notation`` command does not agree with its pattern. A tightness must be
 given for infix, prefix and postfix notations, and omitted for outfix
-notations, which begin and end with a symbol. See :ref:`Mixfix notations`.
-
-.. admonition:: Known issue
-   :class: warning
-
-   In the current version of Narya, a pattern that consists of a single
-   symbol, which is an outfix notation, is accepted with or without a
-   tightness. This is expected to be fixed in a future version.
+notations, which begin and end with a symbol (including those that consist of
+a single symbol). See :ref:`Mixfix notations`.
 
 Neighboring codes: ``E2200`` if a tightness is given but its value is not
 valid, and ``E2202`` if the pattern itself is malformed.

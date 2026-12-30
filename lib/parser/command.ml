@@ -629,7 +629,9 @@ module Parse = struct
     | `Ellipsis _ :: `Ellipsis _ :: _ -> fatal (Invalid_notation_pattern "too many ellipses")
     | `Op v :: pat -> (
         match Bwd.of_list pat with
-        | Emp -> (Fix_pat (Outfix, opnil v), [])
+        | Emp ->
+            if Option.is_some tight then fatal Fixity_mismatch;
+            (Fix_pat (Outfix, opnil v), [])
         | Snoc (bwd_pat, `Op w) ->
             if Option.is_some tight then fatal Fixity_mismatch;
             let (Right new_pat) = go bwd_pat (opnil w) in
