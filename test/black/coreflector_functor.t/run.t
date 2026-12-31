@@ -276,7 +276,7 @@ In a left factored coreflection, all three generators have different sources and
 When none of the modalities with a name has the mode required, they are all listed.
 
   $ narya -e "option modal ≔ left factored coreflection (modalities ≔ x x ○)" -e "def f (B : CodType) : CodType ≔ (y :x| B) → B"
-   ￫ error[E1718]
+   ￫ error[E1717]
    ￭ command-line exec string
    1 | def f (B : CodType) : CodType ≔ (y :x| B) → B
      ^ mode mismatch in synthesizing pi-type (no modality x has target CodType; theirs are Disc, DomType)

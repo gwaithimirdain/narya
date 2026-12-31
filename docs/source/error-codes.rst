@@ -3603,7 +3603,8 @@ two modes. When the same mismatch is found by an internal consistency check,
 it is reported as a bug instead. See :ref:`Modes`.
 
 Neighboring codes: ``E1704`` and ``E1706`` if the name of a modality or 2-cell
-is unknown, ``E1701`` if the modes fit but the modalities differ, and
+is unknown, ``E1717`` if several modalities or 2-cells have that name and none
+of them fits, ``E1701`` if the modes fit but the modalities differ, and
 ``E1703`` if the mode of a command cannot be determined.
 
 **Example**
@@ -4151,6 +4152,38 @@ context with no locks.
    ￫ error[E1716]
    2 | def k (A : Type) : Type ≔ let only B : Type ≔ A and lock ♭ in B
      ^ let-only lock ♭ doesn't match any suffix of context locks id
+
+.. raw:: html
+
+   </details>
+
+.. raw:: html
+
+   <details class="error-code" id="E1717"><summary><code>E1717</code> Overloaded mode mismatch</summary>
+
+This error is reported when several generating modalities, or several
+generating 2-cells, have the same name, but none of them has the source or
+target mode that is required where the name is used. The message gives the
+operation, the name, the mode required, and the modes that the modalities or
+2-cells with that name have instead. See :ref:`Modalities`.
+
+Neighboring codes: ``E1700`` is the same mistake for a name that belongs to
+only one modality or 2-cell. ``E1704`` and ``E1706`` are reported if there is
+no modality or 2-cell with that name at all.
+
+**Example**
+
+Here two modalities are both named ``x``: one from ``CodType`` to ``Disc``, and
+one from ``Disc`` to ``DomType``.
+
+.. code-block:: none
+
+   option modal ≔ left factored coreflection (modalities ≔ x x ○)
+   def f (B : CodType) : CodType ≔ (y :x| B) → B
+
+   ￫ error[E1717]
+   2 | def f (B : CodType) : CodType ≔ (y :x| B) → B
+     ^ mode mismatch in synthesizing pi-type (no modality x has target CodType; theirs are Disc, DomType)
 
 .. raw:: html
 

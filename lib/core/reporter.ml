@@ -743,7 +743,7 @@ module Code = struct
     | Modalcell_mismatch _ -> "E1702"
     | Non_mode_synthesizing _ -> "E1703"
     | Unknown_modality _ -> "E1704"
-    | Overloaded_mode_mismatch _ -> "E1718"
+    | Overloaded_mode_mismatch _ -> "E1717"
     | Noncomposing_modality _ -> "E1719"
     | Missing_key _ -> "E1705"
     | Unknown_modalcell _ -> "E1706"
