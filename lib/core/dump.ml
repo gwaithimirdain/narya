@@ -457,7 +457,7 @@ module F = struct
         branch ppf br
 
   and branch : type a. formatter -> Constr.t * a branch -> unit =
-   fun ppf (c, Branch (vars, cube, _, body)) ->
+   fun ppf (c, Branch (vars, cubes, _, body)) ->
     let strvar : string option -> string = function
       | Some x -> x
       | None -> "_" in
@@ -473,9 +473,9 @@ module F = struct
       | [ Boundary ns ] -> strnames ns
       | Boundary ns :: xs -> strnames ns ^ " " ^ strvars xs in
     let mapsto =
-      match cube with
-      | `Normal _ -> "↦"
-      | `Cube _ -> "⤇" in
+      match cubes with
+      | `Cube _ :: _ -> "⤇"
+      | `Normal _ :: _ | [] -> "↦" in
     fprintf ppf "%s %s %s %a" (Constr.to_string c) (strvars vars.value) mapsto check body.value
 
   let ctx : type mode a b. formatter -> (mode, a, b) Ctx.t -> unit =
