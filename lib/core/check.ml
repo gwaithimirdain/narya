@@ -875,51 +875,173 @@ and synth_has_case_tree : type a. a synth -> bool = function
   | ImplicitSApp _
   | Calc _ -> false
 
-(* The locking modality of a field projection without a locking annotation, if its head is a variable or a constant (possibly with a key).  In general we can't know the adjunction of the field until the head synthesizes, and we can't synthesize the head until we know the modality to lock its context by.  But the type of a variable is stored in the context whatever locks lie to its right (they only determine whether, and with what key, it can be used there), and the type of a constant is closed, so we can look up the field in that type without synthesizing anything, and use the left adjoint of its adjunction as if the user had written it.  This is only a guess: synthesizing the head behind that lock, and projecting the field, check everything as usual (a key can change the parameters of the type, but not which record type it is).  So whenever anything goes wrong we return None, and the identity modality is used, which produces the same errors as without this inference. *)
-let rec infer_field_lock : type mode a b.
+(* Guessing the type of a term, or more precisely which record type it belongs to, without synthesizing it.  We need this to find the locking modality of a field projection without a locking annotation: we can't know the adjunction of the field until the head synthesizes, and we can't synthesize the head until we know the modality to lock its context by.
+
+   We can do this if the head is a variable or a constant with any number of keys, applications, degeneracies, and other projections applied to it.  The type of a variable is stored in the context whatever locks lie to its right (they only determine whether, and with what key, it can be used there), and the type of a constant is closed.  We then compute the value and type of the rest of the term as usual, but with a fresh variable in place of each argument, since we haven't checked the real ones yet.  So the guessed type is in general correct only up to its parameters; but if it is a record type for a variable, then it is the same record type for any argument.  If it isn't, for instance because it is a match against the argument, or is itself the argument, then there is no guess.  (A key can also change the parameters of a type, but not which record type it is.)
+
+   In any case, afterwards the term is synthesized as usual, which checks everything.  So whenever anything goes wrong we discard the error, and there is no guess. *)
+type guess = Guess : 'mode Modal.Mode.t * ('mode, kinetic) value * ('mode, kinetic) value -> guess
+
+(* Find the adjunction of a field in a type, if it is a record type that has such a field. *)
+let adjunction_of_field : type mode.
+    (mode, kinetic) value ->
+    [ `Name of string * int list | `Int of int ] ->
+    mode Modalcell.any_adjunction option =
+ fun ty fld ->
+  match view_type ~severity:Asai.Diagnostic.Error ty "guessing field" with
+  | Canonical (_, Codata { fields; _ }, _, _) -> (
+      let entry =
+        match fld with
+        | `Name (name, _) -> CodatafieldAbwd.find_string_opt fields name
+        | `Int k -> List.nth_opt (Bwd.to_list fields) k in
+      match entry with
+      | Some (Entry (_, Codatafield (_, adj, _, _))) -> Some (Any_adjunction adj)
+      | None -> None)
+  (* The fibrancy fields of a universe are not modal. *)
+  | Canonical (_, UU (mode, _), _, _) -> Some (Any_adjunction (Modalcell.id_adjunction mode))
+  | _ -> None
+
+(* Generate levels for fresh variables, starting outside a given context. *)
+let fresh_levels : type mode a b. (mode, a, b) Ctx.t -> unit -> int =
+ fun ctx ->
+  let next = ref (Ctx.level ctx) in
+  fun () ->
+    let i = !next in
+    next := i + 1;
+    i
+
+let rec guess : type mode a b. fresh:(unit -> int) -> (mode, a, b) Ctx.t -> a synth -> guess option
+    =
+ fun ~fresh ctx tm ->
+  match tm with
+  | Var i -> (
+      match Ctx.lookup ctx i with
+      | Found (Lookup { result = `Var _; value; modality; _ }) ->
+          Some (Guess (Modality.src modality, value.tm, Lazy.force value.ty))
+      | Found (Lookup { result = `Field (_, field); value; modality; _ }) ->
+          (* An illusory field-access variable has the type of a (nonmodal) field of its self variable, as in synth. *)
+          let mode = Modality.src modality in
+          let id = Modality.id mode in
+          let ins = ins_zero D.zero in
+          let tm = field_term id value.tm field ins in
+          Some (Guess (mode, tm, tyof_field id value.tm (Lazy.force value.ty) field ins))
+      | Aliased { value; modality; _ } ->
+          Some (Guess (Modality.src modality, value.tm, Lazy.force value.ty)))
+  | Const name ->
+      let (Definition { mode; ty; _ }) = Global.find_const name in
+      let env = Value.Emp (mode, D.zero) in
+      Some (Guess (mode, eval_term env (Const name), eval_term env ty))
+  | Key (tm, _) -> guess ~fresh ctx tm.value
+  | Field (tm, fld, _) -> (
+      match guess ~fresh ctx tm.value with
+      | Some (Guess (_, tm, ty)) -> guess_field tm ty fld
+      | None -> None)
+  | App _ -> (
+      match spine (locate_opt None (Synth tm)) with
+      | { value = Synth fn; _ }, args -> (
+          match guess ~fresh ctx fn with
+          | Some (Guess (mode, tm, ty)) -> guess_apps ~fresh mode tm ty args
+          | None -> None)
+      | _ -> None)
+  | Act (str, spec, Some { value = Synth tm; _ }) -> (
+      let (Wrap degenerated) = spec_degenerated spec in
+      (* If the degeneracy locks the context, then its argument is in a context locked by the locker, but the type that we guessed for it might not be. *)
+      if locking_dims degenerated then None
+      else
+        match guess ~fresh ctx tm with
+        | Some (Guess (mode, tm, ty)) ->
+            let (Full_tube tyargs) =
+              get_tyargs ~severity:Asai.Diagnostic.Error ty "argument of degeneracy" in
+            let (Any_deg fa) = deg_of_spec_arg str.value spec (TubeOf.inst tyargs) in
+            let cell = Modalcell.id2 mode in
+            Some (Guess (mode, act_value tm fa cell, act_ty tm ty fa cell))
+        | None -> None)
+  | _ -> None
+
+(* Project a field from a guess. *)
+and guess_field : type mode.
+    (mode, kinetic) value ->
+    (mode, kinetic) value ->
+    [ `Name of string * int list | `Int of int ] ->
+    guess option =
+ fun tm ty fld ->
+  match adjunction_of_field ty fld with
+  | Some (Any_adjunction (Adjunction { left; unit; _ })) ->
+      (* The object projected from must be in a context locked by the left adjoint, whereas the context that our guess is in may not be of that form.  So we transport it along the unit into that context locked by the right adjoint and then the left one.  The resulting type of the field is then in the context locked by the right adjoint. *)
+      let tm = act_value tm (id_deg D.zero) unit in
+      let ty = act_value ty (id_deg D.zero) unit in
+      (* The context is only used for displaying errors, which we discard. *)
+      let WithIns (fld, ins), fldty =
+        tyof_field_withname left (Ctx.empty (Modality.src left)) tm ty fld in
+      Some (Guess (Modality.tgt left, field_term left tm fld ins, fldty))
+  | None -> None
+
+(* Apply a guess to a list of arguments. *)
+and guess_apps : type mode a.
+    fresh:(unit -> int) ->
+    mode Modal.Mode.t ->
+    (mode, kinetic) value ->
+    (mode, kinetic) value ->
+    (Asai.Range.t option * a check option located * [ `Implicit | `Explicit ] located) list ->
+    guess option =
+ fun ~fresh mode tm ty args ->
+  match args with
+  | [] -> Some (Guess (mode, tm, ty))
+  | (_, _, implicit) :: rest -> (
+      match view_type ~severity:Asai.Diagnostic.Error ty "guessing application" with
+      | Canonical (_, Pi { filter; doms; cods; _ }, ins, tyargs) -> (
+          let Eq = eq_of_ins_zero ins in
+          let vars, _ = dom_vars_at (fresh ()) (Modality.filter_modality filter) doms in
+          (* As in synth_arg_cube, if the first argument is explicit then it is the only one given, and its boundary is implicit; otherwise there is one for each face. *)
+          let rest =
+            match implicit.value with
+            | `Explicit -> Some rest
+            | `Implicit -> drop_args (CubeOf.dim doms) args in
+          match rest with
+          | Some rest ->
+              guess_apps ~fresh mode (apply_term tm filter vars)
+                (tyof_app cods tyargs filter vars)
+                rest
+          | None -> None)
+      (* This includes instantiations of higher-dimensional types, which are not elements of record types. *)
+      | _ -> None)
+
+(* Drop one argument for each face of a cube, if there are that many. *)
+and drop_args : type n x. n D.t -> x list -> x list option =
+ fun n args ->
+  let rest = ref (Some args) in
+  let _ =
+    CubeOf.build n
+      {
+        build =
+          (fun _ ->
+            rest :=
+              match !rest with
+              | Some (_ :: args) -> Some args
+              | _ -> None);
+      } in
+  !rest
+
+(* The locking modality of a field projection without a locking annotation, if we can guess the type of its head: it is the left adjoint of the adjunction of the field in that type, which we use as if the user had written it.  Otherwise we return None, and the identity modality is used.  The latter is also correct if the field isn't modal in any type, so in that case we don't bother to guess. *)
+let infer_field_lock : type mode a b.
     (mode, a, b) Ctx.t ->
     a synth ->
     [ `Name of string * int list | `Int of int ] ->
     mode Modality.src_wrapped option =
  fun ctx tm fld ->
-  let rec of_ty : type dom. (dom, kinetic) value -> mode Modality.src_wrapped option =
-   fun ty ->
-    match view_term ty with
-    | Neu { head = Failed _; _ } -> None
-    | Neu { value; _ } -> (
-        match force_eval value with
-        | Val (Canonical { canonical = Codata { fields; _ }; _ }) -> (
-            let entry =
-              match fld with
-              | `Name (name, _) -> CodatafieldAbwd.find_string_opt fields name
-              | `Int k -> List.nth_opt (Bwd.to_list fields) k in
-            match entry with
-            | Some (Entry (_, Codatafield (_, adj, _, _))) -> (
-                let left = Modalcell.adj_left adj in
-                match Modal.Mode.compare (Modality.tgt left) (Ctx.mode ctx) with
-                | Eq -> Some (Wrap left)
-                | Neq -> None)
-            | None -> None)
-        | Realize ty -> of_ty ty
-        | _ -> None)
-    | _ -> None in
-  Reporter.discard_errors ~fallback:(fun () -> None) @@ fun () ->
-  match tm with
-  | Var i -> (
-      match Ctx.lookup ctx i with
-      | Found (Lookup { result = `Var _; value; _ }) -> of_ty (Lazy.force value.ty)
-      | Found (Lookup { result = `Field (_, field); value; modality; _ }) ->
-          (* An illusory field-access variable has the type of a (nonmodal) field of its self variable, as in synth. *)
-          of_ty
-            (tyof_field
-               (Modality.id (Modality.src modality))
-               value.tm (Lazy.force value.ty) field (ins_zero D.zero))
-      | Aliased { value; _ } -> of_ty (Lazy.force value.ty))
-  | Const name ->
-      let (Definition { mode; ty; _ }) = Global.find_const name in
-      of_ty (eval_term (Emp (mode, D.zero)) ty)
-  | Key (tm, _) -> infer_field_lock ctx tm.value fld
-  | _ -> None
+  if not (Global.maybe_modal_field fld) then None
+  else
+    Reporter.discard_errors ~fallback:(fun () -> None) @@ fun () ->
+    match guess ~fresh:(fresh_levels ctx) ctx tm with
+    | None -> None
+    | Some (Guess (_, _, ty)) -> (
+        match adjunction_of_field ty fld with
+        | None -> None
+        | Some (Any_adjunction adj) -> (
+            let left = Modalcell.adj_left adj in
+            match Modal.Mode.compare (Modality.tgt left) (Ctx.mode ctx) with
+            | Eq -> Some (Modality.Wrap left : mode Modality.src_wrapped)
+            | Neq -> None))
 
 (* The meaning of a key in a context, together with the locks at the end of the context that its vertical target matches. *)
 type (_, _) key_in_ctx =
@@ -4079,7 +4201,11 @@ and check_codata : type mode a b n et.
             | Error e -> modality_fatal "field locking annotation" (e :> modality_error)
             | Ok (Wrap f) -> (
                 match Modalcell.sinister f with
-                | Some (Sinister adj) -> Any_adjunction adj
+                | Some (Sinister adj) ->
+                    (match Modality.compare_id f with
+                    | Eq -> ()
+                    | Neq -> Global.add_modal_field (Field.to_string fld));
+                    Any_adjunction adj
                 | None -> fatal (Modality_not_sinister f))) in
       match (D.compare_zero (Field.dim fld), D.compare_zero (TubeOf.inst tyargs), eta) with
       | Zero, _, _ ->
@@ -4947,7 +5073,7 @@ and synth : type mode a b s.
           (realize status (Field (Kinetic, Modal (fm, plus_lock, stm), fld, ins)), newty) in
         match lock with
         | None -> (
-            (* If the head is a variable or a constant, we can infer the locking modality from its type. *)
+            (* If we can guess the type of the head, we can infer the locking modality from it. *)
             match infer_field_lock ctx tm.value fld with
             | Some (Wrap fm) -> synth_field fm
             | None -> synth_field (Modality.id (Ctx.mode ctx)))

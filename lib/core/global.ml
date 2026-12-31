@@ -132,11 +132,32 @@ let all_holes () =
     }
     metas Emp
 
-(* Marshal and unmarshal the constants and metavariables pertaining to a single file.  We ignore the "current" data because that is only relevant during typechecking commands, whereas this comes at the end of typechecking a whole file.  We do NOT marshal the "holes" table because compiled files can't contain holes, and holedata potentially contains functional values. *)
+(* The names of all the nontrivially modal fields of any record or codatatype that has been typechecked or loaded, so that a projection of any other field is known not to need a locking modality (see Check.infer_field_lock).  This has to include types that aren't in scope by name, and anonymous ones, since a term can belong to them anyway.  But it is harmless to include too much, so we never remove anything from it, even if the command defining the type fails or is undone. *)
+let modal_fields : (string, unit) Hashtbl.t = Hashtbl.create 20
+
+(* The ones from each origin, for saving in compiled files. *)
+let origin_modal_fields : (Origin.t, string) Hashtbl.t = Hashtbl.create 20
+
+let add_modal_field_to origin name =
+  Hashtbl.replace modal_fields name ();
+  if not (List.mem name (Hashtbl.find_all origin_modal_fields origin)) then
+    Hashtbl.add origin_modal_fields origin name
+
+let add_modal_field name = add_modal_field_to (Origin.current ()) name
+
+(* Whether a projection might be of a modal field.  We can't tell the name of one given by its position. *)
+let maybe_modal_field = function
+  | `Name (name, _) -> Hashtbl.mem modal_fields name
+  | `Int _ -> Hashtbl.length modal_fields > 0
+
+(* Marshal and unmarshal the constants, metavariables, and names of modal fields pertaining to a single file.  We ignore the "current" data because that is only relevant during typechecking commands, whereas this comes at the end of typechecking a whole file.  We do NOT marshal the "holes" table because compiled files can't contain holes, and holedata potentially contains functional values. *)
 
 let to_channel_origin chan origin flags =
   Constant.Table.to_channel_origin chan origin constants flags;
-  Metatable.to_channel_origin chan origin metas flags
+  Metatable.to_channel_origin chan origin metas flags;
+  Marshal.to_channel chan
+    (List.sort String.compare (Hashtbl.find_all origin_modal_fields origin) : string list)
+    flags
 
 let link_definition f (Definition { mode; ty; tm }) =
   let ty = Link.term f ty in
@@ -171,6 +192,7 @@ let from_istream_origin f chan i =
             | Error e -> Error e);
       }
       i metas in
+  List.iter (add_modal_field_to i) (Istream.unmarshal chan : string list);
   (cs, ms)
 
 (* Add a new constant.  Only works on the current origin. *)
