@@ -112,6 +112,7 @@ and branch : type mode a n. (File.t -> File.t) -> (mode, a, n) branch -> (mode, 
   match br with
   | Branch b -> Branch { b with tm = term f b.tm }
   | Failed_branch -> Failed_branch
+  | Unchecked_branch -> Unchecked_branch
 
 and canonical : type mode a. (File.t -> File.t) -> (mode, a) canonical -> (mode, a) canonical =
  fun f can ->

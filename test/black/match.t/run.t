@@ -843,3 +843,59 @@ And all the branches for a single constructor must name the same number of varia
          n
   
   [1]
+
+While checking one branch of a match, the constant being defined is stuck at constructors whose branches haven't been checked yet:
+
+  $ narya unchecked.ny -v -e 'def D (b : B) : Type ≔ match b [ t. ↦ data [ c. (_ : D f. → D f.) ] | f. ↦ ⊥ ] def x : D t. ≔ c. (y ↦ y) def z (w : D f.) : ⊥ ≔ w'
+   ￫ info[I0000]
+   ￮ constant B defined
+  
+   ￫ info[I0000]
+   ￮ constant ⊥ defined
+  
+   ￫ info[I0000]
+   ￮ constant D defined
+  
+   ￫ info[I0000]
+   ￮ constant x defined
+  
+   ￫ info[I0000]
+   ￮ constant z defined
+  
+  $ narya unchecked.ny -e 'def D (b c : B) : Type ≔ match b [ t. ↦ match c [ t. ↦ data [ c. (_ : D t. f. → D f. t.) ] | f. ↦ ⊥ ] | f. ↦ ⊥ ]'
+  $ narya unchecked.ny -e 'def D (b : B) (g : B → B) : Type ≔ match g b return _ ↦ Type [ t. ↦ data [ c. (_ : D t. (_ ↦ f.) → ⊥) ] | f. ↦ ⊥ ]'
+  $ narya unchecked.ny -e 'def D : Type ≔ let rec T : B → Type ≔ b ↦ match b [ t. ↦ data [ c. (_ : T f. → T f.) ] | f. ↦ ⊥ ] in T t.'
+  $ narya unchecked.ny -fake-interact 'def D (b : B) : Type ≔ match b [ t. ↦ ? | f. ↦ ⊥ ] solve 0 ≔ data [ c. (_ : D f. → D f.) ] def x : D t. ≔ c. (y ↦ y)'
+   ￫ info[I0000]
+   ￮ constant D defined, containing 1 hole
+  
+   ￫ info[I3003]
+   ￮ hole ?0:
+     
+     b ≔ t. : B
+     ----------------------------------------------------------------------
+     Type
+  
+   ￫ info[I0005]
+   ￮ hole solved
+  
+   ￫ info[I0000]
+   ￮ constant x defined
+  
+
+In particular, it isn't yet equal to the value that the later branch will give it:
+
+  $ narya unchecked.ny -e 'def D (b : B) : Type ≔ match b [ t. ↦ data [ c. (g : ⊥ → B) (x : D f.) (_ : (h : B → Type) → h (g x)) ] | f. ↦ ⊥ ]'
+   ￫ error[E0401]
+   ￭ command-line exec string
+   1 | def D (b : B) : Type ≔ match b [ t. ↦ data [ c. (g : ⊥ → B) (x : D f.) (_ : (h : B → Type) → h (g x)) ] | f. ↦ ⊥ ]
+     ^ term synthesized type
+         D f.
+       but is being checked against type
+         ⊥
+       unequal head constants:
+         D
+       does not equal
+         ⊥
+  
+  [1]
