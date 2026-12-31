@@ -92,3 +92,37 @@
   sym b .subst.1
     : A⁽ʷʷ⁾ . .
   
+
+In arity 0, every cube of variables has exactly one face, so a higher-dimensional match can use either abstraction.  With a cube abstraction, that face can be referred to with a face suffix.
+
+  $ narya -v match.ny
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 0, modal ≔ trivial
+  
+   ￫ info[I0001]
+   ￮ axiom X assumed
+  
+   ￫ info[I0000]
+   ￮ constant L defined
+  
+   ￫ info[I0000]
+   ￮ constant B defined
+  
+   ￫ info[I0000]
+   ￮ constant cube defined
+  
+  x ↦ match x [ cons. a y ⤇ y.0 | nil. ⤇ nil. ]
+    : (x : L⁽ᵖ⁾ .) → L⁽ᵖ⁾ .
+  
+   ￫ info[I0000]
+   ￮ constant noncube defined
+  
+  x ↦ match x [ cons. a y ↦ y | nil. ↦ nil. ]
+    : (x : L⁽ᵖ⁾ .) → L⁽ᵖ⁾ .
+  
+   ￫ info[I0000]
+   ￮ constant mixed1 defined
+  
+   ￫ info[I0000]
+   ￮ constant mixed2 defined
+  

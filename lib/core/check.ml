@@ -298,7 +298,7 @@ let rec pattern_faces : type mode m a. m D.t -> (mode, a, kinetic) term -> int l
           !faces :: pattern_faces m cod)
   | _ -> []
 
-(* In a higher-dimensional match with the non-cube abstraction ↦, an argument whose cube of variables has only one face (because it is modally filtered down to dimension zero) is named face by face by a single variable, so it is not a cube variable. *)
+(* In a higher-dimensional match with the non-cube abstraction ↦, an argument whose cube of variables has only one face (because it is modally filtered down to dimension zero, or because the arity is 0) is named face by face by a single variable, so it is not a cube variable. *)
 let rec single_face_boundaries : type a c ac.
     int list -> (a, c, ac) Patternvars.t -> (a, c, ac) Patternvars.t =
  fun faces xs ->
@@ -348,10 +348,11 @@ let merge_branches : type hmode dom a m.
                   | `Cube _, Zero -> ()
                   | `Cube bs, Pos _ -> List.iter (fun b -> b.value := true) bs)
                 cubes;
-              let xs =
-                match cubes with
-                | `Normal _ :: _ -> face_xs
-                | _ -> xs in
+              (* If any of the abstraction symbols is ⤇, the pattern variables are cube variables even if they have only one face, since in arity 0 that face can belong to a cube of positive dimension, and be referred to with a face suffix. *)
+              let is_cube = function
+                | `Cube _ -> true
+                | `Normal _ -> false in
+              let xs = if List.exists is_cube cubes then xs else face_xs in
               (* We also check during preprocessing that the user has supplied the right number of pattern variable arguments to the constructor, which is the constructor's arity (the pi-depth of its stored function-type).  But if the constructor failed to typecheck, it has no known arity, and the branch will fail dependently when it is checked.  If the number is wrong, we report it and treat the branch like one for a constructor that failed, so that it fails dependently too. *)
               let (Wrap arity) =
                 if is_failed ty then Fwn.Wrap (Patternvars.length xs) else pi_arity ty in
