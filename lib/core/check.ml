@@ -298,7 +298,7 @@ let rec pattern_faces : type mode m a. m D.t -> (mode, a, kinetic) term -> int l
           !faces :: pattern_faces m cod)
   | _ -> []
 
-(* In a higher-dimensional match with the non-cube abstraction ↦, an argument whose cube of variables has only one face (because it is modally filtered down to dimension zero) is named face by face by a single variable, so it is not a cube variable. *)
+(* In a higher-dimensional match with the non-cube abstraction ↦, an argument whose cube of variables has only one face (because it is modally filtered down to dimension zero, or because the arity is 0) is named face by face by a single variable, so it is not a cube variable. *)
 let rec single_face_boundaries : type a c ac.
     int list -> (a, c, ac) Patternvars.t -> (a, c, ac) Patternvars.t =
  fun faces xs ->
@@ -319,7 +319,7 @@ let merge_branches : type hmode dom a m.
       (fun ((userbrs, databrs) :
              (Constr.t, (dom, a, m) checkable_branch) Abwd.t
              * (Constr.t, (dom, m) Value.dataconstr) Abwd.t)
-           (constr, Branch ({ value = xs; loc }, cube, names, body)) ->
+           (constr, Branch ({ value = xs; loc }, cubes, names, body)) ->
         (* We check at the preprocessing stage that there are no duplicate constructors in the match.  A duplicate branch, or one for a constructor that the datatype doesn't have, is reported and ignored, so that the other branches can still be checked. *)
         if Abwd.mem constr userbrs then (
           mortal ?loc (Duplicate_constructor_in_match constr);
@@ -331,20 +331,28 @@ let merge_branches : type hmode dom a m.
               mortal ?loc (No_such_constructor_in_match (phead head, constr));
               (userbrs, databrs)
           | Some (Value.Dataconstr { env; ty; fnty = _ }) -> (
-              (* Check that the abstraction symbol matches the dimension of the discriminee.  A non-cube abstraction ↦ is allowed in a higher-dimensional match as long as none of the pattern variables it binds is a cube variable, i.e. all of them come with explicit boundaries.  If it is wrong, the branch can still be checked, since the variables it binds are determined by the constructor. *)
-              let xs =
-                match (cube, D.compare_zero (dim_env env)) with
-                | `Normal _, Pos _ when not (is_failed ty) ->
+              (* Check that the abstraction symbol matches the dimension of the discriminee.  A non-cube abstraction ↦ is allowed in a higher-dimensional match as long as none of the pattern variables it binds is a cube variable, i.e. all of them come with explicit boundaries.  If it is wrong, the branch can still be checked, since the variables it binds are determined by the constructor.  If several branches written by the user share this one, the pattern variables come from the first of them, but we check the abstraction symbols of all of them. *)
+              let face_xs =
+                match D.compare_zero (dim_env env) with
+                | Pos _ when not (is_failed ty) ->
                     single_face_boundaries (pattern_faces (dim_env env) ty) xs
                 | _ -> xs in
-              (match (cube, D.compare_zero (dim_env env)) with
-              | `Normal loc, Pos _ ->
-                  if not (Patternvars.all_boundary xs) then
-                    mortal ?loc (Noncube_abstraction_in_higher_dimensional_match (dim_env env))
-              | `Normal _, Zero -> ()
-              (* Cube abstractions ⤇ can be used with 0-dimensional discriminees if they're generated as part of a multiple/deep match clause that also includes some higher discriminess.  We check for errors in that when the outer match finishes. *)
-              | `Cube _, Zero -> ()
-              | `Cube bs, Pos _ -> List.iter (fun b -> b.value := true) bs);
+              List.iter
+                (fun cube ->
+                  match (cube, D.compare_zero (dim_env env)) with
+                  | `Normal loc, Pos _ ->
+                      if not (Patternvars.all_boundary face_xs) then
+                        mortal ?loc (Noncube_abstraction_in_higher_dimensional_match (dim_env env))
+                  | `Normal _, Zero -> ()
+                  (* Cube abstractions ⤇ can be used with 0-dimensional discriminees if they're generated as part of a multiple/deep match clause that also includes some higher discriminess.  We check for errors in that when the outer match finishes. *)
+                  | `Cube _, Zero -> ()
+                  | `Cube bs, Pos _ -> List.iter (fun b -> b.value := true) bs)
+                cubes;
+              (* If any of the abstraction symbols is ⤇, the pattern variables are cube variables even if they have only one face, since in arity 0 that face can belong to a cube of positive dimension, and be referred to with a face suffix. *)
+              let is_cube = function
+                | `Cube _ -> true
+                | `Normal _ -> false in
+              let xs = if List.exists is_cube cubes then xs else face_xs in
               (* We also check during preprocessing that the user has supplied the right number of pattern variable arguments to the constructor, which is the constructor's arity (the pi-depth of its stored function-type).  But if the constructor failed to typecheck, it has no known arity, and the branch will fail dependently when it is checked.  If the number is wrong, we report it and treat the branch like one for a constructor that failed, so that it fails dependently too. *)
               let (Wrap arity) =
                 if is_failed ty then Fwn.Wrap (Patternvars.length xs) else pi_arity ty in

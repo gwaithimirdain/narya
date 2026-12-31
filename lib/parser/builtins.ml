@@ -2497,7 +2497,9 @@ let rec process_branches : type a n.
           (fun [ (x, CBranches (type m) ((c, brs) : _ * (_, m, _) cbranch Bwd.t)) ] ->
             match Bwd.to_list brs with
             | [] -> fatal (Anomaly "empty list of branches for constructor")
-            | (_, pats, _, cube, _) :: _ as brs ->
+            | (_, pats, _, _, _) :: _ as brs ->
+                (* The abstraction symbols of all these branches have to be checked against the dimension of the discriminee. *)
+                let cubes = List.map (fun (_, _, _, cube, _) -> cube) brs in
                 (* The pattern variables of this constructor, for all of its direct arguments, including explicit boundaries if any (grouped with their primary argument).  This doesn't incorporate yet which of these arguments may be further deep patterns, those are just marked here as unnamed.  The names, if any, are taken from the first branch for this constructor; the other branches must bind the same number of variables with the same explicitness of boundaries, but can name them differently in their own scopes.  Every variable, including each face of an explicit boundary, is a new discriminee to be matched against the corresponding pattern; so like an ordinary discriminee it is added to the scope anonymously, and named by process_branches if its pattern is a variable. *)
                 let (Patternvars names) = patternvars_of_args pats in
                 let (Wrap brs) = Vec.of_list brs in
@@ -2531,7 +2533,7 @@ let rec process_branches : type a n.
                   | [ (bodyctx, pats, _, _) ], _ :: _ :: _ ->
                       Some (eventual_names bodyctx newxs pats)
                   | _ -> None in
-                Hlist.Hlist.cons (x, Raw.Branch (locate names c.loc, cube, scope, rest)) [ bs ])
+                Hlist.Hlist.cons (x, Raw.Branch (locate names c.loc, cubes, scope, rest)) [ bs ])
           [ cbranches ] (Cons (Cons Nil)) in
       let tm, window = process_obs_or_ix xctx x in
       let refutables =
