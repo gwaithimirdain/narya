@@ -89,7 +89,7 @@ module Ordered = struct
                   j := !j + 1;
                   let v = { tm; ty = Lazy.from_val ty } in
                   Hashtbl.add xstbl (SFace_of fab) v;
-                  Binding.make level v);
+                  Binding.make ~dirt:b.dirt level v);
         } in
     (* The values are lazy, so that those of missing faces are never forced. *)
     (newxs, env_entry newxs)

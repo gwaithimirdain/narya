@@ -213,7 +213,7 @@ mention their mutual companions:
    ￫ error[E1715]
    ￭ command-line exec string
    1 | def xbad (u : ○ X) : ○ Y ≔ match u [ ○. w ↦ match (w :○| _) [ x. v ↦ ○. v ] ]
-     ^ window modality ○ has transparency 'nonrecursive', but a datatype with recursive constructors requires at least 'finitary'
+     ^ window modality ○ has transparency 'nonrecursive', but a datatype with indirectly recursive constructors requires at least 'any'
   
   [1]
 
@@ -552,3 +552,87 @@ The "about" command displays window modalities
   X u ↦ match u [ ▱. y ↦ match (y :▱| _) [ ○. x ↦ ▱○. x ] ]
     : (X :▱○| AType) (u : ▱ (○ X)) → ▱○ X
   
+
+An occurrence of a different constant in the same mutual block is indirect, since that constant could be defined to be anything, such as a function-type:
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def F : DomType ≔ D → D and D : DomType ≔ data [ c. (_ : F) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]'
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def F : DomType ≔ D → D and D : DomType ≔ data [ c. (_ : F) ] def f (u : ○ D) : ○ D ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]
+
+This is conservative: it also applies to datatypes that are in fact mutually finitary.
+
+  $ narya -e 'option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def Even : DomType ≔ data [ zero. | suc. (_ : Odd) ] and Odd : DomType ≔ data [ suc. (_ : Even) ] def f (u : ○ Even) : ○ Even ≔ match u [ ○. w ↦ match (w :○| _) [ zero. ↦ u | suc. _ ↦ u ] ]'
+   ￫ error[E1715]
+   ￭ command-line exec string
+   1 | option modal ≔ functor (transparent ○ ≔ finitary) def ○ (A :○| DomType) : CodType ≔ data [ ○. (_ :○| A) ] def Even : DomType ≔ data [ zero. | suc. (_ : Odd) ] and Odd : DomType ≔ data [ suc. (_ : Even) ] def f (u : ○ Even) : ○ Even ≔ match u [ ○. w ↦ match (w :○| _) [ zero. ↦ u | suc. _ ↦ u ] ]
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+  
+  [1]
+
+We test some other ways that a recursive occurrence could be hidden.  In the following tests we display only the error message; there is none if the match is accepted.
+
+If a datatype is only part of the definition of a constant, an instance of that constant could be a different part of it, so it is indirect:
+
+  $ narya recursion.ny -fake-interact 'def D (b : B) : DomType ≔ match b [ t. ↦ data [ c. (_ : D f.) ] | f. ↦ D t. → D t. ] def g (u : ○ (D t.)) : ○ (D t.) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+  $ narya recursion.ny -fake-interact 'def P : DomType ≔ sig ( a : DomType, b : DomType ) def D : P ≔ (a ≔ data [ c. (_ : D .b) ], b ≔ D .a → D .a) def g (u : ○ (D .a)) : ○ (D .a) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+  $ narya recursion.ny -fake-interact 'def D (b : B) : DomType ≔ match b [ t. ↦ data [ c. (_ : D f.) ] | f. ↦ ? ] solve 0 ≔ D t. → D t. def g (u : ○ (D t.)) : ○ (D t.) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+This is conservative, applying also to families defined by structural recursion:
+
+  $ narya recursion.ny -fake-interact 'def Fin (n : ℕ) : DomType ≔ match n [ zero. ↦ data [ ] | suc. n ↦ data [ zero. | suc. (_ : Fin n) ] ] def g (u : ○ (Fin 1)) : ○ (Fin 1) ≔ match u [ ○. w ↦ match (w :○| _) [ zero. ↦ u | suc. _ ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+But parameters, indices, and let-bindings are fine:
+
+  $ narya recursion.ny -fake-interact 'def V (A : DomType) : ℕ → DomType ≔ let W : ℕ → DomType ≔ V A in data [ nil. : V A 0 | cons. : (n : ℕ) (_ : A) (_ : W n) → V A (suc. n) ] def g (u : ○ (V B 0)) : ○ (V B 0) ≔ match u [ ○. w ↦ match (w :○| _) [ nil. ↦ u | cons. n x xs ↦ u ] ]' 2>&1 | grep transparency
+  [1]
+
+Occurrences in the output type of a constructor are indirect, except for its head:
+
+  $ narya recursion.ny -fake-interact 'def D : DomType → DomType ≔ data [ c. : D (D ⊥ → D ⊥) ] def g (u : ○ (D (D ⊥ → D ⊥))) : ○ (D (D ⊥ → D ⊥)) ≔ match u [ ○. w ↦ match (w :○| _) [ c. ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+  $ narya recursion.ny -fake-interact 'def D : DomType → DomType ≔ data [ c. : D ? ] solve 0 ≔ D ⊥ → D ⊥ def g (u : ○ (D (D ⊥ → D ⊥))) : ○ (D (D ⊥ → D ⊥)) ≔ match u [ ○. w ↦ match (w :○| _) [ c. ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+A let-bound variable remembers the occurrences in its value when a match refines the context, and in the context of a hole:
+
+  $ narya recursion.ny -fake-interact 'def D (b : B) : DomType ≔ let Z : DomType ≔ D b → D b in match b [ t. ↦ data [ c. (_ : Z) ] | f. ↦ ⊥ ] def g (u : ○ (D t.)) : ○ (D t.) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+  $ narya recursion.ny -fake-interact 'def D (b : B) : DomType ≔ let rec Z : DomType ≔ D b → D b in match b [ t. ↦ data [ c. (_ : Z) ] | f. ↦ ⊥ ] def g (u : ○ (D t.)) : ○ (D t.) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+  $ narya recursion.ny -fake-interact 'def D : DomType ≔ let Z : DomType ≔ D → D in ? solve 0 ≔ data [ c. (_ : Z) ] def g (u : ○ (D)) : ○ (D) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+  $ narya recursion.ny -fake-interact 'def D : DomType ≔ let Z : DomType ≔ D → D in data [ c. (_ : ?) ] solve 0 ≔ Z def g (u : ○ (D)) : ○ (D) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+A variable that a match binds to the value of an index might contain occurrences, and so might any other variable whose value refers to it:
+
+  $ narya recursion.ny -fake-interact 'def F : DomType ≔ D F rfl. → ⊥ and D (X : DomType) (p : EqT F X) : DomType ≔ match p [ rfl. ↦ data [ c. (_ : X) ] ] def g (u : ○ (D F rfl.)) : ○ (D F rfl.) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+  $ narya recursion.ny -fake-interact 'def F : DomType ≔ D F rfl. → ⊥ and D (X : DomType) (p : EqT F X) : DomType ≔ let Z : DomType ≔ X in match p [ rfl. ↦ data [ c. (_ : Z) ] ] def g (u : ○ (D F rfl.)) : ○ (D F rfl.) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ ↦ u ] ]' 2>&1 | grep transparency
+     ^ window modality ○ has transparency 'finitary', but a datatype with indirectly recursive constructors requires at least 'any'
+
+But not if the index consists only of constructors and variables.  We test this with a transparency that would forbid any recursion:
+
+  $ sed -e 's/finitary/nonrecursive/' recursion.ny >nonrecursive.ny
+  $ narya nonrecursive.ny -e 'def V : ℕ → DomType ≔ data [ v. : (n : ℕ) → V (suc. n) ] def D (n : ℕ) (v : V n) : DomType ≔ let Z : DomType ≔ ⊤ in match v [ v. m ↦ data [ c. (_ : Eq ℕ n n) (_ : Z) ] ] def g (u : ○ (D 1 (v. 0))) : ○ (D 1 (v. 0)) ≔ match u [ ○. w ↦ match (w :○| _) [ c. _ _ ↦ u ] ]'
+
+A let-bound variable also remembers its occurrences in the degenerated context of a higher comatch:
+
+  $ narya highercomatch.ny -e 'def F : Type ≔ ⊤ def s : S ≔ let Z : Type ≔ F in [ .a.p ↦ data [ c. (_ : Z.0) ] ] def f (u :♭| s⁽ᵖ⁾ .a.1) : ⊤ ≔ match (u :♭| _) [ c. _ ↦ star. ]'
+  $ narya highercomatch.ny -e 'def F : Type ≔ s⁽ᵖ⁾ .a.1 → ⊥ and s : S ≔ let Z : Type ≔ F in [ .a.p ↦ data [ c. (_ : Z.0) ] ] def f (u :♭| s⁽ᵖ⁾ .a.1) : ⊤ ≔ match (u :♭| _) [ c. _ ↦ star. ]' 2>&1 | grep transparency
+     ^ window modality ♭ has transparency 'nonrecursive', but a datatype with indirectly recursive constructors requires at least 'any'

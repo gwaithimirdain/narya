@@ -2102,7 +2102,7 @@ let eval_bindings : type dom modality mode a b bb n bm.
           (fun _ [ (b : (dom, bm) binding) ] ->
             match b with
             | Missing e -> Ctx.Binding.missing e
-            | Known _ -> Ctx.Binding.unknown ());
+            | Known { dirt; _ } -> Ctx.Binding.unknown ~dirt ());
       }
       [ cbs ] in
   let tempctx =
@@ -2118,7 +2118,7 @@ let eval_bindings : type dom modality mode a b bb n bm.
           (fun fa [ (b : (dom, bm) binding); vb ] ->
             match b with
             | Missing _ -> ()
-            | Known { ty = cty; tm = ctm } ->
+            | Known { ty = cty; tm = ctm; dirt = _ } ->
                 (* Unlike in dom_vars, we don't need to instantiate the types, since their instantiations should have been preserved by readback and will reappear correctly here. *)
                 let ety = eval_term (Ctx.Ordered.env tempctx) cty in
                 let level = (i, !j) in

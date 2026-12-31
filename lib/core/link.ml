@@ -5,7 +5,7 @@ open Origin
 
 (* When "linking" a pre-compiled file with the current run, we need to walk the unmarshaled terms and replace the old autonumbers of files, from when the file was compiled, with the current ones. *)
 
-(* This applies to both the recursion verdicts of datatypes and the dirt of metavariables (see Recursion). *)
+(* This applies to both the recursion verdicts of datatypes and the dirt of metavariables and variables (see Recursion). *)
 let recursion : (File.t -> File.t) -> ([> `Unknown of _ ] as 'a) -> 'a =
  fun _ -> function
   | `Unknown _ ->
@@ -227,7 +227,8 @@ and entry : type dom modality mode bb bm f mn b.
         map =
           (fun _ [ (b : (dom, bm) binding) ] : (dom, bm) binding ->
             match b with
-            | Known { ty; tm } -> Known { ty = term f ty; tm = Option.map (term f) tm }
+            | Known { ty; tm; dirt } ->
+                Known { ty = term f ty; tm = Option.map (term f) tm; dirt = recursion f dirt }
             | Missing e -> Missing e);
       }
       [ e.bindings ] in

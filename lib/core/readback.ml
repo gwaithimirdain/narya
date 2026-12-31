@@ -1348,7 +1348,7 @@ and readback_entry : type mode a x ax b bb dom modality n.
                   | Some _ -> None
                   | None -> Some (readback_nf lctx nf) in
                 Binding.force d;
-                (Known { tm; ty } : (dom, _) binding));
+                (Known { tm; ty; dirt = Binding.dirt b } : (dom, _) binding));
       }
       [ bindings; delayed ] in
   Readback_entry (plus_lock, lctx, bindings)
