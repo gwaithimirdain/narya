@@ -460,16 +460,10 @@ the identity modality, giving the same errors as before.
   
   [1]
 
-The annotation can't be inferred when the term being projected is anything
-other than a variable or constant, such as another projection.
+The annotation can also be inferred when the term being projected is itself a
+projection (see also projection-locks.t).
 
   $ narya modalfields.ny -e "def ♯_mult3 (A :♯| Type) (x : ♯ (♯ A)) : ♯ A ≔ (♯ ≔ (x .♯) .♯)"
-   ￫ error[E1712]
-   ￭ command-line exec string
-   1 | def ♯_mult3 (A :♯| Type) (x : ♯ (♯ A)) : ♯ A ≔ (♯ ≔ (x .♯) .♯)
-     ^ field ♯ is modal with left adjoint ♭, so projecting it from a term other than a variable or constant requires a locking annotation such as (_ : ♭ | _) .♯
-  
-  [1]
 
 Projecting a modal field with the wrong locking modality is an error.
 

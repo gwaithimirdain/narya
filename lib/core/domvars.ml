@@ -11,13 +11,13 @@ open Indices
 
 (* To typecheck a lambda, do an eta-expanding equality check, check pi-types for equality, or read back a pi-type or a term at a pi-type, we must create one new variable for each argument in the boundary.  Sometimes we need these variables as values and other times as normals.  The function dom_vars creates these variables and returns them in two cubes.  It, and the function ext_pi below that follows from it, are in a separate file because it depends on Inst and Ctx and is used in Equal, Readback, and Check, and doesn't seem to be placed naturally in any of those files. *)
 
-let dom_vars : type dom modality mode m a b.
-    (mode, a, b) Ctx.t ->
+(* This version takes the level at which to create the variables, rather than the context that they will extend. *)
+let dom_vars_at : type dom modality mode m.
+    int ->
     (dom, modality, mode) Modality.t ->
     (m, (dom, kinetic) value) CubeOf.t ->
     (m, (dom, kinetic) value) CubeOf.t * (m, dom Ctx.Binding.t) CubeOf.t =
- fun ctx modality doms ->
-  let i = Ctx.level ctx in
+ fun i modality doms ->
   (* To make these variables into values, we need to annotate them with their types, which in general are instantiations of the domains at previous variables.  Thus, we assemble them in a hashtable as we create them for random access to the previous ones. *)
   let argtbl = Hashtbl.create 10 in
   let j = ref 0 in
@@ -43,6 +43,13 @@ let dom_vars : type dom modality mode m a b.
       }
       [ doms ] (Cons (Cons Nil)) in
   (args, nfs)
+
+let dom_vars : type dom modality mode m a b.
+    (mode, a, b) Ctx.t ->
+    (dom, modality, mode) Modality.t ->
+    (m, (dom, kinetic) value) CubeOf.t ->
+    (m, (dom, kinetic) value) CubeOf.t * (m, dom Ctx.Binding.t) CubeOf.t =
+ fun ctx modality doms -> dom_vars_at (Ctx.level ctx) modality doms
 
 (* Assemble a Namevec of user-supplied names into a cube of names of a specified dimension, one for each face, along with the (N.plus) witness for the corresponding extension of the raw context.  The caller supplies the error to report if the number of names doesn't match the number of faces, as the positive or negative discrepancy, and an optional location to report in case there is no more precise location available. *)
 

@@ -38,6 +38,9 @@ val find_hole : int -> find_hole
 val all_holes : unit -> find_hole Bwd.t
 val to_channel_origin : Out_channel.t -> Origin.t -> Marshal.extern_flags list -> unit
 
+val add_modal_field : string -> unit
+val maybe_modal_field : [ `Name of string * int list | `Int of int ] -> bool
+
 type origin_entry
 
 val find_file : File.t -> origin_entry

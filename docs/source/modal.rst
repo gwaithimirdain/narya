@@ -381,7 +381,7 @@ Similarly, when defining an element of a modal codatatype by comatching, the val
    def box (A :□| Type) (a :□| A) : □ A ≔ [
    | .unbox ↦ a ]
 
-When *projecting* a modal field from an element of a modal datatype, however, the element is typechecked in a context locked by the *left* adjoint.  Unfortunately, Narya can't infer this modality from the field name, because the same field name could be used by many different codatatypes with different modal annotations: the only way to find the correct codatatype is to synthesize a type for the element being projected, but that can't be done until we already have the modality to lock the context to synthesize it in!  Therefore, in general the element being projected must be explicitly annotated with that left adjoint modality, mirroring the self variable in the codata definition.
+When *projecting* a modal field from an element of a modal datatype, however, the element is typechecked in a context locked by the *left* adjoint.  Unfortunately, Narya can't in general infer this modality from the field name, because the same field name could be used by many different codatatypes with different modal annotations: the only way to find the correct codatatype is to synthesize a type for the element being projected, but that can't be done until we already have the modality to lock the context to synthesize it in!  Therefore, in general the element being projected must be explicitly annotated with that left adjoint modality, mirroring the self variable in the codata definition.
 
 .. code-block:: none
 
@@ -389,13 +389,15 @@ When *projecting* a modal field from an element of a modal datatype, however, th
 
 Once again, you can also write ``(u :△| □ A) .unbox`` if desired.
 
-However, if the element being projected is a variable or a constant (possibly with keys applied), Narya can find its type without synthesizing it under a lock, so in this case the annotation can be omitted and is inferred from the field:
+However, if the element being projected is a variable or a constant, possibly with keys, applications, degeneracies, and other projections applied to it, Narya can usually tell which record or codatatype it belongs to without synthesizing it under a lock.  In this case the annotation can be omitted and is inferred from the field:
 
 .. code-block:: none
 
    def unbox (A :△□| Type) (u :△| □ A) : A ≔ u .unbox
 
 The inferred annotation is used exactly as if you had written it, so for instance the variable must still be usable behind a lock by the left adjoint (with a unique key, if necessary).
+
+Narya can't use the arguments of an application in doing this, since they haven't been typechecked yet.  So the annotation can't be omitted if *which* type it is depends on them, although the parameters of the type can depend on them.  For instance, if ``f : (A :□| Type) (n : N) → □ A`` then ``f A n .unbox`` is allowed, but if ``id : (A : Disc) → A → A`` then the annotation can't be omitted from ``(id (□ A) u :△| _) .unbox``.
 
 A record with modal fields also admits :ref:`Matching against tuple patterns`.  In this case the new free variables in a tuple match corresponding to modal fields are annotated by the right adjoint of the field's adjunction, composed with any window modality.
 

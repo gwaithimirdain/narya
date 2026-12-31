@@ -3980,9 +3980,11 @@ is ``E1712``.
 This error is reported when a field is projected with the wrong locking
 annotation. A modal field declared as ``(x :μ| _) .f`` is projected as
 ``(t :μ| _) .f`` with the same modality ``μ``. The annotation can be omitted
-only when ``t`` is a variable or a constant (possibly with keys), whose type
-Narya can find without locking the context. An ordinary field must be
-projected without any annotation. The message says which modality is expected
+only when Narya can tell which type ``t`` belongs to without locking the
+context. This requires ``t`` to be a variable or a constant, possibly with
+keys, applications, degeneracies, and other projections applied to it, whose
+type is the same record or codatatype (up to its parameters) for any arguments.
+An ordinary field must be projected without any annotation. The message says which modality is expected
 and which is given. See :ref:`Modal records and codata`.
 
 Neighboring codes: ``E0800`` if the type has no field of that name, and
@@ -3997,12 +3999,13 @@ checked in a locked context, where ``E1705`` can arise for its variables.
    option modal ≔ spatial
    def N : Type ≔ data [ zero. | suc. (_ : N) ]
    def C : Type ≔ codata [ (x :♭| _) .fld : N ]
-   axiom f : N → C
-   echo f zero. .fld
+   def id (A : Type) (a : A) : A ≔ a
+   axiom c : C
+   echo id C c .fld
 
    ￫ error[E1712]
-   5 | echo f zero. .fld
-     ^ field fld is modal with left adjoint ♭, so projecting it from a term other than a variable or constant requires a locking annotation such as (_ : ♭ | _) .fld
+   6 | echo id C c .fld
+     ^ field fld is modal with left adjoint ♭, so projecting it from this term, whose type can't be guessed in advance, requires a locking annotation such as (_ : ♭ | _) .fld
 
 .. raw:: html
 
