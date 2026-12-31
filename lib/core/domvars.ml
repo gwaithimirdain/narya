@@ -134,10 +134,12 @@ let rec ext_pi : type dom window mode a b c ac e n.
       let modality = Modality.comp_out window comp_window in
       (* The pi's domain cube is already evaluated; we introduce the variables for it directly, and obtain the codomain by applying the pi's top binder to them. *)
       let newvars, newnfs = dom_vars ctx modality doms in
-      (* If a single cube variable is anonymous, we fall back on the name of the constructor's argument. *)
+      (* If a single variable is anonymous, whether it is a cube variable or the only face of an explicit boundary, we fall back on the name of the constructor's argument. *)
       let x : (a, a1) Raw.Patternvars.arg =
         match x with
         | Cube None -> IndexedPatternvars.Cube (option_of_binder_name (top_variable pix))
+        | Boundary [ { value = None; loc } ] ->
+            Boundary [ Asai.Range.locate_opt loc (option_of_binder_name (top_variable pix)) ]
         | _ -> x in
       let newctx : (mode, a1, (e, (_, _) dim_entry) Tbwd.snoc) Ctx.t =
         match x with

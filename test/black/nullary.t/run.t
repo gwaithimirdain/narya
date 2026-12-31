@@ -126,3 +126,15 @@ In arity 0, every cube of variables has exactly one face, so a higher-dimensiona
    ￫ info[I0000]
    ￮ constant mixed2 defined
   
+   ￫ info[I0000]
+   ￮ constant anon_cube defined
+  
+  x ↦ match x [ cons. hd y ⤇ y.0 | nil. ⤇ nil. ]
+    : (x : L⁽ᵖ⁾ .) → L⁽ᵖ⁾ .
+  
+   ￫ info[I0000]
+   ￮ constant anon_noncube defined
+  
+  x ↦ match x [ cons. hd y ↦ y | nil. ↦ nil. ]
+    : (x : L⁽ᵖ⁾ .) → L⁽ᵖ⁾ .
+  

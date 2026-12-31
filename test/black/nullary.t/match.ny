@@ -24,3 +24,12 @@ def mixed2 (x : Br L .) (b : B) : Br L . ≔ match x, b [
 | nil., _ ⤇ nil.
 | cons. a y, f. ↦ y
 | cons. a y, t. ⤇ y.0]
+
+{` An anonymous variable is displayed with the name of the constructor's argument, with either abstraction. `}
+def anon_cube (x : Br L .) : Br L . ≔ match x [ nil. ⤇ nil. | cons. _ y ⤇ y ]
+
+about anon_cube
+
+def anon_noncube (x : Br L .) : Br L . ≔ match x [ nil. ↦ nil. | cons. _ y ↦ y ]
+
+about anon_noncube
