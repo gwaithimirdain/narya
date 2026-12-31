@@ -1,4 +1,4 @@
-The nonparametric comonad mode theory currently requires -parametric.
+The nonparametric comonad mode theory requires a direction of parametricity.
 
   $ narya -e "option modal ≔ coreflector (discrete ≔ p) echo 1"
    ￫ error[E2325]
@@ -161,6 +161,23 @@ filtered domain, and computes when applied.
   A ↦ ♭⁽ᵖᵖ⁾ A
     : (A :♭| Type) →⁽ᵖᵖ⁾ Type⁽ᵖᵖ⁾ (♭⁽ᵖ⁾ A) (♭⁽ᵖ⁾ A) (♭⁽ᵖ⁾ A) (♭⁽ᵖ⁾ A)
   
+
+Matching against a higher-dimensional datatype that was discretely filtered down to dimension 0 does not require a cube match.
+
+  $ narya -v -e "option parametric p (rel, Br) ≔ 2 and modal ≔ coreflector (discrete ≔ p) def ♭ (A :♭| Type) : Type ≔ data [ ♭. (_ :♭| A) ] def f (A :♭| Type) (x0 x1 : ♭ A) (x2 : Br (♭ A) x0 x1) : ♭ A ≔ match x2 [ ♭. u ↦ ♭. u ] def g (A :♭| Type) (x0 x1 : ♭ A) (x2 : Br (♭ A) x0 x1) : ♭ A ≔ match x2 [ ♭. u ⤇ ♭. u ]"
+   ￫ info[I0100]
+   ￮ options set: parametric p (rel, Br) ≔ 2, modal ≔ coreflector (discrete ≔ p)
+  
+   ￫ info[I0000]
+   ￮ constant ♭ defined
+  
+   ￫ info[I0000]
+   ￮ constant f defined
+  
+   ￫ info[I0000]
+   ￮ constant g defined
+  
+
 
 If there is a 2-cell from a non-discrete modality (such as an identity) to a discrete one (such as △◇), then the arity of parametricity must be 1 in order to have a canonical result to compute expressions like this to.
 

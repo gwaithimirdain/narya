@@ -125,7 +125,9 @@ we have ``circle. : (_ :△| A) → △ A``, and therefore for the bridge type w
 
    circle. : (x :△| A) →⁽ᵖ⁾ Br (△ A) (circle. x) (circle. x)
 
-In other words, ``Br (△ A)`` is a datatype indexed by two copies of ``△ A`` with one constructor of this type.  Using this, it's easy to prove that indeed ``Br (△ A) u₀ u₁`` is equivalent to ``eq (△ A) u₀ u₁``, in other words ``△ A`` is discrete as defined above.
+In other words, ``Br (△ A)`` is a datatype indexed by two copies of ``△ A`` with one constructor of this type.  Note that the two boundary points are both ``circle. x``.  In general we've seen that the boundary of a higher-dimensional datatype is treated like an index of an ordinary datatype, so this makes sense, both when applying the constructor and when matching against it.  In particular, because the higher-dimensional ``circle.`` has only one argument as a function, matching against an element of ``Br (△ A) u₀ u₁`` does *not* produce a cube variable, and therefore can use the simple symbol ``↦`` without any implicit arguments (although ``⤇`` is accepted too, because it *is* a higher-dimensional match).
+
+Using this sort of matching, it's easy to prove that indeed ``Br (△ A) u₀ u₁`` is equivalent to ``eq (△ A) u₀ u₁``, in other words ``△ A`` is discrete as defined above.
 
 Discrete modalities have transparencies just like any others, and so a discrete modality can also be used as a :ref:`window modality <Windowed matches>` for a match against a higher-dimensional datatype.  In this case the window modality annotates all the pattern variables, but it does not remove any of their boundaries, since the discriminee was already higher-dimensional behind the window.  For instance, in discrete ``spatial`` we can write
 
