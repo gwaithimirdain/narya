@@ -4,7 +4,7 @@ Codatatypes and comatching
 A *codatatype* is superficially similar to a record type: it has a list of fields (which in this case we sometimes call *methods*), each with a type, which are projected out (or "called") using the same syntax ``x .method``.  The primary differences are:
 
 1. Codatatypes can be (co)recursive: the output type of each method can involve the codatatype itself.  (Such occurrences ought to be strictly positive, but currently there is no check for that.  In fact, there is not yet even a check that rules out recursion in record types, but there will be.)
-2. Codatatypes do not satisfy η-conversion (this being undecidable in the recursive case).
+2. Codatatypes do not satisfy η-conversion (this being undecidable in the recursive case).  The only exception is that any two elements of a codatatype with no fields are equal.
 3. Elements of codatatypes are defined by *comatches*, which are like tuples but can be recursive, use a syntax more akin to matches, and are restricted to case trees.
 
 

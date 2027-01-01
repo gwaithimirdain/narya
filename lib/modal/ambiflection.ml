@@ -317,6 +317,9 @@ struct
         | Some c -> Some [ c ]
         | None -> Some [])
 
+  (* Parallel 2-cells can differ. *)
+  let locally_posetal = false
+
   let parametric_locker : type a. a Mode.t -> (a Modalcell.parametric_locker, string) Result.t =
    fun _ -> Error "ambiflection"
 

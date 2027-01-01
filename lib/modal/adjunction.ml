@@ -262,6 +262,9 @@ struct
       (a, m, b) Modality.t -> (a, n, b) Modality.t -> (a, m, n, b) Modalcell.t list option =
    fun x y -> Some (All.cells x y)
 
+  (* Parallel 2-cells can differ. *)
+  let locally_posetal = false
+
   let parametric_locker : type a. a Mode.t -> (a Modalcell.parametric_locker, string) Result.t =
    fun m ->
     if V.locker then

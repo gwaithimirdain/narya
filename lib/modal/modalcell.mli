@@ -76,6 +76,9 @@ module type Theory = sig
     ('a, 'm, 'b) Modality.t -> ('a, 'n, 'b) Modality.t -> ('a, 'm, 'n, 'b) t list option
 
   val parametric_locker : 'a Mode.t -> ('a parametric_locker, string) Result.t
+
+  (* Whether there is at most one cell between any two modalities. *)
+  val locally_posetal : bool
   val to_string : ('a, 'm, 'n, 'b) t -> string
 end
 
@@ -87,6 +90,8 @@ type (_, _, _, _, _, _) find_unique =
 
 val find_unique :
   ('a, 'm, 'b) Modality.t -> ('c, 'n, 'd) Modality.t -> ('a, 'm, 'b, 'c, 'n, 'd) find_unique option
+
+val locally_posetal : unit -> bool
 
 type (_, _, _, _, _, _) find_all =
   | All : ('a, 'm, 'n, 'b) t list -> ('a, 'm, 'b, 'a, 'n, 'b) find_all
