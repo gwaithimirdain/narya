@@ -1,3 +1,4 @@
+open Bwd
 open Util
 open Modal
 open Reporter
@@ -210,7 +211,7 @@ and equal_at : type mode a b.
 
    We assume that the two elements are already known to be unequal as neutrals.  After acting on them by a unit, we compare them only as neutrals, since the types of the results are again codatatypes; otherwise this would never terminate.  Nothing is lost by that: R∘L is a monad, so acting by its unit a second time can't make any more elements equal.
 
-   Although this is a statement about all the fields, it depends only on their modalities.  If there is a nonmodal field, then its unit is an identity, so the elements are unequal; and in that case we don't need to look at the others.  In particular, this does nothing for ordinary codatatypes, except that any two elements of one that has no fields are equal.  It also does nothing if the mode theory is locally posetal, since then an element in a given context is determined by what it becomes after acting by any cell, as the keys on its variables are unique.
+   Although this is a statement about all the fields, it depends only on their modalities.  If there is a nonmodal field, then its unit is an identity, so the elements are unequal (since we assume they are already unequal as neutrals); and in that case we don't need to look at the others.  In particular, this does nothing for ordinary codatatypes, except that any two elements of one that has no fields are equal.  It also does nothing if the mode theory is locally posetal, since then an element in a given context is determined by what it becomes after acting by any cell, as the keys on its variables are unique; in this case we optimize by skipping the checks.
 
    As for a record type, a field whose left adjoint is nonparametric disappears at a dimension that it filters nontrivially, so it plays no role there. *)
 and equal_modal_eta : type mode m a b c n et.
@@ -221,28 +222,39 @@ and equal_modal_eta : type mode m a b c n et.
     (mode * c * D.zero * n * et) CodatafieldAbwd.t ->
     bool =
  fun ctx x y dim fields ->
-  let present =
-    Bwd.Bwd.fold_right
-      (fun (CodatafieldAbwd.Entry (_, Codatafield (_, adj, _, _))) present ->
-        let left = Modalcell.adj_left adj in
-        let (Has_filter filter) = Modality.filter left dim in
+  let exception Has_nonmodal in
+  let check_nonmodal : type a m b. (a, m, b) Modality.t -> unit =
+   fun m ->
+    match Modality.compare_id m with
+    | Eq -> raise_notrace Has_nonmodal
+    | Neq -> () in
+  match
+    (* We assemble an irredundant list of all the modal adjunctions appearing on any fields of the codatatype that aren't modally filtered away. *)
+    Bwd.fold_right
+      (fun (CodatafieldAbwd.Entry (_, Codatafield (_, (Adjunction { left; _ } as adj), _, _)))
+           present ->
         let duplicate (Modalcell.Any_adjunction adj') =
           match Modality.compare left (Modalcell.adj_left adj') with
           | Eq -> true
           | Neq -> false in
-        if Option.is_none (Modality.filter_is_trivial dim filter) || List.exists duplicate present
-        then present
-        else Modalcell.Any_adjunction adj :: present)
-      fields [] in
-  let nonmodal : mode Modalcell.any_adjunction -> bool =
-   fun (Any_adjunction adj) ->
-    match Modality.compare_id (Modalcell.adj_left adj) with
-    | Eq -> true
-    | Neq -> false in
-  match present with
+        let (Has_filter filter) = Modality.filter left dim in
+        match Modality.filter_is_trivial dim filter with
+        | None -> present
+        | Some _ ->
+            (* If we ever find a nonmodal field, we bail out immediately. *)
+            check_nonmodal left;
+            if List.exists duplicate present then present
+            else Modalcell.Any_adjunction adj :: present)
+      fields []
+  with
+  (* If there is at least one nonmodal field, they are unequal. *)
+  | exception Has_nonmodal -> false
+  (* Otherwise, if there are no (unfiltered) fields, they are equal. *)
   | [] -> true
-  | _ when Modalcell.locally_posetal () || List.exists nonmodal present -> false
-  | _ ->
+  (* If there is at least one field and the theory is locally posetal, they are unequal, since in that case inequality as neutrals implies inequality under all keys. *)
+  | _ :: _ when Modalcell.locally_posetal () -> false
+  (* Otherwise, we iterate through the adjunctions of fields that are present and check equality under all their units as keys. *)
+  | _ :: _ as present ->
       List.for_all
         (fun (Modalcell.Any_adjunction (Adjunction { unit; _ })) ->
           let (Locked (_, lctx)) = Ctx.lock ctx (Modalcell.vtgt unit) in
