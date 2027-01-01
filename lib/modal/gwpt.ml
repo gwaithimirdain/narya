@@ -650,6 +650,9 @@ struct
          (fun c -> Modalcell.vcomp (Modalcell.vcomp yfrom c) xto)
          (All.cells (Modalcell.vtgt xto) (Modalcell.vsrc yfrom)))
 
+  (* Parallel 2-cells can differ. *)
+  let locally_posetal = false
+
   let parametric_locker : type a. a Mode.t -> (a Modalcell.parametric_locker, string) Result.t =
    fun m ->
     if V.locker then

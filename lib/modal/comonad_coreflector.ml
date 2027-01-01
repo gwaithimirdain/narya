@@ -108,7 +108,10 @@ struct
   (* The canonical cell from a generator g of a comonad to a power of it, given its counit and comultiplication: the counit for the zeroth power, and otherwise a chain of comultiplications (the leading output is left alone and the rest is split further; coassociativity means any other association would give an equal cell).  Returns None if the target isn't a power of g. *)
   let rec chain : type g n.
       (Testmode.t, g, Testmode.t) Modality.gen ->
-      (Testmode.t, (Testmode.t Modality.id, g) Modality.suc, Testmode.t Modality.id, Testmode.t)
+      ( Testmode.t,
+        (Testmode.t Modality.id, g) Modality.suc,
+        Testmode.t Modality.id,
+        Testmode.t )
       Modalcell.t ->
       ( Testmode.t,
         (Testmode.t Modality.id, g) Modality.suc,
@@ -130,7 +133,10 @@ struct
             match chain g counit comult (Path (inner, mode)) with
             | Some rest ->
                 let step =
-                  Modalcell.hcomp (Suc (Zero, h)) (Suc (Zero, h)) rest
+                  Modalcell.hcomp
+                    (Suc (Zero, h))
+                    (Suc (Zero, h))
+                    rest
                     (Modalcell.id (Modality.of_gen g)) in
                 Some (Modalcell.vcomp step comult)
             | None -> None)
@@ -196,6 +202,9 @@ struct
   let find_all : type a m n b.
       (a, m, b) Modality.t -> (a, n, b) Modality.t -> (a, m, n, b) Modalcell.t list option =
    fun x y -> Some (List.of_seq (cells x y))
+
+  (* Parallel 2-cells can differ. *)
+  let locally_posetal = false
 
   let parametric_locker : type a. a Mode.t -> (a Modalcell.parametric_locker, string) Result.t =
    fun _ -> Error "comonad with coreflector"

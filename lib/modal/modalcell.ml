@@ -135,6 +135,9 @@ module type Theory = sig
     ('a, 'm, 'b) Modality.t -> ('a, 'n, 'b) Modality.t -> ('a, 'm, 'n, 'b) t list option
 
   val parametric_locker : 'a Mode.t -> ('a parametric_locker, string) Result.t
+
+  (* Whether there is at most one cell between any two modalities. *)
+  val locally_posetal : bool
   val to_string : ('a, 'm, 'n, 'b) t -> string
 end
 
@@ -146,6 +149,7 @@ let theory : (module Theory) ref =
       let find_unique _ _ = failwith "Modalcell.theory not set"
       let find_all _ _ = failwith "Modalcell.theory not set"
       let parametric_locker _ = Error "undefined mode theory"
+      let locally_posetal = false
       let to_string _ = failwith "Modalcell.theory not set"
     end : Theory)
 
@@ -310,6 +314,10 @@ let find_unique : type a m n b c d.
       | Some a -> Some (Unique a)
       | None -> None)
   | _ -> None
+
+let locally_posetal () =
+  let module T = (val !theory) in
+  T.locally_posetal
 
 (* All the cells between two modalities, if the mode theory can enumerate them (see Theory).  If the modalities don't have the same source and target modes, there are none. *)
 type (_, _, _, _, _, _) find_all =

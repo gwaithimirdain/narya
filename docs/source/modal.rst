@@ -401,7 +401,7 @@ A record with modal fields also admits :ref:`Matching against tuple patterns`.  
 
 The unit and counit of the adjunction ``△ ⊣ □`` are used in the reduction and equality-checking rules.  For instance, with the above definitions, in context of ``A :△□| Type`` and ``a :△□| A`` we can write ``unbox A (box A a)``, which then reduces to ``a`` but with the counit cell ``△□ ⇒ 1`` applied as a key.
 
-The unit cell isn't used for modal codatatypes, but it is used for modal record types which have an η-conversion rule.  To have modal fields, a record must be defined using :ref:`self variables <Self variables for record types>`:
+The unit cell is used for equality-checking, primarily for modal record types which have an η-conversion rule.  To have modal fields, a record must be defined using :ref:`self variables <Self variables for record types>`:
 
 .. code-block:: none
 
@@ -416,6 +416,16 @@ Then we can define
      (unbox ≔ (u :△| _) .unbox)
 
 This doesn't reduce, but it should be equal to ``u`` by η-conversion.  However, to test records for η-equality we need to project out all their fields, and in order to write ``(box_unbox A u :△| _) .unbox`` and ``(u :△| _) .unbox`` we need them to be defined in a ``△``-locked context.  Thus, internally Narya applies the unit ``1 ⇒ □△`` as a key first, obtaining both ``box_unbox A u`` and ``u`` in a context locked by ``□△``, then projects out the ``.unbox`` field and compares the results for equality in the remaining ``□``-locked context.  (As a user you shouldn't often need to be aware of this, but we mention it to justify the requirement of a full adjunction.)
+
+Modal codatatypes, like other codatatypes, do not satisfy η-conversion, so the analogous ``box_unbox`` for ``□ A`` is not equal to ``u``.  However, if *all* the fields of a codatatype are modal, then two elements of it are equal if they become equal after applying the unit cells for all its fields as keys, without projecting the fields.  This never makes a difference in a locally posetal mode theory, but it can in others.  For instance, in the ``ambiflector`` theory:
+
+.. code-block:: none
+
+   def N (A :♮| Type) : Type ≔ codata [ (x :♮| _) .f : A ]
+
+   def N_eq (A :♮| Type) (x : N A) : Id (N A) x (x #ø) ≔ refl x
+
+Here ``x`` and ``x #ø`` are different, but they become equal after applying the key ``1 ⇒ ♮♮``, which is necessary in order to project the field ``f`` from either of them.
 
 In general, higher-dimensional versions of modal records and codata behave like those of ordinary records and codata.  For instance, we have
 

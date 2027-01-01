@@ -1,3 +1,4 @@
+open Bwd
 open Util
 open Modal
 open Reporter
@@ -193,14 +194,70 @@ and equal_at : type mode a b.
                           (field_term left yu fld fldins)
                           (tyof_field left xu tyu fld fldins)) in
               do_fields fields
-        (* At a codatatype without eta, there are no kinetic structs, only comatches, and those are not compared componentwise, only as neutrals, since they are generative. *)
-        | Noeta -> equal_val ctx x y)
+        (* At a codatatype without eta, there are no kinetic structs, only comatches, and those are not compared componentwise, only as neutrals, since they are generative.  But there is still a weak form of eta that acts only on keys. *)
+        | Noeta -> (
+            match equal_val ctx x y with
+            | Ok () -> Ok ()
+            | Error err ->
+                if equal_modal_eta ctx x y (cod_left_ins ins) fields then Ok () else Error err))
     (* At an ordinary datatype, two constructors are equal if they are instances of the same constructor, with the same dimension and arguments.  We handle these cases here because we can use the datatype information to give types to the arguments of the constructor. *)
     | Canonical (_, Data { constrs; _ }, ins, tyargs) ->
         let Eq = eq_of_ins_zero ins in
         equal_at_data ctx constrs ty tyargs x y
     (* If the type is not one that has an eta-rule, then we pass off to a synthesizing equality-check, forgetting about our assumption that the two terms had the same type.  This is the equality-checking analogue of the conversion rule for checking a synthesizing term, but since equality requires no evidence we don't have to actually synthesize a type at which they are equal or verify that it equals the type we assumed them to have. *)
     | _ -> equal_val ctx x y
+
+(* Codatatypes don't satisfy an eta-rule, since comparing the projections of corecursively defined elements might not terminate.  But they do satisfy the consequence of it in which we don't actually project, only move the two elements to the places where they could be projected.  Specifically, if a field has left adjoint L and right adjoint R, then its component of an element x is the projection of that field, in the context locked by R, from the element obtained by acting on x by the unit 1 ⇒ R∘L.  Thus, if acting on two elements by the units for all the fields makes them equal, then so are all their projections, and we consider them equal.
+
+   We assume that the two elements are already known to be unequal as neutrals.  After acting on them by a unit, we compare them only as neutrals, since the types of the results are again codatatypes; otherwise this would never terminate.  Nothing is lost by that: R∘L is a monad, so acting by its unit a second time can't make any more elements equal.
+
+   Although this is a statement about all the fields, it depends only on their modalities.  If there is a nonmodal field, then its unit is an identity, so the elements are unequal (since we assume they are already unequal as neutrals); and in that case we don't need to look at the others.  In particular, this does nothing for ordinary codatatypes, except that any two elements of one that has no fields are equal.  It also does nothing if the mode theory is locally posetal, since then an element in a given context is determined by what it becomes after acting by any cell, as the keys on its variables are unique; in this case we optimize by skipping the checks.
+
+   As for a record type, a field whose left adjoint is nonparametric disappears at a dimension that it filters nontrivially, so it plays no role there. *)
+and equal_modal_eta : type mode m a b c n et.
+    (mode, a, b) Ctx.t ->
+    (mode, kinetic) value ->
+    (mode, kinetic) value ->
+    m D.t ->
+    (mode * c * D.zero * n * et) CodatafieldAbwd.t ->
+    bool =
+ fun ctx x y dim fields ->
+  let exception Has_nonmodal in
+  match
+    (* We assemble an irredundant list of all the modal adjunctions appearing on any fields of the codatatype that aren't modally filtered away. *)
+    Bwd.fold_right
+      (fun (CodatafieldAbwd.Entry (_, Codatafield (_, (Adjunction { left; _ } as adj), _, _)) :
+             (mode * c * D.zero * n * et) CodatafieldAbwd.entry) present ->
+        let duplicate (Modalcell.Any_adjunction adj') =
+          match Modality.compare left (Modalcell.adj_left adj') with
+          | Eq -> true
+          | Neq -> false in
+        let (Has_filter filter) = Modality.filter left dim in
+        match Modality.filter_is_trivial dim filter with
+        | None -> present
+        | Some _ ->
+            (* If we ever find a nonmodal field, we bail out immediately. *)
+            (match Modality.compare_id left with
+            | Eq -> raise_notrace Has_nonmodal
+            | Neq -> ());
+            if List.exists duplicate present then present
+            else Modalcell.Any_adjunction adj :: present)
+      fields []
+  with
+  (* If there is at least one nonmodal field, they are unequal. *)
+  | exception Has_nonmodal -> false
+  (* Otherwise, if there are no (unfiltered) fields, they are equal. *)
+  | [] -> true
+  (* If there is at least one field and the theory is locally posetal, they are unequal, since in that case inequality as neutrals implies inequality under all keys. *)
+  | _ :: _ when Modalcell.locally_posetal () -> false
+  (* Otherwise, we iterate through the adjunctions of fields that are present and check equality under all their units as keys. *)
+  | _ :: _ as present ->
+      List.for_all
+        (fun (Modalcell.Any_adjunction (Adjunction { unit; _ })) ->
+          let (Locked (_, lctx)) = Ctx.lock ctx (Modalcell.vtgt unit) in
+          let act x = act_value x (id_deg D.zero) unit in
+          Result.is_ok (equal_val lctx (act x) (act y)))
+        present
 
 (* At an ordinary datatype, compare two terms that are assumed to have that datatype as their type (given by 'constrs', 'ty', and 'tyargs', as extracted from the type by 'equal_at').  With glued evaluation, terms at a datatype may be glued neutrals whose values unfold to constructors.  We compare the terms as given, and only if that is inconclusive (a neutral spine mismatch, or a shape mismatch) do we unfold with view_term and retry.  Since view_term unfolds Realized glued values all the way down, a second view is the physical identity and the retry recursion terminates. *)
 and equal_at_data : type mode m a b.
