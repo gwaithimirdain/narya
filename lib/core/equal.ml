@@ -223,16 +223,11 @@ and equal_modal_eta : type mode m a b c n et.
     bool =
  fun ctx x y dim fields ->
   let exception Has_nonmodal in
-  let check_nonmodal : type a m b. (a, m, b) Modality.t -> unit =
-   fun m ->
-    match Modality.compare_id m with
-    | Eq -> raise_notrace Has_nonmodal
-    | Neq -> () in
   match
     (* We assemble an irredundant list of all the modal adjunctions appearing on any fields of the codatatype that aren't modally filtered away. *)
     Bwd.fold_right
-      (fun (CodatafieldAbwd.Entry (_, Codatafield (_, (Adjunction { left; _ } as adj), _, _)))
-           present ->
+      (fun (CodatafieldAbwd.Entry (_, Codatafield (_, (Adjunction { left; _ } as adj), _, _)) :
+             (mode * c * D.zero * n * et) CodatafieldAbwd.entry) present ->
         let duplicate (Modalcell.Any_adjunction adj') =
           match Modality.compare left (Modalcell.adj_left adj') with
           | Eq -> true
@@ -242,7 +237,9 @@ and equal_modal_eta : type mode m a b c n et.
         | None -> present
         | Some _ ->
             (* If we ever find a nonmodal field, we bail out immediately. *)
-            check_nonmodal left;
+            (match Modality.compare_id left with
+            | Eq -> raise_notrace Has_nonmodal
+            | Neq -> ());
             if List.exists duplicate present then present
             else Modalcell.Any_adjunction adj :: present)
       fields []
